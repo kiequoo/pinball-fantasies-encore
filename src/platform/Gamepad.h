@@ -25,6 +25,7 @@ class Gamepads {
   std::vector<Press> handle(const SDL_Event& e);
   /// Runs the motors of the controller last used; one without motors takes no notice.
   void rumble(u16 low, u16 high, u32 ms);
+  bool none() const { return pads_.empty(); }
   /// Closes every controller; before SDL is shut down.
   void close();
 

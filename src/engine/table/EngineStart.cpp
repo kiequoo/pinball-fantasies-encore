@@ -1,5 +1,6 @@
 // The program's start-up: the options taken in, tables put in the form the engine uses them
 // in, the collision masks' copies laid out in video memory, the flippers made ready.
+#include <algorithm>
 #include "engine/table/Engine.h"
 
 namespace encore {
@@ -249,6 +250,34 @@ void Engine::setAngle(int angle) {
 void Engine::setScrolling(u8 scrolling) {
   B(at::optionScrolling) = scrolling;
   W(at::scrollSpeed) = scrolling < scrollOption::medium ? 0x14 : scrolling == scrollOption::medium ? 0x0b : 0x09;
+}
+
+void Engine::setPadText(bool on, bool classicLayout) {
+  const int want = !on ? 0 : classicLayout ? 2 : 1;
+  if (want == padText_) return;
+  padText_ = want;
+  for (const Relabelled& r : relabelled_) std::copy(r.before.begin(), r.before.end(), memory().begin() + static_cast<std::ptrdiff_t>(r.at));
+  relabelled_.clear();
+  if (!want) return;
+  const std::pair<std::string_view, std::string_view> texts[] = {
+      {"\\Y OR N]", "\\A OR B]"},
+      {"ADD PLAYERS WITH F1 TO F8 OR ENTER", "START TO PLAY AND Y ADDS PLAYERS"},
+      {"ADD PLAYERS WITH F1 TO F8", "Y ADDS PLAYERS"},  // (the Gameshow has the shorter line)
+      {"FLIP WITH LEFT AND RIGHT ALT SHIFT OR CTRL KEYS",
+       classicLayout ? "FLIP LEFT WITH THE DPAD AND RIGHT WITH A" : "FLIP WITH THE SHOULDER BUTTONS OR TRIGGERS"},
+  };
+  std::vector<u8>& data = memory();
+  for (const auto& [keys, pad] : texts) {
+    std::string padded(pad);
+    padded.insert(0, (keys.size() - padded.size()) / 2, ' ');  // in the middle of the old one's room
+    padded.resize(keys.size(), ' ');
+    for (auto at = data.begin();;) {
+      at = std::search(at, data.end(), keys.begin(), keys.end(), [](u8 a, char b) { return a == static_cast<u8>(b); });
+      if (at == data.end()) break;
+      relabelled_.push_back({static_cast<std::size_t>(at - data.begin()), std::vector<u8>(at, at + static_cast<std::ptrdiff_t>(keys.size()))});
+      at = std::copy(padded.begin(), padded.end(), at);
+    }
+  }
 }
 
 void Engine::write(std::string_view text) {

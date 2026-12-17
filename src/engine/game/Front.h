@@ -161,6 +161,8 @@ class Front {
   bool cursorShown() const { return cursor_; }
   void moveCursor(int by);
   void setCursor(int table) { selected_ = table; }
+  /// The panel's instructions name a controller's buttons, or (as the program has them) keys.
+  void setPadText(bool on);
   int cursorTable() const { return selected_; }
 
   struct Action {
@@ -349,6 +351,7 @@ class Front {
   i16 idle_ = 0;                   ///< cs:1d47
   bool wantOptions_ = false;       ///< cs:486d
   int optionRow_ = 0;              ///< cs:3f4b
+  std::array<std::array<u8, 120>, 2> keyText_{};  ///< the panel's two texts as the program has them
   bool inOptions_ = false;
   bool cursor_ = false;            ///< the controller's frame round a banner
   int selected_ = 0;               ///< the table it is round, 0 to 3

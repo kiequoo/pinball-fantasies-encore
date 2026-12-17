@@ -372,6 +372,10 @@ class Engine : public Program {
   /// spaces, and \ and ] for brackets. What the display showed is not kept: for while the
   /// game is paused, which keeps it and puts it back.
   void write(std::string_view text);
+  /// The texts of the table's that name keys, naming a controller's buttons instead, or as
+  /// they were. Each new one is as long as the old, so that the display's scripts keep their
+  /// time: only the letters drawn differ.
+  void setPadText(bool on, bool classicLayout);
   /// What has happened since this was last asked, for a controller's motors. It is only ever
   /// written by the table, never read: it is no part of the game.
   Feel takeFeel() { return std::exchange(feel_, {}); }
@@ -570,6 +574,12 @@ class Engine : public Program {
   i16 restX_ = 0, restY_ = 0;
   void freeTrappedBall();
   Feel feel_;
+  struct Relabelled {
+    std::size_t at;
+    std::vector<u8> before;
+  };
+  std::vector<Relabelled> relabelled_;
+  int padText_ = 0;  ///< 0 keys, 1 a controller, 2 a controller in the classic layout
   bool nudgeDue_ = false;
   bool ballDrawn_ = false;  ///< the original drew the ball in this frame  ///< the table was shaken: counted when the frame's rules are run
   bool spinDue_ = false;  ///< the ball was put somewhere: its spin is drawn when it next moves

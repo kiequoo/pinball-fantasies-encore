@@ -92,6 +92,8 @@ class TableGame {
   /// A letter offered for the next initial, shown where it will go (a controller's way of
   /// typing); 0 for none. Only what is drawn: the game is given the letter when it is chosen.
   u8 offeredLetter = 0;
+  /// The display's prompts name a controller's buttons rather than keys (only what is drawn).
+  bool padText = false;
 
   /// The screen: 320 across and this many rows, each dot one of 256 colours.
   int screenHeight() const;

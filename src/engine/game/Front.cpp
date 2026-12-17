@@ -250,7 +250,43 @@ Front::Front(ByteView prg, ByteView module, const Config& config, int returningF
     for (u16 i = 0; i < 0x18; ++i) ds(static_cast<u16>(line + i)) = i >= before && i - before < name.size() ? static_cast<u8>(name[i - before]) : ' ';
   }
   for (int row = 0; row < kOptions; ++row) writeOptionWord(row);
+  std::copy_n(&image_[intro::seg::code * 16 + intro::code::leftTextMenu], keyText_[0].size(), keyText_[0].begin());
+  std::copy_n(&image_[intro::seg::code * 16 + intro::code::leftTextOptions], keyText_[1].size(), keyText_[1].begin());
   task_ = main();
+}
+
+void Front::setPadText(bool on) {
+  // ten lines of twelve letters each
+  static constexpr std::string_view kMenu =
+      "D-PAD PICKS "
+      "  A TABLE   "
+      "            "
+      " A - PLAY   "
+      "            "
+      " X - OPTIONS"
+      "            "
+      "HOLD SELECT "
+      "  TO QUIT   "
+      "            ";
+  static constexpr std::string_view kOptionsText =
+      "  USE THE   "
+      "   D-PAD    "
+      "TO SELECT AN"
+      "   OPTION   "
+      "            "
+      "TOGGLE WITH "
+      "     A      "
+      "            "
+      " B GOES BACK"
+      "            ";
+  static_assert(kMenu.size() == 120 && kOptionsText.size() == 120);
+  const auto put = [&](u16 at, std::string_view pad, const std::array<u8, 120>& keys) {
+    u8* to = &image_[intro::seg::code * 16 + at];
+    if (on) std::copy(pad.begin(), pad.end(), to);
+    else std::copy(keys.begin(), keys.end(), to);
+  };
+  put(intro::code::leftTextMenu, kMenu, keyText_[0]);
+  put(intro::code::leftTextOptions, kOptionsText, keyText_[1]);
 }
 
 void Front::writeOptionWord(int row) {

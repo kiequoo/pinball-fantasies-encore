@@ -123,6 +123,7 @@ class App {
   AudioDevice audio_;
   Gamepads pads_;
   PadMap padMap_;
+  bool padText_ = false;  ///< a controller is there and the keyboard has not been used since: prompts name buttons
   RumbleMixer rumble_;
   /// The motors told what the pulses still running come to.
   void shake();

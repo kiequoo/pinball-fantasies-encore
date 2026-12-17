@@ -701,6 +701,7 @@ bool App::windowEvent(const SDL_Event& e) {
   // (here so that a controller plugged in is opened whichever screen is up)
   if (e.type == SDL_EVENT_GAMEPAD_ADDED) {
     pads_.handle(e);
+    padText_ = true;
     return true;
   }
   if (e.type == SDL_EVENT_KEY_DOWN && !e.key.repeat &&
@@ -751,6 +752,7 @@ void App::handleKey(const SDL_Event& e) {
   const bool down = e.type == SDL_EVENT_KEY_DOWN;
   // the keyboard has the menu as it always was
   if (down && intro_) intro_->showCursor(padCursor_ = false);
+  if (down) padText_ = false;
   applyKey(k, down);
 }
 
@@ -784,6 +786,7 @@ void App::handlePad(const SDL_Event& e) {
   for (const Gamepads::Press& p : pads_.handle(e)) {
     applyPad(padMap_.setContext(padContext()));
     padMap_.playing = table_ && !table_->waiting();
+    if (p.down) padText_ = true;
     applyPad(p.down ? padMap_.press(p.button) : padMap_.release(p.button));
   }
 }
@@ -828,6 +831,7 @@ void App::update(double dt) {
     clock_ -= kFrame;
     if (intro_) {
       using Kind = encore::Front::Action::Kind;
+      intro_->setPadText(padText_);
       const encore::Front::Action a = intro_->frame();
       // (without a sound card nothing else moves the music on, and the pictures wait for it)
       if (!sound_) intro_->noSound();
@@ -872,6 +876,7 @@ void App::update(double dt) {
       }
       // the moment this frame was due, which its sounds keep to however late it is run
       table_->stampSound(now_ - clock_);
+      table_->padText = padText_ && !replaying_;
       table_->frame();
       // (taken whether or not it is felt, so that none of it is left over for later)
       if (const Feel feel = table_->takeFeel(); !replaying_) rumble_.add(feel, config_.options, SDL_GetTicks());
@@ -1213,6 +1218,7 @@ int App::run() {
         if (e.type == SDL_EVENT_DROP_FILE && e.drop.data) openReplay(e.drop.data);
         handleKey(e);
         handlePad(e);
+        if (e.type == SDL_EVENT_GAMEPAD_REMOVED && pads_.none()) padText_ = false;
       }
       applyPad(padMap_.setContext(padContext()));
       if (quitHeld_ && intro_ && std::chrono::steady_clock::now() - *quitHeld_ >= std::chrono::seconds(1)) {

@@ -392,6 +392,7 @@ void TableGame::frame() {
   if (left()) return;
   syncMusic();
   ++frames_;
+  engine_->setPadText(padText, options_.classicPad);
   if (recording_.games.empty()) recording_.frames = frames_;
   if (engine_->exited()) {
     // cs:3a11: the table is left: its picture and its music fade away, in 128 frames
@@ -434,8 +435,8 @@ void TableGame::frame() {
       // what the display says while paused, in turn
       if (!wasPaused_) pauseFrames_ = 0;
       ++pauseFrames_;
-      if (pauseFrames_ == 120) engine_->write("P TO UNPAUSE");
-      else if (pauseFrames_ == 240) engine_->write("ASMRD FOR OPTIONS");
+      if (pauseFrames_ == 120) engine_->write(padText ? "START UNPAUSES" : "P TO UNPAUSE");
+      else if (pauseFrames_ == 240) engine_->write(padText ? "X B A FOR OPTIONS" : "ASMRD FOR OPTIONS");
       else if (pauseFrames_ == 360) {
         engine_->write("GAME PAUSED");
         pauseFrames_ = 0;
@@ -452,7 +453,7 @@ void TableGame::frame() {
   const u16 wait = engine_->W(at::task);
   if (wait != lastWait_ && lastWait_ == engine_->F(at::highScoreNameDone) && players() == 1 && failure_.empty()) {
     asking_ = true;
-    engine_->write("SEND ONLINE \\Y OR N]");
+    engine_->write(padText ? "SEND ONLINE \\A OR B]" : "SEND ONLINE \\Y OR N]");
   }
   lastWait_ = wait;
 
