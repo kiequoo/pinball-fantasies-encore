@@ -1269,12 +1269,13 @@ Front::Task Front::dreamsPage() {
       break;
     }
   }
-  onDreams_ = false;
+  // (a table chosen: the page stands while the screen fades, and the frame stays where it is)
   if (launch_ < 0) {
+    onDreams_ = false;
     co_await rubOutBanners();
     panel(wantOptions_ ? code::leftTextOptions : code::leftTextMenu);
+    showing_ = Showing::Banners;
   }
-  showing_ = Showing::Banners;
 }
 
 Front::Task Front::menu() {
