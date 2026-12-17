@@ -1217,7 +1217,9 @@ int App::run() {
       applyPad(padMap_.setContext(padContext()));
       if (quitHeld_ && intro_ && std::chrono::steady_clock::now() - *quitHeld_ >= std::chrono::seconds(1)) {
         quitHeld_.reset();
-        intro_->key(Key::Escape, true);
+        // (escape leaves from the banners; on a slide or a page it only turns back to them)
+        if (intro_->view() == encore::Front::View::Banners) intro_->key(Key::Escape, true);
+        else running_ = false;
       }
       const auto nowT = clock::now();
       // Filming, every drawn frame is one of the game's, however long it takes; and what comes

@@ -80,6 +80,15 @@ TEST(pad_the_menu_has_a_cursor_and_back_quits_only_when_held) {
   CHECK(pad.release(PadButton::Back) == Outputs{command(PadCommand::QuitReleased)});
 }
 
+TEST(pad_back_held_quits_from_a_page_too_and_through_a_change_of_page) {
+  PadMap pad = on(PadContext::MenuPage);
+  CHECK(pad.press(PadButton::Back) == Outputs{command(PadCommand::QuitHeld)});
+  CHECK(pad.setContext(PadContext::Menu) == Outputs{});
+  CHECK(pad.release(PadButton::Back) == Outputs{command(PadCommand::QuitReleased)});
+  pad.press(PadButton::Back);
+  CHECK(pad.setContext(PadContext::Table) == Outputs{command(PadCommand::QuitReleased)});
+}
+
 TEST(pad_a_trigger_is_pressed_past_one_point_and_let_go_short_of_another) {
   PadAxis trigger{12000, 8000};
   CHECK(!trigger.set(11000));
