@@ -125,6 +125,11 @@ DreamsTable::DreamsTable(ByteView prg, const DreamsSpike& spike)
     W(at::ballVx) = static_cast<u16>(W(at::ballVx).s() + (leanLeft_ ? -300 : 300));
   });
   bind(party::routines::tableDrained, [this] { ballDrained(); });
+  // Dreams has no match: a game over goes straight on to the best scores (pd:1926)
+  bind(at::match, [this] {
+    B(at::player) = 1;
+    goTo(A(at::scriptPostMatch));
+  });
   afterDisplay = [this] { showLine(); };
 }
 

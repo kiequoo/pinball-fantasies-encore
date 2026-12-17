@@ -32,6 +32,8 @@ engine's Party Land, and does these otherwise:
 | nudge and tilt | more than three nudges within 70 frames | Party Land's |
 | plunger, scrolling, physics | its own | Fantasies' |
 
+The match drawn at the end of a Fantasies game is left out: Pinball Dreams has none.
+
 ## What there is
 
 | | |
