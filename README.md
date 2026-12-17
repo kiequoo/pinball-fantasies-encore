@@ -167,7 +167,7 @@ are on an Xbox pad.
 | --- | --- |
 | Menu | D-pad or left stick moves the cursor, A plays the table, Start or X opens the options, hold Back to quit |
 | Options | D-pad up and down, A changes, B leaves |
-| At a table | LB / LT and RB / RT flippers, A or D-pad down plunger, B or a flick of the right stick nudges, Start starts a game or adds a player, Y pauses, Back gives up |
+| At a table | LB / LT and RB / RT flippers, A or D-pad down plunger, B or a flick of the right stick nudges, Start starts a game and then pauses it, Y adds a player before the first launch, Back gives up |
 | Paused | X angle, B scrolling, A resolution, L3 music, D-pad scrolls, Y or Start resumes, Back gives up |
 | Yes or no | A yes, B no |
 | Initials | D-pad chooses a letter, A enters it |

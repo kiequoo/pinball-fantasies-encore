@@ -34,6 +34,16 @@ TEST(pad_what_is_held_is_let_go_when_the_screen_changes_and_only_once) {
   CHECK(pad.press(PadButton::A) == Outputs{down(Key::R)});
 }
 
+TEST(pad_start_starts_a_game_and_then_pauses_it) {
+  PadMap pad = on(PadContext::Table);
+  CHECK(pad.press(PadButton::Start) == Outputs{down(Key::Enter)});
+  CHECK(pad.press(PadButton::Y) == Outputs{});
+  pad.playing = true;  // (with Start still held: it lets go of what it pressed)
+  CHECK(pad.release(PadButton::Start) == Outputs{up(Key::Enter)});
+  CHECK(pad.press(PadButton::Start) == Outputs{down(Key::P)});
+  CHECK(pad.press(PadButton::Y) == Outputs{down(Key::Enter)});
+}
+
 TEST(pad_the_classic_layout_has_the_left_flipper_on_the_directions) {
   PadMap pad = on(PadContext::Table, PadLayout::Classic);
   CHECK(pad.press(PadButton::Right) == Outputs{down(Key::ShiftLeft)});

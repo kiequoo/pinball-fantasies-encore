@@ -15,8 +15,8 @@ Key PadMap::keyOf(PadButton b) const {
       switch (b) {
         case B::L1: case B::L2: return Key::ShiftLeft;
         case B::R1: case B::R2: return Key::ShiftRight;
-        case B::Y: return Key::P;
-        case B::Start: return Key::Enter;
+        case B::Start: return playing ? Key::P : Key::Enter;
+        case B::Y: return playing ? Key::Enter : Key::None;
         case B::Back: return Key::Escape;
         case B::Nudge: return Key::Space;
         default: break;

@@ -774,6 +774,7 @@ PadContext App::padContext() const {
 void App::handlePad(const SDL_Event& e) {
   for (const Gamepads::Press& p : pads_.handle(e)) {
     applyPad(padMap_.setContext(padContext()));
+    padMap_.playing = table_ && !table_->waiting();
     applyPad(p.down ? padMap_.press(p.button) : padMap_.release(p.button));
   }
 }

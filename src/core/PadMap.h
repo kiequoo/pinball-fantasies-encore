@@ -52,6 +52,9 @@ class PadMap {
   using Outputs = std::vector<PadOutput>;
 
   PadLayout layout = PadLayout::Shoulders;
+  /// A game is under way at the table: Start pauses it and Y adds a player. With none, Start
+  /// starts one.
+  bool playing = false;
 
   /// The screen now shown. Whatever is held is let go when it changes.
   Outputs setContext(PadContext context);
