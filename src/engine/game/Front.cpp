@@ -1469,7 +1469,9 @@ void Front::moveCursor(int by) {
 void Front::drawCursor(u8* frame, HdFrame* hd) const {
   constexpr int kLeft = 160, kAcross = 440, kDown = 95 * 2, kThick = 4;
   int top = 0;
-  if (tall()) {
+  if (onDreams_) {
+    top = tall() ? (120 + 10) * 2 : 10 * 2;  // the upper banner's place (the tall screen shows the card in its middle)
+  } else if (tall()) {
     static constexpr int kBanner[4] = {12, 132, 252, 372};
     top = kBanner[selected_] * 2;
   } else {
@@ -1521,7 +1523,7 @@ void Front::draw(u8* frame, Rgb* colours, HdFrame* hd) const {
       }
     }
   }
-  if (cursor_ && view() == View::Banners) {
+  if (cursor_ && (view() == View::Banners || view() == View::Dreams)) {
     drawCursor(frame, hd);
     colours[kCursorColour] = Rgb{static_cast<u8>(0xff * level_), static_cast<u8>(0xe0 * level_), static_cast<u8>(0x40 * level_)};
   }
