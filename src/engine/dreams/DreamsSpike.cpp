@@ -38,6 +38,37 @@ constexpr int kTitleWidth = 320, kTitleRows = 200, kBannerRows = 44, kTitleColou
 /// Where PD.EXE keeps the places of the flippers' pictures (FLIPPERS.SPR's ten, five to a
 /// flipper), ten bytes each: across, a word to spare, down.
 constexpr std::size_t kFlipperPlaces = 0x1265c;
+/// And the ball's picture: for each of the video card's four planes a count of rows, then each
+/// row as a skip, a count and that many bytes, every one a dot four along from the last.
+constexpr std::size_t kBallShape = 0x12724;
+constexpr int kBallSize = 15;
+
+BallSprite readBall(ByteView exe) {
+  BallSprite ball;
+  ball.width = ball.height = kBallSize;
+  ball.pixels.assign(kBallSize * kBallSize, 0);
+  ball.opaque.assign(kBallSize * kBallSize, 0);
+  std::size_t at = kBallShape;
+  const auto next = [&] {
+    if (at >= exe.size()) throw DataError("PD.EXE is too short");
+    return exe[at++];
+  };
+  for (int plane = 0; plane < 4; ++plane) {
+    const int rows = next();
+    if (rows != kBallSize) throw DataError("PD.EXE's ball is not where it should be");
+    for (int y = 0; y < rows; ++y) {
+      const int skip = next(), count = next();
+      for (int i = 0; i < count; ++i) {
+        const int x = (skip + i) * 4 + plane;
+        const u8 colour = next();
+        if (x >= kBallSize) throw DataError("PD.EXE's ball is not where it should be");
+        ball.pixels[static_cast<std::size_t>(y * kBallSize + x)] = colour;
+        ball.opaque[static_cast<std::size_t>(y * kBallSize + x)] = 1;
+      }
+    }
+  }
+  return ball;
+}
 constexpr int kFrames = 5, kLevel = 2;  ///< a flipper's pictures, and the one that lies level
 /// How far a flipper swings to either side of level, in radians.
 constexpr float kSwing = 25.5f * 3.14159265f / 180.0f;
@@ -224,6 +255,7 @@ DreamsSpike DreamsSpike::load(const std::filesystem::path& dir) {
   }
   s.gates_ = readGates(map, angles);
   s.memory_ = dreams::PdMemory::load(dir / "PD.EXE");
+  s.ball_ = readBall(exe);
   if (exe.size() < kHeader + kSoundSegment + kSoundSize) throw DataError("PD.EXE is too short");
   const u8* sound = exe.data() + kHeader + kSoundSegment;
   const auto list = [&](std::size_t pointer, auto& into) {

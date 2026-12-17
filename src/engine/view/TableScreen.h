@@ -62,6 +62,8 @@ class TableScreen {
   bool keepTopRow = false;
   /// Another table's picture in this one's place, before attach (engine/dreams).
   void replacePlayfield(Bytes picture) { data_.playfield = std::move(picture); }
+  /// Another ball than the table's program draws (engine/dreams).
+  void replaceBall(BallSprite ball) { ball_ = std::move(ball); }
   /// One picture of a flipper to lay over the table's own: palette numbers, nought for none.
   struct Bat {
     int x = 0, y = 0, width = 0, height = 0;

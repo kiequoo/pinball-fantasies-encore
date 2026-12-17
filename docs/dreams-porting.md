@@ -42,13 +42,15 @@ referee prints `handlers met`.
 | files | `DreamsSpike::load` | `TABLE2M.IGN`, `TBLDETLO.IGN`, `LEVEL1.MOD` |
 | palette | `kIgnitionPalette` in the colour segment | `1ea8` |
 | flippers | `kPivotX`, `kPivotY`, `kSwing`, `kFlipperPlaces` | check each |
+| the ball's picture | `kBallShape`, file offset `12724` | four planes, 15 by 15 |
 | places a ball can rest | `traps_` in `Ignition` | the top lanes |
 | one-way lines, rails | `DreamsSpike` | found by play and stuck-ball runs |
 | jingle and effect numbers | the constants at the top of `Ignition.cpp` | |
 | module places for Party Land's | `moduleOf` | |
 | menu, best scores | `Front::kIgnition`, `TABLE5.HI`, `Config` | one Dreams table only |
 
-The other tables' files end `.STW`, `.BBX` and `.NTM`. Their setup routines are not yet found.
+The other tables' files end `.STW`, `.BBX` and `.NTM`. The program's set-up calls `pd:07a9` for
+table 0, `0901`, `0a59` and `0bb7` for tables 1 to 3 (seen at `pd:0765`).
 
 The class `Ignition` is mostly not about Ignition. Before the second table, split it into a
 Dreams table class and what differs, and name `DreamsSpike` for what it now is.

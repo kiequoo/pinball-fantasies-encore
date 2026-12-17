@@ -139,6 +139,7 @@ TableGame::TableGame(ByteView prg, ByteView module, int table, const Setup& setu
     if (screen_) {
       screen_->replacePlayfield(setup.dreams->picture());
       screen_->bats = setup.dreams->bats();
+      screen_->replaceBall(setup.dreams->ball());
     }
   }
   if (screen_) screen_->attach(*engine_);

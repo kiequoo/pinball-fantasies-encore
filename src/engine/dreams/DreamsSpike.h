@@ -50,6 +50,8 @@ class DreamsSpike {
   /// PD.EXE's data as loaded, for the rules; and the number of the map's line at each dot.
   const dreams::PdMemory& memory() const { return memory_; }
   const Bytes& events() const { return events_; }
+  /// Ignition's ball, in its own colours.
+  const BallSprite& ball() const { return ball_; }
   /// Ignition's own pictures of its flippers, left then right, each from at rest to raised.
   const std::vector<std::vector<TableScreen::Bat>>& bats() const { return bats_; }
 
@@ -66,6 +68,7 @@ class DreamsSpike {
   std::array<u8, 768> titleColours_{};  ///< and their colours, 6 bits a part
   Bytes events_;
   std::vector<std::vector<TableScreen::Bat>> bats_;
+  BallSprite ball_;
 };
 
 }  // namespace encore
