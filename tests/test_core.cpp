@@ -243,6 +243,7 @@ TEST(the_dot_boards_stand_beside_the_table_where_there_is_room) {
     CHECK(l.x == 0 && l.w == 240 && n.x == 1680 && n.w == 240 && l.h == 1080 && n.h == 1080);
     CHECK(r.display.dotWide * kTurnedWide <= 240.001 && r.display.dotHigh * kTurnedHigh <= 1080.001);
     CHECK(r.display.dotWide == r.display.dotHigh);
+    CHECK((1080 - r.display.dotHigh * kTurnedHigh) / 2 >= 30);  // clear of the top and bottom
     CHECK(r.numbers.dotWide * kNumbersWide <= 240 && r.numbers.dotHigh * 100 <= 1080.001);
   }
   CHECK((board::groups(Bcd::of("12450000")) == std::vector<std::string>{"12", "450", "000"}));

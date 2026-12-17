@@ -45,8 +45,11 @@ inline BesideRects besideRects(int frameW, int tableRows, double pixelAspect, in
   // Dots square, on both sides. The display's as large as lets it be no longer than the window
   // is high and no wider than its side; the numbers' as large as their side allows, though no
   // more than twice that.
-  const double turned = std::min(static_cast<double>(windowH) / kTurnedHigh, static_cast<double>(side) / kTurnedWide);
-  const double dot = std::max(std::min({side * 0.94 / kNumbersWide, static_cast<double>(windowH) / std::max(numbersRows, 1),
+  // Neither board reaches the screen's top or bottom: the score is at the display's far end,
+  // and against the very edge it is hard to read.
+  constexpr int kEnd = 6;  // dots of the grid left clear at each end, besides the margin
+  const double turned = std::min(static_cast<double>(windowH) / (kTurnedHigh + 2 * kEnd), static_cast<double>(side) / kTurnedWide);
+  const double dot = std::max(std::min({side * 0.94 / kNumbersWide, static_cast<double>(windowH) / (numbersRows + 2 * kEnd),
                                         turned * 2}), 0.0);
   r.display = {displayLeft ? left : right, turned, turned};
   r.numbers = {displayLeft ? right : left, dot, dot};
