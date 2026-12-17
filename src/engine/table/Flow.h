@@ -58,6 +58,11 @@ class Flow : public Engine {
     music(A(at::tunePlunger));
     B(at::partyOn) = 0;
   }
+  /// The ball served comes into sight: at the top of the lane, rolling right.
+  virtual void releaseBall() {
+    placeBall(kw(at::laneTopXInsn, 4), kw(at::laneTopYInsn, 4));
+    W(at::ballVx) = kw(at::laneTopVxInsn, 4);
+  }
   virtual void ballShown() {}    ///< the ball's number was written for the display
   virtual void playerShown() {}  ///< and the player's
   virtual bool redrawNameWhileWaiting() { return true; }

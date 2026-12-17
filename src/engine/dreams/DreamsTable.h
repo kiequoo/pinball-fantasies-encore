@@ -21,6 +21,7 @@ class DreamsTable : public PartyLand {
 
  private:
   void clearBall() override;
+  void releaseBall() override { takeBall(); }  ///< where PD.EXE has put it, in the lane
   /// What the rules have asked to be heard since the last frame.
   void playRequests();
   /// The rules' line on the display, where the engine has nothing of its own to tell.
