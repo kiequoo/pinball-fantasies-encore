@@ -151,6 +151,18 @@ class Front {
 
   void key(Key key, bool down);
 
+  /// What the menu is showing: the slides or a page in place of the banners, the four tables'
+  /// banners, or the options.
+  enum class View { Page, Banners, Options };
+  View view() const;
+  /// A frame round one table's banner, for choosing with a controller. Moving it on to a
+  /// banner of the other pair brings that pair up.
+  void showCursor(bool on) { cursor_ = on; }
+  bool cursorShown() const { return cursor_; }
+  void moveCursor(int by);
+  void setCursor(int table) { selected_ = table; }
+  int cursorTable() const { return selected_; }
+
   struct Action {
     enum class Kind { None, OpenTable, SaveOptions, Quit } kind = Kind::None;
     int table = 0;  ///< 0 to 3
@@ -337,6 +349,10 @@ class Front {
   i16 idle_ = 0;                   ///< cs:1d47
   bool wantOptions_ = false;       ///< cs:486d
   int optionRow_ = 0;              ///< cs:3f4b
+  bool inOptions_ = false;
+  bool cursor_ = false;            ///< the controller's frame round a banner
+  int selected_ = 0;               ///< the table it is round, 0 to 3
+  void drawCursor(u8* frame, HdFrame* hd) const;
   /// The options' two pages of text: the original's (ds:4e40), its six options and a line more
   /// to turn to the other, which has this version's options, as the original's has no room for
   /// them. A line of an option is 0x18 letters, its word from the 0x10th; the first is the third

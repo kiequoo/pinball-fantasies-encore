@@ -158,6 +158,25 @@ after five Shifts) wait until you pause.
 | <kbd>0</kbd> | balanced or original sound (AUDIO in the options) |
 | <kbd>F11</kbd> | full screen or window (on a Mac, <kbd>⌘</kbd> <kbd>F</kbd> too) |
 
+**With a controller**
+
+Any controller SDL knows plays the game; plug it in at any time. Buttons are named by where they
+are on an Xbox pad.
+
+| Where | Buttons |
+| --- | --- |
+| Menu | D-pad or left stick moves the cursor, A plays the table, Start or X opens the options, hold Back to quit |
+| Options | D-pad up and down, A changes, B leaves |
+| At a table | LB / LT and RB / RT flippers, A or D-pad down plunger, B or a flick of the right stick nudges, Start starts a game or adds a player, Y pauses, Back gives up |
+| Paused | X angle, B scrolling, A resolution, L3 music, D-pad scrolls, Y or Start resumes, Back gives up |
+| Yes or no | A yes, B no |
+| Initials | D-pad chooses a letter, A enters it |
+| Any time | R3 remastered or original pictures, L3 (when not paused) CRT look |
+
+PAD on the second page of options changes the layout at the table from SHOULDERS to CLASSIC, as
+on the Atari Jaguar: the D-pad is the left flipper, A the right, X the plunger and B nudges. With
+Steam Input, choose a Gamepad layout.
+
 ## First run on macOS and Windows
 
 The game isn't signed with a paid developer certificate, so the first time you open it your

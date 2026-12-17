@@ -37,6 +37,9 @@ struct Options {
   /// program says so) rather than the system's folder for them, so that the game can go from
   /// machine to machine on a card with its scores. Changing it moves them (core/DataMove.h).
   bool portable = false;
+  /// And the controller's layout (core/PadMap.h), kept in pad.txt: the flippers on the
+  /// shoulders, or as the Atari Jaguar has them.
+  bool classicPad = false;
 };
 
 /// Why PORTABLE cannot be changed in the options, if it cannot: the folder it would go to

@@ -102,9 +102,11 @@ constexpr u16 kBottom = 0x49ee;  ///< (past the question's words too, which are 
 constexpr u16 kTop = 0x49f5;
 /// PORTABLE's words, all of eight letters, since a new word is written over the old to its own
 /// length: yes, no, and why it cannot be changed (PortableLock), or that changing it failed.
+constexpr u16 kShoulder = 0x4a3b, kClassic = 0x4a44;  ///< PAD's words, eight letters too
+constexpr u8 kCursorColour = 0xff;  ///< a colour the menu does not use
 constexpr u16 kYes = 0x49fc, kNo = 0x4a05, kReadOnly = 0x4a0e, kNoSpace = 0x4a17, kNotHere = 0x4a20, kMoveApp = 0x4a29,
               kError = 0x4a32;
-constexpr int kOptions = 10;     ///< the original's six, and ARTWORK, AUDIO, DOT MATRIX and PORTABLE
+constexpr int kOptions = 11;     ///< the original's six, and ARTWORK, AUDIO, DOT MATRIX, PAD and PORTABLE
 
 /// Places in the card's memory as the menu lays it out: rows of 80 bytes (640 dots).
 constexpr u16 kLatchByte = 0x13;  ///< a byte left empty: read, it fills the latches with nothing to copy
@@ -184,6 +186,8 @@ Front::Front(ByteView prg, ByteView module, const Config& config, int returningF
   std::memcpy(&ds(kNotHere), "NOT HERE", 9);
   std::memcpy(&ds(kMoveApp), "MOVE APP", 9);
   std::memcpy(&ds(kError), "ERROR   ", 9);
+  std::memcpy(&ds(kShoulder), "SHOULDER", 9);
+  std::memcpy(&ds(kClassic), "CLASSIC ", 9);
   // the first page as the original has it, its six options, with a line to turn to the other
   // before saving; the other with a heading, this version's options and a line to turn back.
   // Each has twelve lines, an empty one a nought, as the page shows twelve and no more
@@ -199,11 +203,11 @@ Front::Front(ByteView prg, ByteView module, const Config& config, int returningF
   copy(firstPage, var::optionsSave, var::optionsTextEnd);  // saving, and an empty line
   for (const char c : std::string_view("MORE OPTIONS")) morePage.push_back(static_cast<u8>(c));
   morePage.insert(morePage.end(), {0, 0});
-  for (const char* label : {"  ARTWORK:", "  AUDIO:", "  DOT MATRIX:", "  PORTABLE:"}) addLine(morePage, label);
+  for (const char* label : {"  ARTWORK:", "  AUDIO:", "  DOT MATRIX:", "  PAD:", "  PORTABLE:"}) addLine(morePage, label);
   morePage.push_back(0);
   addLine(morePage, "  BACK");
   copy(morePage, var::optionsSave, var::optionsTextEnd);
-  morePage.insert(morePage.end(), {0, 0});
+  morePage.push_back(0);
 
   // cs:371f: the best scores, written into the two pages that show them
   static constexpr u16 kRows[4] = {var::scoresTable1, var::scoresTable2, var::scoresTable3, var::scoresTable4};
@@ -275,6 +279,10 @@ Front::Action Front::frame() {
   selectTop_ = splitPalette_ ? 1 : colourSelect_;
   midFrameCallback();
   selectBottom_ = colourSelect_;
+  // the other pair has come up without the cursor's asking (by itself, by a key, or on coming
+  // back from a table): the cursor goes to the same side of it. Not while a key is waiting.
+  if (const int pair = dsw(var::tablePair) == kPair34 ? 1 : 0; !tall() && key_ == 0 && view() == View::Banners && selected_ / 2 != pair)
+    selected_ = pair * 2 + selected_ % 2;
   return std::exchange(action_, {});
 }
 
@@ -831,6 +839,7 @@ void Front::optionText(int row, u16& words) {
     case 6: words = options_.originalPictures ? kOriginal : kRemaster; break;
     case 7: words = options_.originalSound ? kOriginal : kBalanced; break;
     case 8: words = options_.dotMatrixTop ? kTop : kBottom; break;
+    case 9: words = options_.classicPad ? kClassic : kShoulder; break;
     default:
       words = portableError_                              ? kError
               : portableLock_ == PortableLock::ReadOnly     ? kReadOnly
@@ -857,7 +866,8 @@ void Front::changeOption(int row) {
     case 7: options_.originalSound = !options_.originalSound; break;
     case 8: options_.dotMatrixTop = !options_.dotMatrixTop; break;
     // (not while it cannot be changed, or its last change is being shown to have failed)
-    case 9: if (portableLock_ == PortableLock::None && !portableError_) options_.portable = !options_.portable; break;
+    case 9: options_.classicPad = !options_.classicPad; break;
+    case 10: if (portableLock_ == PortableLock::None && !portableError_) options_.portable = !options_.portable; break;
     default: optionsDone_ = true; break;
   }
   options_.balls = ds(var::balls) ? 5 : 3;
@@ -970,6 +980,7 @@ Front::Task Front::turnOptions(int page) {
 
 /// cs:43f4: the options, in place of the banners.
 Front::Task Front::optionsMenu() {
+  inOptions_ = true;
   optionsShown_ = 0;
   if (portableError_) portableErrorShown_ = true;
   scrollerText_ = code::leftTextOptions;
@@ -1007,6 +1018,7 @@ Front::Task Front::optionsMenu() {
   text(0x0e, optionsPages_[static_cast<std::size_t>(optionsShown_)].data());
 
   co_await chooseOptions();
+  inOptions_ = false;
 
   scrollerText_ = code::leftTextMenu;
   co_await nextFrame();
@@ -1032,7 +1044,8 @@ Front::Task Front::optionsMenu() {
   if (options_.balls != saved_.balls || options_.angle != saved_.angle || options_.scrollSpeed != saved_.scrollSpeed ||
       options_.resolution != saved_.resolution || options_.noMusic != saved_.noMusic || options_.mono != saved_.mono ||
       options_.originalSound != saved_.originalSound || options_.originalPictures != saved_.originalPictures ||
-      options_.dotMatrixTop != saved_.dotMatrixTop || options_.portable != saved_.portable) {
+      options_.dotMatrixTop != saved_.dotMatrixTop || options_.classicPad != saved_.classicPad ||
+      options_.portable != saved_.portable) {
     saved_ = options_;
     action_.kind = Action::Kind::SaveOptions;
   }
@@ -1206,6 +1219,44 @@ Front::Task Front::main() {
 }
 
 // ---------------------------------------------------------------------------------------
+// the controller's cursor
+// ---------------------------------------------------------------------------------------
+Front::View Front::view() const {
+  if (inOptions_) return View::Options;
+  const bool settled = (start_ == 0 || start_ == kPage1) && shownWidth_ >= kWidth;
+  if (mode_ != Mode::Planar240 || !settled || (!tall() && showing_ != Showing::Banners) || !bannerTop_[0]) return View::Page;
+  return View::Banners;
+}
+
+void Front::moveCursor(int by) {
+  const int next = (selected_ + by + 4) % 4;
+  const bool otherPair = next / 2 != selected_ / 2;
+  selected_ = next;
+  // (on the usual screen two banners are shown: enter brings up the other two)
+  if (otherPair && !tall() && next / 2 != (const_cast<Front*>(this)->dsw(var::tablePair) == kPair34 ? 1 : 0)) key(Key::Enter, true);
+}
+
+void Front::drawCursor(u8* frame, HdFrame* hd) const {
+  constexpr int kLeft = 160, kAcross = 440, kDown = 95 * 2, kThick = 4;
+  int top = 0;
+  if (tall()) {
+    static constexpr int kBanner[4] = {12, 132, 252, 372};
+    top = kBanner[selected_] * 2;
+  } else {
+    if (selected_ / 2 != (const_cast<Front*>(this)->dsw(var::tablePair) == kPair34 ? 1 : 0)) return;  // not up yet
+    top = selected_ % 2 ? 135 * 2 : 10 * 2;
+  }
+  for (int y = 0; y < kDown; ++y) {
+    for (int x = 0; x < kAcross; ++x) {
+      if (x >= kThick && x < kAcross - kThick && y >= kThick && y < kDown - kThick) continue;
+      const auto at = static_cast<std::size_t>(top + y) * kWidth + static_cast<std::size_t>(kLeft + x);
+      frame[at] = kCursorColour;
+      if (hd) hd->map[at] = HdPixel{};
+    }
+  }
+}
+
+// ---------------------------------------------------------------------------------------
 // the screen
 // ---------------------------------------------------------------------------------------
 void Front::draw(u8* frame, Rgb* colours, HdFrame* hd) const {
@@ -1239,6 +1290,10 @@ void Front::draw(u8* frame, Rgb* colours, HdFrame* hd) const {
         colours[0x40 + t * 16 + i] = Rgb{part(0), part(1), part(2)};
       }
     }
+  }
+  if (cursor_ && view() == View::Banners) {
+    drawCursor(frame, hd);
+    colours[kCursorColour] = Rgb{static_cast<u8>(0xff * level_), static_cast<u8>(0xe0 * level_), static_cast<u8>(0x40 * level_)};
   }
 }
 

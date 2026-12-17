@@ -214,6 +214,8 @@ bool TableGame::startsGame(Key key) const {
   return engine_->CB(at::keysOn) != 0 && engine_->B(at::playersMayJoin) != 0 && engine_->CB(at::quitAsked) != kSet;
 }
 
+bool TableGame::askingQuit() const { return engine_->asksToQuit(); }
+
 bool TableGame::askingName() const { return engine_->W(at::task) == engine_->F(at::highScoreName); }
 
 void TableGame::key(Key key, bool down) {
@@ -505,7 +507,10 @@ void TableGame::draw(u8* frame, Rgb* colours, HdFrame* hd) const {
   view.lamps = lamps_;
   view.ballTrail = ballTrail;
   view.displayTop = dotMatrixTop;
-  screen_->draw(*engine_, frame, view, hd);
+  if (offeredLetter && askingName())
+    engine_->previewInitial(offeredLetter, [&] { screen_->draw(*engine_, frame, view, hd); });
+  else
+    screen_->draw(*engine_, frame, view, hd);
   screen_->colours(*engine_, colours, lamps_);
   if (engine_->exited()) {  // cs:4f3c: every colour by how bright the table still is
     const int level = std::max(leaving_, 0);

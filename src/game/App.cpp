@@ -319,6 +319,11 @@ bool App::init() {
     dotMatrixTop_ = saved && !saved->empty() && (*saved)[0] == '1';
   }
   {
+    const auto saved = file::readAll(saveDir_ / "pad.txt");
+    config_.options.classicPad = saved && !saved->empty() && (*saved)[0] == '1';
+    padMap_.layout = config_.options.classicPad ? PadLayout::Classic : PadLayout::Shoulders;
+  }
+  {
     const auto saved = file::readAll(saveDir_ / "trail.txt");
     ballTrail_ = options_.trail.value_or(!saved || saved->empty() || (*saved)[0] != '0');
     if (options_.trail) setBallTrail(*options_.trail);
@@ -508,6 +513,8 @@ void App::openIntro(int returningFrom) {
   intro_ = std::make_unique<encore::Front>(*prg, *mod, config_, returningFrom, portableLock_, portableError_);
   showLooks();
   intro_->setPanelStrip(panelStrip_[0], panelStrip_[1]);
+  intro_->showCursor(padCursor_);
+  if (returningFrom >= 0) intro_->setCursor(returningFrom);
   resizeFrame(encore::Front::kWidth, intro_->height(), 1.0);
   audio_.setSource([f = intro_.get()](float* out, int frames) { f->sound(out, frames); });
 }
@@ -682,6 +689,11 @@ void App::saveRecording() {
 /// itself), and fullscreen remembered for next time however it came about -- the key, or the
 /// system's own button on the title bar. True when the event was one of these.
 bool App::windowEvent(const SDL_Event& e) {
+  // (here so that a controller plugged in is opened whichever screen is up)
+  if (e.type == SDL_EVENT_GAMEPAD_ADDED) {
+    pads_.handle(e);
+    return true;
+  }
   if (e.type == SDL_EVENT_KEY_DOWN && !e.key.repeat &&
       (e.key.key == SDLK_F11 || (e.key.key == SDLK_F && (e.key.mod & SDL_KMOD_GUI)))) {
     window_.setFullscreen(!window_.fullscreen());
@@ -728,6 +740,12 @@ void App::handleKey(const SDL_Event& e) {
   const Key k = keyFor(e.key.key);
   if (k == Key::None) return;
   const bool down = e.type == SDL_EVENT_KEY_DOWN;
+  // the keyboard has the menu as it always was
+  if (down && intro_) intro_->showCursor(padCursor_ = false);
+  applyKey(k, down);
+}
+
+void App::applyKey(Key k, bool down) {
   if (table_ && replaying_) {
     // The recording plays the table; Escape stops it and goes back to the menu.
     if (down && k == Key::Escape) openIntro(tableIndex_);
@@ -736,6 +754,56 @@ void App::handleKey(const SDL_Event& e) {
   if (table_ && down && table_->startsGame(k)) newGame();
   if (table_) table_->key(k, down);
   else if (intro_) intro_->key(k, down);
+}
+
+PadContext App::padContext() const {
+  if (intro_) {
+    switch (intro_->view()) {
+      case encore::Front::View::Banners: return PadContext::Menu;
+      case encore::Front::View::Options: return PadContext::Options;
+      case encore::Front::View::Page: break;
+    }
+    return PadContext::MenuPage;
+  }
+  if (!table_ || replaying_) return PadContext::Table;
+  if (table_->askingOnline() || table_->askingQuit()) return PadContext::Question;
+  if (table_->askingName()) return PadContext::Name;
+  return table_->paused() ? PadContext::Paused : PadContext::Table;
+}
+
+void App::handlePad(const SDL_Event& e) {
+  for (const Gamepads::Press& p : pads_.handle(e)) {
+    applyPad(padMap_.setContext(padContext()));
+    applyPad(p.down ? padMap_.press(p.button) : padMap_.release(p.button));
+  }
+}
+
+void App::applyPad(const PadMap::Outputs& outputs) {
+  for (const PadOutput& o : outputs) {
+    if (o.kind != PadOutput::Kind::Command) {
+      applyKey(o.key, o.kind == PadOutput::Kind::KeyDown);
+      continue;
+    }
+    switch (o.command) {
+      case PadCommand::ToggleCrt: setCrt(!renderer_.crt()); break;
+      case PadCommand::ToggleArt:
+        if (renderer_.hasHdPictures()) setHd(!renderer_.hdEnabled());
+        break;
+      case PadCommand::CursorPrevious:
+      case PadCommand::CursorNext:
+      case PadCommand::Launch:
+        if (!intro_) break;
+        // (the first press only shows where the cursor is)
+        if (!intro_->cursorShown()) intro_->showCursor(padCursor_ = true);
+        else if (o.command == PadCommand::Launch)
+          intro_->key(static_cast<Key>(static_cast<int>(Key::F1) + intro_->cursorTable()), true);
+        else intro_->moveCursor(o.command == PadCommand::CursorNext ? 1 : -1);
+        break;
+      case PadCommand::QuitHeld: quitHeld_ = std::chrono::steady_clock::now(); break;
+      case PadCommand::QuitReleased: quitHeld_.reset(); break;
+      case PadCommand::Letter: break;  // (drawn from padMap_.letter())
+    }
+  }
 }
 
 void App::update(double dt) {
@@ -761,6 +829,11 @@ void App::update(double dt) {
           if (config_.options.originalSound == balancedSound_) setBalancedSound(!config_.options.originalSound);
           if (config_.options.originalPictures == renderer_.hdEnabled()) setHd(!config_.options.originalPictures);
           if (config_.options.dotMatrixTop != dotMatrixTop_) setDotMatrixTop(config_.options.dotMatrixTop);
+          if (config_.options.classicPad != (padMap_.layout == PadLayout::Classic)) {
+            padMap_.layout = config_.options.classicPad ? PadLayout::Classic : PadLayout::Shoulders;
+            const char pad = config_.options.classicPad ? '1' : '0';
+            file::writeAll(saveDir_ / "pad.txt", ByteView(reinterpret_cast<const u8*>(&pad), 1));
+          }
           // (last: everything above is saved where the things are now, and goes with them)
           if (wantPortable != portable_) movePortable(wantPortable);
           break;
@@ -826,7 +899,16 @@ bool App::askYesNo(std::span<const std::string_view> lines) {
     SDL_Event event;
     while (SDL_PollEvent(&event)) {
       if (event.type == SDL_EVENT_QUIT) return false;
-      if (windowEvent(event) || event.type != SDL_EVENT_KEY_DOWN) continue;
+      if (windowEvent(event)) continue;
+      for (const Gamepads::Press& p : pads_.handle(event)) {
+        if (!p.down) continue;
+        if (p.button == PadButton::A || p.button == PadButton::Start) return yes;
+        if (p.button == PadButton::B || p.button == PadButton::Back) return false;
+        if (p.button == PadButton::Left || p.button == PadButton::Right || p.button == PadButton::Up ||
+            p.button == PadButton::Down)
+          yes = !yes;
+      }
+      if (event.type != SDL_EVENT_KEY_DOWN) continue;
       switch (event.key.key) {
         case SDLK_LEFT: case SDLK_RIGHT: case SDLK_UP: case SDLK_DOWN: case SDLK_TAB: yes = !yes; break;
         case SDLK_Y: return true;
@@ -984,6 +1066,8 @@ bool App::offerArt() {
       if (event.type == SDL_EVENT_QUIT) closed = true;
       if (windowEvent(event)) continue;
       if (event.type == SDL_EVENT_KEY_DOWN && event.key.key == SDLK_ESCAPE) progress.cancel = true;
+      for (const Gamepads::Press& p : pads_.handle(event))
+        if (p.down && (p.button == PadButton::B || p.button == PadButton::Back)) progress.cancel = true;
       if (closed) progress.cancel = true;
     }
     const double seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - began).count();
@@ -1052,6 +1136,8 @@ void App::render() {
   if (table_) {
     table_->ballTrail = ballTrail_;
     table_->dotMatrixTop = dotMatrixTop_;
+    const bool blink = (SDL_GetTicks() / 300) % 2 == 0;
+    table_->offeredLetter = padMap_.context() == PadContext::Name ? (blink ? padMap_.letter() : u8{' '}) : u8{0};
     table_->draw(frame_.data(), colors.data(), hd);
   }
   else if (intro_)
@@ -1101,6 +1187,12 @@ int App::run() {
         if (e.type == SDL_EVENT_WINDOW_MOUSE_LEAVE || e.type == SDL_EVENT_WINDOW_FOCUS_LOST) window_.hidePointer(false);
         if (e.type == SDL_EVENT_DROP_FILE && e.drop.data) openReplay(e.drop.data);
         handleKey(e);
+        handlePad(e);
+      }
+      applyPad(padMap_.setContext(padContext()));
+      if (quitHeld_ && intro_ && std::chrono::steady_clock::now() - *quitHeld_ >= std::chrono::seconds(1)) {
+        quitHeld_.reset();
+        intro_->key(Key::Escape, true);
       }
       const auto nowT = clock::now();
       // Filming, every drawn frame is one of the game's, however long it takes; and what comes
@@ -1142,6 +1234,7 @@ int App::run() {
     systemKeys(false);
     reportError(e.what());
     audio_.close();
+    pads_.close();
     SDL_Quit();
     return 1;
   }
@@ -1149,6 +1242,7 @@ int App::run() {
   systemKeys(false);
   audio_.setSource({});
   audio_.close();
+  pads_.close();
   SDL_Quit();
   return 0;
 }

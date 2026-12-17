@@ -2,6 +2,7 @@
 // The engine the four tables share, written again routine by routine from Party Land's
 // program (docs/own-engine.md). A comment "cs:1234" is where the routine is in TABLE1.PRG.
 #include <array>
+#include <functional>
 #include <optional>
 #include <random>
 #include <string_view>
@@ -369,6 +370,9 @@ class Engine : public Program {
   /// spaces, and \ and ] for brackets. What the display showed is not kept: for while the
   /// game is paused, which keeps it and puts it back.
   void write(std::string_view text);
+  /// The best score's line with `letter` in the next initial's place, for as long as `draw`
+  /// runs, and then everything as it was: the table itself never has it until it is typed.
+  void previewInitial(u8 letter, const std::function<void()>& draw);
   /// Where the ball was after each of its last steps (there are four to a frame), the newest
   /// last: in 1024ths of a dot.
   struct Step {
