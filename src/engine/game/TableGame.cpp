@@ -214,7 +214,10 @@ bool TableGame::startsGame(Key key) const {
   return engine_->CB(at::keysOn) != 0 && engine_->B(at::playersMayJoin) != 0 && engine_->CB(at::quitAsked) != kSet;
 }
 
-bool TableGame::askingQuit() const { return engine_->asksToQuit(); }
+bool TableGame::askingQuit() const {
+  // in a game it is the pause that asks; on a waiting table, the table's own script (cs:3196)
+  return engine_->asksToQuit() || engine_->CB(at::quitAsked) == kSet;
+}
 
 bool TableGame::askingName() const { return engine_->W(at::task) == engine_->F(at::highScoreName); }
 
