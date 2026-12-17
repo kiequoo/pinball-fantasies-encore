@@ -1,4 +1,5 @@
 // Pure-logic tests that need no game files.
+#include "gfx/Layout.h"
 #include "Test.h"
 
 #include <cstdint>
@@ -222,4 +223,24 @@ TEST(the_log_file_has_every_line_including_those_before_it) {
   const std::string expected = "[info ] before the file\n[warn ] in the file\n[error] while it moves\n";
   CHECK(kept.size() >= expected.size() && kept.compare(kept.size() - expected.size(), expected.size(), expected) == 0);
   std::filesystem::remove_all(dir, ec);
+}
+
+// The display turned beside the table: the table gets the window's height, the display the
+// same length, and a window where that would shrink the table keeps it below (gfx/Layout.h).
+TEST(the_display_stands_beside_the_table_where_it_fits) {
+  const double full = (4.0 / 3.0) / (320.0 / 350), normal = 1.0;
+  CHECK(sidewaysFits(1920, 1080, 320, 576, 609, full, 33, 2));
+  CHECK(sidewaysFits(1600, 1200, 320, 576, 609, full, 33, 2));
+  CHECK(!sidewaysFits(1080, 1920, 320, 576, 609, full, 33, 2));
+  CHECK(sidewaysFits(1920, 1200, 320, 240, 240, normal, 33, 2));
+  CHECK(!sidewaysFits(1600, 1200, 320, 240, 240, normal, 33, 2));
+
+  const SideLayout l = sideLayout(320, 576 + 33, full, 33, 2);
+  CHECK(l.tableRows == 576 && l.displayFirst == 578 && l.displayRows == 31);
+  for (const bool left : {false, true}) {
+    const SideRects r = sideRects(l, left, 1920, 1080);
+    CHECK(r.table.h == 1080 && r.display.h == 1080);
+    CHECK(left ? r.display.x + r.display.w <= r.table.x : r.table.x + r.table.w <= r.display.x);
+    CHECK(r.table.x >= 0 && r.display.x >= 0 && r.table.x + r.table.w <= 1920 && r.display.x + r.display.w <= 1920);
+  }
 }

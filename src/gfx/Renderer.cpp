@@ -4,6 +4,7 @@
 #include <cmath>
 
 #include "core/Log.h"
+#include "gfx/Layout.h"
 
 namespace encore {
 
@@ -273,10 +274,22 @@ void Renderer::draw(const Framebuffer& frame, int windowWidth, int windowHeight,
   glBindTexture(GL_TEXTURE_2D, indexTex_);
   glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
   glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, frameW_, frameH_, GL_RED_INTEGER, GL_UNSIGNED_BYTE, frame.data());
+  const bool sideways = displayRows_ > 0 && (place_ == DotMatrix::Left || place_ == DotMatrix::Right);
   const double targetAspect = (frameW_ * pixelAspect_) / frameH_;
   int vw = windowWidth, vh = static_cast<int>(std::lround(windowWidth / targetAspect));
   if (vh > windowHeight) { vh = windowHeight; vw = static_cast<int>(std::lround(windowHeight * targetAspect)); }
   viewport_ = {(windowWidth - vw) / 2, (windowHeight - vh) / 2, vw, vh};
+  // Turned: the table's rows and the display's each have a rectangle of their own, and the
+  // whole frame's size at the table's scale is (vw, vh), which the scene is drawn to.
+  SideLayout side;
+  SideRects rects;
+  if (sideways) {
+    side = sideLayout(frameW_, frameH_, pixelAspect_, displayRows_, displayGap_);
+    rects = sideRects(side, place_ == DotMatrix::Left, windowWidth, windowHeight);
+    viewport_ = rects.table;
+    vw = rects.table.w;
+    vh = static_cast<int>(std::lround(static_cast<double>(rects.table.h) * frameH_ / side.tableRows));
+  }
 
   // Pass 1: palette lookup into the scene texture: native resolution, or the window's when
   // replacement pictures are drawn into it (pass 1b).
@@ -289,11 +302,12 @@ void Renderer::draw(const Framebuffer& frame, int windowWidth, int windowHeight,
   glUniform1i(palettePass_.uniform("uIndices"), 0);
   glUniform1i(palettePass_.uniform("uPalette"), 1);
   // (the dots are drawn by the first pass that is at the screen's resolution: this one with the
-  // replacement pictures, the last one without them)
-  const int displayTop = displayRows_ <= 0 ? -1 : displayAtTop_ ? 0 : frameH_ - displayRows_;
+  // replacement pictures, the last one without them. Turned, the display is drawn at its own
+  // size, so its dots are the last pass's; the CRT look has none of its own, and keeps these)
+  const int displayTop = displayRows_ <= 0 ? -1 : place_ == DotMatrix::Top ? 0 : frameH_ - displayRows_;
   glUniform1i(palettePass_.uniform("uDisplayTop"), displayTop);
   glUniform1i(palettePass_.uniform("uDisplayRows"), displayRows_);
-  glUniform1i(palettePass_.uniform("uDots"), withHd ? 1 : 0);
+  glUniform1i(palettePass_.uniform("uDots"), withHd && (!sideways || crt_) ? 1 : 0);
   glDrawArrays(GL_TRIANGLES, 0, 3);
   if (withHd) {
     drawHd(*hd);
@@ -313,27 +327,40 @@ void Renderer::draw(const Framebuffer& frame, int windowWidth, int windowHeight,
       crt_ = false;
     }
   }
-  if (crt_) {
-    crtPass_.use();
-    glActiveTexture(GL_TEXTURE0);
-    glBindTexture(GL_TEXTURE_2D, scene.tex);
-    glUniform1i(crtPass_.uniform("uScene"), 0);
-    glUniform2f(crtPass_.uniform("uSceneSize"), static_cast<float>(scene.w), static_cast<float>(scene.h));
-    glDrawArrays(GL_TRIANGLES, 0, 3);
-    glBindVertexArray(0);
-    return;
-  }
-  postPass_.use();
+  ShaderProgram& pass = crt_ ? crtPass_ : postPass_;
+  pass.use();
   glActiveTexture(GL_TEXTURE0);
   glBindTexture(GL_TEXTURE_2D, scene.tex);
-  glUniform1i(postPass_.uniform("uScene"), 0);
-  glUniform2f(postPass_.uniform("uSceneSize"), static_cast<float>(scene.w), static_cast<float>(scene.h));
-  glUniform2f(postPass_.uniform("uOutputSize"), static_cast<float>(vw), static_cast<float>(vh));
-  glUniform1f(postPass_.uniform("uFilter"), smoothEdges_ ? 1.0f : 0.0f);
-  glUniform1i(postPass_.uniform("uDisplayTop"), displayTop);
-  glUniform1i(postPass_.uniform("uDisplayRows"), displayRows_);
-  glUniform1i(postPass_.uniform("uDots"), withHd ? 0 : 1);
-  glDrawArrays(GL_TRIANGLES, 0, 3);
+  glUniform1i(pass.uniform("uScene"), 0);
+  glUniform2f(pass.uniform("uSceneSize"), static_cast<float>(scene.w), static_cast<float>(scene.h));
+  if (!crt_) {
+    glUniform2f(pass.uniform("uFrameSize"), static_cast<float>(frameW_), static_cast<float>(frameH_));
+    glUniform2f(pass.uniform("uOutputSize"), static_cast<float>(vw), static_cast<float>(vh));
+    glUniform1f(pass.uniform("uFilter"), smoothEdges_ ? 1.0f : 0.0f);
+    glUniform1i(pass.uniform("uDisplayTop"), displayTop);
+    glUniform1i(pass.uniform("uDisplayRows"), displayRows_);
+    glUniform1i(pass.uniform("uDots"), withHd && !sideways ? 0 : 1);
+  }
+  // Which part of the scene a rectangle shows, and which way round: the scene's place (u, v,
+  // bottom up) is o + x * across + y * up, for x and y from the rectangle's bottom left.
+  const auto show = [&](const Rect& r, float ox, float oy, float xu, float xv, float yu, float yv) {
+    glViewport(r.x, r.y, r.w, r.h);
+    glUniform2f(pass.uniform("uSrcOrigin"), ox, oy);
+    glUniform2f(pass.uniform("uSrcAcross"), xu, xv);
+    glUniform2f(pass.uniform("uSrcUp"), yu, yv);
+    glDrawArrays(GL_TRIANGLES, 0, 3);
+  };
+  if (!sideways) {
+    show(viewport_, 0, 0, 1, 0, 0, 1);
+  } else {
+    const float table = static_cast<float>(side.tableRows) / static_cast<float>(frameH_);
+    const float dots = static_cast<float>(side.displayRows) / static_cast<float>(frameH_);
+    show(rects.table, 0, 1 - table, 1, 0, 0, table);
+    // (the display's rows are the scene's lowest; left of the table it reads upwards, its
+    // tops to the left; right of it downwards, its tops to the right)
+    if (place_ == DotMatrix::Left) show(rects.display, 0, dots, 0, -dots, 1, 0);
+    else show(rects.display, 1, 0, 0, dots, -1, 0);
+  }
   glBindVertexArray(0);
 }
 

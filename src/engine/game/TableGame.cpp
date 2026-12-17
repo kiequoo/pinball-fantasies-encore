@@ -303,7 +303,8 @@ void TableGame::pausedKey(Key key) {
 
 int TableGame::screenHeight() const {
   return wholeTable() ? TableData::kHeight + TableScreen::kDisplayRows
-                      : TableScreen::height(options_.resolution == Resolution::High);
+                      : TableScreen::height(options_.resolution == Resolution::High) +
+                            (displaySideways ? TableScreen::kDisplayRows : 0);
 }
 
 int TableGame::viewRows() const { return screenHeight() - TableScreen::kDisplayRows; }

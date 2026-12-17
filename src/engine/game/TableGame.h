@@ -111,6 +111,9 @@ class TableGame {
   Cutout ballPicture() const { return screen_ ? screen_->ballPicture(*engine_) : Cutout{}; }
   bool ballTrail = true;
   bool dotMatrixTop = false;  ///< the display above the table (the viewer's choice, not the game's)
+  /// The display turned and stood beside the table (the viewer's too): a scrolling screen then
+  /// shows that many more rows of the table, its display still in the frame's last rows.
+  bool displaySideways = false;
   /// Says something on the display, as the pause's options do when one is changed.
   void say(std::string_view text);
   /// The lamps as the game has them (0), all lit (1) or all out (2): for looking at the artwork.

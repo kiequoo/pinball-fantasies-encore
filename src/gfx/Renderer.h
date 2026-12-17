@@ -27,9 +27,13 @@ class Renderer {
   void setSmoothEdges(bool on) { smoothEdges_ = on; }
   /// How many of the frame's rows are a table's dot display, its last or its first, drawn as
   /// round dots at the screen's resolution (palette.frag, post.frag); 0 for a screen without one.
-  void setDisplay(int rows, bool atTop) {
+  /// `gap`: how many of them, the first, are black. `place` Left or Right turns the display, the
+  /// frame's last rows then, and stands it beside the rest (Layout.h); Top and Bottom say
+  /// whether it is the frame's first rows or its last.
+  void setDisplay(int rows, int gap, DotMatrix place) {
     displayRows_ = rows;
-    displayAtTop_ = atTop;
+    displayGap_ = gap;
+    place_ = place;
   }
   /// Presents the picture through the CRT-Lottes shader (shaders/crt-lottes.frag).
   void setCrt(bool on) { crt_ = on; }
@@ -80,7 +84,8 @@ class Renderer {
   double pixelAspect_ = 1.0;
   bool smoothEdges_ = true;
   int displayRows_ = 0;
-  bool displayAtTop_ = false;
+  int displayGap_ = 0;
+  DotMatrix place_ = DotMatrix::Bottom;
   Rect viewport_;
   ShaderProgram palettePass_;
   ShaderProgram postPass_;
