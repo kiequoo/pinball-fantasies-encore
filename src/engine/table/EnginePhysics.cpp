@@ -63,6 +63,7 @@ void Engine::physicsSteps() {
       W(at::spin) = (spin & 1) ? static_cast<u16>(-spin) : spin;
     }
     spinDue_ = false;
+    if (beforeProbe) beforeProbe();
     if (probeBall()) bounce();
     nudgeAndFlippers();
     integrate();

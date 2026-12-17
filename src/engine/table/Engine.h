@@ -2,6 +2,7 @@
 // The engine the four tables share, written again routine by routine from Party Land's
 // program (docs/own-engine.md). A comment "cs:1234" is where the routine is in TABLE1.PRG.
 #include <array>
+#include <functional>
 #include <optional>
 #include <random>
 #include <string_view>
@@ -391,6 +392,12 @@ class Engine : public Program {
   std::array<std::vector<u8>, 4u>& videoMemory() { return video_; }
 
   /// The video card's colours as the table has set them: 256 of red, green, blue, 0-63.
+  /// Run before each of the ball's sub-steps, where set: for walls that come and go (engine/dreams).
+  std::function<void()> beforeProbe;
+  /// Every stretch of the table on slope 0: for masks put in after the program's own (engine/dreams).
+  void flattenSlopes() {
+    for (auto& out : slopes_) std::fill(out.begin(), out.end(), u8{0});
+  }
   const std::array<u8, 768>& colours() const { return dac_; }
   std::array<u8, 768>& colours() { return dac_; }
 

@@ -206,7 +206,7 @@ add_executable(encore-play tools/play.cpp)
 target_link_libraries(encore-play PRIVATE encore_engine)
 
 # The engine (docs/own-engine.md).
-file(GLOB ENCORE_ENGINE_SOURCES CONFIGURE_DEPENDS src/engine/audio/*.cpp src/engine/data/*.cpp src/engine/sim/*.cpp src/engine/game/*.cpp src/engine/table/*.cpp src/engine/view/*.cpp)
+file(GLOB ENCORE_ENGINE_SOURCES CONFIGURE_DEPENDS src/engine/audio/*.cpp src/engine/data/*.cpp src/engine/dreams/*.cpp src/engine/sim/*.cpp src/engine/game/*.cpp src/engine/table/*.cpp src/engine/view/*.cpp)
 add_library(encore_engine STATIC ${ENCORE_ENGINE_SOURCES})
 target_link_libraries(encore_engine PUBLIC encore_core)
 file(GLOB ENCORE_ENGINE_TESTS CONFIGURE_DEPENDS tests/engine/*.cpp)

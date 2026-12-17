@@ -1,3 +1,4 @@
+#include "engine/dreams/DreamsSpike.h"
 #include "engine/game/TableGame.h"
 
 #include <algorithm>
@@ -127,6 +128,13 @@ TableGame::TableGame(ByteView prg, ByteView module, int table, const Setup& setu
   engine_->wholeGains = true;
   engine_->amended = true;
   engine_->seedChance(setup.seed);
+  if (setup.dreams) {
+    setup.dreams->lay(*engine_);
+    if (screen_) {
+      screen_->replacePlayfield(setup.dreams->picture());
+      screen_->bats = setup.dreams->bats();
+    }
+  }
   if (screen_) screen_->attach(*engine_);
 
   Engine::Options o;
@@ -142,6 +150,7 @@ TableGame::TableGame(ByteView prg, ByteView module, int table, const Setup& setu
   o.mono = options_.mono;
   const auto best = packed(setup.highScores);
   engine_->start(o, best);
+  if (setup.dreams) setup.dreams->colour(*engine_);
   if (options_.angle == Angle::Higher) engine_->setAngle(angles::higher);
   // what the table this one's game was started on had that the game would not be the same without
   const Recording::Carry& carry = setup.carry;

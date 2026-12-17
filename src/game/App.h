@@ -10,6 +10,7 @@
 #include <span>
 #include <vector>
 
+#include "engine/dreams/DreamsSpike.h"
 #include "data/GameFiles.h"
 #include "game/Art.h"
 #include "game/Release.h"
@@ -30,6 +31,9 @@ namespace encore {
 
 struct AppOptions {
   std::optional<std::filesystem::path> dataDir;
+  /// A developer's trial: Pinball Dreams' Ignition laid over the first table, read from this
+  /// folder (engine/dreams/DreamsSpike.h). Nothing of a game on it is kept or sent.
+  std::optional<std::filesystem::path> dreamsSpike;
   int table = 0;           ///< open a table directly (1..4), or 0 to start with the intro
   bool fullscreen = false;
   bool skipIntro = false;
@@ -129,6 +133,7 @@ class App {
   bool portableError_ = false; ///< the last change of it failed, which the options are yet to show
   std::unique_ptr<encore::Front> intro_;
   std::unique_ptr<encore::TableGame> table_;
+  std::optional<encore::DreamsSpike> dreams_;
   int tableIndex_ = 0;  ///< which table is open
   struct Stats {
     double update = 0, draw = 0, wait = 0, worst = 0, seconds = 0;

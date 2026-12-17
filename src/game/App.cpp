@@ -332,7 +332,11 @@ bool App::init() {
   sender_ = std::make_unique<ScoreSender>(saveDir_);
   sender_->send();
 
-  if (!options_.replays.empty() && openReplay(options_.replays[0])) {
+  if (options_.dreamsSpike) {
+    dreams_ = encore::DreamsSpike::load(*options_.dreamsSpike);
+    renderer_.setHdEnabled(false);  // (the redrawn pictures are Party Land's)
+    openTable(0);
+  } else if (!options_.replays.empty() && openReplay(options_.replays[0])) {
     nextReplay_ = 1;
   } else if (options_.table >= 1 && options_.table <= 4) {
     openTable(options_.table - 1);
@@ -568,6 +572,7 @@ void App::openTable(int index, const encore::Recording* recording) {
     setup.highScores = config_.highScores[static_cast<std::size_t>(index)];
     setup.seed = static_cast<u64>(std::chrono::steady_clock::now().time_since_epoch().count());
   }
+  if (dreams_ && index == 0 && !recording) setup.dreams = &*dreams_;
   table_ = std::make_unique<encore::TableGame>(tablePrg_, tableMod_, index, setup);
   showLooks();
   if (recording) table_->playBack(recording);
@@ -679,6 +684,7 @@ void App::newGame() {
   }
   setup.seed = static_cast<u64>(std::chrono::steady_clock::now().time_since_epoch().count());
   audio_.setSource({});
+  if (dreams_ && index == 0) setup.dreams = &*dreams_;
   table_ = std::make_unique<encore::TableGame>(tablePrg_, tableMod_, index, setup);
   showLooks();
   audio_.setSource([t = table_.get()](float* out, int frames) { t->sound(out, frames); });
@@ -816,7 +822,8 @@ void App::update(double dt) {
         if ((replayFrame_ >= replay_->frames || filmed) && recordingOver()) return;
       }
       if (!sound_) table_->noSound();
-      if (!recordingSaved_ && !table_->recording().games.empty()) {
+      const bool trial = dreams_ && tableIndex_ == 0;  // a Dreams trial: nothing of it is kept
+      if (!trial && !recordingSaved_ && !table_->recording().games.empty()) {
         saveRecording();
         recordingSaved_ = true;
       }
@@ -827,7 +834,7 @@ void App::update(double dt) {
         showLooks();  // (the table's copy is from when it opened)
         Config::saveOptions(saveDir_, config_.options);
       }
-      if (table_->highScoresChanged() && !fromReplay_) {
+      if (table_->highScoresChanged() && !fromReplay_ && !trial) {
         config_.highScores[static_cast<std::size_t>(index)] = table_->highScores();
         Config::saveHighScores(saveDir_, index, table_->highScores());
       }
