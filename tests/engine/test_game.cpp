@@ -375,6 +375,26 @@ TEST(the_display_beside_the_table_shows_more_of_it) {
   CHECK(again && again->options.resolution == Resolution::Normal);
 }
 
+// The turned display is left dark while it would only say the score, never while paused, whose
+// words are the game's own.
+TEST(the_display_says_when_it_shows_only_the_score) {
+  if (!haveData()) return;
+  TableGame game(read("TABLE1.PRG"), read("TABLE1.MOD"), 0, {});
+  auto run = [&](int frames) {
+    for (int f = 0; f < frames; ++f) game.frame(), game.noSound();
+  };
+  auto tap = [&](Key k) { game.key(k, true), run(2), game.key(k, false); };
+  run(400);
+  CHECK(!game.displayOnlyScore());  // the attract's scrolling
+  tap(Key::Enter);
+  bool only = false;
+  for (int f = 0; f < 1200 && !only; ++f) run(1), only = game.displayOnlyScore();
+  CHECK(only);
+  tap(Key::P);
+  run(30);
+  CHECK(game.paused() && !game.displayOnlyScore());
+}
+
 // Leaving a table from the pause is not a cut: its picture fades away over 128 frames, as
 // the original's does, and only then is the table left.
 TEST(a_table_left_fades_out) {

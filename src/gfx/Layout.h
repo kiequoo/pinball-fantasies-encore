@@ -1,64 +1,50 @@
 #pragma once
-// Where a table's picture goes in the window, the dot display under it (or over it) as the frame
-// has it, or turned on its side and stood beside the table.
+// Where a table's picture goes in the window with the dot boards beside it (DotBoard.h).
 #include <algorithm>
 #include <cmath>
 
 #include "core/Types.h"
+#include "gfx/DotBoard.h"
 
 namespace encore {
 
-/// The display turned on its side: the table's rows and the display's, and the size of each in
-/// frame rows' heights (one unit), so that one scale puts both in the window.
-struct SideLayout {
-  int tableRows = 0;      ///< the frame's rows that are the table's, from the top
-  int displayFirst = 0;   ///< the display's first row with dots, and how many it has from there
-  int displayRows = 0;
-  double tableWidth = 0;  ///< the table's width; its height is tableRows
-  double thickness = 0;   ///< the turned display's width; its height is the table's
-  double pad = 0;         ///< black on each side of it
-};
-
-/// `displayRows`: how many of the frame's last rows are the display, `gap` of them black.
-inline SideLayout sideLayout(int frameW, int frameH, double pixelAspect, int displayRows, int gap) {
-  SideLayout l;
-  l.tableRows = frameH - displayRows;
-  l.displayFirst = l.tableRows + gap;
-  l.displayRows = displayRows - gap;
-  l.tableWidth = frameW * pixelAspect;
-  // (the frame's width, as the table's height is long, and as thick as that leaves its rows)
-  const double row = l.tableRows / l.tableWidth;
-  l.thickness = l.displayRows * row;
-  l.pad = row;
-  return l;
+/// The width of a table `tableRows` of the frame's rows high, as tall as the window.
+inline int tableWidth(int frameW, int tableRows, double pixelAspect, int windowH) {
+  return static_cast<int>(std::lround(frameW * pixelAspect * windowH / tableRows));
 }
 
-/// Whether the display stood beside the table leaves the table no smaller than it is with the
-/// display under it. `tableRows` rows of table beside a turned display, against a frame of
-/// `stackedRows` with the two stacked (a scrolling screen shows more table beside than over).
-inline bool sidewaysFits(int windowW, int windowH, int frameW, int tableRows, int stackedRows, double pixelAspect,
-                         int displayRows, int gap) {
+/// Whether there is room beside the table, as tall as the window and in its middle, for the
+/// boards: on each side the turned display's width, the display as long as the window is high.
+inline bool boardsFit(int windowW, int windowH, int frameW, int tableRows, double pixelAspect) {
   if (windowW <= 0 || windowH <= 0) return false;
-  const SideLayout l = sideLayout(frameW, tableRows + displayRows, pixelAspect, displayRows, gap);
-  const double beside = std::min(windowW / (l.tableWidth + l.thickness + 2 * l.pad), windowH / static_cast<double>(tableRows));
-  const double stacked = std::min(windowW / l.tableWidth, windowH / static_cast<double>(stackedRows));
-  return beside >= stacked * 0.999;
+  const int side = (windowW - tableWidth(frameW, tableRows, pixelAspect, windowH)) / 2;
+  return side * kTurnedHigh >= windowH * kTurnedWide;
 }
 
-/// The two rectangles in the window's pixels, (0, 0) at its bottom left.
-struct SideRects {
-  Rect table, display;
+/// The three rectangles in the window's pixels, (0, 0) at its bottom left.
+struct BesideRects {
+  Rect table, display, numbers;
 };
 
-inline SideRects sideRects(const SideLayout& l, bool left, int windowW, int windowH) {
-  const double column = l.thickness + 2 * l.pad;
-  const double s = std::min(windowW / (l.tableWidth + column), windowH / static_cast<double>(l.tableRows));
-  const auto px = [&](double v) { return static_cast<int>(std::lround(v * s)); };
-  const int tableW = px(l.tableWidth), h = std::min(px(l.tableRows), windowH), columnW = px(column);
-  const int x = std::max((windowW - tableW - columnW) / 2, 0), y = (windowH - h) / 2;
-  SideRects r;
-  r.table = {left ? x + columnW : x, y, tableW, h};
-  r.display = {(left ? x : x + tableW) + px(l.pad), y, px(l.thickness), h};
+/// `numbersRows`: the numbers board's height in dots.
+inline BesideRects besideRects(int frameW, int tableRows, double pixelAspect, int numbersRows, bool displayLeft,
+                               int windowW, int windowH) {
+  const int tableW = std::min(tableWidth(frameW, tableRows, pixelAspect, windowH), windowW);
+  const int side = (windowW - tableW) / 2;
+  BesideRects r;
+  r.table = {side, 0, tableW, windowH};
+  const int left = 0, right = side + tableW;
+  // The display the window's height long; the numbers as large as their side allows, though
+  // no dot of theirs more than twice one of the display's. Each in the middle of its side.
+  const double turned = std::min(static_cast<double>(windowH) / kTurnedHigh, static_cast<double>(side) / kTurnedWide);
+  const double dot = std::max(std::min({side * 0.94 / kNumbersWide, static_cast<double>(windowH) / std::max(numbersRows, 1),
+                                        turned * 2}), 0.0);
+  const auto place = [&](int x, double cell, int wide, int high) {
+    const int w = static_cast<int>(cell * wide), h = static_cast<int>(cell * high);
+    return Rect{x + (side - w) / 2, (windowH - h) / 2, w, h};
+  };
+  r.display = place(displayLeft ? left : right, turned, kTurnedWide, kTurnedHigh);
+  r.numbers = place(displayLeft ? right : left, dot, kNumbersWide, numbersRows);
   return r;
 }
 

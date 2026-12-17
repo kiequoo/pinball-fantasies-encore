@@ -488,21 +488,18 @@ void App::setDotMatrix(DotMatrix place) {
   showLooks();
 }
 
-/// Where it goes in this window: beside the table only where that leaves the table no smaller
-/// than under it (a tall or narrow window draws it below). Tells the table too, whose
-/// scrolling screens show more rows of it with the display beside them.
+/// Where it goes in this window: beside the table only where there is room on both its sides
+/// with the table as tall as the window (a narrower window draws it below). Tells the table
+/// too, whose scrolling screens show more rows of it with the display gone from under it.
 DotMatrix App::placeDotMatrix() {
   DotMatrix place = dotMatrix_;
   table_->displaySideways = false;
   if (place == DotMatrix::Left || place == DotMatrix::Right) {
-    constexpr int kRows = encore::TableScreen::kDisplayRows;
-    const int stacked = table_->screenHeight();  // (as it is with the display under it)
     table_->displaySideways = true;
-    const int tableRows = table_->viewRows();
     int w = 0, h = 0;
     window_.drawableSize(w, h);
     const double aspect = options_.squarePixels ? 1.0 : tablePixelAspect(*table_);
-    if (!sidewaysFits(w, h, 320, tableRows, stacked, aspect, kRows, encore::TableScreen::kDisplayGap)) {
+    if (!boardsFit(w, h, 320, table_->viewRows(), aspect)) {
       table_->displaySideways = false;
       place = DotMatrix::Bottom;
     }
@@ -541,7 +538,7 @@ void App::setBallTrail(bool on) {
 void App::resizeFrame(int width, int height, double pixelAspect, int displayRows, DotMatrix place) {
   if (frame_.width() != width || frame_.height() != height) frame_ = Framebuffer(width, height);
   renderer_.setPixelAspect(options_.squarePixels ? 1.0 : pixelAspect);
-  renderer_.setDisplay(displayRows, encore::TableScreen::kDisplayGap, place);
+  renderer_.setDisplay(displayRows, place);
 }
 
 void App::openIntro(int returningFrom) {
@@ -1192,6 +1189,20 @@ bool App::offerRelease() {
   return false;
 }
 
+/// The boards beside the table: the display's dots out of the frame as it has just been drawn,
+/// turned, and the game's own numbers.
+void App::setBoards(const std::array<Rgb, 256>& colours) {
+  std::vector<Rgb> display;
+  display.reserve(encore::DotBoard::kDisplayWide * encore::DotBoard::kDisplayHigh);
+  const int first = frame_.height() - encore::TableScreen::kDisplayRows + encore::TableScreen::kDisplayGap;
+  // (dark while it would only say the score, which the board opposite has)
+  for (int y = 0; y < encore::DotBoard::kDisplayHigh && !table_->displayOnlyScore(); ++y)
+    for (int x = 0; x < encore::DotBoard::kDisplayWide; ++x) display.push_back(colours[frame_.row(first + y * 2)[x * 2]]);
+  const Rgb unlit = colours[table_->unlitDot()];
+  renderer_.setBoards(encore::turnedBoard(display, dotMatrix_ == DotMatrix::Left, unlit),
+                      encore::numbersBoard(table_->boardGame(), colours[table_->litDot()], unlit));
+}
+
 void App::render() {
   std::array<Rgb, 256> colors{};
   // Only when the replacements will really be drawn: the table leaves the flippers out of the
@@ -1212,6 +1223,7 @@ void App::render() {
     const bool blink = (SDL_GetTicks() / 300) % 2 == 0;
     table_->offeredLetter = padMap_.context() == PadContext::Name ? (blink ? padMap_.letter() : u8{' '}) : u8{0};
     table_->draw(frame_.data(), colors.data(), hd);
+    if (table_->displaySideways) setBoards(colors);
   }
   else if (intro_)
     intro_->draw(frame_.data(), colors.data(), hd);

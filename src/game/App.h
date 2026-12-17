@@ -109,6 +109,7 @@ class App {
   void setDotMatrix(DotMatrix place);
   DotMatrix placeDotMatrix();
   void resizeTableFrame();
+  void setBoards(const std::array<Rgb, 256>& colours);
   void systemKeys(bool off);
   /// PORTABLE changed in the options: the game's things moved to the program's folder, or back.
   void movePortable(bool on);

@@ -13,6 +13,7 @@
 #include <string>
 #include <vector>
 
+#include "gfx/DotBoard.h"
 #include "core/Keys.h"
 #include "engine/Values.h"
 #include "engine/audio/MusicDriver.h"
@@ -61,6 +62,12 @@ class TableGame {
   int player() const { return engine_->B(at::player); }
   int ball() const { return engine_->B(at::ball); }
   Bcd score(int player) const;
+  /// What the dot board beside the table says (gfx/DotBoard.h), and its two colours.
+  BoardGame boardGame() const;
+  /// In a game, the display showing only the score, which that board already says.
+  bool displayOnlyScore() const { return playing_ && engine_->displayOnlyScore(); }
+  u8 litDot() const { return engine_->litDot(); }
+  u8 unlitDot() const { return engine_->unlitDot(); }
 
   /// How the game this table recorded was really played, as the engine had it from its first
   /// frame to its last, whatever the recording's header says: whether a cheat was on (a word
@@ -111,7 +118,7 @@ class TableGame {
   Cutout ballPicture() const { return screen_ ? screen_->ballPicture(*engine_) : Cutout{}; }
   bool ballTrail = true;
   bool dotMatrixTop = false;  ///< the display above the table (the viewer's choice, not the game's)
-  /// The display turned and stood beside the table (the viewer's too): a scrolling screen then
+  /// The display stood beside the table (the viewer's too): a scrolling screen then
   /// shows that many more rows of the table, its display still in the frame's last rows.
   bool displaySideways = false;
   /// Says something on the display, as the pause's options do when one is changed.

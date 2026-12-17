@@ -205,6 +205,8 @@ void Engine::drawScore(u16 digits, u16 at) {
 // ---------------------------------------------------------------------------------------
 
 /// cs:444c: once a frame: the task, then the drawing the step asked for, if any.
+bool Engine::displayOnlyScore() { return !isPaused() && W(at::task) == F(at::defaultTask); }
+
 void Engine::displayStep() {
   B(at::skipTask) = 0;
   si = W(at::taskState);
