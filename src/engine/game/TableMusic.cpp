@@ -12,7 +12,8 @@ void TableMusic::effect(u8 sample, u8 note, u8 volume, u8 channel) {
     sample = sample & ForeignModule::kOwnSample ? static_cast<u8>(sample & ~ForeignModule::kOwnSample)
                                                 : foreign->samples[sample % foreign->samples.size()];
     if (sample == 0) return;
-    note = foreign->note;
+    driver_.effectAt(sample, foreign->period, volume, channel);
+    return;
   }
   driver_.effect(sample, static_cast<u8>(note + kEffectsRaised), volume, channel);
 }

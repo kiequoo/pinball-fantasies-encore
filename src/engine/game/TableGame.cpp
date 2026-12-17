@@ -124,7 +124,10 @@ TableGame::TableGame(ByteView prg, ByteView module, int table, const Setup& setu
   music_.holdOnStop = true;
   link_ = std::make_unique<TableMusic>(*engine_, music_);
   music_.conductor = link_.get();
-  if (setup.dreams) link_->foreign = &static_cast<Ignition&>(*engine_).module();
+  if (setup.dreams) {
+    link_->foreign = &static_cast<Ignition&>(*engine_).module();
+    music_.setClock(link_->foreign->clock);
+  }
   engine_->sound = link_.get();
   engine_->pollCallsMusic = false;
   engine_->refuseFewerPlayers = true;

@@ -29,7 +29,8 @@ struct ForeignModule {
   static constexpr u8 kOwnSample = 0x80;
   std::array<u8, kOwn> places{};   ///< the module's place for each of the table's
   std::array<u8, 32> samples{};    ///< the module's sample for each of the table's effects, 0 none
-  u8 note = 0;                     ///< and the note they are all played at
+  u16 period = 0;                  ///< and the period they are all played at
+  u32 clock = 0;                   ///< the beats a second its periods are counted in
 };
 
 class TableMusic final : public SoundDriver, public Conductor {

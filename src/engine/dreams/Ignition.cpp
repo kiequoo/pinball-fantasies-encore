@@ -28,8 +28,11 @@ constexpr u8 kFlipperEffect = 3, kNewBallEffect = 5, kLaunchEffect = 7, kCountEf
 /// Ignition's places in its module for what Party Land's program plays at its own.
 constexpr u8 kWaitMusic = 0, kDemoMusic = 4, kGameOverMusic = 3, kHighScoreMusic = 9, kPlayPlace = 14, kQuiet = 26,
              kAfterHighScore = 28, kExtraBallJingle = 29, kNewGameJingle = 31, kWarnJingle = 2;
-/// The note nearest the period PD.EXE plays Ignition's effects at (190h).
-constexpr u8 kEffectNote = 13;
+/// The period PD.EXE plays Ignition's effects at (its word at sound:4baf), and the clock its
+/// driver counts periods in, which is a little faster than the Amiga's (pd:CODE, sound segment
+/// 1c0d:4d61).
+constexpr u16 kEffectPeriod = 0x190;
+constexpr u32 kSoundClock = 3600000;
 
 ForeignModule moduleOf(const DreamsSpike::Sounds& sounds) {
   ForeignModule m;
@@ -45,7 +48,8 @@ ForeignModule moduleOf(const DreamsSpike::Sounds& sounds) {
   m.samples[30] = sounds.effects[kLaunchEffect];
   m.samples[28] = sounds.effects[kNewBallEffect];
   m.samples[7] = sounds.effects[kCountEffect];
-  m.note = kEffectNote;
+  m.period = kEffectPeriod;
+  m.clock = kSoundClock;
   return m;
 }
 
@@ -159,7 +163,7 @@ void Ignition::playRequests() {
   } else if (const u8 effect = m.b(kSoundRequest); effect != 0xff) {
     m.b(kSoundRequest, 0xff);
     if (effect < sounds_.effects.size() && sounds_.effects[effect] != 0)
-      sound->effect(static_cast<u8>(ForeignModule::kOwnSample | sounds_.effects[effect]), kEffectNote, 0, 4);
+      sound->effect(static_cast<u8>(ForeignModule::kOwnSample | sounds_.effects[effect]), 0, 0, 4);
   }
 }
 

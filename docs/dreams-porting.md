@@ -42,6 +42,7 @@ referee prints `handlers met`.
 | files | `DreamsSpike::load` | `TABLE2M.IGN`, `TBLDETLO.IGN`, `LEVEL1.MOD` |
 | palette | `kIgnitionPalette` in the colour segment | `1ea8` |
 | flippers | `kPivotX`, `kPivotY`, `kSwing`, `kFlipperPlaces` | check each |
+| the sound's clock and the effects' period | 3,600,000 (`1c0d:4d61`), `sound:4baf` (a word per table) | not the Amiga's clock |
 | the ball's picture | `kBallShape`, file offset `12724` | four planes, 15 by 15 |
 | places a ball can rest | `traps_` in `Ignition` | the top lanes |
 | one-way lines, rails | `DreamsSpike` | found by play and stuck-ball runs |

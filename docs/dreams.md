@@ -60,8 +60,10 @@ the engine itself asks for (a new game, a ball served, the bonus, the game over)
 Land's places and samples, which `ForeignModule` (`engine/game/TableMusic.h`) turns into
 Ignition's; its effects for things Ignition has none of are not played.
 
-The effects are all played at one note, the nearest to the period PD.EXE gives them. Neither
-the sound nor the matrix has yet been compared with the original by ear or eye.
+The effects are all played at the one period PD.EXE gives them, 400. PD.EXE's driver counts a
+period in 3,600,000 beats a second, not the Amiga's 3,546,895, so the module and the effects
+are played by that clock: a quarter of a semitone higher than a module player has them. The
+sound has not been compared with the original running, nor has the matrix.
 
 ## The referee
 
