@@ -16,6 +16,22 @@ The ball moves by this engine's Fantasies physics, not Pinball Dreams'. So a sho
 travel as it does in the original, and every surface bounces alike where PD.EXE has constants of
 its own for each. Dreams' physics is left for a change of its own.
 
+## Where the game around the rules differs
+
+From a comparison with the `pddnative` recompilation (another build of the program, used as a
+checklist). The rules themselves are PD.EXE's by the referee. What runs around them is this
+engine's Party Land, and does these otherwise:
+
+| | Pinball Dreams | here |
+|---|---|---|
+| ball waiting at the plunger | the players and ball number, the player's own blinking | the score |
+| after a lock | "shoot the ball, player n" | the score |
+| bonus count | "bonus x n", a step for each, its own two effects | Party Land's count |
+| boosters | counted out on the display with an effect | not shown (they add nothing to the score) |
+| no game on | the lamps tour, with the table's tunes | the table's texts, lamps still |
+| nudge and tilt | more than three nudges within 70 frames | Party Land's |
+| plunger, scrolling, physics | its own | Fantasies' |
+
 ## What there is
 
 | | |

@@ -82,6 +82,11 @@ Run random games with the rules on as well as without. With them, Steel Wheel's 
 down for good between its first bumper and the lane above (a straight kick now leans), and
 balanced on the posts between the lanes (`still_`).
 
+A rail whose two lines in the map are a ball's width apart vanishes when the walls are widened
+by the ball, and the ball goes through it (Steel Wheel's, beside its cages). Put such rails in by
+hand (`thin` in `layoutOf`). To find them, flood from the open with the engine's ball and with the
+map's lines, the flippers' feet shut in both, and compare.
+
 ## Sound lists (sound segment)
 
 With `t` the table's number:

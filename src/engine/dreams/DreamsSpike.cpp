@@ -86,6 +86,9 @@ struct Layout {
   std::vector<Spot> bumpers;  ///< their middles
   std::array<int, 4> slings;  ///< the left one's left and right, the right one's left and right
   int slingTop, slingBottom;
+  /// Rails whose two lines in the map are a ball's width apart: widening the walls by the ball
+  /// leaves nothing of them, so each is put in down its middle, two dots thick.
+  std::vector<Line> thin;
   /// A ramp's level top, where this engine's ball comes to a stop: between these it is rolled
   /// on, to the right. Nothing where right is nought.
   struct { int left, right, bottom; } crest;
@@ -94,9 +97,9 @@ struct Layout {
 const Layout& layoutOf(int table) {
   static const Layout layouts[2] = {
       {"IGN", 0x1ea8, 125, 0x1265c, {89, 200}, 460, {{{89, 445, 75, 466}, {200, 445, 214, 466}}}, {{{145, 300}, {308, 400}}},
-       {}, {{123, 133}, {182, 182}}, {62, 85, 214, 238}, 359, 416, {0, 0, 0}},
+       {}, {{123, 133}, {182, 182}}, {62, 85, 214, 238}, 359, 416, {}, {0, 0, 0}},
       {"STW", 0x20d6, 110, 0x126c0, {92, 204}, 471, {{{98, 460, 87, 482}, {198, 460, 209, 482}}}, {{{145, 300}, {305, 400}}},
-       {{37, 165}, {160, 185}, {32, 385}, {264, 385}}, {{195, 133}, {258, 133}, {232, 186}}, {43, 76, 222, 254}, 358, 431, {110, 200, 22}},
+       {{37, 165}, {160, 185}, {32, 385}, {264, 385}}, {{195, 133}, {258, 133}, {232, 186}}, {43, 76, 222, 254}, 358, 431, {{21, 371, 21, 420}, {274, 371, 274, 420}}, {110, 200, 22}},
   };
   if (table < 0 || table > 1) throw DataError("that Dreams table is not ported");
   return layouts[table];
@@ -242,7 +245,7 @@ Bytes solidAround(std::vector<u8>& open, const Bytes& map, const std::vector<std
             clear[static_cast<std::size_t>(cy) * kWidth + cx] = 1;
         }
     }
-  return clear;
+    return clear;
 }
 
 void set(Bytes& mask, int x, int y) { mask[static_cast<std::size_t>(y) * kPitch + (x >> 3)] |= static_cast<u8>(0x80 >> (x & 7)); }
@@ -287,7 +290,10 @@ DreamsSpike DreamsSpike::load(const std::filesystem::path& dir, int table) {
         open[static_cast<std::size_t>(y0 + (y1 - y0) * i / n) * kWidth + x0 + (x1 - x0) * i / n + dx] = kShut;
   std::vector<std::pair<int, int>> seeds;
   for (const auto& [x, y] : layout.open) seeds.emplace_back(x, y);
-  const std::vector<u8> clear = solidAround(open, map, seeds);
+  std::vector<u8> clear = solidAround(open, map, seeds);
+  for (const auto& [x0, y0, x1, y1] : layout.thin)
+    for (int y = y0; y <= y1; ++y)
+      for (int dx = 0; dx < 2; ++dx) clear[static_cast<std::size_t>(y + kTop) * kWidth + x0 + dx] = 0;
 
   if (!layout.ramps.empty()) {
     Bytes highAngles;
