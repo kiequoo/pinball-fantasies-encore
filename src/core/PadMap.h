@@ -3,6 +3,7 @@
 // The table is given only Keys, so a game played with a controller records, replays and is
 // verified exactly as one played on the keyboard. Nothing here knows of the windowing library.
 #include <array>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -16,6 +17,16 @@ enum class PadButton : u8 {
   Nudge,  ///< the right stick, flicked
 };
 constexpr std::size_t kPadButtons = 17;
+
+/// What prompts on screen name: the keyboard's keys, or a kind of controller's buttons.
+enum class PadStyle : u8 { Keys, Xbox, PlayStation, Nintendo };
+
+/// What is printed on a controller, by where the button is. Those of the lower and the right
+/// button are a letter each, to fit where the game says Y or N.
+struct PadNames {
+  std::string_view south, east, west, north, start, back;
+};
+const PadNames& padNames(PadStyle style);
 
 /// Which screen the buttons are being pressed on.
 enum class PadContext : u8 {

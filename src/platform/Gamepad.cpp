@@ -94,6 +94,17 @@ std::vector<Gamepads::Press> Gamepads::handle(const SDL_Event& e) {
   return out;
 }
 
+PadStyle Gamepads::style() const {
+  const auto used = std::find_if(pads_.begin(), pads_.end(), [&](const Pad& p) { return p.id == used_; });
+  if (pads_.empty()) return PadStyle::Xbox;
+  // (by what is printed on the lowest of the four)
+  switch (SDL_GetGamepadButtonLabel((used == pads_.end() ? pads_.front() : *used).handle, SDL_GAMEPAD_BUTTON_SOUTH)) {
+    case SDL_GAMEPAD_BUTTON_LABEL_CROSS: return PadStyle::PlayStation;
+    case SDL_GAMEPAD_BUTTON_LABEL_B: return PadStyle::Nintendo;
+    default: return PadStyle::Xbox;
+  }
+}
+
 void Gamepads::rumble(u16 low, u16 high, u32 ms) {
   for (const Pad& p : pads_)
     if (p.id == used_) SDL_RumbleGamepad(p.handle, low, high, ms);

@@ -388,6 +388,16 @@ void TableGame::follow(const Sight& s) {
   camera_.pos = static_cast<u16>(std::max(camera_.raw >> 4, 0));
 }
 
+namespace {
+/// The pause's three options (the angle, the scrolling, the size of screen), by what is pressed.
+std::string padOptionsText(PadStyle style) {
+  if (style == PadStyle::Keys) return "ASMRD FOR OPTIONS";
+  const PadNames& n = padNames(style);
+  const std::string buttons = std::string(n.west) + " " + std::string(n.east) + " " + std::string(n.south);
+  return buttons + (buttons.size() > 8 ? " OPTIONS" : " FOR OPTIONS");  // (the display is 20 letters wide)
+}
+}  // namespace
+
 void TableGame::frame() {
   if (left()) return;
   syncMusic();
@@ -435,8 +445,8 @@ void TableGame::frame() {
       // what the display says while paused, in turn
       if (!wasPaused_) pauseFrames_ = 0;
       ++pauseFrames_;
-      if (pauseFrames_ == 120) engine_->write(padText ? "START UNPAUSES" : "P TO UNPAUSE");
-      else if (pauseFrames_ == 240) engine_->write(padText ? "X B A FOR OPTIONS" : "ASMRD FOR OPTIONS");
+      if (pauseFrames_ == 120) engine_->write(padText != PadStyle::Keys ? std::string(padNames(padText).start) + " UNPAUSES" : std::string("P TO UNPAUSE"));
+      else if (pauseFrames_ == 240) engine_->write(padOptionsText(padText));
       else if (pauseFrames_ == 360) {
         engine_->write("GAME PAUSED");
         pauseFrames_ = 0;
@@ -453,7 +463,7 @@ void TableGame::frame() {
   const u16 wait = engine_->W(at::task);
   if (wait != lastWait_ && lastWait_ == engine_->F(at::highScoreNameDone) && players() == 1 && failure_.empty()) {
     asking_ = true;
-    engine_->write(padText ? "SEND ONLINE \\A OR B]" : "SEND ONLINE \\Y OR N]");
+    engine_->write("SEND ONLINE \\" + (padText != PadStyle::Keys ? std::string(padNames(padText).south) + " OR " + std::string(padNames(padText).east) : std::string("Y OR N")) + "]");
   }
   lastWait_ = wait;
 

@@ -13,6 +13,7 @@
 #include <string>
 #include <vector>
 
+#include "core/PadMap.h"
 #include "core/Keys.h"
 #include "engine/Values.h"
 #include "engine/audio/MusicDriver.h"
@@ -162,7 +163,7 @@ class Front {
   void moveCursor(int by);
   void setCursor(int table) { selected_ = table; }
   /// The panel's instructions name a controller's buttons, or (as the program has them) keys.
-  void setPadText(bool on);
+  void setPadText(PadStyle style);
   int cursorTable() const { return selected_; }
 
   struct Action {
@@ -351,6 +352,7 @@ class Front {
   i16 idle_ = 0;                   ///< cs:1d47
   bool wantOptions_ = false;       ///< cs:486d
   int optionRow_ = 0;              ///< cs:3f4b
+  PadStyle padText_ = PadStyle::Keys;
   std::array<std::array<u8, 120>, 2> keyText_{};  ///< the panel's two texts as the program has them
   bool inOptions_ = false;
   bool cursor_ = false;            ///< the controller's frame round a banner

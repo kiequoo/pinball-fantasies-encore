@@ -26,6 +26,8 @@ class Gamepads {
   /// Runs the motors of the controller last used; one without motors takes no notice.
   void rumble(u16 low, u16 high, u32 ms);
   bool none() const { return pads_.empty(); }
+  /// Whose names are on the controller in use (the first plugged in, before one is).
+  PadStyle style() const;
   /// The last event handled was the controller in use going away.
   bool lostInUse() const { return lost_; }
   /// Closes every controller; before SDL is shut down.

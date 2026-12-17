@@ -89,6 +89,11 @@ TEST(pad_back_held_quits_from_a_page_too_and_through_a_change_of_page) {
   CHECK(pad.setContext(PadContext::Table) == Outputs{command(PadCommand::QuitReleased)});
 }
 
+TEST(pad_names_fit_where_the_game_says_y_or_n) {
+  for (const PadStyle style : {PadStyle::Xbox, PadStyle::PlayStation, PadStyle::Nintendo})
+    CHECK(padNames(style).south.size() == 1 && padNames(style).east.size() == 1);
+}
+
 TEST(pad_a_trigger_is_pressed_past_one_point_and_let_go_short_of_another) {
   PadAxis trigger{12000, 8000};
   CHECK(!trigger.set(11000));

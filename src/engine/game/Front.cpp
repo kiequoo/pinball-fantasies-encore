@@ -1,5 +1,6 @@
 #include "engine/game/Front.h"
 
+#include <string>
 #include <algorithm>
 #include <cstring>
 #include <string_view>
@@ -255,38 +256,30 @@ Front::Front(ByteView prg, ByteView module, const Config& config, int returningF
   task_ = main();
 }
 
-void Front::setPadText(bool on) {
-  // ten lines of twelve letters each
-  static constexpr std::string_view kMenu =
-      "D-PAD PICKS "
-      "  A TABLE   "
-      "            "
-      " A - PLAY   "
-      "            "
-      " X - OPTIONS"
-      "            "
-      "HOLD SELECT "
-      "  TO QUIT   "
-      "            ";
-  static constexpr std::string_view kOptionsText =
-      "  USE THE   "
-      "   D-PAD    "
-      "TO SELECT AN"
-      "   OPTION   "
-      "            "
-      "TOGGLE WITH "
-      "     A      "
-      "            "
-      " B GOES BACK"
-      "            ";
-  static_assert(kMenu.size() == 120 && kOptionsText.size() == 120);
-  const auto put = [&](u16 at, std::string_view pad, const std::array<u8, 120>& keys) {
-    u8* to = &image_[intro::seg::code * 16 + at];
-    if (on) std::copy(pad.begin(), pad.end(), to);
-    else std::copy(keys.begin(), keys.end(), to);
+void Front::setPadText(PadStyle style) {
+  if (style == padText_) return;
+  padText_ = style;
+  const PadNames& names = padNames(style);
+  // ten lines of twelve letters each, every one in the middle of its line
+  const auto panel = [](std::initializer_list<std::string> lines) {
+    std::string out;
+    for (const std::string& line : lines) {
+      std::string l = std::string((12 - std::min<std::size_t>(line.size(), 12)) / 2, ' ') + line.substr(0, 12);
+      l.resize(12, ' ');
+      out += l;
+    }
+    return out;
   };
-  put(intro::code::leftTextMenu, kMenu, keyText_[0]);
-  put(intro::code::leftTextOptions, kOptionsText, keyText_[1]);
+  const std::string south(names.south), east(names.east), west(names.west), back(names.back);
+  const auto put = [&](u16 at, const std::string& pad, const std::array<u8, 120>& keys) {
+    u8* to = &image_[intro::seg::code * 16 + at];
+    if (style == PadStyle::Keys) std::copy(keys.begin(), keys.end(), to);
+    else std::copy_n(pad.begin(), keys.size(), to);
+  };
+  put(intro::code::leftTextMenu,
+      panel({"D-PAD PICKS", "A TABLE", "", south + " - PLAY", "", west + " FOR", "OPTIONS", "HOLD " + back, "TO QUIT", ""}), keyText_[0]);
+  put(intro::code::leftTextOptions,
+      panel({"USE THE", "D-PAD", "TO SELECT AN", "OPTION", "", "TOGGLE WITH", south, "", east + " GOES BACK", ""}), keyText_[1]);
 }
 
 void Front::writeOptionWord(int row) {

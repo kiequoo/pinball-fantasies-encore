@@ -1,5 +1,6 @@
 // The program's start-up: the options taken in, tables put in the form the engine uses them
 // in, the collision masks' copies laid out in video memory, the flippers made ready.
+#include <string>
 #include <algorithm>
 #include "engine/table/Engine.h"
 
@@ -252,23 +253,28 @@ void Engine::setScrolling(u8 scrolling) {
   W(at::scrollSpeed) = scrolling < scrollOption::medium ? 0x14 : scrolling == scrollOption::medium ? 0x0b : 0x09;
 }
 
-void Engine::setPadText(bool on, bool classicLayout) {
-  const int want = !on ? 0 : classicLayout ? 2 : 1;
-  if (want == padText_) return;
-  padText_ = want;
+void Engine::setPadText(PadStyle style, bool classicLayout) {
+  if (style == padText_ && classicLayout == padTextClassic_) return;
+  padText_ = style;
+  padTextClassic_ = classicLayout;
   for (const Relabelled& r : relabelled_) std::copy(r.before.begin(), r.before.end(), memory().begin() + static_cast<std::ptrdiff_t>(r.at));
   relabelled_.clear();
-  if (!want) return;
-  const std::pair<std::string_view, std::string_view> texts[] = {
-      {"\\Y OR N]", "\\A OR B]"},
-      {"ADD PLAYERS WITH F1 TO F8 OR ENTER", "START TO PLAY AND Y ADDS PLAYERS"},
-      {"ADD PLAYERS WITH F1 TO F8", "Y ADDS PLAYERS"},  // (the Gameshow has the shorter line)
+  if (style == PadStyle::Keys) return;
+  const PadNames& names = padNames(style);
+  const std::string south(names.south), east(names.east), start(names.start), north(names.north);
+  const std::string addPlayers = north + " ADDS PLAYERS";
+  std::string begin = start + " TO PLAY AND " + addPlayers;
+  if (begin.size() > 34) begin = addPlayers;  // (the longer names leave no room for both)
+  const std::pair<std::string_view, std::string> texts[] = {
+      {"\\Y OR N]", "\\" + south + " OR " + east + "]"},
+      {"ADD PLAYERS WITH F1 TO F8 OR ENTER", begin},
+      {"ADD PLAYERS WITH F1 TO F8", addPlayers},  // (the Gameshow has the shorter line)
       {"FLIP WITH LEFT AND RIGHT ALT SHIFT OR CTRL KEYS",
-       classicLayout ? "FLIP LEFT WITH THE DPAD AND RIGHT WITH A" : "FLIP WITH THE SHOULDER BUTTONS OR TRIGGERS"},
+       classicLayout ? "FLIP LEFT WITH THE DPAD AND RIGHT WITH " + south : std::string("FLIP WITH THE SHOULDER BUTTONS OR TRIGGERS")},
   };
   std::vector<u8>& data = memory();
   for (const auto& [keys, pad] : texts) {
-    std::string padded(pad);
+    std::string padded(pad.substr(0, keys.size()));
     padded.insert(0, (keys.size() - padded.size()) / 2, ' ');  // in the middle of the old one's room
     padded.resize(keys.size(), ' ');
     for (auto at = data.begin();;) {

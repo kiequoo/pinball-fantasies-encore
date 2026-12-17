@@ -7,6 +7,13 @@ PadOutput command(PadCommand c) { return {PadOutput::Kind::Command, Key::None, c
 std::size_t at(PadButton b) { return static_cast<std::size_t>(b); }
 }  // namespace
 
+const PadNames& padNames(PadStyle style) {
+  static constexpr PadNames kXbox{"A", "B", "X", "Y", "START", "SELECT"};
+  static constexpr PadNames kPlayStation{"X", "O", "SQUARE", "TRIANGLE", "OPTIONS", "SHARE"};
+  static constexpr PadNames kNintendo{"B", "A", "Y", "X", "PLUS", "MINUS"};
+  return style == PadStyle::PlayStation ? kPlayStation : style == PadStyle::Nintendo ? kNintendo : kXbox;
+}
+
 /// The key a button holds down on this screen, or none.
 Key PadMap::keyOf(PadButton b) const {
   using B = PadButton;

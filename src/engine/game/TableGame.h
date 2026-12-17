@@ -93,7 +93,7 @@ class TableGame {
   /// typing); 0 for none. Only what is drawn: the game is given the letter when it is chosen.
   u8 offeredLetter = 0;
   /// The display's prompts name a controller's buttons rather than keys (only what is drawn).
-  bool padText = false;
+  PadStyle padText = PadStyle::Keys;
 
   /// The screen: 320 across and this many rows, each dot one of 256 colours.
   int screenHeight() const;

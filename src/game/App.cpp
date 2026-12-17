@@ -836,7 +836,7 @@ void App::update(double dt) {
     clock_ -= kFrame;
     if (intro_) {
       using Kind = encore::Front::Action::Kind;
-      intro_->setPadText(padText_);
+      intro_->setPadText(padText_ ? pads_.style() : PadStyle::Keys);
       const encore::Front::Action a = intro_->frame();
       // (without a sound card nothing else moves the music on, and the pictures wait for it)
       if (!sound_) intro_->noSound();
@@ -881,7 +881,7 @@ void App::update(double dt) {
       }
       // the moment this frame was due, which its sounds keep to however late it is run
       table_->stampSound(now_ - clock_);
-      table_->padText = padText_ && !replaying_;
+      table_->padText = padText_ && !replaying_ ? pads_.style() : PadStyle::Keys;
       table_->frame();
       // (taken whether or not it is felt, so that none of it is left over for later)
       if (const Feel feel = table_->takeFeel(); !replaying_) rumble_.add(feel, config_.options, SDL_GetTicks());
