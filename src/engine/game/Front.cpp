@@ -1,5 +1,6 @@
 #include "engine/game/Front.h"
 
+#include <string>
 #include <algorithm>
 #include <cstring>
 #include <string_view>
@@ -104,9 +105,14 @@ constexpr u16 kTop = 0x49f5;
 constexpr u16 kLeft = 0x4a95, kRight = 0x4a9c;  ///< (after all the others)
 /// PORTABLE's words, all of eight letters, since a new word is written over the old to its own
 /// length: yes, no, and why it cannot be changed (PortableLock), or that changing it failed.
+constexpr u16 kShoulder = 0x4a3b, kClassic = 0x4a44;  ///< PAD's words, eight letters too
+constexpr u16 kStill = 0x4a4d, kLight = 0x4a56, kStrong = 0x4a5f, kOn = 0x4a68;  ///< and rumble's
+constexpr u16 kAuto = 0x4a71, kXbox = 0x4a7a, kSony = 0x4a83, kNintendo = 0x4a8c;  ///< and BUTTONS'
+constexpr u8 kCursorColour = 0xff;  ///< a colour the menu does not use
 constexpr u16 kYes = 0x49fc, kNo = 0x4a05, kReadOnly = 0x4a0e, kNoSpace = 0x4a17, kNotHere = 0x4a20, kMoveApp = 0x4a29,
               kError = 0x4a32;
-constexpr int kOptions = 10;     ///< the original's six, and ARTWORK, AUDIO, DOT MATRIX and PORTABLE
+constexpr int kOptions = 17;     ///< the original's six, ARTWORK, AUDIO, DOT MATRIX, PAD, PORTABLE, BUTTONS, and rumble's five
+constexpr int kPortable = 10;
 
 /// Places in the card's memory as the menu lays it out: rows of 80 bytes (640 dots).
 constexpr u16 kLatchByte = 0x13;  ///< a byte left empty: read, it fills the latches with nothing to copy
@@ -207,6 +213,16 @@ Front::Front(ByteView prg, ByteView module, const Config& config, int returningF
   std::memcpy(&ds(kNotHere), "NOT HERE", 9);
   std::memcpy(&ds(kMoveApp), "MOVE APP", 9);
   std::memcpy(&ds(kError), "ERROR   ", 9);
+  std::memcpy(&ds(kShoulder), "SHOULDER", 9);
+  std::memcpy(&ds(kClassic), "CLASSIC ", 9);
+  std::memcpy(&ds(kStill), "OFF     ", 9);
+  std::memcpy(&ds(kLight), "LIGHT   ", 9);
+  std::memcpy(&ds(kStrong), "STRONG  ", 9);
+  std::memcpy(&ds(kOn), "ON      ", 9);
+  std::memcpy(&ds(kAuto), "AUTO    ", 9);
+  std::memcpy(&ds(kXbox), "XBOX    ", 9);
+  std::memcpy(&ds(kSony), "SONY    ", 9);
+  std::memcpy(&ds(kNintendo), "NINTENDO", 9);
   // the first page as the original has it, its six options, with a line to turn to the other
   // before saving; the other with a heading, this version's options and a line to turn back.
   // Each has twelve lines, an empty one a nought, as the page shows twelve and no more
@@ -222,11 +238,18 @@ Front::Front(ByteView prg, ByteView module, const Config& config, int returningF
   copy(firstPage, var::optionsSave, var::optionsTextEnd);  // saving, and an empty line
   for (const char c : std::string_view("MORE OPTIONS")) morePage.push_back(static_cast<u8>(c));
   morePage.insert(morePage.end(), {0, 0});
-  for (const char* label : {"  ARTWORK:", "  AUDIO:", "  DOT MATRIX:", "  PORTABLE:"}) addLine(morePage, label);
+  for (const char* label : {"  ARTWORK:", "  AUDIO:", "  DOT MATRIX:", "  PAD:", "  PORTABLE:", "  BUTTONS:"}) addLine(morePage, label);
   morePage.push_back(0);
-  addLine(morePage, "  BACK");
+  addLine(morePage, "  RUMBLE");
   copy(morePage, var::optionsSave, var::optionsTextEnd);
-  morePage.insert(morePage.end(), {0, 0});
+  std::vector<u8>& rumblePage = optionsPages_[2];
+  for (const char ch : std::string_view("RUMBLE SETUP")) rumblePage.push_back(static_cast<u8>(ch));
+  rumblePage.insert(rumblePage.end(), {0, 0});
+  for (const char* label : {"  STRENGTH:", "  BUMPERS:", "  FLIPPERS:", "  LAUNCH:", "  NUDGE:"}) addLine(rumblePage, label);
+  rumblePage.push_back(0);
+  addLine(rumblePage, "  BACK");
+  copy(rumblePage, var::optionsSave, var::optionsTextEnd);
+  rumblePage.push_back(0);
 
   // cs:371f: the best scores, written into the two pages that show them
   static constexpr u16 kRows[4] = {var::scoresTable1, var::scoresTable2, var::scoresTable3, var::scoresTable4};
@@ -255,7 +278,39 @@ Front::Front(ByteView prg, ByteView module, const Config& config, int returningF
     for (u16 i = 0; i < 0x18; ++i) ds(static_cast<u16>(line + i)) = i >= before && i - before < name.size() ? static_cast<u8>(name[i - before]) : ' ';
   }
   for (int row = 0; row < kOptions; ++row) writeOptionWord(row);
+  std::copy_n(&image_[intro::seg::code * 16 + intro::code::leftTextMenu], keyText_[0].size(), keyText_[0].begin());
+  std::copy_n(&image_[intro::seg::code * 16 + intro::code::leftTextOptions], keyText_[1].size(), keyText_[1].begin());
+  std::copy_n(&image_[intro::seg::code * 16 + kDreamsPanel], keyText_[2].size(), keyText_[2].begin());
   task_ = main();
+}
+
+void Front::setPadText(PadStyle detected) {
+  const PadStyle style = chosenStyle(detected, options_.buttonNames);
+  if (style == padText_) return;
+  padText_ = style;
+  const PadNames& names = padNames(style);
+  // ten lines of twelve letters each, every one in the middle of its line
+  const auto panel = [](std::initializer_list<std::string> lines) {
+    std::string out;
+    for (const std::string& line : lines) {
+      std::string l = std::string((12 - std::min<std::size_t>(line.size(), 12)) / 2, ' ') + line.substr(0, 12);
+      l.resize(12, ' ');
+      out += l;
+    }
+    return out;
+  };
+  const std::string south(names.south), east(names.east), west(names.west), back(names.back);
+  const auto put = [&](u16 at, const std::string& pad, const std::array<u8, 120>& keys) {
+    u8* to = &image_[intro::seg::code * 16 + at];
+    if (style == PadStyle::Keys) std::copy(keys.begin(), keys.end(), to);
+    else std::copy_n(pad.begin(), keys.size(), to);
+  };
+  put(intro::code::leftTextMenu,
+      panel({"D-PAD PICKS", "A TABLE", "", south + " - PLAY", "", west + " FOR", "OPTIONS", "HOLD " + back, "TO QUIT", ""}), keyText_[0]);
+  put(intro::code::leftTextOptions,
+      panel({"USE THE", "D-PAD", "TO SELECT AN", "OPTION", "", "TOGGLE WITH", south, "", east + " GOES BACK", ""}), keyText_[1]);
+  if (dreams_)
+    put(kDreamsPanel, panel({"IGNITION", "", south + " - PLAY", "", west + " FOR", "OPTIONS", "", "D-PAD - BACK", "", ""}), keyText_[2]);
 }
 
 void Front::writeOptionWord(int row) {
@@ -298,6 +353,10 @@ Front::Action Front::frame() {
   selectTop_ = splitPalette_ ? 1 : colourSelect_;
   midFrameCallback();
   selectBottom_ = colourSelect_;
+  // the other pair has come up without the cursor's asking (by itself, by a key, or on coming
+  // back from a table): the cursor goes to the same side of it. Not while a key is waiting.
+  if (const int pair = dsw(var::tablePair) == kPair34 ? 1 : 0; !tall() && key_ == 0 && view() == View::Banners && selected_ / 2 != pair)
+    selected_ = pair * 2 + selected_ % 2;
   return std::exchange(action_, {});
 }
 
@@ -858,6 +917,19 @@ void Front::optionText(int row, u16& words) {
       words = kWords[static_cast<int>(options_.dotMatrix)];
       break;
     }
+    case 9: words = options_.classicPad ? kClassic : kShoulder; break;
+    case 11: {
+      static constexpr u16 kWords[4] = {kAuto, kXbox, kSony, kNintendo};
+      words = kWords[options_.buttonNames & 3];
+      break;
+    }
+    case 12:
+      words = options_.rumble == RumbleStrength::Off ? kStill : options_.rumble == RumbleStrength::Light ? kLight : kStrong;
+      break;
+    case 13: words = options_.rumbleBumpers ? kOn : kStill; break;
+    case 14: words = options_.rumbleFlippers ? kOn : kStill; break;
+    case 15: words = options_.rumbleLaunch ? kOn : kStill; break;
+    case 16: words = options_.rumbleNudge ? kOn : kStill; break;
     default:
       words = portableError_                              ? kError
               : portableLock_ == PortableLock::ReadOnly     ? kReadOnly
@@ -884,7 +956,14 @@ void Front::changeOption(int row) {
     case 7: options_.originalSound = !options_.originalSound; break;
     case 8: options_.dotMatrix = static_cast<DotMatrix>((static_cast<int>(options_.dotMatrix) + 1) % 4); break;
     // (not while it cannot be changed, or its last change is being shown to have failed)
-    case 9: if (portableLock_ == PortableLock::None && !portableError_) options_.portable = !options_.portable; break;
+    case 9: options_.classicPad = !options_.classicPad; break;
+    case 10: if (portableLock_ == PortableLock::None && !portableError_) options_.portable = !options_.portable; break;
+    case 11: options_.buttonNames = static_cast<u8>((options_.buttonNames + 1) % 4); break;
+    case 12: options_.rumble = static_cast<RumbleStrength>((static_cast<int>(options_.rumble) + 1) % 3); break;
+    case 13: options_.rumbleBumpers = !options_.rumbleBumpers; break;
+    case 14: options_.rumbleFlippers = !options_.rumbleFlippers; break;
+    case 15: options_.rumbleLaunch = !options_.rumbleLaunch; break;
+    case 16: options_.rumbleNudge = !options_.rumbleNudge; break;
     default: optionsDone_ = true; break;
   }
   options_.balls = ds(var::balls) ? 5 : 3;
@@ -917,7 +996,7 @@ Front::Task Front::chooseOptions() {
   optionRow_ = 0;
   for (bool moved = true;;) {
     // the page's options, among all of them, and the rows: theirs, turning, saving
-    const int first = optionsShown_ ? kFirstOptions : 0, count = optionsShown_ ? kOptions - kFirstOptions : kFirstOptions;
+    const int first = kPageRows[optionsShown_], count = kPageRows[optionsShown_ + 1] - first;
     const auto rowY = [&](int row) { return static_cast<u16>((row < count ? row : row + 1) * 0x12 + 0x32); };  // (the empty line before turning)
     if (moved) {  // cs:3f5a: the mark beside the row
       const u16 y = rowY(optionRow_);
@@ -946,8 +1025,8 @@ Front::Task Front::chooseOptions() {
       moved = true;
     } else if (k == scan::space || k == scan::enter) {
       if (optionRow_ == count) {  // the other page: the mark on its first option, or back on turning
-        co_await turnOptions(1 - optionsShown_);
-        optionRow_ = optionsShown_ ? 0 : kFirstOptions;
+        co_await turnOptions((optionsShown_ + 1) % 3);
+        optionRow_ = optionsShown_ ? 0 : kFirstOptions;  // (back on the first: the mark on turning)
         moved = true;
         continue;
       }
@@ -997,6 +1076,7 @@ Front::Task Front::turnOptions(int page) {
 
 /// cs:43f4: the options, in place of the banners.
 Front::Task Front::optionsMenu() {
+  inOptions_ = true;
   optionsShown_ = 0;
   if (portableError_) portableErrorShown_ = true;
   scrollerText_ = code::leftTextOptions;
@@ -1034,6 +1114,7 @@ Front::Task Front::optionsMenu() {
   text(0x0e, optionsPages_[static_cast<std::size_t>(optionsShown_)].data());
 
   co_await chooseOptions();
+  inOptions_ = false;
 
   scrollerText_ = code::leftTextMenu;
   co_await nextFrame();
@@ -1059,14 +1140,18 @@ Front::Task Front::optionsMenu() {
   if (options_.balls != saved_.balls || options_.angle != saved_.angle || options_.scrollSpeed != saved_.scrollSpeed ||
       options_.resolution != saved_.resolution || options_.noMusic != saved_.noMusic || options_.mono != saved_.mono ||
       options_.originalSound != saved_.originalSound || options_.originalPictures != saved_.originalPictures ||
-      options_.dotMatrix != saved_.dotMatrix || options_.portable != saved_.portable) {
+      options_.dotMatrix != saved_.dotMatrix || options_.classicPad != saved_.classicPad || options_.buttonNames != saved_.buttonNames ||
+      options_.rumble != saved_.rumble || options_.rumbleBumpers != saved_.rumbleBumpers ||
+      options_.rumbleFlippers != saved_.rumbleFlippers || options_.rumbleLaunch != saved_.rumbleLaunch ||
+      options_.rumbleNudge != saved_.rumbleNudge ||
+      options_.portable != saved_.portable) {
     saved_ = options_;
     action_.kind = Action::Kind::SaveOptions;
   }
   // (PORTABLE: ERROR was shown this once; the next time the real value is)
   if (portableError_) {
     portableError_ = false;
-    writeOptionWord(kOptions - 1);
+    writeOptionWord(kPortable);
   }
 }
 
@@ -1162,6 +1247,7 @@ Front::Task Front::dreamsPage() {
   }
   wantOptions_ = false;
   launch_ = -1;
+  onDreams_ = true;
   for (;;) {
     co_await nextFrame();
     const u8 k = takeKey();
@@ -1175,6 +1261,7 @@ Front::Task Front::dreamsPage() {
       break;
     }
   }
+  onDreams_ = false;
   if (launch_ < 0) {
     co_await rubOutBanners();
     panel(wantOptions_ ? code::leftTextOptions : code::leftTextMenu);
@@ -1356,6 +1443,50 @@ Front::Task Front::main() {
 }
 
 // ---------------------------------------------------------------------------------------
+// the controller's cursor
+// ---------------------------------------------------------------------------------------
+Front::View Front::view() const {
+  if (inOptions_) return View::Options;
+  if (onDreams_) return View::Dreams;
+  const bool settled = (start_ == 0 || start_ == kPage1) && shownWidth_ >= kWidth;
+  if (mode_ != Mode::Planar240 || !settled || (!tall() && showing_ != Showing::Banners) || !bannerTop_[0]) return View::Page;
+  return View::Banners;
+}
+
+void Front::moveCursor(int by) {
+  if (dreams_ && (selected_ + by < 0 || selected_ + by >= 4)) {
+    selected_ = (selected_ + by + 4) % 4;
+    key(Key::ArrowRight, true);  // to Dreams' page
+    return;
+  }
+  const int next = (selected_ + by + 4) % 4;
+  const bool otherPair = next / 2 != selected_ / 2;
+  selected_ = next;
+  // (on the usual screen two banners are shown: enter brings up the other two)
+  if (otherPair && !tall() && next / 2 != (const_cast<Front*>(this)->dsw(var::tablePair) == kPair34 ? 1 : 0)) key(Key::Enter, true);
+}
+
+void Front::drawCursor(u8* frame, HdFrame* hd) const {
+  constexpr int kLeft = 160, kAcross = 440, kDown = 95 * 2, kThick = 4;
+  int top = 0;
+  if (tall()) {
+    static constexpr int kBanner[4] = {12, 132, 252, 372};
+    top = kBanner[selected_] * 2;
+  } else {
+    if (selected_ / 2 != (const_cast<Front*>(this)->dsw(var::tablePair) == kPair34 ? 1 : 0)) return;  // not up yet
+    top = selected_ % 2 ? 135 * 2 : 10 * 2;
+  }
+  for (int y = 0; y < kDown; ++y) {
+    for (int x = 0; x < kAcross; ++x) {
+      if (x >= kThick && x < kAcross - kThick && y >= kThick && y < kDown - kThick) continue;
+      const auto at = static_cast<std::size_t>(top + y) * kWidth + static_cast<std::size_t>(kLeft + x);
+      frame[at] = kCursorColour;
+      if (hd) hd->map[at] = HdPixel{};
+    }
+  }
+}
+
+// ---------------------------------------------------------------------------------------
 // the screen
 // ---------------------------------------------------------------------------------------
 void Front::draw(u8* frame, Rgb* colours, HdFrame* hd) const {
@@ -1389,6 +1520,10 @@ void Front::draw(u8* frame, Rgb* colours, HdFrame* hd) const {
         colours[0x40 + t * 16 + i] = Rgb{part(0), part(1), part(2)};
       }
     }
+  }
+  if (cursor_ && view() == View::Banners) {
+    drawCursor(frame, hd);
+    colours[kCursorColour] = Rgb{static_cast<u8>(0xff * level_), static_cast<u8>(0xe0 * level_), static_cast<u8>(0x40 * level_)};
   }
 }
 

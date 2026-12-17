@@ -14,6 +14,7 @@
 #include <string>
 #include <vector>
 
+#include "core/PadMap.h"
 #include "core/Keys.h"
 #include "engine/Values.h"
 #include "engine/audio/MusicDriver.h"
@@ -161,6 +162,23 @@ class Front {
   Front& operator=(const Front&) = delete;
 
   void key(Key key, bool down);
+
+  /// What the menu is showing: the slides or a page in place of the banners, the four tables'
+  /// banners, the options, or Pinball Dreams' page.
+  enum class View { Page, Banners, Options, Dreams };
+  View view() const;
+  /// A frame round one table's banner, for choosing with a controller. Moving it on to a
+  /// banner of the other pair brings that pair up.
+  void showCursor(bool on) { cursor_ = on; }
+  bool cursorShown() const { return cursor_; }
+  /// (With Dreams there, moving it past either end of the four brings Dreams' page up.)
+  void moveCursor(int by);
+  void setCursor(int table) {
+    if (table >= 0 && table < kIgnition) selected_ = table;
+  }
+  /// The panel's instructions name a controller's buttons, or (as the program has them) keys.
+  void setPadText(PadStyle style);
+  int cursorTable() const { return selected_; }
 
   static constexpr int kIgnition = 4;  ///< Pinball Dreams' first table, after the four
 
@@ -356,16 +374,24 @@ class Front {
   i16 idle_ = 0;                   ///< cs:1d47
   bool wantOptions_ = false;       ///< cs:486d
   int optionRow_ = 0;              ///< cs:3f4b
+  PadStyle padText_ = PadStyle::Keys;
+  std::array<std::array<u8, 120>, 3> keyText_{};  ///< the panel's texts as the program has them, and Dreams' page's
+  bool inOptions_ = false;
+  bool cursor_ = false;            ///< the controller's frame round a banner
+  bool onDreams_ = false;          ///< Dreams' page is up
+  int selected_ = 0;               ///< the table it is round, 0 to 3
+  void drawCursor(u8* frame, HdFrame* hd) const;
   /// The options' two pages of text: the original's (ds:4e40), its six options and a line more
   /// to turn to the other, which has this version's options, as the original's has no room for
   /// them. A line of an option is 0x18 letters, its word from the 0x10th; the first is the third
   /// line, after the heading and an empty one, on both pages.
-  std::array<std::vector<u8>, 2> optionsPages_;
+  std::array<std::vector<u8>, 3> optionsPages_;
   int optionsShown_ = 0;           ///< which of them
-  static constexpr int kFirstOptions = 6;  ///< the options on the first page; the rest on the other
+  static constexpr int kFirstOptions = 6;  ///< the options on the first page; the rest on the others
+  static constexpr int kPageRows[4] = {0, kFirstOptions, 12, 17};  ///< each page's first option, and the end
   static constexpr int kFirstWord = 0x1e;  ///< where the first option's word is in a page of them
   u8* optionWord(int row) {
-    const int page = row < kFirstOptions ? 0 : 1, line = row - (page ? kFirstOptions : 0);
+    const int page = row < kPageRows[1] ? 0 : row < kPageRows[2] ? 1 : 2, line = row - kPageRows[page];
     return &optionsPages_[static_cast<std::size_t>(page)][static_cast<std::size_t>(kFirstWord + line * 0x18)];
   }
   void writeOptionWord(int row);   ///< cs:404a: an option's word into its page's text
