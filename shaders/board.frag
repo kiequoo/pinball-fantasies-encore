@@ -4,11 +4,16 @@
 in vec2 vUv;
 out vec4 fragColor;
 uniform sampler2D uDots;  // top row first
+uniform vec2 uSide;       // the side of the window drawn, in screen pixels
+uniform vec2 uDot;        // and of them to one dot, across and down
+uniform vec2 uOrigin;     // where the board's top left is in it
+uniform vec3 uUnlit;      // the dots beyond the board
 
 void main() {
-  vec2 f = vec2(vUv.x, 1.0 - vUv.y) * vec2(textureSize(uDots, 0));  // in dots
-  vec2 screen = 1.0 / max(fwidth(f), vec2(1e-6));                   // screen pixels to a dot
-  vec2 away = (abs(fract(f) - 0.5) - 0.3) * screen;
+  vec2 f = (vec2(vUv.x, 1.0 - vUv.y) * uSide - uOrigin) / uDot;  // in the board's dots
+  vec2 away = (abs(fract(f) - 0.5) - 0.3) * uDot;
   float on = clamp(0.5 - max(away.x, away.y), 0.0, 1.0);
-  fragColor = vec4(texelFetch(uDots, ivec2(f), 0).rgb * on, 1.0);
+  ivec2 at = ivec2(floor(f));
+  bool inside = all(greaterThanEqual(at, ivec2(0))) && all(lessThan(at, textureSize(uDots, 0)));
+  fragColor = vec4((inside ? texelFetch(uDots, at, 0).rgb : uUnlit) * on, 1.0);
 }

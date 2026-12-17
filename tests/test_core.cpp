@@ -237,10 +237,13 @@ TEST(the_dot_boards_stand_beside_the_table_where_there_is_room) {
   for (const bool left : {false, true}) {
     const BesideRects r = besideRects(320, 240, 1.0, 100, left, 1920, 1080);
     CHECK(r.table.w == 1440 && r.table.h == 1080);
-    const Rect& l = left ? r.display : r.numbers;
-    const Rect& n = left ? r.numbers : r.display;
-    CHECK(l.x >= 0 && l.x + l.w <= r.table.x && r.table.x + r.table.w <= n.x && n.x + n.w <= 1920);
-    CHECK(r.display.h <= 1080 && r.numbers.h <= 1080);
+    const Rect& l = left ? r.display.side : r.numbers.side;
+    const Rect& n = left ? r.numbers.side : r.display.side;
+    // each side all dots, from the window's edge to the table's
+    CHECK(l.x == 0 && l.w == 240 && n.x == 1680 && n.w == 240 && l.h == 1080 && n.h == 1080);
+    CHECK(r.display.dotWide * kTurnedWide <= 240.001 && r.display.dotHigh * kTurnedHigh <= 1080.001);
+    CHECK(r.display.dotWide == r.display.dotHigh);
+    CHECK(r.numbers.dotWide * kNumbersWide <= 240 && r.numbers.dotHigh * 100 <= 1080.001);
   }
   CHECK((board::groups(Bcd::of("12450000")) == std::vector<std::string>{"12", "450", "000"}));
   CHECK(board::brief(Bcd::of("0")) == "0" && board::brief(Bcd::of("12450000")) == "12M");

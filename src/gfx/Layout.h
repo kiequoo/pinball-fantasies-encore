@@ -21,9 +21,17 @@ inline bool boardsFit(int windowW, int windowH, int frameW, int tableRows, doubl
   return side * kTurnedHigh >= windowH * kTurnedWide;
 }
 
-/// The three rectangles in the window's pixels, (0, 0) at its bottom left.
+/// A side of the window, all of it dots, and how many of its pixels one of the board's dots
+/// takes across and down; the board is in its middle and unlit dots go on to its edges.
+struct BoardPlace {
+  Rect side;
+  double dotWide = 0, dotHigh = 0;
+};
+
+/// In the window's pixels, (0, 0) at its bottom left.
 struct BesideRects {
-  Rect table, display, numbers;
+  Rect table;
+  BoardPlace display, numbers;
 };
 
 /// `numbersRows`: the numbers board's height in dots.
@@ -33,18 +41,15 @@ inline BesideRects besideRects(int frameW, int tableRows, double pixelAspect, in
   const int side = (windowW - tableW) / 2;
   BesideRects r;
   r.table = {side, 0, tableW, windowH};
-  const int left = 0, right = side + tableW;
-  // The display the window's height long; the numbers as large as their side allows, though
-  // no dot of theirs more than twice one of the display's. Each in the middle of its side.
+  const Rect left{0, 0, side, windowH}, right{side + tableW, 0, windowW - side - tableW, windowH};
+  // Dots square, on both sides. The display's as large as lets it be no longer than the window
+  // is high and no wider than its side; the numbers' as large as their side allows, though no
+  // more than twice that.
   const double turned = std::min(static_cast<double>(windowH) / kTurnedHigh, static_cast<double>(side) / kTurnedWide);
   const double dot = std::max(std::min({side * 0.94 / kNumbersWide, static_cast<double>(windowH) / std::max(numbersRows, 1),
                                         turned * 2}), 0.0);
-  const auto place = [&](int x, double cell, int wide, int high) {
-    const int w = static_cast<int>(cell * wide), h = static_cast<int>(cell * high);
-    return Rect{x + (side - w) / 2, (windowH - h) / 2, w, h};
-  };
-  r.display = place(displayLeft ? left : right, turned, kTurnedWide, kTurnedHigh);
-  r.numbers = place(displayLeft ? right : left, dot, kNumbersWide, numbersRows);
+  r.display = {displayLeft ? left : right, turned, turned};
+  r.numbers = {displayLeft ? right : left, dot, dot};
   return r;
 }
 

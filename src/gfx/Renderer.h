@@ -10,6 +10,7 @@
 #include "gfx/DotBoard.h"
 #include "gfx/Framebuffer.h"
 #include "gfx/HdLayer.h"
+#include "gfx/Layout.h"
 #include "gfx/Palette.h"
 #include "gfx/ShaderProgram.h"
 
@@ -78,7 +79,7 @@ class Renderer {
   static void deleteTarget(Target& t);
   void drawHd(const HdFrame& hd);
   void drawSprites(const HdFrame& hd);
-  void drawBoard(const DotBoard& board, const Rect& at);
+  void drawBoard(const DotBoard& board, const BoardPlace& at);
   GLuint vao_ = 0;
   GLuint indexTex_ = 0;
   GLuint paletteTex_ = 0;

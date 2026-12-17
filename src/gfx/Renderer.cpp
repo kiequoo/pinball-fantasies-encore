@@ -4,7 +4,6 @@
 #include <cmath>
 
 #include "core/Log.h"
-#include "gfx/Layout.h"
 
 namespace encore {
 
@@ -265,8 +264,8 @@ void Renderer::setRowPalettes(const Rgb* colors, int rows) {
   }
 }
 
-void Renderer::drawBoard(const DotBoard& board, const Rect& at) {
-  if (board.width <= 0 || at.w <= 0) return;
+void Renderer::drawBoard(const DotBoard& board, const BoardPlace& at) {
+  if (board.width <= 0 || at.side.w <= 0 || at.dotWide <= 0 || at.dotHigh <= 0) return;
   if (!boardPassLoaded_) {
     boardPassLoaded_ = true;
     if (!boardPass_.load(shaderDir_ / "fullscreen.vert", shaderDir_ / "board.frag"))
@@ -282,7 +281,14 @@ void Renderer::drawBoard(const DotBoard& board, const Rect& at) {
   glTexImage2D(GL_TEXTURE_2D, 0, GL_RGB8, board.width, board.height, 0, GL_RGB, GL_UNSIGNED_BYTE, board.dots.data());
   boardPass_.use();
   glUniform1i(boardPass_.uniform("uDots"), 0);
-  glViewport(at.x, at.y, at.w, at.h);
+  const auto wide = static_cast<float>(at.dotWide), high = static_cast<float>(at.dotHigh);
+  const Rgb unlit = board.dots.front();  // (its margin's)
+  glUniform2f(boardPass_.uniform("uSide"), static_cast<float>(at.side.w), static_cast<float>(at.side.h));
+  glUniform2f(boardPass_.uniform("uDot"), wide, high);
+  glUniform2f(boardPass_.uniform("uOrigin"), (static_cast<float>(at.side.w) - wide * static_cast<float>(board.width)) / 2,
+              (static_cast<float>(at.side.h) - high * static_cast<float>(board.height)) / 2);
+  glUniform3f(boardPass_.uniform("uUnlit"), unlit.r / 255.0f, unlit.g / 255.0f, unlit.b / 255.0f);
+  glViewport(at.side.x, at.side.y, at.side.w, at.side.h);
   glDrawArrays(GL_TRIANGLES, 0, 3);
   glBindTexture(GL_TEXTURE_2D, indexTex_);  // (as the other passes expect to find it)
 }

@@ -1198,7 +1198,12 @@ void App::setBoards(const std::array<Rgb, 256>& colours) {
   // (dark while it would only say the score, which the board opposite has)
   for (int y = 0; y < encore::DotBoard::kDisplayHigh && !table_->displayOnlyScore(); ++y)
     for (int x = 0; x < encore::DotBoard::kDisplayWide; ++x) display.push_back(colours[frame_.row(first + y * 2)[x * 2]]);
-  const Rgb unlit = colours[table_->unlitDot()];
+  // (the dots not lit kept faint: they fill the sides of the screen, and must not draw the eye
+  // from the table)
+  const Rgb grid = colours[table_->unlitDot()];
+  const Rgb unlit{static_cast<u8>(grid.r / 3), static_cast<u8>(grid.g / 3), static_cast<u8>(grid.b / 3)};
+  for (Rgb& dot : display)
+    if (dot.r == grid.r && dot.g == grid.g && dot.b == grid.b) dot = unlit;
   renderer_.setBoards(encore::turnedBoard(display, dotMatrix_ == DotMatrix::Left, unlit),
                       encore::numbersBoard(table_->boardGame(), colours[table_->litDot()], unlit));
 }
