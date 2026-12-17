@@ -64,8 +64,6 @@ class TableGame {
   Bcd score(int player) const;
   /// What the dot board beside the table says (gfx/DotBoard.h), and its two colours.
   BoardGame boardGame() const;
-  /// In a game, the display showing only the score, which that board already says.
-  bool displayOnlyScore() const { return playing_ && engine_->displayOnlyScore(); }
   u8 litDot() const { return engine_->litDot(); }
   u8 unlitDot() const { return engine_->unlitDot(); }
 

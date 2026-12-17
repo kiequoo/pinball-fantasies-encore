@@ -274,8 +274,6 @@ class Engine : public Program {
   /// The palette's colours of a lit and an unlit dot of the display.
   u8 litDot() const { return lit(); }
   u8 unlitDot() const { return unlit(); }
-  /// The display has nothing of its own to say, and draws the score.
-  bool displayOnlyScore();
   Engine(ByteView prg, int table);
 
   /// The options, as PINBALL.CFG has them.

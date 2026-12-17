@@ -1195,8 +1195,7 @@ void App::setBoards(const std::array<Rgb, 256>& colours) {
   std::vector<Rgb> display;
   display.reserve(encore::DotBoard::kDisplayWide * encore::DotBoard::kDisplayHigh);
   const int first = frame_.height() - encore::TableScreen::kDisplayRows + encore::TableScreen::kDisplayGap;
-  // (dark while it would only say the score, which the board opposite has)
-  for (int y = 0; y < encore::DotBoard::kDisplayHigh && !table_->displayOnlyScore(); ++y)
+  for (int y = 0; y < encore::DotBoard::kDisplayHigh; ++y)
     for (int x = 0; x < encore::DotBoard::kDisplayWide; ++x) display.push_back(colours[frame_.row(first + y * 2)[x * 2]]);
   // (the dots not lit kept faint: they fill the sides of the screen, and must not draw the eye
   // from the table)
