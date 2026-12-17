@@ -41,6 +41,7 @@ void Gamepads::close() {
 
 std::vector<Gamepads::Press> Gamepads::handle(const SDL_Event& e) {
   std::vector<Press> out;
+  lost_ = false;
   auto find = [&](u32 id) { return std::find_if(pads_.begin(), pads_.end(), [&](const Pad& p) { return p.id == id; }); };
   switch (e.type) {
     case SDL_EVENT_GAMEPAD_ADDED:
@@ -56,6 +57,7 @@ std::vector<Gamepads::Press> Gamepads::handle(const SDL_Event& e) {
       break;
     case SDL_EVENT_GAMEPAD_REMOVED:
       if (const auto p = find(e.gdevice.which); p != pads_.end()) {
+        lost_ = p->id == used_;
         SDL_CloseGamepad(p->handle);
         pads_.erase(p);
         // (whatever it was holding is let go; another still held is pressed again by its owner)

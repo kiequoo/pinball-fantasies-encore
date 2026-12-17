@@ -789,6 +789,11 @@ void App::handlePad(const SDL_Event& e) {
     if (p.down) padText_ = true;
     applyPad(p.down ? padMap_.press(p.button) : padMap_.release(p.button));
   }
+  // the battery, or the cable: a game played with it waits (unless the keyboard has taken over)
+  if (pads_.lostInUse() && padText_ && table_ && !replaying_ && padContext() == PadContext::Table && !table_->waiting()) {
+    applyKey(Key::P, true);
+    applyKey(Key::P, false);
+  }
 }
 
 void App::applyPad(const PadMap::Outputs& outputs) {

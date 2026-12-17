@@ -26,6 +26,8 @@ class Gamepads {
   /// Runs the motors of the controller last used; one without motors takes no notice.
   void rumble(u16 low, u16 high, u32 ms);
   bool none() const { return pads_.empty(); }
+  /// The last event handled was the controller in use going away.
+  bool lostInUse() const { return lost_; }
   /// Closes every controller; before SDL is shut down.
   void close();
 
@@ -39,6 +41,7 @@ class Gamepads {
   };
   std::vector<Pad> pads_;
   u32 used_ = 0;  ///< the controller last pressed
+  bool lost_ = false;
 };
 
 }  // namespace encore
