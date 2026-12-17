@@ -14,6 +14,11 @@ const PadNames& padNames(PadStyle style) {
   return style == PadStyle::PlayStation ? kPlayStation : style == PadStyle::Nintendo ? kNintendo : kXbox;
 }
 
+PadStyle chosenStyle(PadStyle detected, u8 choice) {
+  if (detected == PadStyle::Keys || !choice || choice > static_cast<u8>(PadStyle::Nintendo)) return detected;
+  return static_cast<PadStyle>(choice);
+}
+
 /// The key a button holds down on this screen, or none.
 Key PadMap::keyOf(PadButton b) const {
   using B = PadButton;

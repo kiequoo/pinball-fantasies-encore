@@ -94,6 +94,8 @@ class TableGame {
   u8 offeredLetter = 0;
   /// The display's prompts name a controller's buttons rather than keys (only what is drawn).
   PadStyle padText = PadStyle::Keys;
+  /// The names those prompts use: padText, or the player's own choice.
+  PadStyle buttons() const { return chosenStyle(padText, options_.buttonNames); }
 
   /// The screen: 320 across and this many rows, each dot one of 256 colours.
   int screenHeight() const;

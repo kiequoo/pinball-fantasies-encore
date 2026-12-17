@@ -161,9 +161,11 @@ after five Shifts) wait until you pause.
 **With a controller**
 
 Any controller SDL knows plays the game; plug it in at any time, and a game pauses if the one
-in use goes away. While one is in use, the
-prompts on screen name its buttons. Buttons are named by where they
-are on an Xbox pad.
+in use goes away. While one is in use, the prompts on screen name its buttons, as PlayStation,
+Nintendo or (for any other) Xbox pads have them; if that guesses wrong, BUTTONS on the second
+page of options sets it.
+
+The table below names buttons by where they are on an Xbox pad.
 
 | Where | Buttons |
 | --- | --- |

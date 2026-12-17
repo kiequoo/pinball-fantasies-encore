@@ -43,6 +43,8 @@ struct Options {
   /// And the controller's layout (core/PadMap.h), kept in pad.txt: the flippers on the
   /// shoulders, or as the Atari Jaguar has them.
   bool classicPad = false;
+  /// Whose button names the prompts use: 0 as detected, else a PadStyle (kept in buttons.txt).
+  u8 buttonNames = 0;
   /// The controller's shaking (core/Rumble.h), kept in rumble.txt: how hard, and for what.
   RumbleStrength rumble = RumbleStrength::Light;
   bool rumbleBumpers = true, rumbleFlippers = true, rumbleLaunch = true, rumbleNudge = true;

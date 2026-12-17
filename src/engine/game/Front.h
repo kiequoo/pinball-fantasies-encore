@@ -365,7 +365,7 @@ class Front {
   std::array<std::vector<u8>, 3> optionsPages_;
   int optionsShown_ = 0;           ///< which of them
   static constexpr int kFirstOptions = 6;  ///< the options on the first page; the rest on the others
-  static constexpr int kPageRows[4] = {0, kFirstOptions, 11, 16};  ///< each page's first option, and the end
+  static constexpr int kPageRows[4] = {0, kFirstOptions, 12, 17};  ///< each page's first option, and the end
   static constexpr int kFirstWord = 0x1e;  ///< where the first option's word is in a page of them
   u8* optionWord(int row) {
     const int page = row < kPageRows[1] ? 0 : row < kPageRows[2] ? 1 : 2, line = row - kPageRows[page];

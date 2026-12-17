@@ -105,10 +105,11 @@ constexpr u16 kTop = 0x49f5;
 /// length: yes, no, and why it cannot be changed (PortableLock), or that changing it failed.
 constexpr u16 kShoulder = 0x4a3b, kClassic = 0x4a44;  ///< PAD's words, eight letters too
 constexpr u16 kStill = 0x4a4d, kLight = 0x4a56, kStrong = 0x4a5f, kOn = 0x4a68;  ///< and rumble's
+constexpr u16 kAuto = 0x4a71, kXbox = 0x4a7a, kSony = 0x4a83, kNintendo = 0x4a8c;  ///< and BUTTONS'
 constexpr u8 kCursorColour = 0xff;  ///< a colour the menu does not use
 constexpr u16 kYes = 0x49fc, kNo = 0x4a05, kReadOnly = 0x4a0e, kNoSpace = 0x4a17, kNotHere = 0x4a20, kMoveApp = 0x4a29,
               kError = 0x4a32;
-constexpr int kOptions = 16;     ///< the original's six, ARTWORK, AUDIO, DOT MATRIX, PAD, PORTABLE, and rumble's five
+constexpr int kOptions = 17;     ///< the original's six, ARTWORK, AUDIO, DOT MATRIX, PAD, PORTABLE, BUTTONS, and rumble's five
 constexpr int kPortable = 10;
 
 /// Places in the card's memory as the menu lays it out: rows of 80 bytes (640 dots).
@@ -195,6 +196,10 @@ Front::Front(ByteView prg, ByteView module, const Config& config, int returningF
   std::memcpy(&ds(kLight), "LIGHT   ", 9);
   std::memcpy(&ds(kStrong), "STRONG  ", 9);
   std::memcpy(&ds(kOn), "ON      ", 9);
+  std::memcpy(&ds(kAuto), "AUTO    ", 9);
+  std::memcpy(&ds(kXbox), "XBOX    ", 9);
+  std::memcpy(&ds(kSony), "SONY    ", 9);
+  std::memcpy(&ds(kNintendo), "NINTENDO", 9);
   // the first page as the original has it, its six options, with a line to turn to the other
   // before saving; the other with a heading, this version's options and a line to turn back.
   // Each has twelve lines, an empty one a nought, as the page shows twelve and no more
@@ -210,11 +215,10 @@ Front::Front(ByteView prg, ByteView module, const Config& config, int returningF
   copy(firstPage, var::optionsSave, var::optionsTextEnd);  // saving, and an empty line
   for (const char c : std::string_view("MORE OPTIONS")) morePage.push_back(static_cast<u8>(c));
   morePage.insert(morePage.end(), {0, 0});
-  for (const char* label : {"  ARTWORK:", "  AUDIO:", "  DOT MATRIX:", "  PAD:", "  PORTABLE:"}) addLine(morePage, label);
+  for (const char* label : {"  ARTWORK:", "  AUDIO:", "  DOT MATRIX:", "  PAD:", "  PORTABLE:", "  BUTTONS:"}) addLine(morePage, label);
   morePage.push_back(0);
   addLine(morePage, "  RUMBLE");
   copy(morePage, var::optionsSave, var::optionsTextEnd);
-  morePage.push_back(0);
   std::vector<u8>& rumblePage = optionsPages_[2];
   for (const char ch : std::string_view("RUMBLE SETUP")) rumblePage.push_back(static_cast<u8>(ch));
   rumblePage.insert(rumblePage.end(), {0, 0});
@@ -256,7 +260,8 @@ Front::Front(ByteView prg, ByteView module, const Config& config, int returningF
   task_ = main();
 }
 
-void Front::setPadText(PadStyle style) {
+void Front::setPadText(PadStyle detected) {
+  const PadStyle style = chosenStyle(detected, options_.buttonNames);
   if (style == padText_) return;
   padText_ = style;
   const PadNames& names = padNames(style);
@@ -883,13 +888,18 @@ void Front::optionText(int row, u16& words) {
     case 7: words = options_.originalSound ? kOriginal : kBalanced; break;
     case 8: words = options_.dotMatrixTop ? kTop : kBottom; break;
     case 9: words = options_.classicPad ? kClassic : kShoulder; break;
-    case 11:
+    case 11: {
+      static constexpr u16 kWords[4] = {kAuto, kXbox, kSony, kNintendo};
+      words = kWords[options_.buttonNames & 3];
+      break;
+    }
+    case 12:
       words = options_.rumble == RumbleStrength::Off ? kStill : options_.rumble == RumbleStrength::Light ? kLight : kStrong;
       break;
-    case 12: words = options_.rumbleBumpers ? kOn : kStill; break;
-    case 13: words = options_.rumbleFlippers ? kOn : kStill; break;
-    case 14: words = options_.rumbleLaunch ? kOn : kStill; break;
-    case 15: words = options_.rumbleNudge ? kOn : kStill; break;
+    case 13: words = options_.rumbleBumpers ? kOn : kStill; break;
+    case 14: words = options_.rumbleFlippers ? kOn : kStill; break;
+    case 15: words = options_.rumbleLaunch ? kOn : kStill; break;
+    case 16: words = options_.rumbleNudge ? kOn : kStill; break;
     default:
       words = portableError_                              ? kError
               : portableLock_ == PortableLock::ReadOnly     ? kReadOnly
@@ -918,11 +928,12 @@ void Front::changeOption(int row) {
     // (not while it cannot be changed, or its last change is being shown to have failed)
     case 9: options_.classicPad = !options_.classicPad; break;
     case 10: if (portableLock_ == PortableLock::None && !portableError_) options_.portable = !options_.portable; break;
-    case 11: options_.rumble = static_cast<RumbleStrength>((static_cast<int>(options_.rumble) + 1) % 3); break;
-    case 12: options_.rumbleBumpers = !options_.rumbleBumpers; break;
-    case 13: options_.rumbleFlippers = !options_.rumbleFlippers; break;
-    case 14: options_.rumbleLaunch = !options_.rumbleLaunch; break;
-    case 15: options_.rumbleNudge = !options_.rumbleNudge; break;
+    case 11: options_.buttonNames = static_cast<u8>((options_.buttonNames + 1) % 4); break;
+    case 12: options_.rumble = static_cast<RumbleStrength>((static_cast<int>(options_.rumble) + 1) % 3); break;
+    case 13: options_.rumbleBumpers = !options_.rumbleBumpers; break;
+    case 14: options_.rumbleFlippers = !options_.rumbleFlippers; break;
+    case 15: options_.rumbleLaunch = !options_.rumbleLaunch; break;
+    case 16: options_.rumbleNudge = !options_.rumbleNudge; break;
     default: optionsDone_ = true; break;
   }
   options_.balls = ds(var::balls) ? 5 : 3;
@@ -1099,7 +1110,7 @@ Front::Task Front::optionsMenu() {
   if (options_.balls != saved_.balls || options_.angle != saved_.angle || options_.scrollSpeed != saved_.scrollSpeed ||
       options_.resolution != saved_.resolution || options_.noMusic != saved_.noMusic || options_.mono != saved_.mono ||
       options_.originalSound != saved_.originalSound || options_.originalPictures != saved_.originalPictures ||
-      options_.dotMatrixTop != saved_.dotMatrixTop || options_.classicPad != saved_.classicPad ||
+      options_.dotMatrixTop != saved_.dotMatrixTop || options_.classicPad != saved_.classicPad || options_.buttonNames != saved_.buttonNames ||
       options_.rumble != saved_.rumble || options_.rumbleBumpers != saved_.rumbleBumpers ||
       options_.rumbleFlippers != saved_.rumbleFlippers || options_.rumbleLaunch != saved_.rumbleLaunch ||
       options_.rumbleNudge != saved_.rumbleNudge ||

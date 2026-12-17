@@ -27,6 +27,9 @@ struct PadNames {
   std::string_view south, east, west, north, start, back;
 };
 const PadNames& padNames(PadStyle style);
+/// The names to show: the player's choice over what was detected (0 is no choice, else a
+/// PadStyle), since no list of controllers is complete and some pass themselves off as others.
+PadStyle chosenStyle(PadStyle detected, u8 choice);
 
 /// Which screen the buttons are being pressed on.
 enum class PadContext : u8 {
