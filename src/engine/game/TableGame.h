@@ -85,6 +85,8 @@ class TableGame {
   bool askingOnline() const { return asking_; }
   /// Initials are being typed for a best score.
   bool askingName() const;
+  /// What has happened on the table since this was last asked (Engine::takeFeel).
+  Feel takeFeel() { return engine_->takeFeel(); }
   /// The table is asking whether it is to be left.
   bool askingQuit() const;
   /// A letter offered for the next initial, shown where it will go (a controller's way of

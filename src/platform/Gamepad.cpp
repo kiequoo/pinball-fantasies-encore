@@ -64,6 +64,7 @@ std::vector<Gamepads::Press> Gamepads::handle(const SDL_Event& e) {
       break;
     case SDL_EVENT_GAMEPAD_BUTTON_DOWN:
     case SDL_EVENT_GAMEPAD_BUTTON_UP:
+      if (e.gbutton.down) used_ = e.gbutton.which;
       if (const auto b = buttonOf(e.gbutton.button)) out.push_back({*b, e.gbutton.down});
       break;
     case SDL_EVENT_GAMEPAD_AXIS_MOTION: {
@@ -71,7 +72,9 @@ std::vector<Gamepads::Press> Gamepads::handle(const SDL_Event& e) {
       if (p == pads_.end()) break;
       const int v = e.gaxis.value;
       auto feed = [&](PadAxis& axis, int value, PadButton button) {
-        if (axis.set(value)) out.push_back({button, axis.down()});
+        if (!axis.set(value)) return;
+        if (axis.down()) used_ = e.gaxis.which;
+        out.push_back({button, axis.down()});
       };
       switch (e.gaxis.axis) {
         case SDL_GAMEPAD_AXIS_LEFT_TRIGGER: feed(p->leftTrigger, v, PadButton::L2); break;
@@ -87,6 +90,11 @@ std::vector<Gamepads::Press> Gamepads::handle(const SDL_Event& e) {
     default: break;
   }
   return out;
+}
+
+void Gamepads::rumble(u16 low, u16 high, u32 ms) {
+  for (const Pad& p : pads_)
+    if (p.id == used_) SDL_RumbleGamepad(p.handle, low, high, ms);
 }
 
 }  // namespace encore

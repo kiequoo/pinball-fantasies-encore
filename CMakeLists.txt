@@ -54,6 +54,7 @@ add_library(encore_core STATIC
   src/data/GameFiles.cpp
   src/core/Sha256.cpp
   src/core/PadMap.cpp
+  src/core/Rumble.cpp
   src/data/GameVersion.cpp
   src/game/Config.cpp
   src/gfx/Framebuffer.cpp

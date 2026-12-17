@@ -24,6 +24,7 @@
 #include "platform/Window.h"
 #include "core/Keys.h"
 #include "core/PadMap.h"
+#include "core/Rumble.h"
 #include "platform/Gamepad.h"
 #include "engine/game/TableGame.h"
 
@@ -122,6 +123,9 @@ class App {
   AudioDevice audio_;
   Gamepads pads_;
   PadMap padMap_;
+  RumbleMixer rumble_;
+  /// The motors told what the pulses still running come to.
+  void shake();
   bool padCursor_ = false;  ///< a controller has been used in the menu: its cursor is shown
   std::optional<std::chrono::steady_clock::time_point> quitHeld_;  ///< Back held in the menu since
   Framebuffer frame_;

@@ -20,6 +20,9 @@ enum class Resolution : u8 { Normal, High, Full, Tall };
 enum class Angle : u8 { Low, High, Higher };
 inline Angle nextAngle(Angle a) { return a == Angle::High ? Angle::Higher : a == Angle::Higher ? Angle::Low : Angle::High; }
 
+/// How hard a controller shakes.
+enum class RumbleStrength : u8 { Off, Light, Strong };
+
 struct Options {
   u8 balls = 5;  // the original's setup says 3; five is the game most people want
   Angle angle = Angle::High;
@@ -40,6 +43,9 @@ struct Options {
   /// And the controller's layout (core/PadMap.h), kept in pad.txt: the flippers on the
   /// shoulders, or as the Atari Jaguar has them.
   bool classicPad = false;
+  /// The controller's shaking (core/Rumble.h), kept in rumble.txt: how hard, and for what.
+  RumbleStrength rumble = RumbleStrength::Light;
+  bool rumbleBumpers = true, rumbleFlippers = true, rumbleLaunch = true, rumbleNudge = true;
 };
 
 /// Why PORTABLE cannot be changed in the options, if it cannot: the folder it would go to

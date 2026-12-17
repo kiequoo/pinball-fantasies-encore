@@ -23,6 +23,8 @@ class Gamepads {
   };
   /// What the event did to the buttons; nothing for an event that is not a controller's.
   std::vector<Press> handle(const SDL_Event& e);
+  /// Runs the motors of the controller last used; one without motors takes no notice.
+  void rumble(u16 low, u16 high, u32 ms);
   /// Closes every controller; before SDL is shut down.
   void close();
 
@@ -35,6 +37,7 @@ class Gamepads {
     PadAxis flickX{24000, 12000}, flickY{24000, 12000};
   };
   std::vector<Pad> pads_;
+  u32 used_ = 0;  ///< the controller last pressed
 };
 
 }  // namespace encore

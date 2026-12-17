@@ -357,12 +357,13 @@ class Front {
   /// to turn to the other, which has this version's options, as the original's has no room for
   /// them. A line of an option is 0x18 letters, its word from the 0x10th; the first is the third
   /// line, after the heading and an empty one, on both pages.
-  std::array<std::vector<u8>, 2> optionsPages_;
+  std::array<std::vector<u8>, 3> optionsPages_;
   int optionsShown_ = 0;           ///< which of them
-  static constexpr int kFirstOptions = 6;  ///< the options on the first page; the rest on the other
+  static constexpr int kFirstOptions = 6;  ///< the options on the first page; the rest on the others
+  static constexpr int kPageRows[4] = {0, kFirstOptions, 11, 16};  ///< each page's first option, and the end
   static constexpr int kFirstWord = 0x1e;  ///< where the first option's word is in a page of them
   u8* optionWord(int row) {
-    const int page = row < kFirstOptions ? 0 : 1, line = row - (page ? kFirstOptions : 0);
+    const int page = row < kPageRows[1] ? 0 : row < kPageRows[2] ? 1 : 2, line = row - kPageRows[page];
     return &optionsPages_[static_cast<std::size_t>(page)][static_cast<std::size_t>(kFirstWord + line * 0x18)];
   }
   void writeOptionWord(int row);   ///< cs:404a: an option's word into its page's text

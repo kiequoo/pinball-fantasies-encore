@@ -323,6 +323,15 @@ bool App::init() {
     config_.options.classicPad = saved && !saved->empty() && (*saved)[0] == '1';
     padMap_.layout = config_.options.classicPad ? PadLayout::Classic : PadLayout::Shoulders;
   }
+  if (const auto saved = file::readAll(saveDir_ / "rumble.txt"); saved && saved->size() >= 5) {
+    const Bytes& r = *saved;
+    Options& o = config_.options;
+    if (r[0] >= '0' && r[0] <= '2') o.rumble = static_cast<RumbleStrength>(r[0] - '0');
+    o.rumbleBumpers = r[1] == '1';
+    o.rumbleFlippers = r[2] == '1';
+    o.rumbleLaunch = r[3] == '1';
+    o.rumbleNudge = r[4] == '1';
+  }
   {
     const auto saved = file::readAll(saveDir_ / "trail.txt");
     ballTrail_ = options_.trail.value_or(!saved || saved->empty() || (*saved)[0] != '0');
@@ -807,6 +816,12 @@ void App::applyPad(const PadMap::Outputs& outputs) {
   }
 }
 
+void App::shake() {
+  // still while there is no game to feel: in the menu, paused, or in another window
+  if (!table_ || table_->paused() || !(SDL_GetWindowFlags(window_.handle()) & SDL_WINDOW_INPUT_FOCUS)) rumble_.clear();
+  if (const auto motors = rumble_.update(SDL_GetTicks())) pads_.rumble(motors->low, motors->high, motors->ms);
+}
+
 void App::update(double dt) {
   clock_ += dt;
   while (clock_ >= kFrame) {
@@ -835,6 +850,13 @@ void App::update(double dt) {
             const char pad = config_.options.classicPad ? '1' : '0';
             file::writeAll(saveDir_ / "pad.txt", ByteView(reinterpret_cast<const u8*>(&pad), 1));
           }
+          {
+            const Options& o = config_.options;
+            const u8 r[5] = {static_cast<u8>('0' + static_cast<int>(o.rumble)), static_cast<u8>('0' + o.rumbleBumpers),
+                             static_cast<u8>('0' + o.rumbleFlippers), static_cast<u8>('0' + o.rumbleLaunch),
+                             static_cast<u8>('0' + o.rumbleNudge)};
+            file::writeAll(saveDir_ / "rumble.txt", ByteView(r, 5));
+          }
           // (last: everything above is saved where the things are now, and goes with them)
           if (wantPortable != portable_) movePortable(wantPortable);
           break;
@@ -851,6 +873,8 @@ void App::update(double dt) {
       // the moment this frame was due, which its sounds keep to however late it is run
       table_->stampSound(now_ - clock_);
       table_->frame();
+      // (taken whether or not it is felt, so that none of it is left over for later)
+      if (const Feel feel = table_->takeFeel(); !replaying_) rumble_.add(feel, config_.options, SDL_GetTicks());
       if (replaying_) {
         ++replayFrame_;
         const bool filmed =
@@ -1205,6 +1229,7 @@ int App::run() {
       if (options_.video)
         while (running_ && replaying_ && replayFrame_ < static_cast<u32>(options_.videoFrom * 60)) update(kFrame);
       update(dt);
+      shake();
       systemKeys(table_ && !replaying_ && !table_->waiting() && !table_->paused() &&
                  (SDL_GetWindowFlags(window_.handle()) & SDL_WINDOW_INPUT_FOCUS) != 0);
       if (options_.stats) {

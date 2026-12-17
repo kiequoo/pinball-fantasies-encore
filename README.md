@@ -177,6 +177,10 @@ PAD on the second page of options changes the layout at the table from SHOULDERS
 on the Atari Jaguar: the D-pad is the left flipper, A the right, X the plunger and B nudges. With
 Steam Input, choose a Gamepad layout.
 
+The controller rumbles for the bumpers and slingshots, the flippers, the plunger and a lost
+ball, and nudges and tilts. RUMBLE, on the last page of options, sets how hard (OFF, LIGHT or
+STRONG) and turns each of those on or off.
+
 ## First run on macOS and Windows
 
 The game isn't signed with a paid developer certificate, so the first time you open it your

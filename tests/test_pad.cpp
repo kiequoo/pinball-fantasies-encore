@@ -1,5 +1,6 @@
 #include "Test.h"
 #include "core/PadMap.h"
+#include "core/Rumble.h"
 
 using namespace encore;
 
@@ -86,4 +87,52 @@ TEST(pad_a_trigger_is_pressed_past_one_point_and_let_go_short_of_another) {
   CHECK(!trigger.set(9000));
   CHECK(trigger.set(7000));
   CHECK(!trigger.down());
+}
+
+TEST(rumble_each_kind_can_be_turned_off) {
+  Feel all;
+  all.bumper = all.sling = all.flipper = all.nudge = all.tilt = all.drain = true;
+  all.launch = 32;
+  Options o;
+  o.rumbleBumpers = o.rumbleFlippers = o.rumbleLaunch = o.rumbleNudge = false;
+  RumbleMixer mixer;
+  mixer.add(all, o, 1000);
+  CHECK(!mixer.update(1000));
+  o.rumbleFlippers = true;
+  mixer.add(all, o, 1000);
+  const auto motors = mixer.update(1000);
+  CHECK(motors && motors->ms == 150 && motors->low > 0);
+}
+
+TEST(rumble_off_is_silent_and_light_is_weaker) {
+  Feel bumper;
+  bumper.bumper = true;
+  Options o;
+  o.rumble = RumbleStrength::Off;
+  RumbleMixer off;
+  off.add(bumper, o, 0);
+  CHECK(!off.update(0));
+  o.rumble = RumbleStrength::Light;
+  RumbleMixer light;
+  light.add(bumper, o, 0);
+  o.rumble = RumbleStrength::Strong;
+  RumbleMixer strong;
+  strong.add(bumper, o, 0);
+  const auto a = light.update(0), b = strong.update(0);
+  CHECK(a && b && a->low < b->low && a->low >= 0.3 * 0xffff - 1);
+}
+
+TEST(rumble_a_weak_pulse_does_not_cut_off_a_strong_one) {
+  Options o;
+  o.rumble = RumbleStrength::Strong;
+  Feel launch, flipper;
+  launch.launch = 32;
+  flipper.flipper = true;
+  RumbleMixer mixer;
+  mixer.add(launch, o, 0);
+  const auto first = mixer.update(0);
+  mixer.add(flipper, o, 10);
+  CHECK(!mixer.update(10));  // (nothing new to tell the controller)
+  const auto after = mixer.update(250);
+  CHECK(first && after && after->low == 0 && after->ms == 0);
 }
