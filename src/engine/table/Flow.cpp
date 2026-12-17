@@ -37,7 +37,7 @@ void Flow::serve() {
   restorePlayer();
   afterRestore();
   B(at::ballHidden) = kSet;
-  placeBall(kw(at::serveXInsn, 4), kw(at::serveYInsn, 4));
+  parkBall();
   lostParked_ = false;
   W(at::lookAtSoft) = kNone;
   if (B(at::playersMayJoin) != kSet) serveMusic();

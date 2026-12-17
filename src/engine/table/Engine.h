@@ -371,6 +371,8 @@ class Engine : public Program {
   bool musicIsOff() { return B(at::musicOff) != 0; }
   /// The game is paused (the original then waits for a key and does nothing else).
   bool isPaused() const { return pause_ != Pause::No; }
+  /// The ball is not to be drawn at all (B(at::ballHidden) only stops it moving).
+  virtual bool ballUnseen() const { return false; }
   bool asksToQuit() const { return pause_ == Pause::YesOrNo; }
   /// A line on the display, in the letters the pause is told in: capitals, digits and
   /// spaces, and \ and ] for brackets. What the display showed is not kept: for while the

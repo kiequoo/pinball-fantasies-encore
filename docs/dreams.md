@@ -111,6 +111,13 @@ in its own words but for a lost ball's, which says "BALL LOST".
 A message that flashes every frame does so here too, which at 60 frames a second is more
 visible than on the original's screen.
 
+## A new ball
+
+As in PD.EXE (the recomp's `ball_start`): the ball is put at its start, in the plunger lane, but
+is not drawn until the wait for it is over. The engine's own serve parks a ball at Party Land's
+spot, which only Party Land's artwork covers, so `DreamsTable` overrides `parkBall`,
+`releaseBall` and `ballUnseen`. The length of the wait is the engine's, not PD.EXE's.
+
 ## The sound
 
 The module is `LEVEL1.MOD` or `LEVEL2.MOD`, and which of it is played for what is read from PD.EXE: the rules

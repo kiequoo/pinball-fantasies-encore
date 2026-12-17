@@ -234,9 +234,8 @@ void DreamsTable::serveAfterLock() {
   held_ = false;
   B(var::ballHidden) = kSet;
   B(at::ballUntouched) = kSet;
-  placeBall(kw(at::serveXInsn, 4), kw(at::serveYInsn, 4));
+  parkBall();
   startBall();
-  takeBall();
   B(var::scoredThisBall) = kSet;
   // the lock's jingle goes on, and the plunger's music after it
   song_ = waitPlace();

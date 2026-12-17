@@ -21,7 +21,11 @@ class DreamsTable : public PartyLand {
 
  private:
   void clearBall() override;
-  void releaseBall() override { takeBall(); }  ///< where PD.EXE has put it, in the lane
+  // As in PD.EXE: a ball served is put at its start, in the lane, but is not shown until the
+  // wait for it is over.
+  void parkBall() override { takeBall(), unseen_ = true; }
+  void releaseBall() override { takeBall(), unseen_ = false; }
+  bool ballUnseen() const override { return unseen_; }
   /// What the rules have asked to be heard since the last frame.
   void playRequests();
   /// The rules' line on the display, where the engine has nothing of its own to tell.
@@ -58,6 +62,7 @@ class DreamsTable : public PartyLand {
   int steps_done_ = 0;     ///< of the three of a frame of PD.EXE's
   bool held_ = false;      ///< the rules have the ball
   bool releasing_ = false; ///< a locked ball is on its way back, in place of a drained one
+  bool unseen_ = false;    ///< a ball served and waiting, not yet shown
   const DreamsData::Sounds& sounds_;
   ForeignModule module_;
   u8 song_ = 0;            ///< the module's place a jingle goes back to
