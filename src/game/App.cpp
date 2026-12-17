@@ -332,10 +332,18 @@ bool App::init() {
   sender_ = std::make_unique<ScoreSender>(saveDir_);
   sender_->send();
 
-  if (options_.dreamsSpike) {
-    dreams_ = encore::DreamsSpike::load(*options_.dreamsSpike);
-    renderer_.setHdEnabled(false);  // (the redrawn pictures are Party Land's)
-    openTable(0);
+  // Pinball Dreams, where its folder is beside this game's: a page of its own in the menu.
+  auto dreamsDir = options_.dreamsSpike;
+  if (!dreamsDir) dreamsDir = file::findCaseInsensitive(files_.directory.parent_path(), "DREAMS");
+  if (dreamsDir && (options_.dreamsSpike || file::findCaseInsensitive(*dreamsDir, "PD.EXE"))) {
+    try {
+      dreams_ = encore::DreamsSpike::load(*dreamsDir);
+    } catch (const std::exception& e) {
+      log::error(std::string("Pinball Dreams is left out: ") + e.what());
+    }
+  }
+  if (options_.dreamsSpike && dreams_) {
+    openTable(encore::Front::kIgnition);
   } else if (!options_.replays.empty() && openReplay(options_.replays[0])) {
     nextReplay_ = 1;
   } else if (options_.table >= 1 && options_.table <= 4) {
@@ -540,11 +548,24 @@ void App::openIntro(int returningFrom) {
   showLooks();  // (into the options the menu is made with)
   // (whether PORTABLE can be changed is looked into now, for the options page the menu has)
   portableLock_ = portableLock(!portable_, dataSize(saveDir_));
-  intro_ = std::make_unique<encore::Front>(*prg, *mod, config_, returningFrom, portableLock_, portableError_);
+  std::optional<encore::MenuBanner> banner;
+  if (dreams_) banner = dreams_->banner();
+  intro_ = std::make_unique<encore::Front>(*prg, *mod, config_, returningFrom, portableLock_, portableError_, banner ? &*banner : nullptr);
+  holdHd(false);
   showLooks();
   intro_->setPanelStrip(panelStrip_[0], panelStrip_[1]);
   resizeFrame(encore::Front::kWidth, intro_->height(), 1.0);
   audio_.setSource([f = intro_.get()](float* out, int frames) { f->sound(out, frames); });
+}
+
+void App::holdHd(bool ignition) {
+  if (ignition && !hdBeforeIgnition_) {
+    hdBeforeIgnition_ = renderer_.hdEnabled();
+    renderer_.setHdEnabled(false);
+  } else if (!ignition && hdBeforeIgnition_) {
+    renderer_.setHdEnabled(*hdBeforeIgnition_);
+    hdBeforeIgnition_.reset();
+  }
 }
 
 /// A table to play on; with `recording`, the table that recording was played on, which then
@@ -553,8 +574,11 @@ void App::openTable(int index, const encore::Recording* recording) {
   audio_.setSource({});
   intro_.reset();
   table_.reset();
-  const auto prg = file::readAll(files_.tables[static_cast<std::size_t>(index)]);
-  const auto mod = file::readAll(files_.tableMusic[static_cast<std::size_t>(index)]);
+  // Ignition is played on Party Land's program, with its picture and rules in that one's place.
+  const bool ignition = index == encore::Front::kIgnition;
+  const int program = ignition ? 0 : index;
+  const auto prg = file::readAll(files_.tables[static_cast<std::size_t>(program)]);
+  const auto mod = file::readAll(files_.tableMusic[static_cast<std::size_t>(program)]);
   if (!prg || !mod) throw DataError("cannot read the table files");
   tablePrg_ = *prg;
   tableMod_ = *mod;
@@ -572,8 +596,9 @@ void App::openTable(int index, const encore::Recording* recording) {
     setup.highScores = config_.highScores[static_cast<std::size_t>(index)];
     setup.seed = static_cast<u64>(std::chrono::steady_clock::now().time_since_epoch().count());
   }
-  if (dreams_ && index == 0 && !recording) setup.dreams = &*dreams_;
-  table_ = std::make_unique<encore::TableGame>(tablePrg_, tableMod_, index, setup);
+  if (ignition) setup.dreams = &*dreams_;
+  holdHd(ignition);
+  table_ = std::make_unique<encore::TableGame>(tablePrg_, tableMod_, program, setup);
   showLooks();
   if (recording) table_->playBack(recording);
   // A game played back is the recording's, not one to keep or send.
@@ -583,8 +608,8 @@ void App::openTable(int index, const encore::Recording* recording) {
   replayFrame_ = 0;
   resizeTableFrame();
   audio_.setSource([t = table_.get()](float* out, int frames) { t->sound(out, frames); });
-  loadFlipperPictures(index);
-  log::info("opened table " + std::to_string(index + 1));
+  loadFlipperPictures(program);
+  log::info(ignition ? std::string("opened Ignition") : "opened table " + std::to_string(index + 1));
 }
 
 /// Plays a recording, dropped on the program or its window or named on its command line, on
@@ -684,8 +709,8 @@ void App::newGame() {
   }
   setup.seed = static_cast<u64>(std::chrono::steady_clock::now().time_since_epoch().count());
   audio_.setSource({});
-  if (dreams_ && index == 0) setup.dreams = &*dreams_;
-  table_ = std::make_unique<encore::TableGame>(tablePrg_, tableMod_, index, setup);
+  if (onIgnition()) setup.dreams = &*dreams_;
+  table_ = std::make_unique<encore::TableGame>(tablePrg_, tableMod_, onIgnition() ? 0 : index, setup);
   showLooks();
   audio_.setSource([t = table_.get()](float* out, int frames) { t->sound(out, frames); });
   recordingSaved_ = false;
@@ -742,7 +767,7 @@ void App::handleKey(const SDL_Event& e) {
     return;
   }
   if (e.type == SDL_EVENT_KEY_DOWN && e.key.key == SDLK_F10) {
-    if (renderer_.hasHdPictures()) setHd(!renderer_.hdEnabled());
+    if (renderer_.hasHdPictures() && !(table_ && onIgnition())) setHd(!renderer_.hdEnabled());
     return;
   }
   // and the sound's, beside them: 0, which nothing in the game uses
@@ -822,8 +847,8 @@ void App::update(double dt) {
         if ((replayFrame_ >= replay_->frames || filmed) && recordingOver()) return;
       }
       if (!sound_) table_->noSound();
-      const bool trial = dreams_ && tableIndex_ == 0;  // a Dreams trial: nothing of it is kept
-      if (!trial && !recordingSaved_ && !table_->recording().games.empty()) {
+      // (no recording of Ignition is kept or sent: one would play back on Party Land)
+      if (!onIgnition() && !recordingSaved_ && !table_->recording().games.empty()) {
         saveRecording();
         recordingSaved_ = true;
       }
@@ -834,7 +859,7 @@ void App::update(double dt) {
         showLooks();  // (the table's copy is from when it opened)
         Config::saveOptions(saveDir_, config_.options);
       }
-      if (table_->highScoresChanged() && !fromReplay_ && !trial) {
+      if (table_->highScoresChanged() && !fromReplay_) {
         config_.highScores[static_cast<std::size_t>(index)] = table_->highScores();
         Config::saveHighScores(saveDir_, index, table_->highScores());
       }

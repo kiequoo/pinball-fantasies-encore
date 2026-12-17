@@ -220,6 +220,10 @@ add_test(NAME engine COMMAND encore-engine-tests)
 add_executable(encore-oracle tools/oracle/main.cpp tools/oracle/Cpu.cpp tools/oracle/Vga.cpp tools/oracle/Machine.cpp)
 target_link_libraries(encore-oracle PRIVATE encore_core)
 
+add_executable(encore-oracle-dreams tools/oracle/dreams.cpp tools/oracle/Cpu.cpp)
+target_include_directories(encore-oracle-dreams PRIVATE tools/oracle)
+target_link_libraries(encore-oracle-dreams PRIVATE encore_engine)
+
 add_executable(encore-front tools/front.cpp)
 target_link_libraries(encore-front PRIVATE encore_engine)
 

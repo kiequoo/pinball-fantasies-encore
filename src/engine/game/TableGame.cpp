@@ -1,4 +1,5 @@
 #include "engine/dreams/DreamsSpike.h"
+#include "engine/dreams/Ignition.h"
 #include "engine/game/TableGame.h"
 
 #include <algorithm>
@@ -109,16 +110,21 @@ bool same(const HighScores& a, const HighScores& b) {
 
 TableGame::TableGame(ByteView prg, ByteView module, int table, const Setup& setup)
     : options_(setup.options), music_(48000) {
-  engine_ = make(prg, table);
+  if (setup.dreams)
+    engine_ = std::make_unique<Ignition>(prg, *setup.dreams);
+  else
+    engine_ = make(prg, table);
   if (setup.picture) {
     screen_ = std::make_unique<TableScreen>(Bytes(prg.begin(), prg.end()), table);
     screen_->keepTopRow = true;
     screen_->artBehindPlunger = true;
   }
+  if (setup.dreams) module = setup.dreams->music();
   if (!music_.load(module)) throw DataError("the table's music is not a module");
   music_.holdOnStop = true;
   link_ = std::make_unique<TableMusic>(*engine_, music_);
   music_.conductor = link_.get();
+  if (setup.dreams) link_->foreign = &static_cast<Ignition&>(*engine_).module();
   engine_->sound = link_.get();
   engine_->pollCallsMusic = false;
   engine_->refuseFewerPlayers = true;

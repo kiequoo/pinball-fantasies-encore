@@ -24,7 +24,16 @@ constexpr int kRadius = 8;
 constexpr u8 kShut = 2;  ///< a dot the fill from the open is not to pass
 
 /// PD.EXE: the header's size, the segment the tables' palettes are in, and Ignition's place in it.
-constexpr std::size_t kHeader = 1024, kPaletteSegment = 0x70c * 16, kIgnitionPalette = 0x1ea8;
+constexpr std::size_t kHeader = 1024, kPaletteSegment = 0x70c * 16, kIgnitionPalette = 0x1ea8, kTitlePalette = 0x2e50;
+
+/// PD.EXE's sound segment, and where Ignition's lists are in it (pd:CODE:1c0d): the jingles'
+/// and effects' by pointers at 3ae and 4ba7, the tunes' by the third at 3a2, the main tunes at
+/// 3ba.
+constexpr std::size_t kSoundSegment = 0x1c0d * 16, kJingleList = 0x3ae, kEffectList = 0x4ba7, kTuneList = 0x3a2 + 2 * 2,
+                      kMainTune = 0x3ba, kSoundSize = 0x4c00;
+/// PDTIT.VGA: 320 by 200, a byte a dot, with 240 colours in PD.EXE (pd:496f). Ignition's banner is
+/// its first rows.
+constexpr int kTitleWidth = 320, kTitleRows = 200, kBannerRows = 44, kTitleColours = 240;
 
 /// Where PD.EXE keeps the places of the flippers' pictures (FLIPPERS.SPR's ten, five to a
 /// flipper), ten bytes each: across, a word to spare, down.
@@ -201,7 +210,39 @@ DreamsSpike DreamsSpike::load(const std::filesystem::path& dir) {
       if (made == surface::bumper || made == surface::slingshot) set(s.marks_, x, y);
       if (made != surface::slingshot) set(s.slopes_, x, y);
     }
+  // Where each rail ends, this engine's round ball finds a notch between it and the flipper's
+  // round end, and settles there. Dreams has none: its rail runs on into the flipper. A piece
+  // of steel bridges it, falling all the way into the top of the flipper's round end.
+  for (int side = 0; side < 2; ++side) {
+    const int way = side == 0 ? -1 : 1, top = kTop + kPivotY - 7;
+    for (int i = 0; i <= 30; ++i)
+      for (int down = 0; down < 3; ++down) {
+        const int x = kPivotX[side] + way * i, y = top - i * 2 / 7 + down;
+        set(s.walls_, x, y);
+        set(s.slopes_, x, y);
+      }
+  }
   s.gates_ = readGates(map, angles);
+  s.memory_ = dreams::PdMemory::load(dir / "PD.EXE");
+  if (exe.size() < kHeader + kSoundSegment + kSoundSize) throw DataError("PD.EXE is too short");
+  const u8* sound = exe.data() + kHeader + kSoundSegment;
+  const auto list = [&](std::size_t pointer, auto& into) {
+    const std::size_t at = static_cast<std::size_t>(sound[pointer] | sound[pointer + 1] << 8);
+    if (at + into.size() > kSoundSize) throw DataError("PD.EXE's sound lists are not where they should be");
+    std::copy_n(sound + at, into.size(), into.begin());
+  };
+  list(kJingleList, s.sounds_.jingles);
+  list(kEffectList, s.sounds_.effects);
+  list(kTuneList, s.sounds_.tunes);
+  s.sounds_.mainTune = sound[kMainTune];
+  s.music_ = need(dir / "LEVEL1.MOD");
+  s.title_ = need(dir / "PDTIT.VGA");
+  if (s.title_.size() != static_cast<std::size_t>(kTitleWidth) * kTitleRows) throw DataError("PDTIT.VGA is not the tables' banners");
+  if (exe.size() < kHeader + kPaletteSegment + kTitlePalette + 768) throw DataError("PD.EXE is too short");
+  std::copy_n(exe.data() + kHeader + kPaletteSegment + kTitlePalette, kTitleColours * 3, s.titleColours_.begin());
+  s.events_.assign(map.size(), 0);
+  for (std::size_t i = 0; i < map.size(); ++i)
+    if (map[i] == surface::sensor && angles[i] < 0xf0) s.events_[i] = angles[i];  // (above: ramps)
 
   const Bytes spr = need(dir / "FLIPPERS.SPR");
   if (exe.size() < kFlipperPlaces + 2 * kFrames * 10) throw DataError("PD.EXE is too short");
@@ -358,6 +399,21 @@ void DreamsSpike::layGates(Engine& e) const {
       }
     }
   };
+}
+
+MenuBanner DreamsSpike::banner() const {
+  // Widened to the four tables' banners' width, a row to a row, in the middle of the height one
+  // of those takes. (A colour past the 240 is black, for what is round it.)
+  constexpr u8 kBlack = 255;
+  constexpr int kAbove = (MenuBanner::kRows - kBannerRows) / 2;
+  MenuBanner banner;
+  banner.colours = titleColours_;
+  banner.dots.assign(static_cast<std::size_t>(MenuBanner::kWidth) * MenuBanner::kRows, kBlack);
+  for (int y = 0; y < kBannerRows; ++y)
+    for (int x = 0; x < MenuBanner::kWidth; ++x)
+      banner.dots[static_cast<std::size_t>(kAbove + y) * MenuBanner::kWidth + static_cast<std::size_t>(x)] =
+          title_[static_cast<std::size_t>(y) * kTitleWidth + static_cast<std::size_t>(x * kTitleWidth / MenuBanner::kWidth)];
+  return banner;
 }
 
 void DreamsSpike::colour(Engine& e) const {

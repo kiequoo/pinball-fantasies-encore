@@ -7,6 +7,7 @@
 #include <array>
 #include <cmath>
 #include <cstdlib>
+#include <random>
 #include <utility>
 #include <vector>
 
@@ -14,6 +15,7 @@
 #include "Test.h"
 #include "core/File.h"
 #include "engine/dreams/DreamsSpike.h"
+#include "engine/game/TableGame.h"
 #include "engine/table/PartyLand.h"
 
 using namespace encore;
@@ -89,7 +91,9 @@ TEST(dreams_walls_keep_the_ball_where_dreams_does) {
   for (int y = 0; y < H; ++y)
     for (int x = 0; x < W; ++x) {
       through += ours[y * W + x] && !near(theirs, x, y);
-      shut += theirs[y * W + x] && !near(ours, x, y);
+      // (where each flipper turns, which the map has no line for, the ball is kept off)
+      const bool pivot = std::hypot(x - 72.0, y - 512.0) < 26 || std::hypot(x - 217.0, y - 512.0) < 26;
+      shut += !pivot && theirs[y * W + x] && !near(ours, x, y);
     }
   std::printf("  through %d shut %d\n", through, shut);
   CHECK_EQ(through, 0);
@@ -136,4 +140,52 @@ TEST(dreams_one_way_lines_let_the_ball_by_one_way_only) {
     CHECK(stopped(g, 1));
     CHECK(!stopped(g, -1));
   }
+}
+
+// Whole games of Ignition by a player who flips and pulls the plunger at random: the rules
+// score, balls are lost and the next served, and the game comes to its end.
+TEST(dreams_games_score_and_come_to_an_end) {
+  const char* dreams = std::getenv("ENCORE_DREAMS");
+  const auto prg = file::readAll(test::gameDir() / "TABLE1.PRG");
+  const auto module = file::readAll(test::gameDir() / "TABLE1.MOD");
+  if (!dreams || !prg || !module) return;
+  const DreamsSpike spike = DreamsSpike::load(dreams);
+  int ended = 0;
+  long long best = 0;
+  for (unsigned seed = 1; seed <= 4; ++seed) {
+    TableGame::Setup setup;
+    setup.dreams = &spike;
+    setup.picture = false;
+    setup.seed = seed;
+    TableGame game(*prg, *module, 0, setup);
+    std::mt19937 rng(seed);
+    for (int i = 0; i < 120; ++i) game.frame(), game.noSound();
+    game.key(Key::F1, true);
+    game.frame();
+    game.key(Key::F1, false);
+    bool began = false;
+    for (int frame = 0; frame < 60 * 60 * 20; ++frame) {
+      if (frame % 90 == 0) game.key(Key::ArrowDown, true);
+      if (frame % 90 == 45) game.key(Key::ArrowDown, false);
+      if (rng() % 12 == 0) game.key(Key::ShiftLeft, rng() & 1);
+      if (rng() % 12 == 0) game.key(Key::ShiftRight, rng() & 1);
+      if (frame % 600 == 599) game.key(Key::Space, true);  // and nudges, now and then
+      if (frame % 600 == 2) game.key(Key::Space, false);
+      game.frame();
+      game.noSound();
+      began = began || !game.waiting();
+      // (over: back to waiting, or a score good enough to sign)
+      if (began && (game.waiting() || game.askingName() || !game.recording().games.empty())) {
+        ++ended;
+        break;
+      }
+    }
+    long long score = 0;
+    for (const u8 digit : game.score(0).digits) score = score * 10 + digit;
+    std::printf("  seed %u: score %lld, ball %d, failure '%s'\n", seed, score, game.ball(), game.failure().c_str());
+    CHECK(game.failure().empty());
+    best = std::max(best, score);
+  }
+  CHECK_EQ(ended, 4);
+  CHECK(best > 0);
 }

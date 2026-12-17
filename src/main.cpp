@@ -21,7 +21,7 @@ namespace {
 void usage() {
   std::puts("Pinball Fantasies: Encore!\n"
             "  --data <dir>     folder with the original game files (INTRO.PRG, TABLE1.PRG, ...)\n"
-            "  --dreams-spike <dir>  developer's trial: Ignition from Pinball Dreams over the first table\n"
+            "  --dreams-spike <dir>  Pinball Dreams' folder, and straight to Ignition\n"
             "  --table <1-4>    open a table directly instead of the menu\n"
             "  --fullscreen     start in fullscreen\n"
             "  --skip-intro     go straight to the table chooser\n"

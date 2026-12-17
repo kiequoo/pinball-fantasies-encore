@@ -9,6 +9,8 @@
 #include <vector>
 
 #include "core/Types.h"
+#include "engine/dreams/PdRules.h"
+#include "engine/game/Front.h"
 #include "engine/view/TableScreen.h"
 
 namespace encore {
@@ -24,15 +26,30 @@ class DreamsSpike {
   };
   const std::vector<Gate>& gates() const { return gates_; }
 
-  /// Reads PD.EXE, TABLE2M.IGN and TBLDETLO.IGN from `dir`. Throws DataError.
+  /// Reads PD.EXE, TABLE2M.IGN, TBLDETLO.IGN and PDTIT.VGA from `dir`. Throws DataError.
   static DreamsSpike load(const std::filesystem::path& dir);
+
+  /// Ignition's music (LEVEL1.MOD), and what PD.EXE plays of it for each thing it asks for.
+  struct Sounds {
+    std::array<u8, 18> jingles{};  ///< a jingle's place in the module
+    std::array<u8, 8> tunes{};     ///< a tune's
+    std::array<u8, 19> effects{};  ///< an effect's sample
+    u8 mainTune = 0;               ///< the place played between balls
+  };
+  const Sounds& sounds() const { return sounds_; }
+  const Bytes& music() const { return music_; }
 
   /// The walls, flippers and zones, put into Party Land's memory before it starts.
   void lay(Engine& engine) const;
   /// The picture's colours, put in once it has started.
   void colour(Engine& engine) const;
+  /// Ignition's banner for the menu: Pinball Dreams' own, from the screen its tables are chosen on.
+  MenuBanner banner() const;
   /// The picture in Party Land's size, 320 by 576.
   const Bytes& picture() const { return picture_; }
+  /// PD.EXE's data as loaded, for the rules; and the number of the map's line at each dot.
+  const dreams::PdMemory& memory() const { return memory_; }
+  const Bytes& events() const { return events_; }
   /// Ignition's own pictures of its flippers, left then right, each from at rest to raised.
   const std::vector<std::vector<TableScreen::Bat>>& bats() const { return bats_; }
 
@@ -42,6 +59,12 @@ class DreamsSpike {
   std::array<u8, 768> palette_{};  ///< 6 bits a part, as the video card takes them
   Bytes walls_, marks_, slopes_;   ///< masks of 40 bytes a row, 576 rows
   std::vector<Gate> gates_;
+  dreams::PdMemory memory_;
+  Sounds sounds_;
+  Bytes music_;
+  Bytes title_;                         ///< PDTIT.VGA: the four tables' banners, one under another
+  std::array<u8, 768> titleColours_{};  ///< and their colours, 6 bits a part
+  Bytes events_;
   std::vector<std::vector<TableScreen::Bat>> bats_;
 };
 
