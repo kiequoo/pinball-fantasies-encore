@@ -446,6 +446,9 @@ class Engine : public Program {
 
   // --- the ball, and what follows its sub-steps (EnginePhysics.cpp)
   void physicsSteps();      // cs:87c0
+  /// Where a table has a ball of its own (Pinball Dreams'): run once a frame in the place of
+  /// this engine's moves of the ball, its bumpers, slopes and changes of level.
+  std::function<void()> ownPhysics;
   bool probeBall();         // cs:8829
   void bounce();            // cs:8e95
   void nudgeAndFlippers();  // cs:9133
