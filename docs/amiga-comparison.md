@@ -143,3 +143,16 @@ the bonus multiplier (`X2 DOUBLE BONUS X2`), the skill shots and the arcade's pr
   imports `pinfilea.dat` cleanly: 383 functions, `start` at `0x21f000` calls the AmigaDOS
   start-up at `0x21f014`. Biggest functions: `0x220d3c` (1604 bytes), `0x224d6a`, `0x225034`,
   `0x2254a6`. Nothing yet named or matched against the PC's routines.
+- 2026-12-18 (later): Ghidra works end to end (`re/amiga/setup.sh`). Read the biggest function,
+  Ghidra `0x220d3c`: it goes through the lights' bit words at `0x2b7bac`, `bb0`, `bb4`, `bb8`,
+  `bbc` and adds up a pick (0x650, 0x629, 0x600, ... and a light number 0x1a to 0x28): this is
+  the part that works out which of the table's prizes are lit; the light numbers `0x1a`..`0x28`
+  are the PC's `orbit250k`..`sideExtraBall` of `party::lights` (`0x1a orbit250k`, `0x27
+  sideExtraBall`), so the Amiga's lights are numbered as the PC's. That is the first match found
+  between the two games, and a good sign that the rules can be matched one by one.
+- The message texts are not pointed at directly (no 32-bit pointer to `YOU_WILL_NOW_GET_5_BALLS`
+  or the others): a display script is a record `00 06 00 <y> 00 0f <text> ff` and the pointer is
+  to the record's start. Search for a pointer to the record, not the text.
+- Next: find the table's per-frame routine and the roll/hit trigger lists (the PC's `runRules`,
+  `rollTriggers`, `hitTriggers`); find where the ball count (3, or 5 with the cheat) is set; then
+  compare awards and scores for Party Land one at a time, writing each into a table here.
