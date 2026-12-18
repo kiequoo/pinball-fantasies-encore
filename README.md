@@ -177,8 +177,8 @@ at once, see below). Choose with <kbd>↑</kbd> <kbd>↓</kbd>, change with <kbd
 
 Any controller SDL knows plays the game; plug it in at any time, and a game pauses if the one
 in use goes away. While one is in use, the prompts on screen name its buttons, as PlayStation,
-Nintendo or (for any other) Xbox pads have them; if that guesses wrong, BUTTONS on the second
-page of options sets it.
+Nintendo or (for any other) Xbox pads have them; if that guesses wrong, BUTTONS under MORE OPTIONS,
+then CONTROLS, sets it.
 
 The table below names buttons by where they are on an Xbox pad.
 
@@ -192,7 +192,7 @@ The table below names buttons by where they are on an Xbox pad.
 | Initials | D-pad chooses a letter, A enters it |
 | Any time | R3 remastered or original pictures, L3 (when not paused) CRT look |
 
-PAD on the second page of options changes the layout at the table from SHOULDERS to CLASSIC, as
+PAD under MORE OPTIONS, then CONTROLS, changes the layout at the table from SHOULDERS to CLASSIC, as
 on the Atari Jaguar: the D-pad is the left flipper, A the right, X the plunger and B nudges. With
 Steam Input, choose a Gamepad layout.
 
