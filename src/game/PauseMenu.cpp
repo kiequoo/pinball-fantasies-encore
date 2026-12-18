@@ -17,7 +17,7 @@ constexpr int kPad = 6, kPitch = 10, kGap = 4, kChars = 30;
 PauseMenu::PauseMenu(bool artwork, bool angle) {
   using I = PauseItem;
   for (const I i : {I::Resume, I::Angle, I::Scrolling, I::Resolution, I::Music, I::DotMatrix, I::Lamps, I::Trail, I::Crt,
-                    I::Artwork, I::Sound, I::GiveUp, I::Leave})
+                    I::Artwork, I::Sound, I::Rumble, I::GiveUp, I::Leave})
     if ((i != I::Artwork || artwork) && (i != I::Angle || angle)) items_.push_back(i);
 }
 
@@ -28,7 +28,7 @@ void PauseMenu::move(int by) {
 
 int PauseMenu::values(PauseItem item) {
   switch (item) {
-    case PauseItem::Angle: case PauseItem::Scrolling: case PauseItem::Lamps: return 3;
+    case PauseItem::Angle: case PauseItem::Scrolling: case PauseItem::Lamps: case PauseItem::Rumble: return 3;
     case PauseItem::Resolution: case PauseItem::DotMatrix: return 4;
     case PauseItem::Music: case PauseItem::Trail: case PauseItem::Crt: case PauseItem::Artwork: case PauseItem::Sound: return 2;
     default: return 0;
@@ -48,6 +48,7 @@ std::string PauseMenu::label(PauseItem item) {
     case PauseItem::Crt: return "CRT LOOK";
     case PauseItem::Artwork: return "ARTWORK";
     case PauseItem::Sound: return "SOUND";
+    case PauseItem::Rumble: return "RUMBLE";
     case PauseItem::GiveUp: return "GIVE UP GAME";
     case PauseItem::Leave: return "LEAVE TABLE";
   }
@@ -69,6 +70,7 @@ std::string PauseMenu::value(PauseItem item, const PauseValues& v) {
     case PauseItem::Crt: return onOff(v.crt);
     case PauseItem::Artwork: return v.remastered ? "REMASTERED" : "ORIGINAL";
     case PauseItem::Sound: return v.balanced ? "BALANCED" : "ORIGINAL";
+    case PauseItem::Rumble: return v.rumble == RumbleStrength::Strong ? "STRONG" : v.rumble == RumbleStrength::Light ? "LIGHT" : "OFF";
     default: return "";
   }
 }

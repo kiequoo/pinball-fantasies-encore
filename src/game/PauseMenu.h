@@ -14,7 +14,7 @@
 namespace encore {
 
 enum class PauseItem : u8 {
-  Resume, Angle, Scrolling, Resolution, Music, DotMatrix, Lamps, Trail, Crt, Artwork, Sound, GiveUp, Leave,
+  Resume, Angle, Scrolling, Resolution, Music, DotMatrix, Lamps, Trail, Crt, Artwork, Sound, Rumble, GiveUp, Leave,
 };
 
 /// Everything the menu shows the value of.
@@ -28,6 +28,7 @@ struct PauseValues {
   bool trail = true, crt = false;
   bool remastered = true;  ///< the redrawn pictures rather than the original's
   bool balanced = true;    ///< this version's mixing rather than the driver's
+  RumbleStrength rumble = RumbleStrength::Light;
 };
 
 class PauseMenu {

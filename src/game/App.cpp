@@ -988,6 +988,7 @@ PauseValues App::pauseValues() const {
   v.crt = renderer_.crt();
   v.remastered = renderer_.hdEnabled();
   v.balanced = balancedSound_;
+  v.rumble = config_.options.rumble;
   return v;
 }
 
@@ -1024,6 +1025,11 @@ void App::pauseMenuChange(int by, bool select) {
       case PauseItem::Crt: setCrt(!renderer_.crt()); break;
       case PauseItem::Artwork: setHd(!renderer_.hdEnabled()); break;
       case PauseItem::Sound: setBalancedSound(!balancedSound_); break;
+      case PauseItem::Rumble:
+        config_.options.rumble = static_cast<RumbleStrength>((static_cast<int>(config_.options.rumble) + 1) % 3);
+        saveRumble();
+        rumble_.clear();
+        break;
       default: break;
     }
   }
@@ -1045,6 +1051,15 @@ void App::stepLeave() {
     pressKey(Key::Escape);  // the game given up: now the table
     leaveWait_ = 20;
   }
+}
+
+/// Where the rumble's settings are kept: its strength, and which of the four kinds are felt.
+void App::saveRumble() {
+  const Options& o = config_.options;
+  const u8 r[5] = {static_cast<u8>('0' + static_cast<int>(o.rumble)), static_cast<u8>('0' + o.rumbleBumpers),
+                   static_cast<u8>('0' + o.rumbleFlippers), static_cast<u8>('0' + o.rumbleLaunch),
+                   static_cast<u8>('0' + o.rumbleNudge)};
+  file::writeAll(saveDir_ / "rumble.txt", ByteView(r, 5));
 }
 
 void App::shake() {
@@ -1084,10 +1099,7 @@ void App::update(double dt) {
           }
           {
             const Options& o = config_.options;
-            const u8 r[5] = {static_cast<u8>('0' + static_cast<int>(o.rumble)), static_cast<u8>('0' + o.rumbleBumpers),
-                             static_cast<u8>('0' + o.rumbleFlippers), static_cast<u8>('0' + o.rumbleLaunch),
-                             static_cast<u8>('0' + o.rumbleNudge)};
-            file::writeAll(saveDir_ / "rumble.txt", ByteView(r, 5));
+            saveRumble();
             const u8 names = static_cast<u8>('0' + o.buttonNames);
             file::writeAll(saveDir_ / "buttons.txt", ByteView(&names, 1));
           }

@@ -66,3 +66,19 @@ TEST(pause_menu_footer_names_the_keys_for_the_keyboard_and_the_buttons_for_a_con
     if (keys.dots[i].g != xbox.dots[i].g || keys.dots[i].r != xbox.dots[i].r) differs = true;
   CHECK(differs);
 }
+
+// The rumble's strength is in the menu, off to strong in three steps, as it is on the options page.
+TEST(pause_menu_has_the_rumbles_strength) {
+  const PauseMenu menu(true, true);
+  bool has = false;
+  for (const PauseItem i : menu.items()) has = has || i == PauseItem::Rumble;
+  CHECK(has);
+  CHECK_EQ(PauseMenu::values(PauseItem::Rumble), 3);
+  PauseValues v;
+  v.rumble = RumbleStrength::Off;
+  CHECK(PauseMenu::value(PauseItem::Rumble, v) == "OFF");
+  v.rumble = RumbleStrength::Light;
+  CHECK(PauseMenu::value(PauseItem::Rumble, v) == "LIGHT");
+  v.rumble = RumbleStrength::Strong;
+  CHECK(PauseMenu::value(PauseItem::Rumble, v) == "STRONG");
+}
