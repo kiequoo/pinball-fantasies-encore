@@ -143,13 +143,12 @@ the bonus multiplier (`X2 DOUBLE BONUS X2`), the skill shots and the arcade's pr
   imports `pinfilea.dat` cleanly: 383 functions, `start` at `0x21f000` calls the AmigaDOS
   start-up at `0x21f014`. Biggest functions: `0x220d3c` (1604 bytes), `0x224d6a`, `0x225034`,
   `0x2254a6`. Nothing yet named or matched against the PC's routines.
-- 2026-12-18 (later): Ghidra works end to end (`re/amiga/setup.sh`). Read the biggest function,
-  Ghidra `0x220d3c`: it goes through the lights' bit words at `0x2b7bac`, `bb0`, `bb4`, `bb8`,
-  `bbc` and adds up a pick (0x650, 0x629, 0x600, ... and a light number 0x1a to 0x28): this is
-  the part that works out which of the table's prizes are lit; the light numbers `0x1a`..`0x28`
-  are the PC's `orbit250k`..`sideExtraBall` of `party::lights` (`0x1a orbit250k`, `0x27
-  sideExtraBall`), so the Amiga's lights are numbered as the PC's. That is the first match found
-  between the two games, and a good sign that the rules can be matched one by one.
+- 2026-12-18 (later): Ghidra works end to end (`re/amiga/setup.sh`). **Corrected later the same
+  day**: an earlier entry here said that Ghidra `0x220d3c` picks lit prizes and that its numbers
+  `0x1a`..`0x28` were the PC's light numbers. That was wrong: `0x220d3c` is the **collision
+  probe** (the Amiga's `probeBall`): it goes through the bits of the five words the blitter
+  fills in (see Physics below), adds up the probe angles (`0x650`, `0x629`, `0x600`, ...) and
+  keeps the index of the last probe that touched (`0x1a`..`0x28`). No light match was made.
 - The message texts are not pointed at directly (no 32-bit pointer to `YOU_WILL_NOW_GET_5_BALLS`
   or the others): a display script is a record `00 06 00 <y> 00 0f <text> ff` and the pointer is
   to the record's start. Search for a pointer to the record, not the text.
@@ -237,15 +236,15 @@ understood; **guess** = from the shape of the code only.
 | call | what | sure |
 |---|---|---|
 | `0x19a8` | waits for the frame (`0x2277e7` is set by the vertical-blank interrupt) | sure |
-| `0x843a` | prepares the ball and does `0x7544` twice: the ball's moves | guess |
-| `0x1c36`->`0x0c4c` | not read | - |
+| `0x843a` | **corrected**: not the ball's moves (those are `0x1c36`, below); it prepares and draws a sprite (`0x8496`, `0x8544` twice) | guess |
+| `0x1c36` | **the ball's moves**: 4 sub-steps (3 if the byte `0x874c` is set, 0 in the file); each: probe (`0x1d3c`, then `0x2476` the bounce if it touched), nudge (`0x26d0`), move (`0x267a`), probe set-up (`0x28a0`), sprite (`0x2824`) | sure |
 | `0x4808` | counts every light's timer down (`+0x34` of its record; per player bit `1 << player`), blinks it at under 100 | sure |
 | `0x4518` | the dot matrix: the queue of display scripts by priority (`0x2278ba`), player digits `+'1'` | sure |
 | `0x5900` | the drain: ball `y` (`+6`) of 576 or more (`0x240`): `+0x4d` set; to state 2 (ball lost), or when the display's priority is above 100, the "ball saved" path | sure |
 | `0x595a` | reads the ball's surroundings from the map at `0x2ab420` (80 bytes a row) | guess |
 | `0x59de` | **hit triggers**: finds the rectangle the ball is in (list `+0x2e`), then the chain of triggers in it whose rectangle (`+0xa`..`+0x10`) holds the ball and whose player mask (`+1`) does not stop it; a type `7` with a count (`+0x12`) is skipped | sure |
 | `0x6d9e`, `0x7e40` | runs the trigger that was hit (`0x5dbc`), marks it hit for this player | sure |
-| `0x713e` | the ball's steps, two in a loop (`0x6216`), or none while a hold (`0x2278da`) counts a slow-down down (`0x227862`) | guess |
+| `0x713e` | **corrected**: the bonus/score counter (`0x7216` is the BCD add), repeated while a count (`0x2278da`) runs down | sure |
 | `0x3f0e`, `0x48b6`, `0x7eea`, `0x81e8`, `0x811e`, `0x823a`, `0x818e`, `0x803e`, `0x8406` | the trigger chains: sets of lights that are lit together (e.g. PARTY, CRAZY), a count in each type-7 trigger going down | partly |
 | `0x57e2` | shakes and tilt (read, see above) | sure |
 | `0x585a`, `0x441a`, `0x7e7c`, `0x0b88` | the score/display writes, a blinking light's list, and a table-specific check against the best score | guess |
