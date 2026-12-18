@@ -362,3 +362,21 @@ and two in `0x713e`; to check).
   400..576 etc.), pivot (95,536 / 204,536 / 27,234), mask step 1272/918, last picture 20/13, last
   position 1100/715, accelerations **-7/4/-68** (-8/4/-68 for the third): **identical**. The
   position-to-picture table (1,300 words, PC `ds:248a`, Amiga `0x4831a`): **identical**.
+
+### Gravity: same values, two small differences (Amiga `0x595a`..`0x59dc`, `0x19e2`..`0x1a3e`)
+
+- Values: default `(0, 10)` (words at `0x874e`/`0x8750`), zones 1..3 at `0x24124`: `(2,14)`, `(-2,14)`,
+  `(-4,16)`: **the PC's `(0,10)`, `(2,14)`, `(-2,14)`, `(-4,16)`** (350-line mode).
+- How it is picked (once a frame, after the ball's steps; a byte of the map covers eight dots):
+  looks at the three byte columns round `x + 8`, and takes the first with nothing solid in it;
+  its slope number (the byte at `+0x28`, "the byte minus one", low four bits) gives the zone;
+  **slope 0 or no zone = the default again from the next frame's start** (the flag at `+0x4c`).
+- **Difference 1: the order of the three columns.** The Amiga looks at the middle column first,
+  then the one to its left, then the right one (`c`, `c-1`, `c+1`, with `c = (x+8) >> 3`). The PC
+  goes `c-1`, `c`, `c+1` (`pickGravity`: `at = ... - 1`, then `++at`). They differ when the middle
+  and the left column are both free and are in different zones (a ball on the edge of a
+  zone, such as the plunger lane's or a ramp's).
+- **Difference 2: all three columns solid.** The Amiga then takes the default gravity again
+  (flag cleared, `0x59d8`); the PC leaves what it had.
+- (The PC's `amended` mode already changes this to a lookup of the table's own slope; the
+  original-PC behaviour is what is described here.)
