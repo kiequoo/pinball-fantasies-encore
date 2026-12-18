@@ -211,8 +211,10 @@ BoardGame TableGame::boardGame() const {
   }
   if (playing_ && g.player >= 1 && g.player <= g.players) {
     const Bcd& own = g.scores[static_cast<std::size_t>(g.player - 1)];
-    for (const HighScore& best : bestAtStart_)
-      if (best.score > own && (!g.toBeat || best.score < *g.toBeat)) g.toBeat = best.score;
+    for (std::size_t i = 0; i < bestAtStart_.size(); ++i) {
+      const Bcd& best = bestAtStart_[i].score;
+      if (best > own && (!g.toBeat || best < *g.toBeat)) g.toBeat = best, g.beatRank = static_cast<int>(i) + 1;
+    }
   }
   // (each table keeps it at its own place; Dreams' tables, on Party Land's, at Party Land's)
   switch (engine_->table()) {

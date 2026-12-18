@@ -270,6 +270,7 @@ TEST(the_dot_boards_stand_beside_the_table_where_there_is_room) {
     BoardGame plain{1, 1, 1, 5, {Bcd::of("1234567")}};
     BoardGame full = plain;
     full.toBeat = Bcd::of("999999999999");
+    full.beatRank = 3;
     full.bonusMultiplier = 10;
     const Rgb on{255, 255, 255}, off{0, 0, 0};
     const DotBoard p = numbersBoard(plain, on, off), f = numbersBoard(full, on, off);

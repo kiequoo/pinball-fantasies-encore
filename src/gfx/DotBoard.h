@@ -23,6 +23,7 @@ struct BoardGame {
   int balls = 5;
   std::array<Bcd, kMaxPlayers> scores{};
   std::optional<Bcd> toBeat;  ///< the lowest of the table's best scores above the player's; none once all are passed
+  int beatRank = 0;  ///< its place among the best scores, 1 the top; 0 if not known
   int bonusMultiplier = 1;
 };
 
@@ -188,7 +189,7 @@ inline DotBoard numbersBoard(const BoardGame& game, Rgb lit, Rgb unlit) {
   constexpr int kSmall = 7, kBig = 14, kLine = 2, kBlock = 6;
   constexpr int kScore = kBig;  // (one line: its digits smaller the longer the score)
   const int players = std::clamp(game.players, 0, BoardGame::kMaxPlayers);
-  int rows = 1 + kSmall + kLine * 2 + kScore + kBlock + (kSmall + kLine + kSmall + kBlock) + (kSmall + kLine + kBig + kBlock) + kSmall + kLine + kBig + kLine + kSmall + 1;
+  int rows = 1 + kSmall + kLine * 2 + kScore + kBlock + (kSmall + kLine + kSmall + kLine + kSmall + kBlock) + (kSmall + kLine + kBig + kBlock) + kSmall + kLine + kBig + kLine + kSmall + 1;
   if (players > 1) rows += kBlock + kSmall + kLine + kBig + kBlock + (players - 1) * (kSmall + kLine) - kLine;
   DotBoard b;
   b.width = kNumbersWide;
@@ -209,6 +210,8 @@ inline DotBoard numbersBoard(const BoardGame& game, Rgb lit, Rgb unlit) {
   centred(y, game.toBeat ? "BEAT" : "TOP", 1);
   y += kSmall + kLine;
   if (game.toBeat) board::writeScore(b, y, kSmall, *game.toBeat, lit, 1);
+  y += kSmall + kLine;
+  if (game.toBeat && game.beatRank > 0) centred(y, "RANK " + std::to_string(std::clamp(game.beatRank, 1, 9)), 1);
   y += kSmall + kBlock;
   centred(y, "BONUS", 1);
   y += kSmall + kLine;
