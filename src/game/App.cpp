@@ -345,9 +345,6 @@ bool App::init() {
     if (options_.trail) setBallTrail(*options_.trail);
   }
   sound_ = audio_.open(48000);
-  // Whatever could not be sent last time goes now.
-  sender_ = std::make_unique<ScoreSender>(saveDir_);
-  sender_->send();
 
   // Pinball Dreams, where its folder is beside this game's: a page of its own in the menu.
   auto dreamsDir = options_.dreams;
@@ -760,10 +757,6 @@ void App::saveRecording() {
     return;
   }
   log::info("recorded: " + path.string());
-  if (table_->sendOnline() && sender_) {
-    sender_->queue(path);
-    sender_->send();
-  }
 }
 
 /// What belongs to the window rather than to the game, on every screen, the questions before the
@@ -798,7 +791,7 @@ bool App::windowEvent(const SDL_Event& e) {
 bool App::pausedKey(const SDL_Event& e) {
   const SDL_Keycode sym = e.key.key;
   const bool down = e.type == SDL_EVENT_KEY_DOWN;
-  const bool paused = table_ && !replaying_ && table_->paused() && !table_->askingQuit() && !table_->askingOnline();
+  const bool paused = table_ && !replaying_ && table_->paused() && !table_->askingQuit();
   if (sym == SDLK_PAGEUP || sym == SDLK_PAGEDOWN) {
     // (a key let go is passed on whatever has happened since, so that none stays held)
     if (table_ && (!down || paused)) applyKey(sym == SDLK_PAGEUP ? Key::ArrowUp : Key::ArrowDown, down);
@@ -898,7 +891,7 @@ PadContext App::padContext() const {
     return PadContext::MenuPage;
   }
   if (!table_ || replaying_) return PadContext::Table;
-  if (table_->askingOnline() || table_->askingQuit()) return PadContext::Question;
+  if (table_->askingQuit()) return PadContext::Question;
   if (table_->askingName()) return PadContext::Name;
   if (!table_->paused()) return PadContext::Table;
   return pauseMenu_ ? PadContext::PauseMenu : PadContext::Paused;
@@ -1471,7 +1464,7 @@ void App::render() {
     const bool blink = (SDL_GetTicks() / 300) % 2 == 0;
     table_->offeredLetter = padMap_.context() == PadContext::Name ? (blink ? padMap_.letter() : u8{' '}) : u8{0};
     table_->draw(frame_.data(), colors.data(), hd);
-    if (pauseMenu_ && !table_->askingQuit() && !table_->askingOnline()) renderer_.setOverlay(pauseMenu_->board(pauseValues(), table_->buttons()));
+    if (pauseMenu_ && !table_->askingQuit()) renderer_.setOverlay(pauseMenu_->board(pauseValues(), table_->buttons()));
     else renderer_.clearOverlay();
     if (table_->displaySideways) setBoards(colors);
   }
@@ -1615,12 +1608,6 @@ void App::movePortable(bool on) {
       windowEvent(event);
     }
   };
-  while (sender_ && !sender_->idle()) {
-    pollEvents();
-    drawWaiting(seconds(), "WAITING FOR A GAME TO BE SENT");
-    SDL_Delay(16);
-  }
-  if (sender_) sender_->join();
   // The log goes with the rest; it is let go of while it moves (Windows will not move a file
   // that is open), and what is said meanwhile is held for it.
   log::toFile({});
@@ -1662,8 +1649,6 @@ void App::movePortable(bool on) {
         log::error(std::string("portable: ") + e.what());
       }
     }
-    sender_ = std::make_unique<ScoreSender>(saveDir_);
-    sender_->send();
   } else {
     log::error("portable: the game's files could not be moved, " + report.step + ": " + report.why);
     portableError_ = true;

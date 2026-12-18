@@ -49,7 +49,7 @@ struct Options {
   RumbleStrength rumble = RumbleStrength::Light;
   bool rumbleBumpers = true, rumbleFlippers = true, rumbleLaunch = true, rumbleNudge = true;
   /// The Amiga's physics (docs/amiga-comparison.md), kept in amiga.txt. A game keeps the physics
-  /// it was started with, and one played so is not sent to the online scores.
+  /// it was started with.
   bool amiga = false;
 };
 

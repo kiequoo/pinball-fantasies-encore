@@ -192,7 +192,6 @@ class App {
   int frameCounter_ = 0;
   Bytes tablePrg_, tableMod_;  ///< the open table's files, for a table of its own per game
   bool recordingSaved_ = false;  ///< the open table's game has been kept
-  std::unique_ptr<ScoreSender> sender_;
   // A recording being played: the table's keys come from it until its last frame.
   std::optional<encore::Recording> replay_;
   std::size_t replayNext_ = 0;  ///< its next event

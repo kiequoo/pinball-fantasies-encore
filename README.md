@@ -88,8 +88,7 @@ every table as the Amiga version does: the ball moves 200 times a second where h
 the same tables, rules and sound; only how the ball and the tilt behave change. Pinball Dreams'
 tables follow it too, with their own Amiga numbers: 200 steps a second, slower flippers, a nudge
 that pushes while the key is held, and a tilt on the third nudge. Each game keeps
-the physics it was started with. Games played so are kept and can be played again, but they are
-not sent to the online scores, which are played on the PC's. How the two compare, and what is
+the physics it was started with. Games played so are kept and can be played again. How the two compare, and what is
 the same, is in [docs/amiga-comparison.md](docs/amiga-comparison.md).
 
 **Four screen sizes,** under Resolution in the options or with R in the pause:
@@ -101,13 +100,8 @@ the same, is in [docs/amiga-comparison.md](docs/amiga-comparison.md).
 | Full | the whole table at once, flat pixels, for a normal screen |
 | Tall | the whole table with square pixels, for a widescreen monitor turned 90° |
 
-**Online high scores.** When you get a high score, the game asks if you want to send it. The
-server replays the game from its recording before it counts, so every score on
-[thebestpinball.com](https://thebestpinball.com) was really played.
-
 **Recordings.** Every game you play is saved in a `replays` folder next to your high scores.
 Drop a `.RPL` file on the game window to watch it, in your own screen size. Escape stops it.
-You can download the recordings of the online scores from the website and watch them too.
 
 <p align="center"><img src="docs/readme-compare.png" alt="Stones 'n' Bones, the 1994 picture and the remastered one, a line sweeping between them" width="720"></p>
 <p align="center"><em>Stones 'n' Bones: the 1994 artwork on the left of the line, the redrawn one on the right.</em></p>

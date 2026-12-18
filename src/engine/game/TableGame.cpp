@@ -261,7 +261,7 @@ Recording::Carry TableGame::carryOver() const {
 }
 
 bool TableGame::startsGame(Key key) const {
-  if (!waiting() || left() || asking_) return false;
+  if (!waiting() || left()) return false;
   if (key != Key::Enter && !(key >= Key::F1 && key <= Key::F8) && !(key >= Key::Digit1 && key <= Key::Digit8)) return false;
   // the table takes keys, more players may join, and it is not asking whether to be left
   return engine_->CB(at::keysOn) != 0 && engine_->B(at::playersMayJoin) != 0 && engine_->CB(at::quitAsked) != kSet;
@@ -280,16 +280,6 @@ void TableGame::key(Key key, bool down) {
     recording_.events.push_back({frames_, down ? Recording::Event::Kind::KeyDown : Recording::Event::Kind::KeyUp, static_cast<u32>(key)});
   if (key == Key::ArrowUp) up_ = down;
   if (key == Key::ArrowDown) down_ = down;
-  if (asking_) {  // this version's question, which the table knows nothing of
-    if (!down) return;
-    if (key == Key::Y) sendOnline_ = true;
-    if (key == Key::Y || key == Key::N) {
-      asking_ = false;
-      answered_ = true;
-      engine_->write("");
-    }
-    return;
-  }
   // The original's pause ends with any key but escape. Here it ends with P; escape asks
   // whether to leave, as there; and other keys change the options, or do nothing.
   if (down && engine_->isPaused() && !engine_->asksToQuit() && key != Key::P && key != Key::Escape) return pausedKey(key);
@@ -470,8 +460,6 @@ void TableGame::frame() {
     if (leaving_ >= 0 && (leaving_ & 0x0f) == 0) music_.volume(static_cast<u16>(leaving_));
     return;
   }
-  if (asking_) return;  // the table waits for the answer
-  if (std::exchange(answered_, false)) return;  // and takes it in this frame; it goes on from the next
   // where the screen looks is worked out from the table as the frame begins (the ball where
   // it was), once the frame's keys have been taken: a pause pressed now holds it already
   const Sight sight = look();
@@ -519,16 +507,6 @@ void TableGame::frame() {
   } else {
     wasPaused_ = false;
   }
-
-  // In a game of one player, the initials for a best score are in and have been shown (the
-  // display's second with them, cs:06c0, is over): this version then asks whether the game is
-  // to be sent online, and the table waits for the answer.
-  const u16 wait = engine_->W(at::task);
-  if (wait != lastWait_ && lastWait_ == engine_->F(at::highScoreNameDone) && players() == 1 && failure_.empty()) {
-    asking_ = true;
-    engine_->write("SEND ONLINE \\" + (buttons() != PadStyle::Keys ? std::string(padNames(buttons()).south) + " OR " + std::string(padNames(buttons()).east) : std::string("Y OR N")) + "]");
-  }
-  lastWait_ = wait;
 
   const bool now = !waiting() && failure_.empty() && !engine_->exited();
   // How the recorded game is played (the first: a recording is of one game). The cheats are
