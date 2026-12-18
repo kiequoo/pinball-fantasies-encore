@@ -48,6 +48,9 @@ struct Options {
   /// The controller's shaking (core/Rumble.h), kept in rumble.txt: how hard, and for what.
   RumbleStrength rumble = RumbleStrength::Light;
   bool rumbleBumpers = true, rumbleFlippers = true, rumbleLaunch = true, rumbleNudge = true;
+  /// The Amiga's physics (docs/amiga-comparison.md), kept in amiga.txt. A game keeps the physics
+  /// it was started with, and one played so is not sent to the online scores.
+  bool amiga = false;
 };
 
 /// Why PORTABLE cannot be changed in the options, if it cannot: the folder it would go to

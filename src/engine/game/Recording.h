@@ -30,6 +30,10 @@ struct Recording {
   /// Raised whenever a recording would no longer play back the same: a change in the file's
   /// layout, or in how the tables play.
   static constexpr u16 kFormat = 3;
+  /// The format of a game played on the Amiga's physics: the same, with a byte for that after
+  /// the options' own. Only those are written so, and the online scores take none of them, so
+  /// that every other recording is as it always was.
+  static constexpr u16 kFormatAmiga = 4;
 
   struct Event {
     enum class Kind : u8 { KeyDown, KeyUp, Music };
@@ -71,8 +75,9 @@ struct Recording {
   std::vector<Game> games;  ///< the one game, once it is over
 
   /// Played with a cheat that makes it easier: no tilt, another pace, or more balls than the
-  /// options give. (Fewer, as "fair play" can leave, is only harder.)
-  bool cheated() const { return carry.noTilt || carry.otherSteps || carry.balls > options.balls; }
+  /// options give. (Fewer, as "fair play" can leave, is only harder.) Or on the Amiga's physics,
+  /// which are not the ones the online scores are played on.
+  bool cheated() const { return carry.noTilt || carry.otherSteps || carry.balls > options.balls || options.amiga; }
 
   Bytes save() const;
   static std::optional<Recording> load(ByteView data);

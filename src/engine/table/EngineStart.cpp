@@ -48,7 +48,7 @@ void Engine::start(const Options& o, ByteView bestScores) {
   W(at::longMsgPlace) = display::longMsgPlace;
   CW(at::longMsgAtA) = display::top;
   CW(at::longMsgAtB) = display::top;
-  if (!high()) {  // cs:3106: everything about speed is for 70 frames a second
+  if (!fullSpeed()) {  // cs:3106: everything about speed is for 70 frames a second
     for (u16 i = 0; i < 8; ++i) W(at::materials, static_cast<u16>(i * material::size + material::minBounceSpeed)) = fiveSixths(W(at::materials, static_cast<u16>(i * material::size + material::minBounceSpeed)));
     for (u16 a = at::speedMin; a <= at::pushSpeedRelease; a = static_cast<u16>(a + 2)) W(a) = fiveSixths(W(a));
   }
@@ -122,7 +122,7 @@ void Engine::start(const Options& o, ByteView bestScores) {
     nativeW(static_cast<u16>(first + flipperRec::masks)) = S(at::leftFlipperMasks);
     nativeW(static_cast<u16>(first + flipperRec::size + flipperRec::masks)) = S(at::rightFlipperMasks);
     nativeW(static_cast<u16>(first + flipperRec::third * flipperRec::size + flipperRec::masks)) = S(at::thirdFlipperMasks);
-    if (!high())
+    if (!fullSpeed())
       for (u16 f = 0; f < 3; ++f)
         for (u16 field = flipperRec::accelHeld; field <= flipperRec::speedHeldMax + 2; field = static_cast<u16>(field + 2)) {
           const u16 at = static_cast<u16>(first + f * flipperRec::size + field);

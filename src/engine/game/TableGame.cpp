@@ -134,7 +134,8 @@ TableGame::TableGame(ByteView prg, ByteView module, int table, const Setup& setu
   engine_->servesAlike = true;
   engine_->keysFirst = true;
   engine_->stepsTogether = true;
-  engine_->wholeGains = true;
+  engine_->wholeGains = !options_.amiga;  // (the Amiga's gains wrap as the PC's do)
+  engine_->amiga = options_.amiga;
   engine_->amended = true;
   engine_->seedChance(setup.seed);
   if (setup.dreams) {

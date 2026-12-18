@@ -95,7 +95,7 @@ may be revisions of the game, not Amiga against PC. The Amiga's credits text say
 is "about 13000 lines, each table adds about 3000" and the ball is "recalculated 200 times per
 second" with "5 different materials".
 
-## What a selectable Amiga mode would take (plan, nothing built)
+## What a selectable Amiga mode would take (the plan; what was built is at the end)
 
 1. The rules in this engine are PC x86 code written out again by hand, over the PC's data
    segment, and checked against a referee that runs the PC programs. The Amiga's are 68000 code
@@ -529,3 +529,28 @@ What is *per table* and must be checked table by table (cheap with the scripts f
 two): the six maps (`0x248de`.. in hunk 0 and `0x42228` in hunk 1, addresses differ per file), the
 material and flipper data, the gravity zones; and then the rules (scores, timers, sequences),
 which are the table's own code. Not done for b, c, d.
+
+## What was built: PHYSICS MODE (branch `amiga-mode`)
+
+The setting is in the options (MORE OPTIONS, RUMBLE, then PHYSICS; kept in `amiga.txt`) and
+`Options::amiga`; a game keeps the physics it was started with. It is `Engine::amiga`
+(`src/engine/table/Engine.h`), set by `TableGame`. It does what the comparison found worth doing:
+
+| What | How |
+|---|---|
+| 200 moves a second | frames of 60 hold three, three and four moves in turn: the start of the frame makes two, the middle one, one, one and two (`Engine::frameSteps`) |
+| full-speed constants | no 5/6 scaling of the speeds, flippers, plunger and gravity pulls (`fullSpeed()`, `EngineStart.cpp`, `pickGravity`, the plunger pull in `EnginePhysics.cpp`) |
+| the due-left probe | counted with the third quarter and not as lower half (`probeBall`) |
+| the gains | no `wholeGains`: the PC's 16-bit gains, which the Amiga has too |
+| tilt | a row of bits: a shake is `x*2+1`, three warns, seven tilts, halved every 30 frames (25 of the Amiga's, half a second), `nudgeKey` and `afterSteps` |
+| recordings | format 4, one byte more after mono, written only for these games; every other recording is written as before, so nothing on the server changes; `cheated()` is true for them, so `verify()` refuses them (not sent online) |
+
+Tests: `the_amiga_moves_the_ball_two_hundred_times_a_second`, `the_amiga_tilts_on_the_third_shake`,
+`amiga_games_play_again_and_are_not_sent_online`; the 16 kept recordings still play again exactly.
+
+**Left out, on purpose:** the order the three gravity columns are read (this version reads the
+slope under the ball's middle, which is what the Amiga's order gives nearly always); the one-dot
+offset of the probe (unproven); the Amiga's texts and cheat words; NTSC's 240 moves a second (the
+mode is PAL's). **Not known:** how the Amiga's timers and computed scores compare (see
+"Timers"), so the rules are the PC's: *physics and tilt are the Amiga's, the rest of the
+game is not claimed to be*. And no emulator has checked how it plays.

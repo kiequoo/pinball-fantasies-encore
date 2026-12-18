@@ -153,6 +153,7 @@ class App {
   void shake();
   void saveRumble();
   void saveButtonNames();
+  void saveAmiga();
   void setPadLayout(bool classic);
   bool padCursor_ = false;  ///< a controller has been used in the menu: its cursor is shown
   std::optional<std::chrono::steady_clock::time_point> quitHeld_;  ///< Back held in the menu since

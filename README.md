@@ -82,6 +82,14 @@ smooth modern player: less metallic edge on the samples but still crisp, stereo 
 easier on headphones, and no clicks. AUDIO in the options (or the 0 key) switches back to the
 original sound.
 
+**Amiga physics.** PHYSICS MODE in the options (MORE OPTIONS, then RUMBLE, then PHYSICS) plays
+every table as the Amiga version does: the ball moves 200 times a second where here it moves
+240, so it is slower and floatier, and a shake of the table tilts on the third quick shake. It is
+the same tables, rules and sound; only how the ball and the tilt behave change. Each game keeps
+the physics it was started with. Games played so are kept and can be played again, but they are
+not sent to the online scores, which are played on the PC's. How the two compare, and what is
+the same, is in [docs/amiga-comparison.md](docs/amiga-comparison.md).
+
 **Four screen sizes,** under Resolution in the options or with R in the pause:
 
 | Size | What you see |

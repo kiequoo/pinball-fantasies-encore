@@ -68,7 +68,7 @@ struct Reader {
 Bytes Recording::save() const {
   Writer w;
   w.out.insert(w.out.end(), kMagic, kMagic + 4u);
-  w.u16_(kFormat);
+  w.u16_(options.amiga ? kFormatAmiga : kFormat);
   w.u8_(static_cast<u8>(table));
   w.u64_(seed);
   w.u8_(options.balls);
@@ -79,6 +79,7 @@ Bytes Recording::save() const {
   w.u8_(static_cast<u8>(Resolution::Normal));
   w.u8_(options.noMusic);
   w.u8_(options.mono);
+  if (options.amiga) w.u8_(1);
   w.u8_(carry.noTilt);
   w.u8_(carry.otherSteps);
   w.u8_(carry.balls);
@@ -113,7 +114,8 @@ std::optional<Recording> Recording::load(ByteView data) {
   Reader r{data};
   if (!r.need(4) || std::memcmp(data.data(), kMagic, 4) != 0) return std::nullopt;
   r.at = 4u;
-  if (r.le(2) != kFormat) return std::nullopt;
+  const u64 format = r.le(2);
+  if (format != kFormat && format != kFormatAmiga) return std::nullopt;
   Recording p;
   p.table = r.u8_();
   p.seed = r.le(8);
@@ -123,6 +125,7 @@ std::optional<Recording> Recording::load(ByteView data) {
   r.u8_();  // the size of screen, which a recording does not decide (see save)
   p.options.noMusic = r.u8_() != 0;
   p.options.mono = r.u8_() != 0;
+  p.options.amiga = format == kFormatAmiga && r.u8_() != 0;
   p.carry.noTilt = r.u8_() != 0;
   p.carry.otherSteps = r.u8_() != 0;
   p.carry.balls = r.u8_();

@@ -39,9 +39,10 @@ Bytes read(const std::string& name) {
 /// table is made, the game started at once (after `typedFirst`, typed a letter at a time, a
 /// space for each *), and it is played to its end or for `frames`.
 Recording play(int table, int frames, unsigned seed, const HighScores& best = Config::defaults().highScores[0],
-               const std::function<void(TableGame&)>& each = {}, std::string_view typedFirst = {}) {
+               const std::function<void(TableGame&)>& each = {}, std::string_view typedFirst = {}, bool amiga = false) {
   TableGame::Setup setup;
   setup.options.balls = 3;
+  setup.options.amiga = amiga;
   setup.highScores = best;
   setup.seed = static_cast<u64>(seed);
   setup.picture = false;
@@ -408,4 +409,88 @@ TEST(a_table_left_fades_out) {
   CHECK(half < full * 3 / 4 && half > full / 8);
   run(70);
   CHECK(game.left());
+}
+
+// The Amiga's physics: 200 moves of the ball a second, as three, three and four in frames of 60,
+// against the 240 a second the 240-line screen has; the same ball waiting on the plunger either way.
+TEST(the_amiga_moves_the_ball_two_hundred_times_a_second) {
+  if (!haveData()) return;
+  int moves[2] = {};
+  for (const bool amiga : {false, true}) {
+    TableGame::Setup setup;
+    setup.options.balls = 3;
+    setup.options.amiga = amiga;
+    setup.picture = false;
+    TableGame game(read("TABLE1.PRG"), read("TABLE1.MOD"), 0, setup);
+    int& n = moves[amiga];
+    game.engine().beforeProbe = [&n] { ++n; };
+    game.key(Key::Enter, true), game.key(Key::Enter, false);
+    for (int f = 0; f < 30; ++f) game.frame(), game.noSound();  // (past the game's start)
+    n = 0;
+    for (int f = 0; f < 300; ++f) game.frame(), game.noSound();
+  }
+  std::printf("  moves in 300 frames: %d, on the Amiga %d\n", moves[0], moves[1]);
+  // (not every frame makes its moves, in either: the ones when the table's rules are still busy do not)
+  CHECK(moves[0] > 900);
+  CHECK(std::abs(moves[1] * 6 - moves[0] * 5) <= 12);  // 200 a second against 240
+}
+
+// Its shakes of the table are a row of bits: the first is 1, the second 3 (the warning) and the
+// third 7 (the tilt), where the PC adds up a count that runs down.
+TEST(the_amiga_tilts_on_the_third_shake) {
+  if (!haveData()) return;
+  TableGame::Setup setup;
+  setup.options.balls = 3;
+  setup.options.amiga = true;
+  setup.picture = false;
+  TableGame game(read("TABLE1.PRG"), read("TABLE1.MOD"), 0, setup);
+  game.key(Key::Enter, true), game.key(Key::Enter, false);
+  for (int f = 0; f < 60; ++f) game.frame(), game.noSound();
+  Engine& e = game.engine();
+  e.B(at::ballUntouched) = 0;
+  int shakes[3] = {};
+  for (int i = 0; i < 3; ++i) {
+    game.key(Key::Space, true);
+    game.frame(), game.noSound();
+    game.key(Key::Space, false);
+    game.frame(), game.noSound();
+    shakes[i] = e.W(at::tiltCounter);
+  }
+  std::printf("  the shakes' row of bits: %d, %d, %d\n", shakes[0], shakes[1], shakes[2]);
+  CHECK(shakes[0] == 1);
+  CHECK(shakes[1] == 3);
+  CHECK(shakes[2] == 7);
+  CHECK(e.B(at::tilted) == kSet);
+}
+
+// A game on the Amiga's physics plays again exactly from its recording, which says so in its
+// format, and is not one the online scores take; every other recording is still the format it was.
+TEST(amiga_games_play_again_and_are_not_sent_online) {
+  if (!haveData()) return;
+  const Recording pc = play(0, 60000, 9);
+  const Bytes pcBytes = pc.save();
+  CHECK(pcBytes[4] == 3);
+  for (int table = 0; table < 4; ++table) {
+    const Recording amiga = play(table, 60000, 9, Config::defaults().highScores[0], {}, {}, true);
+    CHECK(amiga.options.amiga);
+    CHECK(amiga.games.size() == 1);
+    CHECK(amiga.cheated());
+    const Bytes bytes = amiga.save();
+    CHECK(bytes[4] == 4);
+    const auto loaded = Recording::load(bytes);
+    CHECK(loaded.has_value());
+    if (!loaded) continue;
+    CHECK(loaded->options.amiga);
+    const std::string n = std::to_string(table + 1);
+    const Bytes prg = read("TABLE" + n + ".PRG"), mod = read("TABLE" + n + ".MOD");
+    const Recording again = replay(prg, mod, *loaded);
+    CHECK(again.games == amiga.games);
+    CHECK(again.events == amiga.events);
+    CHECK(again.frames == amiga.frames);
+    const Verdict v = verify(prg, mod, *loaded);
+    CHECK(!v.ok);
+    CHECK(v.reason == "played with cheats");
+  }
+  // and it is another game: the same keys and seed come to another end
+  CHECK(!(play(0, 60000, 9, Config::defaults().highScores[0], {}, {}, true).games == pc.games));
 }

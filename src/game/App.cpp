@@ -327,6 +327,7 @@ bool App::init() {
     config_.options.classicPad = saved && !saved->empty() && (*saved)[0] == '1';
     padMap_.layout = config_.options.classicPad ? PadLayout::Classic : PadLayout::Shoulders;
   }
+  if (const auto saved = file::readAll(saveDir_ / "amiga.txt"); saved && !saved->empty()) config_.options.amiga = (*saved)[0] == '1';
   if (const auto saved = file::readAll(saveDir_ / "buttons.txt"); saved && !saved->empty())
     if ((*saved)[0] >= '0' && (*saved)[0] <= '3') config_.options.buttonNames = static_cast<u8>((*saved)[0] - '0');
   if (const auto saved = file::readAll(saveDir_ / "rumble.txt"); saved && saved->size() >= 5) {
@@ -1079,6 +1080,12 @@ void App::saveRumble() {
   file::writeAll(saveDir_ / "rumble.txt", ByteView(r, 5));
 }
 
+/// Whether games are played on the Amiga's physics, remembered for next time.
+void App::saveAmiga() {
+  const u8 c = config_.options.amiga ? '1' : '0';
+  file::writeAll(saveDir_ / "amiga.txt", ByteView(&c, 1));
+}
+
 void App::saveButtonNames() {
   const u8 names = static_cast<u8>('0' + config_.options.buttonNames);
   file::writeAll(saveDir_ / "buttons.txt", ByteView(&names, 1));
@@ -1126,6 +1133,7 @@ void App::update(double dt) {
           {
             saveRumble();
             saveButtonNames();
+            saveAmiga();
           }
           // (last: everything above is saved where the things are now, and goes with them)
           if (wantPortable != portable_) movePortable(wantPortable);

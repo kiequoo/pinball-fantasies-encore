@@ -72,7 +72,7 @@ little-endian; scores are twelve bytes, one decimal digit each, most significant
 | Bytes | What |
 | --- | --- |
 | 4 | `PFRP` |
-| 2 | format, now 3: raised whenever a recording would no longer play back the same |
+| 2 | format, now 3 (4 for a game played on the Amiga's physics, which has one byte more, after mono: 1; those are never sent online): raised whenever a recording would no longer play back the same |
 | 1 | table, 0 to 3 |
 | 8 | seed: every chance in the game is drawn from it |
 | 6 | options: balls (3 or 5), angle (0 low, 1 high, 2 higher), scrolling, screen size (always written as normal and ignored: the viewer's own is used), music off, mono |
