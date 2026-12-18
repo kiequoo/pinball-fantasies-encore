@@ -6,7 +6,7 @@
 //
 // It also does what this version adds to a table: the options changed while the game is
 // paused, the steeper angle, the whole table on one screen, the lamps all lit or all out to
-// look at the artwork, and the question whether a best score is to be sent online.
+// look at the artwork.
 #include <array>
 #include <memory>
 #include <optional>
@@ -90,8 +90,6 @@ class TableGame {
   /// Everything since this table was made: for playing it again.
   const Recording& recording() const { return recording_; }
   /// The first player, asked after typing initials for a best score, wants the game sent.
-  bool sendOnline() const { return sendOnline_; }
-  bool askingOnline() const { return asking_; }
   /// Initials are being typed for a best score.
   bool askingName() const;
   /// What has happened on the table since this was last asked (Engine::takeFeel).
@@ -178,8 +176,6 @@ class TableGame {
   Options saved_;             ///< as last told to whoever keeps them
   HighScores savedScores_{};
   bool optionsChanged_ = false, scoresChanged_ = false;
-  bool asking_ = false, answered_ = false, sendOnline_ = false;
-  u16 lastWait_ = 0;          ///< the display's wait a frame ago, to see the initials' end come
   int leaving_ = 0x100;  ///< the table being left: how bright it still is, of 256 (cs:3a11)
   int lamps_ = 0;             ///< 0 as the game has them, 1 all lit, 2 all out
   /// Where the screen looks: this version's own following of the ball, the same for every

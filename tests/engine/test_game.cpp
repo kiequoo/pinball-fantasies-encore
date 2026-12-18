@@ -58,7 +58,7 @@ Recording play(int table, int frames, unsigned seed, const HighScores& best = Co
   game.key(Key::Enter, true), game.key(Key::Enter, false);
   for (int f = 0; f < frames && game.recording().games.empty() && !game.left(); ++f) {
     if (each) each(game);
-    if (!game.askingName() && !game.askingOnline()) {
+    if (!game.askingName()) {
       if (random() % 23 == 0) game.key(Key::ShiftLeft, left = !left);
       if (random() % 23 == 0) game.key(Key::ShiftRight, right = !right);
       if (!pulled && f % 300 == 100) game.key(Key::ArrowDown, pulled = true);
@@ -132,9 +132,9 @@ TEST(kept_recordings_play_again_exactly) {
 
 // A best score asks for initials and then whether to send the game online; both answers are
 // keys, so the recording has them and plays them again, initials and all.
-TEST(initials_and_the_online_question_are_recorded) {
+TEST(initials_are_recorded) {
   if (!haveData()) return;
-  bool typed = false, asked = false;
+  bool typed = false;
   int letters = 0, wait = 0;
   const Recording played = play(1, 60000, 5, HighScores{}, [&](TableGame& t) {
     if (t.askingName() && letters < 3 && ++wait % 10 == 0) {  // (a letter at a time, as fingers do)
@@ -142,13 +142,8 @@ TEST(initials_and_the_online_question_are_recorded) {
       t.key(kName[letters], true), t.key(kName[letters], false);
       typed = ++letters == 3;
     }
-    if (t.askingOnline() && !asked) {
-      t.key(Key::Y, true), t.key(Key::Y, false);
-      asked = true;
-    }
   });
   CHECK(typed);
-  CHECK(asked);
   CHECK(played.games.size() == 1);
   if (played.games.empty()) return;
   CHECK((played.games[0].initials == std::array<u8, 3>{'R', 'D', 'X'}));

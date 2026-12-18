@@ -172,7 +172,6 @@ Outcome play(ByteView prg, ByteView module, int table, int frames, unsigned seed
       game.noSound();
     }
     for (u8 b : game.engine().memory()) out.hash = (out.hash ^ b) * 1099511628211ull;
-    if (game.askingOnline() && random() % 30 == 0) tap(random() % 2 ? Key::Y : Key::N);
     for (; say && said < game.recording().games.size(); ++said) {
       const auto& e = game.recording().games[said];
       std::string line = "frame " + std::to_string(e.endFrame) + ": a game over" + (e.abandoned ? " (given up)" : "") + ":";
