@@ -109,7 +109,7 @@ bool same(const HighScores& a, const HighScores& b) {
 }  // namespace
 
 TableGame::TableGame(ByteView prg, ByteView module, int table, const Setup& setup)
-    : options_(setup.options), music_(48000) {
+    : options_(setup.options), dreams_(setup.dreams != nullptr), music_(48000) {
   if (setup.dreams)
     engine_ = std::make_unique<DreamsTable>(prg, *setup.dreams);
   else
@@ -320,6 +320,11 @@ void TableGame::say(std::string_view text) {
 void TableGame::pausedKey(Key key) {
   switch (key) {
     case Key::A:
+      // (Pinball Dreams has no angle: its own physics have one pull down the table)
+      if (dreams_) {
+        engine_->write("NO ANGLE ON DREAMS");
+        break;
+      }
       engine_->setAngle(engine_->angle() == angles::high ? angles::higher : engine_->angle() == angles::higher ? angles::low : angles::high);
       engine_->write(engine_->angle() == angles::low ? "ANGLE LOW" : engine_->angle() == angles::higher ? "ANGLE HIGHER" : "ANGLE HIGH");
       break;
@@ -501,7 +506,8 @@ void TableGame::frame() {
         if (pauseFrames_ == 120) engine_->write("GAME PAUSED");
       } else if (pauseFrames_ == 120) engine_->write(buttons() != PadStyle::Keys ? std::string(padNames(buttons()).start) + " UNPAUSES" : std::string("P TO UNPAUSE"));
       else if (pauseFrames_ == 240) engine_->write(padOptionsText(buttons()));
-      else if (pauseFrames_ == 360) {
+      else if (pauseFrames_ == 360 && buttons() == PadStyle::Keys) engine_->write("TAB FOR MENU");
+      else if (pauseFrames_ >= 360 && (pauseFrames_ == 480 || buttons() != PadStyle::Keys)) {
         engine_->write("GAME PAUSED");
         pauseFrames_ = 0;
       }

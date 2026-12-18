@@ -160,6 +160,7 @@ class TableGame {
   void syncMusic();
 
   Options options_;
+  bool dreams_ = false;       ///< a Pinball Dreams table, on its own physics (which have no angle)
   MusicDriver music_;
   std::unique_ptr<Engine> engine_;
   std::unique_ptr<TableMusic> link_;  ///< what the table knows of its music

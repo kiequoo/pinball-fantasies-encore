@@ -14,11 +14,11 @@ constexpr Rgb kFoot{160, 102, 0};
 constexpr int kPad = 6, kPitch = 10, kGap = 4, kChars = 30;
 }  // namespace
 
-PauseMenu::PauseMenu(bool artwork) {
+PauseMenu::PauseMenu(bool artwork, bool angle) {
   using I = PauseItem;
   for (const I i : {I::Resume, I::Angle, I::Scrolling, I::Resolution, I::Music, I::DotMatrix, I::Lamps, I::Trail, I::Crt,
                     I::Artwork, I::Sound, I::GiveUp, I::Leave})
-    if (i != I::Artwork || artwork) items_.push_back(i);
+    if ((i != I::Artwork || artwork) && (i != I::Angle || angle)) items_.push_back(i);
 }
 
 void PauseMenu::move(int by) {
@@ -101,8 +101,11 @@ DotBoard PauseMenu::board(const PauseValues& v, PadStyle style) const {
     if (!val.empty()) board::write(b, b.width - kPad - board::textWidth(val, 1), y, val, 1, c);
     y += kPitch;
   }
-  const PadNames& n = padNames(style == PadStyle::Keys ? PadStyle::Xbox : style);
-  const std::string foot = std::string(n.south) + " CHANGE  " + std::string(n.east) + " RESUME";
+  std::string foot = "ENTER CHANGE  TAB CLOSE";
+  if (style != PadStyle::Keys) {
+    const PadNames& n = padNames(style);
+    foot = std::string(n.south) + " CHANGE  " + std::string(n.east) + " RESUME";
+  }
   board::write(b, (b.width - board::textWidth(foot, 1)) / 2, b.height - kPad - 7, foot, 1, kFoot);
   return b;
 }

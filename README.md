@@ -137,16 +137,18 @@ after five Shifts) wait until you pause.
 
 **Paused**
 
-(With a controller, Start opens a menu instead, with all of these and more; see below.)
+<kbd>Tab</kbd> opens a menu over the table with all of these and more (and a controller's Start opens it
+at once, see below). Choose with <kbd>↑</kbd> <kbd>↓</kbd>, change with <kbd>←</kbd> <kbd>→</kbd> or <kbd>Enter</kbd>;
+<kbd>Tab</kbd> or <kbd>Esc</kbd> closes it, and the keys below go on working while it is open.
 
 | Key | What it does |
 | --- | --- |
-| <kbd>A</kbd> | angle: low, high or higher (steeper, with stronger flippers) |
+| <kbd>A</kbd> | angle: low, high or higher (steeper, with stronger flippers); Pinball Dreams' tables have none |
 | <kbd>S</kbd> | scrolling: hard, medium or soft |
 | <kbd>R</kbd> | resolution: normal, high, full or tall |
 | <kbd>M</kbd> | music on or off |
 | <kbd>D</kbd> | dot matrix below the table, above it (like the Amiga), or turned on its side to the left or right of it, the score on one line, the best score still to beat and its place, the bonus multiplier and the ball upright on the other side (DOT MATRIX in the options) |
-| <kbd>↑</kbd> <kbd>↓</kbd> | scroll the table by hand |
+| <kbd>↑</kbd> <kbd>↓</kbd>, <kbd>Page Up</kbd> <kbd>Page Down</kbd> | scroll the table by hand (with the menu open, Page Up and Down only) |
 | <kbd>F7</kbd> | lamps: all on, all off, back to normal |
 | <kbd>F8</kbd> | ball trail on or off |
 | <kbd>P</kbd> | back to the game |

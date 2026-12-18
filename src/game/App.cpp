@@ -791,6 +791,46 @@ bool App::windowEvent(const SDL_Event& e) {
   return false;
 }
 
+/// The keys of the pause that are the viewer's and not the game's (so not in a recording): Tab
+/// opens and closes the menu; with it open the arrows, Enter and Escape are its own; and Page
+/// Up and Down scroll the table by hand, as the arrows do when there is no menu. True when taken.
+bool App::pausedKey(const SDL_Event& e) {
+  const SDL_Keycode sym = e.key.key;
+  const bool down = e.type == SDL_EVENT_KEY_DOWN;
+  const bool paused = table_ && !replaying_ && table_->paused() && !table_->askingQuit() && !table_->askingOnline();
+  if (sym == SDLK_PAGEUP || sym == SDLK_PAGEDOWN) {
+    // (a key let go is passed on whatever has happened since, so that none stays held)
+    if (table_ && (!down || paused)) applyKey(sym == SDLK_PAGEUP ? Key::ArrowUp : Key::ArrowDown, down);
+    return true;
+  }
+  // Enter and Escape let go after the menu has taken them are not the game's either
+  const bool enter = sym == SDLK_RETURN || sym == SDLK_KP_ENTER, escape = sym == SDLK_ESCAPE;
+  if (!down && (enter || escape) && std::exchange(swallowed_[escape ? 1 : 0], false)) return true;
+  if (!paused) return false;
+  if (sym == SDLK_TAB) {
+    if (down) pauseMenu_ ? closePauseMenu() : openPauseMenu();
+    padText_ = false;
+    return true;
+  }
+  if (!pauseMenu_) return false;
+  // (an arrow let go goes on to the table, in case it was held down before the menu opened)
+  const bool arrow = sym == SDLK_UP || sym == SDLK_DOWN;
+  if (arrow && !down) return false;
+  if (arrow || sym == SDLK_LEFT || sym == SDLK_RIGHT || sym == SDLK_RETURN || sym == SDLK_KP_ENTER || sym == SDLK_ESCAPE) {
+    padText_ = false;
+    if (!down) return true;
+    if (enter || escape) swallowed_[escape ? 1 : 0] = true;
+    if (sym == SDLK_UP) pauseMenu_->move(-1);
+    else if (sym == SDLK_DOWN) pauseMenu_->move(1);
+    else if (sym == SDLK_LEFT) pauseMenuChange(-1, false);
+    else if (sym == SDLK_RIGHT) pauseMenuChange(1, false);
+    else if (sym == SDLK_ESCAPE) closePauseMenu();
+    else pauseMenuChange(1, true);
+    return true;
+  }
+  return false;
+}
+
 void App::handleKey(const SDL_Event& e) {
   if (e.type != SDL_EVENT_KEY_DOWN && e.type != SDL_EVENT_KEY_UP) return;
   if (e.key.repeat) return;
@@ -818,15 +858,13 @@ void App::handleKey(const SDL_Event& e) {
     cycleDotMatrix();
     return;
   }
+  if (pausedKey(e)) return;
   const Key k = keyFor(e.key.key);
   if (k == Key::None) return;
   const bool down = e.type == SDL_EVENT_KEY_DOWN;
   // the keyboard has the menu as it always was
   if (down && intro_) intro_->showCursor(padCursor_ = false);
-  if (down) {
-    padText_ = false;
-    closePauseMenu();  // (the keyboard pauses and changes things as it always has)
-  }
+  if (down) padText_ = false;
   applyKey(k, down);
 }
 
@@ -925,7 +963,7 @@ void App::applyPad(const PadMap::Outputs& outputs) {
 }
 
 void App::openPauseMenu() {
-  pauseMenu_.emplace(renderer_.hasHdPictures() && !onDreams());
+  pauseMenu_.emplace(renderer_.hasHdPictures() && !onDreams(), !onDreams());
   if (table_) table_->menuShown = true;
 }
 

@@ -49,3 +49,20 @@ TEST(pause_menu_panel_is_as_wide_as_a_row_of_its_letters_and_lit_where_chosen) {
   for (const Rgb& c : b.dots) brightest = std::max<int>(brightest, c.g);
   CHECK(brightest == 214);
 }
+
+TEST(pause_menu_has_no_angle_where_the_table_has_none) {
+  const PauseMenu dreams(false, false);
+  for (const PauseItem i : dreams.items()) CHECK(i != PauseItem::Angle);
+  CHECK(PauseMenu(true, true).items().size() == dreams.items().size() + 2);
+}
+
+TEST(pause_menu_footer_names_the_keys_for_the_keyboard_and_the_buttons_for_a_controller) {
+  const PauseMenu m(true);
+  const DotBoard keys = m.board(PauseValues{}, PadStyle::Keys), xbox = m.board(PauseValues{}, PadStyle::Xbox);
+  CHECK(keys.width == xbox.width);
+  CHECK(keys.height == xbox.height);
+  bool differs = false;
+  for (std::size_t i = 0; i < keys.dots.size(); ++i)
+    if (keys.dots[i].g != xbox.dots[i].g || keys.dots[i].r != xbox.dots[i].r) differs = true;
+  CHECK(differs);
+}

@@ -1,6 +1,7 @@
 #pragma once
 // Application shell: owns the window, renderer and audio, and runs either the intro/menu
 // screen or a table, both at the original's 60 frames a second.
+#include <array>
 #include <chrono>
 #include <cstdio>
 #include <filesystem>
@@ -103,6 +104,7 @@ class App {
   void applyPad(const PadMap::Outputs& outputs);
   PadContext padContext() const;
   /// The controller's pause menu: opened over a game its Start paused, closed when the pause ends.
+  bool pausedKey(const SDL_Event& e);
   void openPauseMenu();
   void closePauseMenu();
   /// What a press in the menu does on the row the cursor is on: `by` is 1 for a step on (right,
@@ -167,6 +169,7 @@ class App {
   std::unique_ptr<encore::Front> intro_;
   std::unique_ptr<encore::TableGame> table_;
   std::optional<PauseMenu> pauseMenu_;  ///< open while a controller's pause is shown
+  std::array<bool, 2> swallowed_{};  ///< Enter, Escape: taken by the menu, their release too
   int menuPending_ = 0;       ///< frames left for the pause a controller's Start asked for to take hold
   bool leavePending_ = false; ///< LEAVE TABLE chosen, and not yet done
   int leaveWait_ = 0, leaveFrames_ = 0;

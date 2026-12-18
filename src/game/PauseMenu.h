@@ -33,7 +33,8 @@ struct PauseValues {
 class PauseMenu {
  public:
   /// `artwork`: there are redrawn pictures to switch to (not for Pinball Dreams, nor without them).
-  explicit PauseMenu(bool artwork);
+  /// `angle`: the table has one to change (Pinball Dreams' tables have not).
+  explicit PauseMenu(bool artwork, bool angle = true);
 
   const std::vector<PauseItem>& items() const { return items_; }
   PauseItem current() const { return items_[at_]; }
