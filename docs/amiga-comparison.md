@@ -171,3 +171,42 @@ the bonus multiplier (`X2 DOUBLE BONUS X2`), the skill shots and the arcade's pr
   - Keyboard (`0x224634`): Amiga raw keys (space `0x40` plunger/push, down arrow `0x4d`, P `0x19`
     pause, M `0x37` music, Esc `0x45`); the pause (`0x224146`) stores the state in `0x22789e`.
   - Sound: `0x224aac`..`0x224b46` is a ProTracker-style driver on the Paula registers.
+
+## Findings (rules compared with the PC engine)
+
+Each: what the Amiga does (Ghidra address, `file offset = address - 0x21f000`), what the PC engine
+does (`src/...`), and whether it differs. **Status** is `same`, `differs` or `unsure`.
+
+### 1. Typed words (cheats). Amiga `0x22425e`, table of 14 at `0x2685bc` (pairs: pattern, routine)
+
+Raw Amiga keycodes are matched one at a time against each pattern (`FUN_0022425e`, key code
+`>> 1`, the pattern's first word is how far it has got). PC: `cheats` at `0x373d`, bound in
+`EngineGame.cpp` (`bindGame`). **differs**:
+
+| Amiga | PC |
+|---|---|
+| FAIR PLAY, EARTHQUAKE, EXTRA BALLS | the same three |
+| DIGITAL ILLUSIONS, THE SILENTS, ANDREAS, FREDRIK, ULF, OLOF, MARKUS, BARRY, VACUUM CLEANER, HIGHLANDER, TECH STUFF | TECH, TSP, JOHAN, DANIEL, GABRIEL, CHEAT, ROBBAN, STEIN, GREET, SNAIL (they show greetings; not rules) |
+| no SNAIL (one physics step a frame) | SNAIL, which changes the ball's pace |
+
+What the three do on the Amiga: EARTHQUAKE clears the flag at file `0x4945c` (no tilt); EXTRA BALLS
+sets the flag at `0x4945d` (5 balls); FAIR PLAY sets `0x4945c`, clears `0x4945d`, resets `0x8750`
+to 10 and clears two 3,200-byte areas (`0x3b0de`, `0x4d628`: screen memory, not scores). The
+ball count is read at file `0x9d8`: bytes `0x248bc` and `0x248bd` are **3 and 5**: 3 balls, 5
+with the cheat, the same as the PC engine (`B(at::balls) = 5` / `3`). The PC text says
+"7 BALLS DUDE" and its code gives 5: **same**, the difference is the message only.
+
+### 2. Tilt. Amiga: the routine from file `0x57e8` (each frame); PC: `Engine::nudgeKey`, `afterSteps`
+
+- PC: each shake adds `0x3c` to a counter (`tiltCounter`) that falls by 1 a frame
+  (`afterSteps`, `cs:59aa`); above `0x3c` the warning, above `0x78` the tilt. So three shakes
+  within about 60 frames of each other tilt the table.
+- Amiga: the shakes make a bit history in the word at file `0x8858`: a new press (edge: the
+  word at `0x881c` against `0x881e`) does `reg = reg*2 + 1`; every 25 frames (`0x885a`) the
+  history is halved (`reg >>= 1`). Equal to 3: the warning text (`0x247e0`); equal to **7**: the
+  tilt (state 7). `0x4945c` clear (EARTHQUAKE) switches both off.
+- **differs** in how fast the shakes must come: on the Amiga a second shake must come in the same
+  25-frame stretch as the first, and a third in the same stretch as the second; the PC lets a
+  shake count for up to about 60 frames. Which is stricter depends on the frame rates (the
+  Amiga's frame wait is on its vertical blank, `0x2209a8`, so 50 Hz on PAL; the PC game's rate is
+  in `docs/engine-physics.md`). To settle by playing a recording: no emulator yet.
