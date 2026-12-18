@@ -587,7 +587,22 @@ loader names them *stream offsets* of `0x1862` bytes a track, so offset / 0x1862
    (7.0 to 7.9 bits a byte: **compressed**), disk 1 tracks 65..139 are empty, 64 and 156 have
    code. So the program and the tables' code are packed, and unpacked by the loader library.
 
-**Next:** either read the library's track reader and unpacker (`0x138c`, `0x11f4`, `0x16ba`,
+**Update, same day: the tables' programs are out.** Stream records are `[mode.w]` then, for 1,
+`[dest.l][len.l][data]`; 3 is `[address.l]` to call; the first stream, at `0xedbb8` (track 156),
+holds the library again (`dest 0x1000`) and the **directory** (`dest 0x7fef0`, 16 entries of
+name and stream offset, at `0xee646`; `re/amiga/pdstream.py: directory(), records()`).
+Disk 1: `DISK`, `PROT`, `INTR` (intro), `IMUS`, `SELC` (select screen), `HIGH`, `SMUS`, `LOAD`,
+`EXTM`. **Disk 2: `PDxA`, `PDxB`, `PDxC`, `PDxD` are the four tables** (Ignition, Steel
+Wheel, Beat Box, Nightmare, in that order, as the PC), `HI00` the scores. A table's stream loads
+a **PowerPacker 2.0 (`PP20`)** image to `0x2ff8`, loads a tiny music-start stub to `0x7bf9c`,
+and calls the library's decruncher `0x1ab6` (`a0` = end of the packed data, `a3` = `0x3000`), and
+the program then runs from `0x3000`. `re/amiga/pdpp.py` does the same decrunch in Python (the
+two details that matter: the copy of a match is `idx + 2` bytes long, and its source is read
+before the pointer's decrement). Unpacked: PDxA 463,012 bytes, PDxB 495,632, PDxC 502,644, PDxD
+494,932; a byte at file offset *n* is at address `0x3000 + n`. The stream is read, so no
+hardware model was needed after all.
+
+**Next (superseded by the above):** either read the library's track reader and unpacker (`0x138c`, `0x11f4`, `0x16ba`,
 `0x16f2`, `0x17a8`, `0x177e` in stage 3) and do the same in Python, or run the whole of stage 3
 on the CPU with a small model of the disk hardware (DSKPT, DSKLEN, DSKSYNC, INTREQR, the drive
 bits on CIA-B/CIA-A, the tracks given back as raw MFM made with the format's own encoder), and
