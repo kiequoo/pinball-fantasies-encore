@@ -1208,7 +1208,7 @@ void Front::reduceBanner(std::size_t which, std::size_t table) {
   std::transform(art.dots.begin(), art.dots.end(), dots.begin(), [&](u8 dot) { return as[dot]; });
 }
 
-void Front::bannerRow(std::size_t which, int row) {
+void Front::bannerRow(std::size_t which, std::size_t table, int row) {
   constexpr int kBytes = MenuBanner::kWidth / 8;
   for (int b = 0; b < kBytes; ++b) {
     const u16 at = static_cast<u16>((which ? kBannerBottom : kBannerTop) + row * 80 + b);
@@ -1219,6 +1219,10 @@ void Front::bannerRow(std::size_t which, int row) {
       planes_[plane][at] = v;
     }
     forget(at);
+    // (which picture these dots are, for the HD one of the banner to replace them)
+    for (int bit = 0; bit < 8; ++bit)
+      from_[std::size_t{at} * 8 + static_cast<std::size_t>(bit)] =
+          ((static_cast<u32>(HdPicture::Dream1) + static_cast<u32>(table)) << 20) | (static_cast<u32>(b * 8 + bit) << 10) | static_cast<u32>(row);
   }
   (which ? bannerBottom_ : bannerTop_)[static_cast<std::size_t>(row) % 96] = true;
 }
@@ -1250,7 +1254,7 @@ Front::Task Front::dreamsPage() {
       const u8 row = ds(at);
       if (row != kWarpEnd) {
         if (row < MenuBanner::kRows)
-          for (std::size_t n = 0; n < banners; ++n) bannerRow(n, row);
+          for (std::size_t n = 0; n < banners; ++n) bannerRow(n, first + n, row);
         ++at;
         continue;
       }
@@ -1607,7 +1611,7 @@ void Front::drawScreen(u8* frame, HdFrame* hd, int top) const {
       const u32 dot = from_[std::size_t{at} * 8 + static_cast<std::size_t>(x & 7)];
       if (dot == 0) continue;
       const auto is = static_cast<HdPicture>(dot >> 20);
-      const bool banner = is >= HdPicture::Table1 && is <= HdPicture::Table4;
+      const bool banner = (is >= HdPicture::Table1 && is <= HdPicture::Table4) || (is >= HdPicture::Dream1 && is <= HdPicture::Dream4);
       mark(x, y, is, ((dot >> 10) & 0x3ffu) * 8, (dot & 0x3ffu) * 8 + static_cast<u32>(y & 1) * 4, HdFrame::kHalfY,
            is == HdPicture::Left ? 130 : banner ? 440 : 400, is == HdPicture::Left ? 240 : banner ? 95 : 40);
     }
@@ -1674,7 +1678,7 @@ void Front::drawTallMenu(u8* frame, HdFrame* hd) const {
       out[x] = static_cast<u8>(upper(row) | colour);
       if (!hd || dot == 0) continue;
       const auto is = static_cast<HdPicture>(dot >> 20);
-      const bool banner = is >= HdPicture::Table1 && is <= HdPicture::Table4;
+      const bool banner = (is >= HdPicture::Table1 && is <= HdPicture::Table4) || (is >= HdPicture::Dream1 && is <= HdPicture::Dream4);
       // (the panel's plain stretch is one line of its picture all the way down)
       const bool drawnOut = x < 160 && u > 186 && u <= 427;
       if (drawnOut && is == HdPicture::Left && stripHeight_ > 0) {

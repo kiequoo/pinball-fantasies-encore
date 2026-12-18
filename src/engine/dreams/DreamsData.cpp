@@ -274,17 +274,19 @@ void DreamsData::lay(Engine& e) const {
 }
 
 MenuBanner DreamsData::banner() const {
-  // Widened to the four tables' banners' width, a row to a row, in the middle of the height one
-  // of those takes. (A colour past the 240 is black, for what is round it.)
+  // Widened to the four tables' banners' width, a row to a row across, and each row twice down so
+  // the picture fills the height those take (88 of the 95 rows, in the middle) rather than
+  // floating in black. (A colour past the 240 is black, for what is round it.)
   constexpr u8 kBlack = 255;
-  constexpr int kAbove = (MenuBanner::kRows - kBannerRows) / 2;
+  constexpr int kTall = 2;
+  constexpr int kAbove = (MenuBanner::kRows - kBannerRows * kTall) / 2;
   MenuBanner banner;
   banner.colours = titleColours_;
   banner.dots.assign(static_cast<std::size_t>(MenuBanner::kWidth) * MenuBanner::kRows, kBlack);
-  for (int y = 0; y < kBannerRows; ++y)
+  for (int y = 0; y < kBannerRows * kTall; ++y)
     for (int x = 0; x < MenuBanner::kWidth; ++x)
       banner.dots[static_cast<std::size_t>(kAbove + y) * MenuBanner::kWidth + static_cast<std::size_t>(x)] =
-          title_[static_cast<std::size_t>(table_ * kBannerStep + y) * kTitleWidth + static_cast<std::size_t>(x * kTitleWidth / MenuBanner::kWidth)];
+          title_[static_cast<std::size_t>(table_ * kBannerStep + y / kTall) * kTitleWidth + static_cast<std::size_t>(x * kTitleWidth / MenuBanner::kWidth)];
   return banner;
 }
 
