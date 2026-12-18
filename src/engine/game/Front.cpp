@@ -236,9 +236,13 @@ Front::Front(ByteView prg, ByteView module, const Config& config, int returningF
   };
   std::vector<u8>& firstPage = optionsPages_[0];
   std::vector<u8>& morePage = optionsPages_[1];
-  copy(firstPage, var::optionsText, var::optionsSave);  // the heading, an empty line, the six options and an empty line
+  // the heading, an empty line and the six options, then the physics under them, an empty line,
+  // the line to turn, and saving: twelve lines, the page's last (an empty one) not drawn
+  copy(firstPage, var::optionsText, var::optionsSave - 1);  // (an empty line is one nought)
+  addLine(firstPage, "  PHYSICS:");
+  firstPage.push_back(0);
   addLine(firstPage, "  MORE OPTIONS");
-  copy(firstPage, var::optionsSave, var::optionsTextEnd);  // saving, and an empty line
+  copy(firstPage, var::optionsSave, var::optionsTextEnd);
   for (const char c : std::string_view("MORE OPTIONS")) morePage.push_back(static_cast<u8>(c));
   morePage.insert(morePage.end(), {0, 0});
   for (const char* label : {"  ARTWORK:", "  AUDIO:", "  DOT MATRIX:", "  PAD:", "  PORTABLE:", "  BUTTONS:"}) addLine(morePage, label);
@@ -250,19 +254,9 @@ Front::Front(ByteView prg, ByteView module, const Config& config, int returningF
   rumblePage.insert(rumblePage.end(), {0, 0});
   for (const char* label : {"  STRENGTH:", "  BUMPERS:", "  FLIPPERS:", "  LAUNCH:", "  NUDGE:"}) addLine(rumblePage, label);
   rumblePage.push_back(0);
-  addLine(rumblePage, "  PHYSICS");
+  addLine(rumblePage, "  BACK");
   copy(rumblePage, var::optionsSave, var::optionsTextEnd);
   rumblePage.push_back(0);
-  std::vector<u8>& physicsPage = optionsPages_[3];
-  for (const char ch : std::string_view("PHYSICS MODE")) physicsPage.push_back(static_cast<u8>(ch));
-  physicsPage.insert(physicsPage.end(), {0, 0});
-  addLine(physicsPage, "  PLAY AS:");
-  physicsPage.push_back(0);
-  addLine(physicsPage, "  BACK");
-  copy(physicsPage, var::optionsSave, var::optionsTextEnd);
-  // (a page is drawn to its twelfth line, whatever is there: the others end where it does, and
-  // this one, with one option, is four lines short of the rumble's, so empty ones go in)
-  physicsPage.insert(physicsPage.end(), 5, u8{0});
 
   // cs:371f: the best scores, written into the two pages that show them
   static constexpr u16 kRows[4] = {var::scoresTable1, var::scoresTable2, var::scoresTable3, var::scoresTable4};
@@ -1011,7 +1005,7 @@ Front::Task Front::chooseOptions() {
   optionRow_ = 0;
   for (bool moved = true;;) {
     // the page's options, among all of them, and the rows: theirs, turning, saving
-    const int first = kPageRows[optionsShown_], count = kPageRows[optionsShown_ + 1] - first;
+    const int count = kPageCount[optionsShown_];
     const auto rowY = [&](int row) { return static_cast<u16>((row < count ? row : row + 1) * 0x12 + 0x32); };  // (the empty line before turning)
     if (moved) {  // cs:3f5a: the mark beside the row
       const u16 y = rowY(optionRow_);
@@ -1040,12 +1034,12 @@ Front::Task Front::chooseOptions() {
       moved = true;
     } else if (k == scan::space || k == scan::enter) {
       if (optionRow_ == count) {  // the other page: the mark on its first option, or back on turning
-        co_await turnOptions((optionsShown_ + 1) % 4);
-        optionRow_ = optionsShown_ ? 0 : kFirstOptions;  // (back on the first: the mark on turning)
+        co_await turnOptions((optionsShown_ + 1) % 3);
+        optionRow_ = optionsShown_ ? 0 : kPageCount[0];  // (back on the first: the mark on turning)
         moved = true;
         continue;
       }
-      const int row = optionRow_ < count ? first + optionRow_ : kOptions;
+      const int row = optionRow_ < count ? rowOf(optionsShown_, optionRow_) : kOptions;
       changeOption(row);
       if (row < kOptions) {  // cs:4101: the new word into the page's text, and onto the screen
         u16 words = 0;

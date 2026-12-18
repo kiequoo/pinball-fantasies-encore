@@ -532,7 +532,7 @@ which are the table's own code. Not done for b, c, d.
 
 ## What was built: PHYSICS MODE (branch `amiga-mode`)
 
-The setting is in the options (MORE OPTIONS, RUMBLE, then PHYSICS; kept in `amiga.txt`) and
+The setting is "PHYSICS: PC or AMIGA", the seventh line of the first options page (kept in `amiga.txt`) and
 `Options::amiga`; a game keeps the physics it was started with. It is `Engine::amiga`
 (`src/engine/table/Engine.h`), set by `TableGame`. It does what the comparison found worth doing:
 
