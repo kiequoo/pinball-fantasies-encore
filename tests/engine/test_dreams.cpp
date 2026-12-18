@@ -65,6 +65,7 @@ TEST(dreams_games_score_and_come_to_an_end) {
     const DreamsData data = DreamsData::load(dreams, table);
     int ended = 0;
     long long best = 0;
+    Feel felt;  // all that the hands were told, over the games
     for (unsigned seed = 1; seed <= 4; ++seed) {
       TableGame::Setup setup;
       setup.dreams = &data;
@@ -86,6 +87,9 @@ TEST(dreams_games_score_and_come_to_an_end) {
         if (frame % 600 == 2) game.key(Key::Space, false);
         game.frame();
         game.noSound();
+        const Feel now = game.takeFeel();
+        felt.bumper |= now.bumper, felt.sling |= now.sling, felt.flipper |= now.flipper;
+        felt.launch |= now.launch, felt.nudge |= now.nudge, felt.drain |= now.drain;
         began = began || !game.waiting();
         // (over: back to waiting, or a score good enough to sign)
         if (began && (game.waiting() || game.askingName() || !game.recording().games.empty())) {
@@ -101,5 +105,13 @@ TEST(dreams_games_score_and_come_to_an_end) {
     }
     CHECK_EQ(ended, 4);
     CHECK(best > 0);
+    // the controller shakes for all of it, not only for the flippers
+    std::printf("  felt: bumper %d sling %d flipper %d launch %d nudge %d drain %d\n", felt.bumper, felt.sling, felt.flipper, felt.launch, felt.nudge, felt.drain);
+    CHECK(felt.bumper);
+    CHECK(felt.sling);
+    CHECK(felt.flipper);
+    CHECK(felt.launch);
+    CHECK(felt.nudge);
+    CHECK(felt.drain);
   }
 }

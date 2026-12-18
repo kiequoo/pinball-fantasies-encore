@@ -1,5 +1,6 @@
 #include "engine/dreams/DreamsTable.h"
 
+#include <utility>
 #include <algorithm>
 #include <string>
 #include <string_view>
@@ -295,6 +296,11 @@ void DreamsTable::ballTime() {
     playRequests();
   }
   if (!away) takeBall();
+  const dreams::PdPhysics::Felt felt = std::exchange(ball_->felt, {});
+  feel_.bumper |= felt.bumper;
+  feel_.sling |= felt.sling;
+  feel_.nudge |= felt.nudge;
+  if (felt.launch) feel_.launch = felt.launch;
 }
 
 void DreamsTable::pdFrame() {

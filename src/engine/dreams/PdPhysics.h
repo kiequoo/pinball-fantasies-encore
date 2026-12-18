@@ -41,6 +41,14 @@ class PdPhysics {
 
   const std::array<u8, 0x10000>& maps() const { return maps_; }
 
+  /// What the hands would feel since this was last cleared (not PD.EXE's; the table reads and
+  /// clears it): a bumper or a sling that threw the ball, a nudge, and a plunger let go with a
+  /// ball on it (how far it was drawn back, 1 to 32).
+  struct Felt {
+    bool bumper = false, sling = false, nudge = false;
+    u8 launch = 0;
+  } felt;
+
  private:
   struct Pos {
     u16 x, y;

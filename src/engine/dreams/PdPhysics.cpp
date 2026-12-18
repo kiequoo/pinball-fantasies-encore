@@ -594,6 +594,8 @@ void PdPhysics::bounce(u8 code) {
   }
   if (kick) {
     w(kKick, kick);
+    // (the first kind of kicker is taken for the round bumpers, the second for the slings)
+    ((b(kSurface) & 0xf0) == 0x10 ? felt.bumper : felt.sling) = true;
   } else {
     w(kKickScore, 0);
     b(kKicked, 0);
@@ -739,6 +741,7 @@ void PdPhysics::nudge() {
       w(at::clock, 0);
       b(0x9bfe, 0xff);
       b(0x9c36, 1);
+      felt.nudge = true;
       w(kNudgePush, 0x320);
       b(0x9bfd, static_cast<u8>(b(0x9bfd) + 1));
     }
@@ -781,8 +784,10 @@ void PdPhysics::plunger() {
     w(rod + 7, static_cast<u16>(w(rod + 7) - pull));
     b(rod + 9, static_cast<u8>(b(rod + 9) - borrow));
     // and the ball goes, if it is down the lane
-    if (static_cast<i16>(w(ball + 4)) >= static_cast<i16>(w(0x91b8) - 1) && static_cast<i16>(w(ball + 8)) >= static_cast<i16>(w(0x91bc)))
+    if (static_cast<i16>(w(ball + 4)) >= static_cast<i16>(w(0x91b8) - 1) && static_cast<i16>(w(ball + 8)) >= static_cast<i16>(w(0x91bc))) {
       w(kVy, static_cast<u16>(w(kVy) - static_cast<u16>(pull << 3)));
+      felt.launch = static_cast<u8>(std::min<u16>(pull >> 4, 32));
+    }
   }
   w(0x7cae, sprite(rod + 6));
   w(0x7cac, sprite(rod + 2));

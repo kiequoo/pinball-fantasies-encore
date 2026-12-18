@@ -118,6 +118,15 @@ is not drawn until the wait for it is over. The engine's own serve parks a ball 
 spot, which only Party Land's artwork covers, so `DreamsTable` overrides `parkBall`,
 `releaseBall` and `ballUnseen`. The length of the wait is the engine's, not PD.EXE's.
 
+## Rumble
+
+The controller's shaking (`Feel`, `core/Rumble.h`) is reported by the engine for Fantasies: its
+bounce code sees bumpers and slings, its plunger sees the launch. Dreams tables skip that code, so
+`PdPhysics::felt` reports the same from PD's own: a kicker that threw the ball (the first kind,
+surface `1x`, is taken for the round bumpers and the second, `2x`, for the slings: not checked),
+the plunger let go with the ball down the lane, and the nudge starting. `DreamsTable::ballTime`
+passes them on. Flippers, drain and tilt were already reported.
+
 ## The sound
 
 The module is `LEVEL1.MOD` or `LEVEL2.MOD`, and which of it is played for what is read from PD.EXE: the rules
