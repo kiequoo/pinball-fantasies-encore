@@ -235,7 +235,6 @@ Front::Front(ByteView prg, ByteView module, const Config& config, int returningF
     to.insert(to.end(), text.begin(), text.end());
   };
   std::vector<u8>& firstPage = optionsPages_[0];
-  std::vector<u8>& morePage = optionsPages_[1];
   // the heading, an empty line and the six options, then the physics under them, an empty line,
   // the line to turn, and saving: twelve lines, the page's last (an empty one) not drawn
   copy(firstPage, var::optionsText, var::optionsSave - 1);  // (an empty line is one nought)
@@ -243,20 +242,27 @@ Front::Front(ByteView prg, ByteView module, const Config& config, int returningF
   firstPage.push_back(0);
   addLine(firstPage, "  MORE OPTIONS");
   copy(firstPage, var::optionsSave, var::optionsTextEnd);
-  for (const char c : std::string_view("MORE OPTIONS")) morePage.push_back(static_cast<u8>(c));
-  morePage.insert(morePage.end(), {0, 0});
-  for (const char* label : {"  ARTWORK:", "  AUDIO:", "  DOT MATRIX:", "  PAD:", "  PORTABLE:", "  BUTTONS:"}) addLine(morePage, label);
-  morePage.push_back(0);
-  addLine(morePage, "  RUMBLE");
-  copy(morePage, var::optionsSave, var::optionsTextEnd);
-  std::vector<u8>& rumblePage = optionsPages_[2];
-  for (const char ch : std::string_view("RUMBLE SETUP")) rumblePage.push_back(static_cast<u8>(ch));
-  rumblePage.insert(rumblePage.end(), {0, 0});
-  for (const char* label : {"  STRENGTH:", "  BUMPERS:", "  FLIPPERS:", "  LAUNCH:", "  NUDGE:"}) addLine(rumblePage, label);
-  rumblePage.push_back(0);
-  addLine(rumblePage, "  BACK");
-  copy(rumblePage, var::optionsSave, var::optionsTextEnd);
-  rumblePage.push_back(0);
+  // the others: a heading of twelve letters (the words stand a fixed way along each line), an
+  // empty line, the items, an empty line, the line back, and saving
+  static const char* const kLabels[18] = {"", "", "", "", "", "", "  ARTWORK:", "  AUDIO:", "  DOT MATRIX:", "  PAD:",
+                                          "  PORTABLE:", "  BUTTONS:", "  STRENGTH:", "  BUMPERS:", "  FLIPPERS:", "  LAUNCH:",
+                                          "  NUDGE:", ""};
+  static const char* const kHeadings[5] = {"", "MORE OPTIONS", "  DISPLAY   ", "  CONTROLS  ", "   SYSTEM   "};
+  static const char* const kGroups[5] = {"", "", "  DISPLAY", "  CONTROLS", "  SYSTEM"};
+  for (std::size_t page = 1; page < 5; ++page) {
+    std::vector<u8>& to = optionsPages_[page];
+    for (const char ch : std::string_view(kHeadings[page])) to.push_back(static_cast<u8>(ch));
+    to.insert(to.end(), {0, 0});
+    for (int line = 0; line < kOptionPages[page].count; ++line) {
+      const int item = kOptionPages[page].items[line];
+      addLine(to, item < 0 ? kGroups[-item] : kLabels[item]);
+    }
+    to.push_back(0);
+    addLine(to, "  BACK");
+    copy(to, var::optionsSave, var::optionsTextEnd);
+    // (a page is drawn to its twelfth line, whatever is there: a short one gets empty lines)
+    to.insert(to.end(), static_cast<std::size_t>(std::max(0, 6 - kOptionPages[page].count)) + 1, u8{0});
+  }
 
   // cs:371f: the best scores, written into the two pages that show them
   static constexpr u16 kRows[4] = {var::scoresTable1, var::scoresTable2, var::scoresTable3, var::scoresTable4};
@@ -1005,7 +1011,7 @@ Front::Task Front::chooseOptions() {
   optionRow_ = 0;
   for (bool moved = true;;) {
     // the page's options, among all of them, and the rows: theirs, turning, saving
-    const int count = kPageCount[optionsShown_];
+    const int count = kOptionPages[optionsShown_].count;
     const auto rowY = [&](int row) { return static_cast<u16>((row < count ? row : row + 1) * 0x12 + 0x32); };  // (the empty line before turning)
     if (moved) {  // cs:3f5a: the mark beside the row
       const u16 y = rowY(optionRow_);
@@ -1033,13 +1039,21 @@ Front::Task Front::chooseOptions() {
       optionRow_ = optionRow_ <= 0 ? count + 1 : optionRow_ - 1;
       moved = true;
     } else if (k == scan::space || k == scan::enter) {
-      if (optionRow_ == count) {  // the other page: the mark on its first option, or back on turning
-        co_await turnOptions((optionsShown_ + 1) % 3);
-        optionRow_ = optionsShown_ ? 0 : kPageCount[0];  // (back on the first: the mark on turning)
+      if (optionRow_ == count || (optionRow_ < count && kOptionPages[optionsShown_].items[optionRow_] < 0)) {
+        // a line that turns: to a group, or back (the mark on the group left, or on the line turned from)
+        const int from = optionsShown_;
+        const int to = optionRow_ == count ? kOptionPages[from].back : -kOptionPages[from].items[optionRow_];
+        co_await turnOptions(to);
+        optionRow_ = 0;
+        if (to == 0)
+          optionRow_ = kOptionPages[0].count;  // (on MORE OPTIONS)
+        else if (to == 1)
+          for (int i = 0; i < kOptionPages[1].count; ++i)
+            if (-kOptionPages[1].items[i] == from) optionRow_ = i;
         moved = true;
         continue;
       }
-      const int row = optionRow_ < count ? rowOf(optionsShown_, optionRow_) : kOptions;
+      const int row = optionRow_ < count ? kOptionPages[optionsShown_].items[optionRow_] : kOptions;
       changeOption(row);
       if (row < kOptions) {  // cs:4101: the new word into the page's text, and onto the screen
         u16 words = 0;

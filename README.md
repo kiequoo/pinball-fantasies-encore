@@ -49,7 +49,7 @@ They're kept in a `FANTASY` folder here:
 | Linux | `~/.local/share/Encore/Pinball Fantasies/FANTASY` |
 | Windows | `%APPDATA%\Encore\Pinball Fantasies\FANTASY` |
 
-**Portable.** PORTABLE: YES in the options (under MORE OPTIONS) moves all of that, with your
+**Portable.** PORTABLE: YES in the options (under MORE OPTIONS, then SYSTEM) moves all of that, with your
 settings, high scores, recordings and the remastered pictures, into the game's own folder,
 beside the program (beside the app on a Mac), and PORTABLE: NO moves it back. There's only ever
 one copy, so a high score made either way goes with you. A `portable.txt` beside the program is
