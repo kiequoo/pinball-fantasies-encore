@@ -379,3 +379,37 @@ and two in `0x713e`; to check).
   (flag cleared, `0x59d8`); the PC leaves what it had.
 - (The PC's `amended` mode already changes this to a lookup of the table's own slope; the
   original-PC behaviour is what is described here.)
+
+### Steps per frame and the collision probe (Party Land)
+
+- **Steps per frame: differs (in time, not in code).** Amiga `0x1c36`: **4 sub-steps** a frame
+  (3 if the byte `0x874c` is set; it is 0 in the file and nothing in the program sets it, so it
+  is a display/speed option that the shipped build does not use), each: probe, bounce if
+  touched, nudge, move, probe set-up, sprite. Frame = the vertical blank, so **50 Hz on PAL**:
+  **200 steps a second**, as the credits say. The PC: **3 steps a frame at about 70 Hz = 210 a
+  second** (350-line mode), or 4 at 60 Hz = 240 (240-line mode, constants scaled by 5/6;
+  `docs/engine-physics.md`). Every constant above is per step and equal, so in real time the
+  Amiga's table is slower: gravity about 9% weaker ((200/210)^2 = 0.907), flippers about 5%
+  slower, the speed cap 800 against 841 pixels a second, the nudge about 5% slower. The
+  Amiga's NTSC rate (60 Hz) would be 240 steps a second; the rate follows the video mode and
+  has not been checked: **to check** (is there an NTSC branch, e.g. the `0x874c` byte?).
+- **Order inside a step: same.** Probe, bounce, nudge/flippers, move; then the sprite.
+- **Probe geometry: same.** The 44 probe points' offsets (Amiga `0x29b4`) are the PC's
+  (`kProbes`) plus (8, 8), measured from the ball's top-left corner not its centre; **all 44
+  angles are the PC's** (`0x000`, `0x029`, `0x050`, `0x084`, ... `0x7d7`), and **the order they are
+  taken in is the PC's `kProbeOrder` exactly** (35, 34, 33, 32, 31, 37, 36, 30, ...; the last to
+  touch decides the material).
+- **The Amiga does the probing with the blitter**: it ANDs a ring (at `0x4e8e8`) with the wall
+  plane and keeps the result in five words; `0x1d3c` asks `BZERO` (`btst #5, dmaconr`) whether
+  anything touched; `0x220d3c` goes through the bits and sums the angles. The PC tests 44 pixels
+  one by one. Same result in principle.
+- **Difference 3 (rare): the point due left, angle `0x400` (probe 22).** The Amiga counts it with
+  the **third** quarter (`0x400`..`0x5ff`) and not as lower half; the PC (`cs:8a2f`) counts it with the
+  **second** quarter and as lower half. Only matters in the correction for touches either side of
+  "pointing right" (`kAcrossRight*`, which sums `lowerHalf << 11`): a ball touching the due-left
+  point together with points on the right (a 16-dot-wide channel such as the plunger lane): the
+  mean angle then differs by `2048/count`.
+- **To check**: whether a probe tests the same pixel. PC: `(ballX + 7 + dx, ballY + 7 + dy + lift)`.
+  Amiga: the ring starts at `(ballX, ballY + lift)`, giving `(ballX + 8 + dx, ballY + 8 + dy + lift)`,
+  one dot to the right and down, if the two games' ball coordinates and wall maps are
+  otherwise the same. Settled only by comparing the wall bitmaps (next).
