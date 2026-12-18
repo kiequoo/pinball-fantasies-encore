@@ -11,6 +11,7 @@
 #include "Test.h"
 #include "core/File.h"
 #include "engine/dreams/DreamsData.h"
+#include "engine/dreams/PdRules.h"
 #include "engine/game/TableGame.h"
 #include "engine/table/Engine.h"
 
@@ -175,4 +176,30 @@ TEST(dreams_amiga_mode_plays_and_tilts_on_the_third_nudge) {
   }
   std::printf("  tilted: %d\n", game.engine().B(at::tilted));
   CHECK_EQ(game.engine().B(at::tilted), 0xff);
+}
+
+// An object that counts the bonus into the score (pd:3f53) does it once: the program's turn for a
+// running object ends when the count is over. It must not start again, paying the bonus over and
+// over (Nightmare's object at 317Ch, which a ball reaches rarely, did that).
+TEST(dreams_bonus_counted_into_the_score_is_paid_once) {
+  const char* dreams = std::getenv("ENCORE_DREAMS");
+  if (!dreams) return;
+  const DreamsData data = DreamsData::load(dreams, 3);
+  dreams::PdMemory memory = data.memory();
+  dreams::PdRules rules(memory);
+  rules.setup(3);
+  rules.newGame();
+  const u16 player = memory.w(dreams::at::playerRecord);
+  memory.b(static_cast<u16>(player + dreams::at::bonus + 1), 0x25);  // 25000 of bonus
+  memory.w(dreams::at::eventTop, static_cast<u16>(dreams::at::eventStack + 4));
+  memory.w(dreams::at::eventStack, 0);
+  memory.w(static_cast<u16>(dreams::at::eventStack + 2), 0x317c);
+  int counts = 0;
+  bool was = false;
+  for (int frame = 0; frame < 3000; ++frame) {
+    rules.frame();
+    if (rules.busy() && !was) ++counts;
+    was = rules.busy();
+  }
+  CHECK_EQ(counts, 1);
 }
