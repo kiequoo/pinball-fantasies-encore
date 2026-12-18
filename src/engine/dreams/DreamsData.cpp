@@ -151,6 +151,38 @@ DreamsData DreamsData::load(const std::filesystem::path& dir, int table) {
   std::copy_n(from, 64 * 3, s.palette_.begin() + 128 * 3);
   std::copy_n(from, 64 * 3, s.palette_.begin() + 192 * 3);
 
+  // The lamps: the colours from 40h, as many as the table has past the 64 of its artwork, in their
+  // unlit values (which are in the palette) and then, in PD.EXE, their lit ones (pd:0e08: the word
+  // at 8e98 and the one at 8e9a, which are that far apart for every table).
+  const int lampCount = layout.colours - 64;
+  if (exe.size() < kHeader + kPaletteSegment + layout.palette + static_cast<std::size_t>(64 * 3 + lampCount * 6)) throw DataError("PD.EXE is too short");
+  s.lamps_.table = table;
+  s.lamps_.unlit.assign(from + 64 * 3, from + 64 * 3 + lampCount * 3);
+  s.lamps_.lit.assign(from + 64 * 3 + lampCount * 3, from + 64 * 3 + lampCount * 6);
+  // Which lamp each dot belongs to. Where the artwork dithers a lamp against what is behind it,
+  // a gap with three or four neighbours of one lamp is taken into it (as TableScreen does for the
+  // Fantasies tables), so that a redrawn picture does not show a chequerboard of lit and unlit.
+  {
+    const auto lampOf = [&](int x, int y) -> int {
+      if (x < 0 || y < 0 || x >= kWidth || y >= kRows) return 0;
+      const int c = s.picture_[static_cast<std::size_t>(y) * kWidth + x];
+      return c >= 0x40 && c < 0x40 + lampCount ? c - 0x40 + 1 : 0;
+    };
+    s.lamps_.areas.assign(static_cast<std::size_t>(kWidth) * kRows, 0);
+    for (int y = 0; y < kRows; ++y)
+      for (int x = 0; x < kWidth; ++x) {
+        int lamp = lampOf(x, y);
+        if (!lamp) {
+          const int around[4] = {lampOf(x - 1, y), lampOf(x + 1, y), lampOf(x, y - 1), lampOf(x, y + 1)};
+          for (const int candidate : around) {
+            if (!candidate) continue;
+            if (std::count(around, around + 4, candidate) >= 3) lamp = candidate;
+          }
+        }
+        s.lamps_.areas[static_cast<std::size_t>(y) * kWidth + x] = static_cast<u8>(lamp);
+      }
+  }
+
   if (layout.ramps) {
     // The colours from 128 are what stands over a ball below (pd:CODE:469f).
     s.cover_.assign(static_cast<std::size_t>(kPitch) * kRows, 0);

@@ -40,6 +40,8 @@ class DreamsData {
   void colour(Engine& engine) const;
   /// Ignition's banner for the menu: Pinball Dreams' own, from the screen its tables are chosen on.
   MenuBanner banner() const;
+  /// The table's lamps, for its redrawn pictures (TableScreen::DreamsLamps).
+  const TableScreen::DreamsLamps& lamps() const { return lamps_; }
   /// The picture in Party Land's size, 320 by 576.
   const Bytes& picture() const { return picture_; }
   /// PD.EXE's data as loaded, for the rules and the ball.
@@ -60,6 +62,7 @@ class DreamsData {
  private:
   int table_ = 0;
   Bytes picture_;
+  TableScreen::DreamsLamps lamps_;
   std::array<u8, 768> palette_{};  ///< 6 bits a part, as the video card takes them
   dreams::PdMemory memory_;
   BallSprite ball_;

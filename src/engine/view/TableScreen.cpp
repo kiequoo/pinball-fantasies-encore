@@ -82,24 +82,30 @@ void TableScreen::attach(Engine& engine) {
   }
 }
 
+/// The flipper's place in `picture` as the table's own artwork has it with the bat for step
+/// `step` of its travel: the playfield's picture again where the flipper swings, then the bat.
+void TableScreen::paintBat(Bytes& picture, std::size_t which, int step) const {
+  const FlipperArt& art = art_[which];
+  for (int y = art.y; y < art.y + art.h && y < TableData::kHeight; ++y)
+    for (int x = art.x; x < art.x + art.w && x < kWidth; ++x) {
+      const std::size_t at = static_cast<std::size_t>(y) * kWidth + x;
+      picture[at] = data_.playfield[at];
+    }
+  const int last = static_cast<int>(bats[which].size()) - 1;
+  const Bat& bat = bats[which][static_cast<std::size_t>(std::min((step * last + (art.steps - 1) / 2) / (art.steps - 1), last))];
+  for (int y = 0; y < bat.height; ++y)
+    for (int x = 0; x < bat.width; ++x) {
+      const u8 colour = bat.pixels[static_cast<std::size_t>(y) * bat.width + x];
+      const int tx = bat.x + x, ty = bat.y + y;
+      if (colour != 0 && tx >= 0 && ty >= 0 && tx < kWidth && ty < TableData::kHeight) picture[static_cast<std::size_t>(ty) * kWidth + tx] = colour;
+    }
+}
+
 void TableScreen::drawBat(u16 record, u16 picture) {
   for (std::size_t which = 0; which < art_.size() && which < bats.size(); ++which) {
     const FlipperArt& art = art_[which];
     if (art.record != record || bats[which].empty() || art.steps < 2) continue;
-    // the table's picture again where the flipper swings, then the bat for how far it has
-    for (int y = art.y; y < art.y + art.h && y < TableData::kHeight; ++y)
-      for (int x = art.x; x < art.x + art.w && x < kWidth; ++x) {
-        const std::size_t at = static_cast<std::size_t>(y) * kWidth + x;
-        picture_[at] = data_.playfield[at];
-      }
-    const int last = static_cast<int>(bats[which].size()) - 1;
-    const Bat& bat = bats[which][static_cast<std::size_t>(std::min((picture * last + (art.steps - 1) / 2) / (art.steps - 1), last))];
-    for (int y = 0; y < bat.height; ++y)
-      for (int x = 0; x < bat.width; ++x) {
-        const u8 colour = bat.pixels[static_cast<std::size_t>(y) * bat.width + x];
-        const int tx = bat.x + x, ty = bat.y + y;
-        if (colour != 0 && tx >= 0 && ty >= 0 && tx < kWidth && ty < TableData::kHeight) picture_[static_cast<std::size_t>(ty) * kWidth + tx] = colour;
-      }
+    paintBat(picture_, which, picture);
   }
 }
 
@@ -110,6 +116,11 @@ void TableScreen::started(Engine& e) {
   buildCover(e);
   buildFlipperArt(e);
   buildLampAreas(e);
+  // (Pinball Dreams' lamps are its own, not Party Land's that its program has)
+  if (dreams_) {
+    lampAreas_ = dreams_->areas;
+    lamps_.clear();
+  }
 }
 
 void TableScreen::follow(Engine& e) {
@@ -234,16 +245,21 @@ void TableScreen::buildFlipperArt(Engine& e) {
   for (FlipperArt& art : art_) {
     const int w = art.w, h = art.h, steps = art.steps;
     const std::size_t pixels = static_cast<std::size_t>(w) * h;
+    // (a Pinball Dreams table's flippers are its own bats, not the pictures Party Land has)
+    const auto which = static_cast<std::size_t>(&art - art_.data());
+    const bool bat = which < bats.size() && !bats[which].empty() && steps >= 2;
     std::vector<Bytes> drawn(static_cast<std::size_t>(steps));
     for (int q = 0; q < steps; ++q) {
-      if (q > 0) turnFlipper(e, scratch, art.record, static_cast<u16>(q - 1), static_cast<u16>(q));
+      if (bat) paintBat(scratch, which, q);
+      else if (q > 0) turnFlipper(e, scratch, art.record, static_cast<u16>(q - 1), static_cast<u16>(q));
       drawn[static_cast<std::size_t>(q)].resize(pixels);
       for (int y = 0; y < h; ++y)
         for (int x = 0; x < w; ++x)
           drawn[static_cast<std::size_t>(q)][static_cast<std::size_t>(y) * w + x] =
               art.x + x < kWidth && art.y + y < TableData::kHeight ? scratch[static_cast<std::size_t>(art.y + y) * kWidth + art.x + x] : 0;
     }
-    for (int q = steps - 1; q > 0; --q) turnFlipper(e, scratch, art.record, static_cast<u16>(q), static_cast<u16>(q - 1));
+    if (bat) paintBat(scratch, which, 0);
+    else for (int q = steps - 1; q > 0; --q) turnFlipper(e, scratch, art.record, static_cast<u16>(q), static_cast<u16>(q - 1));
     art.atRest = drawn[0];
 
     Bytes& coveredAt = art.shape;
@@ -616,6 +632,19 @@ void TableScreen::turnFlipper(Engine& e, Bytes& picture, u16 record, u16 was, u1
 void TableScreen::lampsLit(Engine& e, int lamps, std::array<bool, 256>& lit) const {
   lit.fill(false);
   const auto& dac = e.colours();
+  if (dreams_) {
+    // (a Dreams lamp is lit or out, and is the colour it is given: whichever it is nearer)
+    for (std::size_t l = 0; l < dreams_->unlit.size() / 3 && l + 1 < lit.size(); ++l) {
+      int toLit = 0, toUnlit = 0;
+      for (std::size_t part = 0; part < 3; ++part) {
+        const int now = dac[(0x40 + l) * 3 + part];
+        toLit += std::abs(now - (dreams_->lit[l * 3 + part] & 0x3f));
+        toUnlit += std::abs(now - (dreams_->unlit[l * 3 + part] & 0x3f));
+      }
+      lit[l + 1] = lamps == kLampsLit ? true : lamps == kLampsOut ? false : toLit < toUnlit;
+    }
+    return;
+  }
   for (std::size_t l = 0; l < lamps_.size(); ++l) {
     const u16 record = lamps_[l];
     const u16 colour = e.nativeB(static_cast<u16>(record + lightRec::firstColour));
@@ -665,9 +694,10 @@ void TableScreen::draw(Engine& e, u8* frame, const View& v, HdFrame* hd) const {
     // because the original's own edge is a staircase and a sharp reading of it would show
     // through as a jagged rim.
     hd->reset(kWidth, height);
-    const auto off = static_cast<u16>(static_cast<int>(HdPicture::Playfield1Off) + data_.index);
-    const auto on = static_cast<u16>(static_cast<int>(HdPicture::Playfield1On) + data_.index);
-    hd->used |= (1u << off) | (1u << on);
+    const int slot = dreams_ ? dreams_->table : data_.index;
+    const auto off = static_cast<u16>(static_cast<int>(dreams_ ? HdPicture::DreamPlayfield1Off : HdPicture::Playfield1Off) + slot);
+    const auto on = static_cast<u16>(static_cast<int>(dreams_ ? HdPicture::DreamPlayfield1On : HdPicture::Playfield1On) + slot);
+    hd->used |= (u64{1} << off) | (u64{1} << on);
     hd->size[off] = hd->size[on] = {static_cast<u16>(kWidth), static_cast<u16>(TableData::kHeight)};
     std::array<bool, 256> lampLit;
     lampsLit(e, v.lamps, lampLit);
@@ -716,15 +746,18 @@ void TableScreen::draw(Engine& e, u8* frame, const View& v, HdFrame* hd) const {
     const int pull = static_cast<i8>((e.B(at::plungerPull) >> 1) - 3);
     const int down = pull < 0 ? 0 : pull, skip = pull < 0 ? -pull : 0;
     const auto plunger = static_cast<u16>(HdPicture::Plunger);
-    if (hd) {
-      hd->used |= 1u << plunger;
+    // (Pinball Dreams' plunger is its own, which there is no redrawn picture of)
+    const bool hdPlunger = hd && !dreams_;
+    if (hdPlunger) {
+      hd->used |= u64{1} << plunger;
       hd->size[plunger] = {static_cast<u16>(width), static_cast<u16>(data_.plungerImage.size() / static_cast<std::size_t>(width))};
     }
     auto mark = [&](int x, int row, int px, int py) {  // a dot of the plunger's own picture, or of none
       const int y = row - top;
       if (!hd || x < 0 || x >= kWidth || y < 0 || y >= view) return;
       HdPixel& m = hd->map[static_cast<std::size_t>(y) * kWidth + static_cast<std::size_t>(x)];
-      m = px < 0 ? HdPixel{} : HdPixel{static_cast<u16>(px * 8), static_cast<u16>(py * 8), plunger, 0};
+      // (Pinball Dreams' plunger is shown as it is drawn, in the original's dots)
+      m = px < 0 || !hdPlunger ? HdPixel{} : HdPixel{static_cast<u16>(px * 8), static_cast<u16>(py * 8), plunger, 0};
     };
     // (with the pictures drawn again, what the plunger leaves is the playfield's picture)
     for (int y = 0; y < down; ++y)

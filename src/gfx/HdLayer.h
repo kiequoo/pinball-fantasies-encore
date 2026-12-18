@@ -20,6 +20,10 @@ enum class HdPicture : u16 {
   // Each table's playfield with every lamp lit, and with every lamp off.
   Playfield1On, Playfield2On, Playfield3On, Playfield4On,
   Playfield1Off, Playfield2Off, Playfield3Off, Playfield4Off,
+  // The same for Pinball Dreams' tables (Ignition, Steel Wheel, Beat Box, Nightmare). Kept
+  // beside the other playfields: the shaders take the pictures in between to be playfields.
+  DreamPlayfield1On, DreamPlayfield2On, DreamPlayfield3On, DreamPlayfield4On,
+  DreamPlayfield1Off, DreamPlayfield2Off, DreamPlayfield3Off, DreamPlayfield4Off,
   Plunger,                                 // the plunger, the same on every table
   LeftRepeat,                              // a strip of the side panel's plain part, repeated down the tall menu
   Dream1, Dream2, Dream3, Dream4,          // the menu's Pinball Dreams banners (Ignition, Steel Wheel, Beat Box, Nightmare)
@@ -33,9 +37,23 @@ inline const char* hdPictureName(HdPicture p) {
                                            "left", "table1", "table2", "table3", "table4", "hiscores",
                                            "playfield1_on", "playfield2_on", "playfield3_on", "playfield4_on",
                                            "playfield1_off", "playfield2_off", "playfield3_off", "playfield4_off",
+                                           "dream_playfield1_on", "dream_playfield2_on", "dream_playfield3_on", "dream_playfield4_on",
+                                           "dream_playfield1_off", "dream_playfield2_off", "dream_playfield3_off", "dream_playfield4_off",
                                            "plunger", "left_repeat", "dream1", "dream2", "dream3", "dream4", "dreams_left"};
   return kNames[static_cast<std::size_t>(p)];
 }
+
+/// A playfield's lit picture, and its unlit one (which is the one drawn, the lit one blended in
+/// lamp by lamp). A table's pair is `kLitApart` pictures from each other, for every table.
+constexpr bool isPlayfieldLit(HdPicture p) {
+  return (p >= HdPicture::Playfield1On && p <= HdPicture::Playfield4On) ||
+         (p >= HdPicture::DreamPlayfield1On && p <= HdPicture::DreamPlayfield4On);
+}
+constexpr bool isPlayfieldUnlit(HdPicture p) {
+  return (p >= HdPicture::Playfield1Off && p <= HdPicture::Playfield4Off) ||
+         (p >= HdPicture::DreamPlayfield1Off && p <= HdPicture::DreamPlayfield4Off);
+}
+constexpr std::size_t kLitApart = static_cast<std::size_t>(HdPicture::Playfield1Off) - static_cast<std::size_t>(HdPicture::Playfield1On);
 
 /// One screen pixel: the position of its top-left corner in the original picture, in eighths
 /// of a pixel, and the picture. The picture's bits 8 and 9 say that a screen pixel covers half
@@ -82,7 +100,7 @@ struct HdFrame {
   int width = 0, height = 0;
   std::vector<HdPixel> map;                       ///< width x height, top row first
   std::array<std::array<u16, 2>, kCount> size{};  ///< each picture's original size
-  u32 used = 0;                                   ///< bit per picture drawn this frame
+  u64 used = 0;                                   ///< bit per picture drawn this frame
   /// Per picture: 0, or how many of its rows a screen row covers when it is a strip repeated
   /// downwards (its place down the strip is then counted in the picture's own rows).
   std::array<float, kCount> rowStep{};
