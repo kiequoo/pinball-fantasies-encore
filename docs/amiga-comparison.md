@@ -83,3 +83,31 @@ second" with "5 different materials".
    (`Recording::kFormat`) so that kept games and the online scores keep playing as they did.
 4. Order: Fantasies first (files are plain hunks), then Dreams (needs its code taken off the raw
    tracks).
+
+## Party Land, first look at the Amiga code (`pinfilea.dat`)
+
+What the file is, as far as read so far:
+
+- Hunk 0 (code, 303,608 bytes) holds the program **and** much of its data: message scripts,
+  score tables and lists sit among the code (messages at `0x23422` to `0x23790`, the shared
+  ones at `0x48d7c` to `0x49900`, Party Land's `HAPPY HOUR TOTAL`/`MEGA LAUGH TOTAL` scripts at
+  `0x9f5e` to `0xa090`). Hunks 1 and 2 are data (322,040 and 188,640 bytes: pictures, samples).
+  2,802 of the code's relocations point into hunk 0 itself.
+- The Amiga's data is **not** laid out as the PC's data segment (nothing here is at the PC's
+  addresses, and the PC's 12-digit-bytes numbers `points::k500000` and the like do not appear
+  as a table). So the Amiga rules cannot be compared by address, as the four PC tables were
+  aligned with each other by `re/align.py`; they have to be read.
+- The Amiga adds up scores with BCD (`abcd`), 53 of them in the code, where the PC keeps a digit
+  to a byte.
+- Display scripts are the same idea on both: a record such as `00 06 00 60 00 0f <text> ff`
+  (the Amiga's text with `_` for a space), and a score such as `25.000` is a script of its own
+  (`0x233f2`: `25.000`, `50.000`, `75.000`, the orbit's three prizes).
+- Linear disassembly (`capstone` M68K, `m68dis.py` in the scratch directory) is noisy because
+  data sits among the code; entry is at `0x0`, which calls `0x14` (the AmigaDOS start-up, with
+  `exec` calls through `a6`). Recursive disassembly from the entry points (or Ghidra with
+  `ghidra_amiga_ldr`) is the next step; the code has to be told apart from its data first.
+
+Not yet done: the rules themselves. The next piece is to find the table's frame routine and its
+hit/roll trigger lists, as the PC's are (`cs:5989 runRules` in `re/symbols/table1.txt`), and to
+read what each trigger does, starting with the ones the messages point to: the cheat's 5 balls,
+the bonus multiplier (`X2 DOUBLE BONUS X2`), the skill shots and the arcade's prizes.
