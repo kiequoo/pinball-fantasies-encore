@@ -17,7 +17,8 @@ constexpr int kPad = 6, kPitch = 10, kGap = 4, kChars = 30;
 PauseMenu::PauseMenu(bool artwork, bool angle) {
   using I = PauseItem;
   for (const I i : {I::Resume, I::Angle, I::Scrolling, I::Resolution, I::Music, I::DotMatrix, I::Lamps, I::Trail, I::Crt,
-                    I::Artwork, I::Sound, I::GiveUp, I::Leave})
+                    I::Artwork, I::Sound, I::Rumble, I::RumbleBumpers, I::RumbleFlippers, I::RumbleLaunch,
+                    I::RumbleNudge, I::PadLayout, I::ButtonNames, I::Fullscreen, I::GiveUp, I::Leave})
     if ((i != I::Artwork || artwork) && (i != I::Angle || angle)) items_.push_back(i);
 }
 
@@ -28,9 +29,12 @@ void PauseMenu::move(int by) {
 
 int PauseMenu::values(PauseItem item) {
   switch (item) {
-    case PauseItem::Angle: case PauseItem::Scrolling: case PauseItem::Lamps: return 3;
+    case PauseItem::Angle: case PauseItem::Scrolling: case PauseItem::Lamps: case PauseItem::Rumble: return 3;
+    case PauseItem::ButtonNames: return 4;
     case PauseItem::Resolution: case PauseItem::DotMatrix: return 4;
     case PauseItem::Music: case PauseItem::Trail: case PauseItem::Crt: case PauseItem::Artwork: case PauseItem::Sound: return 2;
+    case PauseItem::RumbleBumpers: case PauseItem::RumbleFlippers: case PauseItem::RumbleLaunch: case PauseItem::RumbleNudge:
+    case PauseItem::PadLayout: case PauseItem::Fullscreen: return 2;
     default: return 0;
   }
 }
@@ -48,6 +52,14 @@ std::string PauseMenu::label(PauseItem item) {
     case PauseItem::Crt: return "CRT LOOK";
     case PauseItem::Artwork: return "ARTWORK";
     case PauseItem::Sound: return "SOUND";
+    case PauseItem::Rumble: return "RUMBLE";
+    case PauseItem::RumbleBumpers: return "RUMBLE BUMPERS";
+    case PauseItem::RumbleFlippers: return "RUMBLE FLIPPERS";
+    case PauseItem::RumbleLaunch: return "RUMBLE LAUNCH";
+    case PauseItem::RumbleNudge: return "RUMBLE NUDGE";
+    case PauseItem::PadLayout: return "PAD";
+    case PauseItem::ButtonNames: return "BUTTON NAMES";
+    case PauseItem::Fullscreen: return "FULLSCREEN";
     case PauseItem::GiveUp: return "GIVE UP GAME";
     case PauseItem::Leave: return "LEAVE TABLE";
   }
@@ -69,6 +81,14 @@ std::string PauseMenu::value(PauseItem item, const PauseValues& v) {
     case PauseItem::Crt: return onOff(v.crt);
     case PauseItem::Artwork: return v.remastered ? "REMASTERED" : "ORIGINAL";
     case PauseItem::Sound: return v.balanced ? "BALANCED" : "ORIGINAL";
+    case PauseItem::Rumble: return v.rumble == RumbleStrength::Strong ? "STRONG" : v.rumble == RumbleStrength::Light ? "LIGHT" : "OFF";
+    case PauseItem::RumbleBumpers: return onOff(v.rumbleBumpers);
+    case PauseItem::RumbleFlippers: return onOff(v.rumbleFlippers);
+    case PauseItem::RumbleLaunch: return onOff(v.rumbleLaunch);
+    case PauseItem::RumbleNudge: return onOff(v.rumbleNudge);
+    case PauseItem::PadLayout: return v.classicPad ? "CLASSIC" : "SHOULDER";
+    case PauseItem::ButtonNames: return v.buttonNames == 1 ? "XBOX" : v.buttonNames == 2 ? "SONY" : v.buttonNames == 3 ? "NINTENDO" : "AUTO";
+    case PauseItem::Fullscreen: return onOff(v.fullscreen);
     default: return "";
   }
 }

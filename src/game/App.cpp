@@ -988,6 +988,14 @@ PauseValues App::pauseValues() const {
   v.crt = renderer_.crt();
   v.remastered = renderer_.hdEnabled();
   v.balanced = balancedSound_;
+  v.rumble = config_.options.rumble;
+  v.rumbleBumpers = config_.options.rumbleBumpers;
+  v.rumbleFlippers = config_.options.rumbleFlippers;
+  v.rumbleLaunch = config_.options.rumbleLaunch;
+  v.rumbleNudge = config_.options.rumbleNudge;
+  v.classicPad = padMap_.layout == PadLayout::Classic;
+  v.buttonNames = config_.options.buttonNames;
+  v.fullscreen = window_.fullscreen();
   return v;
 }
 
@@ -1024,6 +1032,21 @@ void App::pauseMenuChange(int by, bool select) {
       case PauseItem::Crt: setCrt(!renderer_.crt()); break;
       case PauseItem::Artwork: setHd(!renderer_.hdEnabled()); break;
       case PauseItem::Sound: setBalancedSound(!balancedSound_); break;
+      case PauseItem::Rumble:
+        config_.options.rumble = static_cast<RumbleStrength>((static_cast<int>(config_.options.rumble) + 1) % 3);
+        saveRumble();
+        rumble_.clear();
+        break;
+      case PauseItem::RumbleBumpers: config_.options.rumbleBumpers = !config_.options.rumbleBumpers; saveRumble(); break;
+      case PauseItem::RumbleFlippers: config_.options.rumbleFlippers = !config_.options.rumbleFlippers; saveRumble(); break;
+      case PauseItem::RumbleLaunch: config_.options.rumbleLaunch = !config_.options.rumbleLaunch; saveRumble(); break;
+      case PauseItem::RumbleNudge: config_.options.rumbleNudge = !config_.options.rumbleNudge; saveRumble(); break;
+      case PauseItem::PadLayout: setPadLayout(!config_.options.classicPad); break;
+      case PauseItem::ButtonNames:
+        config_.options.buttonNames = static_cast<u8>((config_.options.buttonNames + 1) % 4);
+        saveButtonNames();
+        break;
+      case PauseItem::Fullscreen: window_.setFullscreen(!window_.fullscreen()); break;
       default: break;
     }
   }
@@ -1045,6 +1068,28 @@ void App::stepLeave() {
     pressKey(Key::Escape);  // the game given up: now the table
     leaveWait_ = 20;
   }
+}
+
+/// Where the rumble's settings are kept: its strength, and which of the four kinds are felt.
+void App::saveRumble() {
+  const Options& o = config_.options;
+  const u8 r[5] = {static_cast<u8>('0' + static_cast<int>(o.rumble)), static_cast<u8>('0' + o.rumbleBumpers),
+                   static_cast<u8>('0' + o.rumbleFlippers), static_cast<u8>('0' + o.rumbleLaunch),
+                   static_cast<u8>('0' + o.rumbleNudge)};
+  file::writeAll(saveDir_ / "rumble.txt", ByteView(r, 5));
+}
+
+void App::saveButtonNames() {
+  const u8 names = static_cast<u8>('0' + config_.options.buttonNames);
+  file::writeAll(saveDir_ / "buttons.txt", ByteView(&names, 1));
+}
+
+/// The pad's buttons as the original has them (`classic`) or on the shoulders, and remembered.
+void App::setPadLayout(bool classic) {
+  config_.options.classicPad = classic;
+  padMap_.layout = classic ? PadLayout::Classic : PadLayout::Shoulders;
+  const char pad = classic ? '1' : '0';
+  file::writeAll(saveDir_ / "pad.txt", ByteView(reinterpret_cast<const u8*>(&pad), 1));
 }
 
 void App::shake() {
@@ -1077,19 +1122,10 @@ void App::update(double dt) {
           if (config_.options.originalSound == balancedSound_) setBalancedSound(!config_.options.originalSound);
           if (config_.options.originalPictures == renderer_.hdEnabled()) setHd(!config_.options.originalPictures);
           if (config_.options.dotMatrix != dotMatrix_) setDotMatrix(config_.options.dotMatrix);
-          if (config_.options.classicPad != (padMap_.layout == PadLayout::Classic)) {
-            padMap_.layout = config_.options.classicPad ? PadLayout::Classic : PadLayout::Shoulders;
-            const char pad = config_.options.classicPad ? '1' : '0';
-            file::writeAll(saveDir_ / "pad.txt", ByteView(reinterpret_cast<const u8*>(&pad), 1));
-          }
+          if (config_.options.classicPad != (padMap_.layout == PadLayout::Classic)) setPadLayout(config_.options.classicPad);
           {
-            const Options& o = config_.options;
-            const u8 r[5] = {static_cast<u8>('0' + static_cast<int>(o.rumble)), static_cast<u8>('0' + o.rumbleBumpers),
-                             static_cast<u8>('0' + o.rumbleFlippers), static_cast<u8>('0' + o.rumbleLaunch),
-                             static_cast<u8>('0' + o.rumbleNudge)};
-            file::writeAll(saveDir_ / "rumble.txt", ByteView(r, 5));
-            const u8 names = static_cast<u8>('0' + o.buttonNames);
-            file::writeAll(saveDir_ / "buttons.txt", ByteView(&names, 1));
+            saveRumble();
+            saveButtonNames();
           }
           // (last: everything above is saved where the things are now, and goes with them)
           if (wantPortable != portable_) movePortable(wantPortable);

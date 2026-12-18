@@ -66,3 +66,39 @@ TEST(pause_menu_footer_names_the_keys_for_the_keyboard_and_the_buttons_for_a_con
     if (keys.dots[i].g != xbox.dots[i].g || keys.dots[i].r != xbox.dots[i].r) differs = true;
   CHECK(differs);
 }
+
+// The rumble's strength is in the menu, off to strong in three steps, as it is on the options page.
+TEST(pause_menu_has_the_rumbles_strength) {
+  const PauseMenu menu(true, true);
+  bool has = false;
+  for (const PauseItem i : menu.items()) has = has || i == PauseItem::Rumble;
+  CHECK(has);
+  CHECK_EQ(PauseMenu::values(PauseItem::Rumble), 3);
+  PauseValues v;
+  v.rumble = RumbleStrength::Off;
+  CHECK(PauseMenu::value(PauseItem::Rumble, v) == "OFF");
+  v.rumble = RumbleStrength::Light;
+  CHECK(PauseMenu::value(PauseItem::Rumble, v) == "LIGHT");
+  v.rumble = RumbleStrength::Strong;
+  CHECK(PauseMenu::value(PauseItem::Rumble, v) == "STRONG");
+}
+
+// The pad's and the screen's settings are in the menu too, with the words the options page has.
+TEST(pause_menu_has_the_pad_the_buttons_and_the_screen) {
+  PauseValues v;
+  CHECK(PauseMenu::value(PauseItem::PadLayout, v) == "SHOULDER");
+  v.classicPad = true;
+  CHECK(PauseMenu::value(PauseItem::PadLayout, v) == "CLASSIC");
+  CHECK_EQ(PauseMenu::values(PauseItem::ButtonNames), 4);
+  const char* names[4] = {"AUTO", "XBOX", "SONY", "NINTENDO"};
+  for (int i = 0; i < 4; ++i) {
+    v.buttonNames = static_cast<u8>(i);
+    CHECK(PauseMenu::value(PauseItem::ButtonNames, v) == names[i]);
+  }
+  CHECK(PauseMenu::value(PauseItem::Fullscreen, v) == "OFF");
+  v.fullscreen = true;
+  CHECK(PauseMenu::value(PauseItem::Fullscreen, v) == "ON");
+  v.rumbleNudge = false;
+  CHECK(PauseMenu::value(PauseItem::RumbleNudge, v) == "OFF");
+  CHECK(PauseMenu::value(PauseItem::RumbleBumpers, v) == "ON");
+}
