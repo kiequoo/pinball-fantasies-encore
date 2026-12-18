@@ -224,3 +224,34 @@ display is the next thing to find, by their calls: the PC's order is in `table1.
 (`frameCallback`, `physicsSteps`, `afterSteps`, `runRules`). State 5 (`0x220262`) is the start of
 a ball: it sets the player's records up and runs 50 + 25 settling frames, then a loop of its own.
 So the tilt routine `0x57e2` does run every frame of play: the tilt finding above stands.
+
+### The frame in play, labelled (state 1, file offsets; Ghidra = +0x21f000)
+
+`A4` = `0x125dc`, the ball and table block. Seen so far in it: `+4`,`+6` the ball's position (word:
+x, y), `+0x14`,`+0x16` the position the trigger lists are searched with, `+0x2e` the list of hit
+rectangles (six words each: x0, y0, x1, y1, pointer to the chain of triggers; ends at `ffff`),
+`+0x36` a map's address, `+0x3e`/`+0x42` the trigger the ball is in and the object hit,
+`+0x4a`..`+0x4d` flags (`+0x4d` = the ball is below the table's bottom). **Sure** = read and
+understood; **guess** = from the shape of the code only.
+
+| call | what | sure |
+|---|---|---|
+| `0x19a8` | waits for the frame (`0x2277e7` is set by the vertical-blank interrupt) | sure |
+| `0x843a` | prepares the ball and does `0x7544` twice: the ball's moves | guess |
+| `0x1c36`->`0x0c4c` | not read | - |
+| `0x4808` | counts every light's timer down (`+0x34` of its record; per player bit `1 << player`), blinks it at under 100 | sure |
+| `0x4518` | the dot matrix: the queue of display scripts by priority (`0x2278ba`), player digits `+'1'` | sure |
+| `0x5900` | the drain: ball `y` (`+6`) of 576 or more (`0x240`): `+0x4d` set; to state 2 (ball lost), or when the display's priority is above 100, the "ball saved" path | sure |
+| `0x595a` | reads the ball's surroundings from the map at `0x2ab420` (80 bytes a row) | guess |
+| `0x59de` | **hit triggers**: finds the rectangle the ball is in (list `+0x2e`), then the chain of triggers in it whose rectangle (`+0xa`..`+0x10`) holds the ball and whose player mask (`+1`) does not stop it; a type `7` with a count (`+0x12`) is skipped | sure |
+| `0x6d9e`, `0x7e40` | runs the trigger that was hit (`0x5dbc`), marks it hit for this player | sure |
+| `0x713e` | the ball's steps, two in a loop (`0x6216`), or none while a hold (`0x2278da`) counts a slow-down down (`0x227862`) | guess |
+| `0x3f0e`, `0x48b6`, `0x7eea`, `0x81e8`, `0x811e`, `0x823a`, `0x818e`, `0x803e`, `0x8406` | the trigger chains: sets of lights that are lit together (e.g. PARTY, CRAZY), a count in each type-7 trigger going down | partly |
+| `0x57e2` | shakes and tilt (read, see above) | sure |
+| `0x585a`, `0x441a`, `0x7e7c`, `0x0b88` | the score/display writes, a blinking light's list, and a table-specific check against the best score | guess |
+
+So the Amiga is the same design as the PC's (lists of rectangles and their trigger chains,
+per-player light masks, a display-script queue by priority). What can differ is in the
+numbers and the table's own routines, which are what to compare next: start from the trigger
+chains' data (`0x228f04`, `0x2291c8`, `0x229092`, `0x228e90` in Ghidra; lists of pointers to
+trigger records) and match them to the PC's lights (`party::lights`) and awards.
