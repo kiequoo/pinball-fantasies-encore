@@ -150,3 +150,31 @@ TEST(rumble_a_weak_pulse_does_not_cut_off_a_strong_one) {
   const auto after = mixer.update(250);
   CHECK(first && after && after->low == 0 && after->ms == 0);
 }
+
+TEST(pad_the_pause_menu_moves_and_chooses_by_commands_and_resumes_by_keys) {
+  PadMap pad = on(PadContext::PauseMenu);
+  CHECK(pad.press(PadButton::Down) == Outputs{command(PadCommand::MenuDown)});
+  CHECK(pad.press(PadButton::Up) == Outputs{command(PadCommand::MenuUp)});
+  CHECK(pad.press(PadButton::Left) == Outputs{command(PadCommand::MenuLeft)});
+  CHECK(pad.press(PadButton::Right) == Outputs{command(PadCommand::MenuRight)});
+  CHECK(pad.press(PadButton::A) == Outputs{command(PadCommand::MenuSelect)});
+  CHECK(pad.press(PadButton::B) == Outputs{down(Key::P)});
+  CHECK(pad.press(PadButton::Start) == Outputs{});  // (B holds P already)
+  CHECK(pad.release(PadButton::B) == Outputs{});
+  CHECK(pad.release(PadButton::Start) == Outputs{up(Key::P)});
+}
+
+TEST(pad_the_pause_menu_leaves_the_shoulders_to_scroll_the_table_by_hand) {
+  PadMap pad = on(PadContext::PauseMenu);
+  CHECK(pad.press(PadButton::L1) == Outputs{down(Key::ArrowUp)});
+  CHECK(pad.press(PadButton::R2) == Outputs{down(Key::ArrowDown)});
+  // and none of the options' keys the pause without a menu has on its buttons
+  CHECK(pad.press(PadButton::X) == Outputs{});
+  CHECK(pad.press(PadButton::Back) == Outputs{down(Key::Escape)});
+}
+
+TEST(pad_the_pause_without_a_menu_keeps_its_buttons_as_keys) {
+  PadMap pad = on(PadContext::Paused);
+  CHECK(pad.press(PadButton::X) == Outputs{down(Key::A)});
+  CHECK(pad.press(PadButton::Down) == Outputs{down(Key::ArrowDown)});
+}

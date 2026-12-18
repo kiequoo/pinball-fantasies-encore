@@ -1,0 +1,68 @@
+#include <algorithm>
+#include "Test.h"
+#include "game/PauseMenu.h"
+
+using namespace encore;
+
+TEST(pause_menu_has_the_artwork_row_only_where_there_is_artwork) {
+  const auto has = [](const PauseMenu& m) {
+    for (const PauseItem i : m.items())
+      if (i == PauseItem::Artwork) return true;
+    return false;
+  };
+  CHECK(has(PauseMenu(true)));
+  CHECK(!has(PauseMenu(false)));
+}
+
+TEST(pause_menu_cursor_goes_round_the_ends_and_starts_on_resume) {
+  PauseMenu m(true);
+  CHECK(m.current() == PauseItem::Resume);
+  m.move(-1);
+  CHECK(m.current() == PauseItem::Leave);
+  m.move(1);
+  CHECK(m.current() == PauseItem::Resume);
+  m.move(2);
+  CHECK(m.current() == PauseItem::Scrolling);
+}
+
+TEST(pause_menu_settings_say_their_values_and_actions_say_none) {
+  PauseValues v;
+  CHECK(PauseMenu::value(PauseItem::Angle, v) == "HIGH");
+  v.angle = Angle::Higher;
+  v.resolution = Resolution::Tall;
+  v.lamps = 2;
+  CHECK(PauseMenu::value(PauseItem::Angle, v) == "HIGHER");
+  CHECK(PauseMenu::value(PauseItem::Resolution, v) == "TALL");
+  CHECK(PauseMenu::value(PauseItem::Lamps, v) == "ALL OFF");
+  CHECK(PauseMenu::value(PauseItem::Leave, v).empty());
+  CHECK(PauseMenu::values(PauseItem::Resolution) == 4);
+  CHECK(PauseMenu::values(PauseItem::GiveUp) == 0);
+}
+
+TEST(pause_menu_panel_is_as_wide_as_a_row_of_its_letters_and_lit_where_chosen) {
+  PauseMenu m(true);
+  const DotBoard b = m.board(PauseValues{}, PadStyle::Xbox);
+  CHECK(b.width == 191);
+  CHECK(static_cast<int>(b.dots.size()) == b.width * b.height);
+  // the cursor's dots are in the brightest colour of the panel
+  int brightest = 0;
+  for (const Rgb& c : b.dots) brightest = std::max<int>(brightest, c.g);
+  CHECK(brightest == 214);
+}
+
+TEST(pause_menu_has_no_angle_where_the_table_has_none) {
+  const PauseMenu dreams(false, false);
+  for (const PauseItem i : dreams.items()) CHECK(i != PauseItem::Angle);
+  CHECK(PauseMenu(true, true).items().size() == dreams.items().size() + 2);
+}
+
+TEST(pause_menu_footer_names_the_keys_for_the_keyboard_and_the_buttons_for_a_controller) {
+  const PauseMenu m(true);
+  const DotBoard keys = m.board(PauseValues{}, PadStyle::Keys), xbox = m.board(PauseValues{}, PadStyle::Xbox);
+  CHECK(keys.width == xbox.width);
+  CHECK(keys.height == xbox.height);
+  bool differs = false;
+  for (std::size_t i = 0; i < keys.dots.size(); ++i)
+    if (keys.dots[i].g != xbox.dots[i].g || keys.dots[i].r != xbox.dots[i].r) differs = true;
+  CHECK(differs);
+}

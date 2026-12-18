@@ -1,6 +1,7 @@
 #pragma once
 // Application shell: owns the window, renderer and audio, and runs either the intro/menu
 // screen or a table, both at the original's 60 frames a second.
+#include <array>
 #include <chrono>
 #include <cstdio>
 #include <filesystem>
@@ -17,6 +18,7 @@
 #include "game/Release.h"
 #include "game/Config.h"
 #include "game/Online.h"
+#include "game/PauseMenu.h"
 #include "gfx/Framebuffer.h"
 #include "gfx/Palette.h"
 #include "gfx/Renderer.h"
@@ -101,6 +103,19 @@ class App {
   void handlePad(const SDL_Event& e);
   void applyPad(const PadMap::Outputs& outputs);
   PadContext padContext() const;
+  /// The controller's pause menu: opened over a game its Start paused, closed when the pause ends.
+  bool pausedKey(const SDL_Event& e);
+  void openPauseMenu();
+  void closePauseMenu();
+  /// What a press in the menu does on the row the cursor is on: `by` is 1 for a step on (right,
+  /// or A), -1 for a step back; `select` is A.
+  void pauseMenuChange(int by, bool select);
+  PauseValues pauseValues() const;
+  void pressKey(Key k) { applyKey(k, true), applyKey(k, false); }
+  void cycleDotMatrix();
+  /// Leave table, from the menu: the game given up and the table left, each as the keyboard asks
+  /// (escape, then Y), the questions answered as they come.
+  void stepLeave();
   /// The frame's size, and how many of its last rows are a table's dot display (0: none).
   void resizeFrame(int width, int height, double pixelAspect, int displayRows = 0, DotMatrix place = DotMatrix::Bottom);
   void setCrt(bool on);
@@ -153,6 +168,11 @@ class App {
   bool portableError_ = false; ///< the last change of it failed, which the options are yet to show
   std::unique_ptr<encore::Front> intro_;
   std::unique_ptr<encore::TableGame> table_;
+  std::optional<PauseMenu> pauseMenu_;  ///< open while a controller's pause is shown
+  std::array<bool, 2> swallowed_{};  ///< Enter, Escape: taken by the menu, their release too
+  int menuPending_ = 0;       ///< frames left for the pause a controller's Start asked for to take hold
+  bool leavePending_ = false; ///< LEAVE TABLE chosen, and not yet done
+  int leaveWait_ = 0, leaveFrames_ = 0;
   std::vector<encore::DreamsData> dreams_;  ///< Pinball Dreams' tables, where its files are
   int tableIndex_ = 0;  ///< which table is open: 0 to 3, or encore::Front::kIgnition or the next
   std::optional<bool> hdBeforeIgnition_;  ///< the HD pictures' setting, held while Ignition is open

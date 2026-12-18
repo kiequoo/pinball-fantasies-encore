@@ -40,6 +40,10 @@ class Renderer {
     turned_ = std::move(display);
     numbers_ = std::move(numbers);
   }
+  /// A panel of dots floating over the table, which is dimmed behind it, in the middle of
+  /// the picture of the table; none to take it away.
+  void setOverlay(DotBoard panel) { overlay_ = std::move(panel); }
+  void clearOverlay() { overlay_ = {}; }
   /// Presents the picture through the CRT-Lottes shader (shaders/crt-lottes.frag).
   void setCrt(bool on) { crt_ = on; }
   bool crt() const { return crt_; }
@@ -80,6 +84,7 @@ class Renderer {
   void drawHd(const HdFrame& hd);
   void drawSprites(const HdFrame& hd);
   void drawBoard(const DotBoard& board, const BoardPlace& at);
+  void drawOverlay();
   GLuint vao_ = 0;
   GLuint indexTex_ = 0;
   GLuint paletteTex_ = 0;
@@ -90,7 +95,9 @@ class Renderer {
   double pixelAspect_ = 1.0;
   bool smoothEdges_ = true;
   int displayRows_ = 0;
-  DotBoard turned_, numbers_;
+  DotBoard turned_, numbers_, overlay_;
+  ShaderProgram overlayPass_;
+  bool overlayPassLoaded_ = false;
   GLuint boardTex_ = 0;
   ShaderProgram boardPass_;
   bool boardPassLoaded_ = false;

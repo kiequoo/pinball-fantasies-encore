@@ -37,7 +37,8 @@ enum class PadContext : u8 {
   MenuPage,  ///< the slides, and the pages shown in place of the banners
   Options,
   Table,     ///< a table, played or waiting for a game
-  Paused,
+  Paused,     ///< paused, with no menu open (the keyboard paused it): the buttons are the options' keys
+  PauseMenu,  ///< paused with a controller: the menu over the table
   Question,  ///< yes or no
   Name,      ///< initials for a best score
 };
@@ -52,6 +53,7 @@ enum class PadCommand : u8 {
   CursorPrevious, CursorNext, Launch,
   QuitHeld, QuitReleased,  ///< Back in the menu, which quits only when held
   Letter,                  ///< letter() has changed
+  MenuUp, MenuDown, MenuLeft, MenuRight, MenuSelect,  ///< in the pause menu
 };
 
 struct PadOutput {

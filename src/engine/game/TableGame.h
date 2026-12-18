@@ -127,6 +127,9 @@ class TableGame {
   void say(std::string_view text);
   /// The lamps as the game has them (0), all lit (1) or all out (2): for looking at the artwork.
   void showLamps(int how) { lamps_ = how; }
+  int lamps() const { return lamps_; }
+  /// A controller's pause menu is open over the table (only what the display says).
+  bool menuShown = false;
 
   /// The next of the sound, for the sound card (48000 a second, left and right), which moves
   /// the music on by asking; from its thread.
@@ -157,6 +160,7 @@ class TableGame {
   void syncMusic();
 
   Options options_;
+  bool dreams_ = false;       ///< a Pinball Dreams table, on its own physics (which have no angle)
   MusicDriver music_;
   std::unique_ptr<Engine> engine_;
   std::unique_ptr<TableMusic> link_;  ///< what the table knows of its music

@@ -54,6 +54,7 @@ add_library(encore_core STATIC
   src/data/GameFiles.cpp
   src/core/Sha256.cpp
   src/core/PadMap.cpp
+  src/game/PauseMenu.cpp
   src/core/Rumble.cpp
   src/data/GameVersion.cpp
   src/game/Config.cpp
@@ -197,6 +198,7 @@ add_executable(encore-tests
   tests/main.cpp
   tests/test_core.cpp
   tests/test_pad.cpp
+  tests/test_pause_menu.cpp
 )
 target_compile_definitions(encore-tests PRIVATE ENCORE_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
 target_link_libraries(encore-tests PRIVATE encore_core)
