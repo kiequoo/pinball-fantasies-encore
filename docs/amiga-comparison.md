@@ -413,3 +413,38 @@ and two in `0x713e`; to check).
   Amiga: the ring starts at `(ballX, ballY + lift)`, giving `(ballX + 8 + dx, ballY + 8 + dy + lift)`,
   one dot to the right and down, if the two games' ball coordinates and wall maps are
   otherwise the same. Settled only by comparing the wall bitmaps (next).
+
+### The maps: **identical** (Party Land)
+
+The six planes the ball's physics reads, from the Amiga against the Deluxe PC `TABLE1.PRG`
+(576 rows of 40 bytes, compared bit for bit, with shifts of up to 2 dots tried; the best is
+0 and 100.0000%):
+
+| Amiga | PC (segment value in the Deluxe file) | what |
+|---|---|---|
+| hunk 0, `0x248de`, plane 0 (rows of 160 bytes = 4 planes of 40) | `0x2f7a` | ground walls |
+| plane 1 | `0x71a0` | ground slopes (zones of gravity) |
+| plane 2 (the ramps' layer is the same block from `+0x50`: pointer `0x2492e`) | `0x3aba` | ramps' walls |
+| plane 3 | `0x7ce0` | ramps' slopes |
+| **hunk 1**, `0x42228`, plane 0 (rows of 80 = 2 planes of 40) | `0x351a` | ground marks (material) |
+| plane 1 | `0x7740` | ramps' marks |
+
+(Note: `0x42228` and some other long constants in the code are relocated into **hunk 1**, not
+hunk 0: check the relocation's hunk before reading an address. `re/amiga/hunks.py parse()` gives
+it in `h[0][3]`.) So the table is the same table, pixel for pixel, with the same coordinates.
+The PC Deluxe's `TABLE1.PRG` is a **different release from the one this repo supports**
+(the sha256 differs); the Amiga's maps equal the Deluxe's, which is what was available here. The
+repo's own release has not been compared.
+
+### What the physics comparison comes to so far (Party Land)
+
+Same: the material constants, the bounce, the move, the nudge, the flippers' step and data, the
+gravity values, the 44 probes' offsets, angles and order, the six maps. Different:
+
+1. **Steps a second**: 200 (4 at 50 Hz) against the PC's 210 (3 at 70 Hz) in its default mode:
+   the Amiga's table plays about 5% slower and its gravity about 9% weaker.
+2. **Gravity's three columns** are looked at in the order middle, left, right (PC: left, middle,
+   right), and an all-solid triple gives the default pull (PC: unchanged).
+3. **The probe due left** counts with another quarter (rare channel cases).
+4. **Probably a one-dot offset of the collision ring** (Amiga centre `(x+8, y+8)`, PC `(x+7, y+7)`)
+   over identical maps: to be confirmed by checking where each game draws the ball.
