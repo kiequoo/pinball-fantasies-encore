@@ -608,3 +608,26 @@ on the CPU with a small model of the disk hardware (DSKPT, DSKLEN, DSKSYNC, INTR
 bits on CIA-B/CIA-A, the tracks given back as raw MFM made with the format's own encoder), and
 read the unpacked program from memory. The second is more code but needs no knowledge of the
 packer.
+
+## Pinball Dreams (Amiga): first comparison with PdPhysics (Ignition, `PDxA`)
+
+Program from `re/amiga/pdpp.py`; listing by `pdlist.py` (address = `0x3000` + file offset).
+Not yet checked against `PdPhysics` line by line; these are the first things read.
+
+- **Frame.** The level-3 vector `0x6c` is `0x3f22` (sets a flag). The main loop (`0x3f32`) waits
+  for it, so one frame per vertical blank. The ball routine `0x43be` calls the step `0x4b4c`
+  (+ `0x4d9e`, `0x50c4`) **four times** (at `0x43e0`, `0x4406`, `0x4420`, `0x443a`; each skipped if
+  `0x4480` says so). So 4 steps a frame = **200 a second on PAL**, where the PC does 210
+  (three a frame at 70 Hz).
+- **Speed clamp.** ±4000 (`0xfa0`, `0xfffff060`), as the PC.
+- **Flippers (`0x4e32`..): different numbers.** Pressed: speed `-7` each step, with a floor
+  that jumps straight to **-65** (the PC: `-8`, floor `-100`, from rest it starts at `-8`).
+  Released: `+5` each step (the PC: `+6`). The angle bookkeeping is the same: `divs #0x37`, below 1
+  reset to `0x37` and speed 0, 16 or more reset to `0x370` and speed 0 (PC `pd:2842`).
+  So the Amiga's flippers are slower to fall back and snap up with a harder first kick.
+- **Plunger** (`0x4e3e`): `+600` (`0x258`) a step up to `0x800`, `-200` (`0xff38`) a step down.
+  PC: 32 steps drawn, thrown 128 times that. To be compared.
+- Not yet read: gravity values, the probe and material code, nudge and tilt, the maps.
+
+So for Dreams the **steps a second and the flippers differ**, which is likely what a player feels.
+Next: read `0x4b4c` against `PdPhysics::step`, the nudge and tilt, then decide the Dreams option.
