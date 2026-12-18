@@ -137,6 +137,8 @@ after five Shifts) wait until you pause.
 
 **Paused**
 
+(With a controller, Start opens a menu instead, with all of these and more; see below.)
+
 | Key | What it does |
 | --- | --- |
 | <kbd>A</kbd> | angle: low, high or higher (steeper, with stronger flippers) |
@@ -173,7 +175,7 @@ The table below names buttons by where they are on an Xbox pad.
 | Menu | D-pad or left stick moves the cursor, A plays the table, Start or X opens the options, hold Back to quit |
 | Options | D-pad up and down, A changes, B leaves |
 | At a table | LB / LT and RB / RT flippers, A or D-pad down plunger, B or a flick of the right stick nudges, Start starts a game and then pauses it, Y adds a player before the first launch, Back gives up |
-| Paused | X angle, B scrolling, A resolution, L3 music, D-pad scrolls, Y or Start resumes, Back gives up |
+| Paused | Start opens a menu over the table: D-pad up and down choose, left and right (or A) change a setting, or A chooses RESUME, GIVE UP GAME or LEAVE TABLE; B, Y or Start resumes, Back gives up; LB / RB scroll the table |
 | Yes or no | A yes, B no |
 | Initials | D-pad chooses a letter, A enters it |
 | Any time | R3 remastered or original pictures, L3 (when not paused) CRT look |

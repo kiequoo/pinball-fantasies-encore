@@ -293,6 +293,33 @@ void Renderer::drawBoard(const DotBoard& board, const BoardPlace& at) {
   glBindTexture(GL_TEXTURE_2D, indexTex_);  // (as the other passes expect to find it)
 }
 
+/// The panel in the middle of the table's picture, a fifth of it clear all round at the most,
+/// the table dimmed behind it and a shadow under it.
+void Renderer::drawOverlay() {
+  if (!overlayPassLoaded_) {
+    overlayPassLoaded_ = true;
+    if (!overlayPass_.load(shaderDir_ / "fullscreen.vert", shaderDir_ / "overlay.frag"))
+      log::error("the panel's shader failed to load; showing the table without it");
+  }
+  if (!overlayPass_.id() || overlay_.width <= 0 || viewport_.w <= 0) return;
+  // dots as large as the room allows, a whole pixel across when they are more than a few
+  double dot = std::min(0.8 * viewport_.w / overlay_.width, 0.8 * viewport_.h / overlay_.height);
+  if (dot >= 3) dot = std::floor(dot);
+  const int w = static_cast<int>(std::lround(dot * overlay_.width)), h = static_cast<int>(std::lround(dot * overlay_.height));
+  const Rect panel{viewport_.x + (viewport_.w - w) / 2, viewport_.y + (viewport_.h - h) / 2, w, h};
+  glEnable(GL_BLEND);
+  glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+  glViewport(viewport_.x, viewport_.y, viewport_.w, viewport_.h);
+  overlayPass_.use();
+  glUniform4f(overlayPass_.uniform("uPanel"), static_cast<float>(panel.x), static_cast<float>(panel.y), static_cast<float>(w), static_cast<float>(h));
+  const auto spread = static_cast<float>(std::max(8.0, dot * 6));
+  glUniform2f(overlayPass_.uniform("uShadow"), spread * 0.5f, spread);
+  glUniform1f(overlayPass_.uniform("uDim"), 0.55f);
+  glDrawArrays(GL_TRIANGLES, 0, 3);
+  glDisable(GL_BLEND);
+  drawBoard(overlay_, {panel, dot, dot});
+}
+
 void Renderer::draw(const Framebuffer& frame, int windowWidth, int windowHeight, const HdFrame* hd) {
   if (frame.width() != frameW_ || frame.height() != frameH_) resizeSource(frame.width(), frame.height());
   glBindVertexArray(vao_);
@@ -378,6 +405,7 @@ void Renderer::draw(const Framebuffer& frame, int windowWidth, int windowHeight,
     drawBoard(turned_, rects.display);
     drawBoard(numbers_, rects.numbers);
   }
+  if (overlay_.width > 0) drawOverlay();
   glBindVertexArray(0);
 }
 

@@ -60,6 +60,14 @@ Key PadMap::keyOf(PadButton b) const {
         case B::Back: return Key::Escape;
         default: return Key::None;
       }
+    case PadContext::PauseMenu:
+      switch (b) {
+        case B::B: case B::Y: case B::Start: return Key::P;
+        case B::L1: case B::L2: return Key::ArrowUp;  // (the table scrolled by hand)
+        case B::R1: case B::R2: return Key::ArrowDown;
+        case B::Back: return Key::Escape;
+        default: return Key::None;
+      }
     case PadContext::Question:
       switch (b) {
         case B::A: return Key::Y;
@@ -121,6 +129,16 @@ PadMap::Outputs PadMap::press(PadButton b) {
     if (b == B::Left || b == B::Up) return {command(PadCommand::CursorPrevious)};
     if (b == B::Right || b == B::Down) return {command(PadCommand::CursorNext)};
     if (b == B::A) return {command(PadCommand::Launch)};
+  }
+  if (context_ == PadContext::PauseMenu) {
+    switch (b) {
+      case B::Up: return {command(PadCommand::MenuUp)};
+      case B::Down: return {command(PadCommand::MenuDown)};
+      case B::Left: return {command(PadCommand::MenuLeft)};
+      case B::Right: return {command(PadCommand::MenuRight)};
+      case B::A: return {command(PadCommand::MenuSelect)};
+      default: break;
+    }
   }
   if (context_ == PadContext::Name) {
     if (b == B::Up || b == B::Right) step(1, out);

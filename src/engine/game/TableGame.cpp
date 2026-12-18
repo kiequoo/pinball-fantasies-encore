@@ -497,7 +497,9 @@ void TableGame::frame() {
       // what the display says while paused, in turn
       if (!wasPaused_) pauseFrames_ = 0;
       ++pauseFrames_;
-      if (pauseFrames_ == 120) engine_->write(buttons() != PadStyle::Keys ? std::string(padNames(buttons()).start) + " UNPAUSES" : std::string("P TO UNPAUSE"));
+      if (menuShown) {  // (the menu says what the buttons do: the display only the state)
+        if (pauseFrames_ == 120) engine_->write("GAME PAUSED");
+      } else if (pauseFrames_ == 120) engine_->write(buttons() != PadStyle::Keys ? std::string(padNames(buttons()).start) + " UNPAUSES" : std::string("P TO UNPAUSE"));
       else if (pauseFrames_ == 240) engine_->write(padOptionsText(buttons()));
       else if (pauseFrames_ == 360) {
         engine_->write("GAME PAUSED");

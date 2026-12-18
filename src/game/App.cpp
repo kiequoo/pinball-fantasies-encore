@@ -557,6 +557,8 @@ void App::resizeFrame(int width, int height, double pixelAspect, int displayRows
 
 void App::openIntro(int returningFrom) {
   audio_.setSource({});
+  closePauseMenu();
+  leavePending_ = false;
   table_.reset();
   replaying_ = fromReplay_ = false;
   // The slideshow plays to INTRO.MOD; coming back from a table the menu plays MOD2.MOD.
@@ -593,6 +595,8 @@ void App::holdHd(bool ignition) {
 void App::openTable(int index, const encore::Recording* recording) {
   audio_.setSource({});
   intro_.reset();
+  closePauseMenu();
+  leavePending_ = false;
   table_.reset();
   // A Dreams table is played on Party Land's program, with its picture and rules in that one's place.
   const bool theirs = index >= encore::Front::kIgnition;
@@ -713,6 +717,8 @@ void App::endClip() {
 /// old one had that the game would play differently without: the options and high scores as
 /// they are now, any cheats typed while it waited, and where its screen was looking.
 void App::newGame() {
+  closePauseMenu();
+  leavePending_ = false;
   const int index = tableIndex_;
   encore::TableGame::Setup setup;
   setup.options = config_.options;
@@ -809,9 +815,7 @@ void App::handleKey(const SDL_Event& e) {
   // And beside the pause's options (A, S, M, R): where the dot display goes.
   // The viewer's, like the trail: not one of the game's keys, and not in its recording.
   if (e.type == SDL_EVENT_KEY_DOWN && e.key.key == SDLK_D && table_ && table_->paused()) {
-    setDotMatrix(static_cast<DotMatrix>((static_cast<int>(dotMatrix_) + 1) % 4));
-    static constexpr const char* kSays[] = {"DOT MATRIX BOTTOM", "DOT MATRIX TOP", "DOT MATRIX LEFT", "DOT MATRIX RIGHT"};
-    table_->say(kSays[static_cast<int>(dotMatrix_)]);
+    cycleDotMatrix();
     return;
   }
   const Key k = keyFor(e.key.key);
@@ -819,8 +823,18 @@ void App::handleKey(const SDL_Event& e) {
   const bool down = e.type == SDL_EVENT_KEY_DOWN;
   // the keyboard has the menu as it always was
   if (down && intro_) intro_->showCursor(padCursor_ = false);
-  if (down) padText_ = false;
+  if (down) {
+    padText_ = false;
+    closePauseMenu();  // (the keyboard pauses and changes things as it always has)
+  }
   applyKey(k, down);
+}
+
+/// The dot display to its next place, and said on the display.
+void App::cycleDotMatrix() {
+  setDotMatrix(static_cast<DotMatrix>((static_cast<int>(dotMatrix_) + 1) % 4));
+  static constexpr const char* kSays[] = {"DOT MATRIX BOTTOM", "DOT MATRIX TOP", "DOT MATRIX LEFT", "DOT MATRIX RIGHT"};
+  if (table_) table_->say(kSays[static_cast<int>(dotMatrix_)]);
 }
 
 void App::applyKey(Key k, bool down) {
@@ -847,7 +861,8 @@ PadContext App::padContext() const {
   if (!table_ || replaying_) return PadContext::Table;
   if (table_->askingOnline() || table_->askingQuit()) return PadContext::Question;
   if (table_->askingName()) return PadContext::Name;
-  return table_->paused() ? PadContext::Paused : PadContext::Table;
+  if (!table_->paused()) return PadContext::Table;
+  return pauseMenu_ ? PadContext::PauseMenu : PadContext::Paused;
 }
 
 void App::handlePad(const SDL_Event& e) {
@@ -855,12 +870,15 @@ void App::handlePad(const SDL_Event& e) {
     applyPad(padMap_.setContext(padContext()));
     padMap_.playing = table_ && !table_->waiting();
     if (p.down) padText_ = true;
+    // Start in a game pauses it, and the pause then has the menu
+    if (p.down && p.button == PadButton::Start && padMap_.context() == PadContext::Table && padMap_.playing && !replaying_ && !table_->paused())
+      menuPending_ = 12;
     applyPad(p.down ? padMap_.press(p.button) : padMap_.release(p.button));
   }
   // the battery, or the cable: a game played with it waits (unless the keyboard has taken over)
   if (pads_.lostInUse() && padText_ && table_ && !replaying_ && padContext() == PadContext::Table && !table_->waiting()) {
-    applyKey(Key::P, true);
-    applyKey(Key::P, false);
+    pressKey(Key::P);
+    menuPending_ = 12;
   }
 }
 
@@ -897,7 +915,97 @@ void App::applyPad(const PadMap::Outputs& outputs) {
       case PadCommand::QuitHeld: quitHeld_ = std::chrono::steady_clock::now(); break;
       case PadCommand::QuitReleased: quitHeld_.reset(); break;
       case PadCommand::Letter: break;  // (drawn from padMap_.letter())
+      case PadCommand::MenuUp: if (pauseMenu_) pauseMenu_->move(-1); break;
+      case PadCommand::MenuDown: if (pauseMenu_) pauseMenu_->move(1); break;
+      case PadCommand::MenuLeft: pauseMenuChange(-1, false); break;
+      case PadCommand::MenuRight: pauseMenuChange(1, false); break;
+      case PadCommand::MenuSelect: pauseMenuChange(1, true); break;
     }
+  }
+}
+
+void App::openPauseMenu() {
+  pauseMenu_.emplace(renderer_.hasHdPictures() && !onDreams());
+  if (table_) table_->menuShown = true;
+}
+
+void App::closePauseMenu() {
+  menuPending_ = 0;
+  if (!pauseMenu_) return;
+  pauseMenu_.reset();
+  renderer_.clearOverlay();
+  if (table_) table_->menuShown = false;
+}
+
+PauseValues App::pauseValues() const {
+  const Options o = table_->options();
+  PauseValues v;
+  v.angle = o.angle;
+  v.scrolling = o.scrollSpeed;
+  v.resolution = o.resolution;
+  v.musicOff = o.noMusic;
+  v.dots = dotMatrix_;
+  v.lamps = table_->lamps();
+  v.trail = ballTrail_;
+  v.crt = renderer_.crt();
+  v.remastered = renderer_.hdEnabled();
+  v.balanced = balancedSound_;
+  return v;
+}
+
+void App::pauseMenuChange(int by, bool select) {
+  if (!pauseMenu_ || !table_) return;
+  const PauseItem item = pauseMenu_->current();
+  switch (item) {
+    case PauseItem::Resume:
+      if (select) pressKey(Key::P);
+      return;
+    case PauseItem::GiveUp:
+      if (select) pressKey(Key::Escape);
+      return;
+    case PauseItem::Leave:
+      if (select) {
+        leavePending_ = true;
+        leaveWait_ = leaveFrames_ = 0;
+        pressKey(Key::Escape);
+      }
+      return;
+    default: break;
+  }
+  // A step back is the way round the others on: the keys only go one way.
+  const int times = by >= 0 ? 1 : PauseMenu::values(item) - 1;
+  for (int i = 0; i < times; ++i) {
+    switch (item) {
+      case PauseItem::Angle: pressKey(Key::A); break;
+      case PauseItem::Scrolling: pressKey(Key::S); break;
+      case PauseItem::Resolution: pressKey(Key::R); break;
+      case PauseItem::Music: pressKey(Key::M); break;
+      case PauseItem::Lamps: pressKey(Key::F7); break;
+      case PauseItem::DotMatrix: cycleDotMatrix(); break;
+      case PauseItem::Trail: setBallTrail(!ballTrail_); break;
+      case PauseItem::Crt: setCrt(!renderer_.crt()); break;
+      case PauseItem::Artwork: setHd(!renderer_.hdEnabled()); break;
+      case PauseItem::Sound: setBalancedSound(!balancedSound_); break;
+      default: break;
+    }
+  }
+}
+
+void App::stepLeave() {
+  if (!table_ || ++leaveFrames_ > 900) {  // (a quarter of a minute: something did not ask)
+    leavePending_ = false;
+    return;
+  }
+  if (leaveWait_ > 0) {
+    --leaveWait_;
+    return;
+  }
+  if (table_->askingQuit()) {
+    pressKey(Key::Y);
+    leaveWait_ = 20;
+  } else if (table_->waiting() && !table_->paused()) {
+    pressKey(Key::Escape);  // the game given up: now the table
+    leaveWait_ = 20;
   }
 }
 
@@ -962,6 +1070,16 @@ void App::update(double dt) {
       table_->stampSound(now_ - clock_);
       table_->padText = padText_ && !replaying_ ? pads_.style() : PadStyle::Keys;
       table_->frame();
+      if (menuPending_ > 0) {
+        if (table_->paused() && !table_->askingQuit()) {
+          openPauseMenu();
+          menuPending_ = 0;
+        } else {
+          --menuPending_;
+        }
+      }
+      if (pauseMenu_ && !table_->paused()) closePauseMenu();
+      if (leavePending_) stepLeave();
       // (taken whether or not it is felt, so that none of it is left over for later)
       if (const Feel feel = table_->takeFeel(); !replaying_) rumble_.add(feel, config_.options, SDL_GetTicks());
       if (replaying_) {
@@ -1271,6 +1389,8 @@ void App::render() {
     const bool blink = (SDL_GetTicks() / 300) % 2 == 0;
     table_->offeredLetter = padMap_.context() == PadContext::Name ? (blink ? padMap_.letter() : u8{' '}) : u8{0};
     table_->draw(frame_.data(), colors.data(), hd);
+    if (pauseMenu_ && !table_->askingQuit() && !table_->askingOnline()) renderer_.setOverlay(pauseMenu_->board(pauseValues(), table_->buttons()));
+    else renderer_.clearOverlay();
     if (table_->displaySideways) setBoards(colors);
   }
   else if (intro_)
