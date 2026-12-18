@@ -513,3 +513,19 @@ design as the PC; the award records' tune pointers lead to them), decompile each
 and compare with the matching routine in `PartyLandRules.cpp` by hand, starting with the
 shortest (the PARTY letters, the duck, the demon). Expect the unit to follow the Amiga's 50 Hz
 frame; if the counts are equal the real time is 40% longer than the PC's default.
+
+### The other tables: the engine is shared, the data and the rules are not
+
+Checked by comparing the routines' bytes in hunk 0 of `pinfilea..d.dat` (8-byte chunks of
+Party Land's routines searched in the other three files): the **engine sits at the same offset in
+a, b and c, and 6 bytes later in d**, for the move (`0x267a`, 100% identical), bounce (`0x2476`),
+flipper step (`0x275c`), probe (`0x23a8`, `0x1d3c`), gravity (`0x595a`) and nudge (`0x26d0`). The
+chunks that do not match are the absolute addresses, which differ per table; e.g. the nudge in b is
+the same instructions as in a with the ball block at `0x1604a/0x1604c` for `0x125ca/0x125cc`
+(**same logic**). So **the physics code conclusions for Party Land hold for all four tables**,
+and the step rate (4 steps a frame, per VBL) as well.
+
+What is *per table* and must be checked table by table (cheap with the scripts for the first
+two): the six maps (`0x248de`.. in hunk 0 and `0x42228` in hunk 1, addresses differ per file), the
+material and flipper data, the gravity zones; and then the rules (scores, timers, sequences),
+which are the table's own code. Not done for b, c, d.
