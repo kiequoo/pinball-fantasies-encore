@@ -380,6 +380,7 @@ class Front {
   std::array<std::array<u8, 120>, 3> keyText_{};  ///< the panel's texts as the program has them, and Dreams' page's
   bool inOptions_ = false;
   bool cursor_ = false;            ///< the controller's frame round a banner
+  bool dreamsAuto_ = false;        ///< Dreams' page came up by itself, in the round of pages: it goes on by itself too
   bool onDreams_ = false;          ///< Dreams' page is up
   int selected_ = 0;               ///< the table it is round, 0 to 3
   void drawCursor(u8* frame, HdFrame* hd) const;
