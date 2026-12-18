@@ -333,7 +333,7 @@ class Front {
   int dreamsSelected_ = 0;  ///< which of Dreams' tables the cursor is on
   std::array<Bytes, 2> bannerDots_;
   void reduceBanner(std::size_t which, std::size_t table);  ///< banner `table`, as the page's upper (0) or lower (1)
-  void bannerRow(std::size_t which, int row);  ///< a row of one of Dreams' banners, upper or lower
+  void bannerRow(std::size_t which, std::size_t table, int row);  ///< a row of one of Dreams' banners, upper or lower
   std::array<std::vector<u8>, 4> planes_;
   std::array<u8, 4> latch_{};
   u8 planeMask_ = 0x0f, readPlane_ = 0, setReset_ = 0, enableSetReset_ = 0;
