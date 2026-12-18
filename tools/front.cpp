@@ -1,6 +1,6 @@
 // encore-front: the slides and the menu with no window: frames of it as pictures, to look at.
 //   encore-front <the game's folder> <frames> <out prefix> [--menu <table 1-4>] [--keys <frame>:<key>,...] [--every <n>]
-// Keys: space, enter, esc, up, down, f1 to f5.
+// Keys: space, enter, esc, up, down, left, right, f1 to f5. --dreams <folder>: Pinball Dreams' page too.
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -10,6 +10,7 @@
 
 #include "core/File.h"
 #include "core/Png.h"
+#include "engine/dreams/DreamsData.h"
 #include "engine/game/Front.h"
 
 using namespace encore;
@@ -35,7 +36,8 @@ int main(int argc, char** argv) {
         const std::size_t colon = one.find(':');
         const std::string name = one.substr(colon + 1);
         const Key k = name == "space" ? Key::Space : name == "enter" ? Key::Enter : name == "esc" ? Key::Escape : name == "up" ? Key::ArrowUp
-                    : name == "down" ? Key::ArrowDown : static_cast<Key>(static_cast<int>(Key::F1) + (name[1] - '1'));
+                    : name == "down" ? Key::ArrowDown
+                    : name == "left" ? Key::ArrowLeft : name == "right" ? Key::ArrowRight : static_cast<Key>(static_cast<int>(Key::F1) + (name[1] - '1'));
         keys.emplace(std::atoi(one.c_str()), k);
         at = end + 1;
       }
@@ -49,7 +51,11 @@ int main(int argc, char** argv) {
   Config config = Config::defaults();
   for (int i = 4; i < argc; ++i)
     if (!std::strcmp(argv[i], "--full")) config.options.resolution = Resolution::Full;  // the tall screen
-  Front front(prg, mod, config, from);
+  std::vector<MenuBanner> banners;  // Pinball Dreams' page, when its folder is given (--dreams <folder>)
+  for (int i = 4; i + 1 < argc; ++i)
+    if (!std::strcmp(argv[i], "--dreams"))
+      for (int t = 0; t < 4; ++t) banners.push_back(DreamsData::load(argv[i + 1], t).banner());
+  Front front(prg, mod, config, from, PortableLock::None, false, std::move(banners));
   std::vector<u8> pixels(640 * 960);
   std::vector<Rgb> colours(256);
   for (int f = 0; f < frames; ++f) {

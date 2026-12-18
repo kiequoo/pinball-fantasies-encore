@@ -184,13 +184,13 @@ Front::Front(ByteView prg, ByteView module, const Config& config, int returningF
     // the panel's words while Dreams' page is shown: ten lines of twelve letters, kept among
     // the original's code, which is not run here
     static constexpr std::string_view kPanel = "F1- IGNITION"
-                                               "            "
                                                "F2- STEEL   "
                                                "    WHEEL   "
+                                               "F3- BEAT BOX"
+                                               "F4- NIGHT-  "
+                                               "    MARE    "
                                                "            "
-                                               "            "
-                                               "            "
-                                               "            "
+                                               "SPACE - MORE"
                                                "F5 - OPTIONS"
                                                "ARROWS- BACK";
     static_assert(kPanel.size() == 120);
@@ -1155,10 +1155,10 @@ Front::Task Front::optionsMenu() {
   }
 }
 
-void Front::reduceBanner(std::size_t which, std::size_t table) {
+void Front::reduceBanner(std::size_t table) {
   const MenuBanner& art = dreams_[table];
-  std::array<u8, 48>& colours = bannerColours_[which];
-  Bytes& dots = bannerDots_[which];
+  std::array<u8, 48>& colours = bannerColours_[table];
+  Bytes& dots = bannerDots_[table];
   // The panel is drawn with the upper banner's colours: those it uses stay as it has them (as
   // the four tables' banners keep them), and the banner may use them too. The rest are chosen
   // for it, each moved to the middle of the dots nearest to it until they settle.
@@ -1215,7 +1215,7 @@ void Front::bannerRow(std::size_t which, std::size_t table, int row) {
     for (std::size_t plane = 0; plane < 4; ++plane) {
       u8 v = 0;
       for (int bit = 0; bit < 8; ++bit)
-        v = static_cast<u8>((v << 1) | ((bannerDots_[which][static_cast<std::size_t>(row) * MenuBanner::kWidth + static_cast<std::size_t>(b * 8 + bit)] >> plane) & 1));
+        v = static_cast<u8>((v << 1) | ((bannerDots_[table][static_cast<std::size_t>(row) * MenuBanner::kWidth + static_cast<std::size_t>(b * 8 + bit)] >> plane) & 1));
       planes_[plane][at] = v;
     }
     forget(at);
@@ -1238,23 +1238,25 @@ Front::Task Front::dreamsPage() {
   wantOptions_ = false;
   launch_ = -1;
   for (;;) {
-    const std::size_t first = static_cast<std::size_t>(dreamsSelected_ / 2) * 2;
+    // (the usual screen shows a pair, the tall one all four, which stay: nothing turns)
+    const std::size_t first = tall() ? 0 : static_cast<std::size_t>(dreamsSelected_ / 2) * 2;
     const std::size_t banners = std::min<std::size_t>(dreams_.size() - first, 2);
-    for (std::size_t n = 0; n < banners; ++n) reduceBanner(n, first + n);  // (the panel's picture is unpacked by now)
-    setDac(palette::top, bannerColours_[0].data(), 0x30);
-    setDac(palette::bottom, bannerColours_[banners - 1].data(), 0x30);
+    const std::size_t reduced = tall() ? dreams_.size() : first + banners;
+    for (std::size_t t = first; t < reduced; ++t) reduceBanner(t);  // (the panel's picture is unpacked by now)
+    setDac(palette::top, bannerColours_[first].data(), 0x30);
+    setDac(palette::bottom, bannerColours_[first + banners - 1].data(), 0x30);
     level_ = 1.0f;
     splitPalette_ = true;
     // (what the screen fades from, if a table is chosen)
-    std::copy(bannerColours_[0].begin(), bannerColours_[0].end(), &ds(var::leavePaletteTop));
-    std::copy(bannerColours_[banners - 1].begin(), bannerColours_[banners - 1].end(), &ds(var::leavePalette));
-    showing_ = Showing::Page;  // (the tall screen: the card as it is, not the four banners)
+    std::copy(bannerColours_[first].begin(), bannerColours_[first].end(), &ds(var::leavePaletteTop));
+    std::copy(bannerColours_[first + banners - 1].begin(), bannerColours_[first + banners - 1].end(), &ds(var::leavePalette));
+    showing_ = tall() ? Showing::Dreams : Showing::Page;
     panel(kDreamsPanel);
     for (u16 at = var::warpTable;;) {
       const u8 row = ds(at);
       if (row != kWarpEnd) {
         if (row < MenuBanner::kRows)
-          for (std::size_t n = 0; n < banners; ++n) bannerRow(n, first + n, row);
+          for (std::size_t n = 0; n < banners; ++n) bannerRow(n, first + n, row);  // (the tall screen reads their dots, and which rows are up, from here)
         ++at;
         continue;
       }
@@ -1266,18 +1268,19 @@ Front::Task Front::dreamsPage() {
     for (;;) {
       co_await nextFrame();
       const u8 k = takeKey();
-      if (static_cast<std::size_t>(dreamsSelected_ / 2) * 2 != first) {  // the cursor has gone on to the other page
+      if (!tall() && static_cast<std::size_t>(dreamsSelected_ / 2) * 2 != first) {  // the cursor has gone on to the other page
         turn = true;
         break;
       }
       if (k == scan::escape || k == scan::left || k == scan::right) break;
-      if (k == scan::space && dreams_.size() > 2) {
+      if (k == scan::space && dreams_.size() > 2 && !tall()) {
         dreamsSelected_ = static_cast<int>((first + 2) % dreams_.size());
         turn = true;
         break;
       }
-      if (k == scan::f1 || (k == scan::f1 + 1 && banners > 1) || k == scan::enter) {
-        if (k != scan::enter) dreamsSelected_ = static_cast<int>(first) + (k == scan::f1 + 1 ? 1 : 0);
+      // (F1 to F4 are Dreams' four tables, shown or not, as the first page's are the four)
+      if ((k >= scan::f1 && k < scan::f1 + 4 && k - scan::f1 < static_cast<int>(dreams_.size())) || k == scan::enter) {
+        if (k != scan::enter) dreamsSelected_ = k - scan::f1;
         launch_ = kIgnition + dreamsSelected_;
         break;
       }
@@ -1511,8 +1514,9 @@ void Front::drawCursor(u8* frame, HdFrame* hd) const {
   constexpr int kLeft = 160, kAcross = 440, kDown = 95 * 2, kThick = 4;
   int top = 0;
   if (onDreams_) {
-    top = (dreamsSelected_ % 2 ? 135 : 10) * 2;    // the upper banner's place, or the lower's
-    if (tall()) top += 120 * 2;                // (the tall screen shows the card in its middle)
+    static constexpr int kBanner[4] = {12, 132, 252, 372};
+    top = tall() ? kBanner[dreamsSelected_ % 4] * 2    // (the tall screen shows all four)
+                 : (dreamsSelected_ % 2 ? 135 : 10) * 2;  // the upper banner's place, or the lower's
   } else if (tall()) {
     static constexpr int kBanner[4] = {12, 132, 252, 372};
     top = kBanner[selected_] * 2;
@@ -1564,6 +1568,13 @@ void Front::draw(u8* frame, Rgb* colours, HdFrame* hd) const {
         colours[0x40 + t * 16 + i] = Rgb{part(0), part(1), part(2)};
       }
     }
+  }
+  if (tall() && mode_ == Mode::Planar240 && showing_ == Showing::Dreams) {
+    // Dreams' banners' own colours, as bright as the screen is
+    for (std::size_t t = 0; t < dreams_.size() && t < 4; ++t)
+      for (std::size_t i = 0; i < 16; ++i)
+        colours[0x40 + t * 16 + i] = Rgb{static_cast<u8>(wide(bannerColours_[t][i * 3]) * level_), static_cast<u8>(wide(bannerColours_[t][i * 3 + 1]) * level_),
+                                         static_cast<u8>(wide(bannerColours_[t][i * 3 + 2]) * level_)};
   }
   if (cursor_ && (view() == View::Banners || view() == View::Dreams)) {
     drawCursor(frame, hd);
@@ -1659,6 +1670,17 @@ void Front::drawTallMenu(u8* frame, HdFrame* hd) const {
           if (hd)
             mark(x, y, static_cast<HdPicture>(static_cast<int>(HdPicture::Table1) + t), static_cast<u32>(bx * 8), static_cast<u32>(r * 8 + (y & 1) * 4), 440,
                  95);
+        }
+        continue;
+      } else if (showing_ == Showing::Dreams && settled) {
+        for (std::size_t t = 0; t < dreams_.size() && t < 4; ++t) {
+          const int r = u - kBanner[t];
+          if (r < 0 || r >= 95 || x >= 160 + 440 || !(t < 2 ? bannerTop_ : bannerBottom_)[static_cast<std::size_t>(r)]) continue;
+          const int bx = x - 160;
+          out[x] = static_cast<u8>(0x40 + t * 16 + bannerDots_[t][static_cast<std::size_t>(r) * MenuBanner::kWidth + static_cast<std::size_t>(bx)]);
+          if (hd)
+            mark(x, y, static_cast<HdPicture>(static_cast<int>(HdPicture::Dream1) + static_cast<int>(t)), static_cast<u32>(bx * 8),
+                 static_cast<u32>(r * 8 + (y & 1) * 4), 440, 95);
         }
         continue;
       } else if (showing_ == Showing::Scores && settled) {
