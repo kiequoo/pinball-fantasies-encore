@@ -329,10 +329,10 @@ class Front {
   Options options_, saved_;
   int returningFrom_;
   std::vector<MenuBanner> dreams_;  ///< Pinball Dreams' tables' banners, two to a page
-  std::array<std::array<u8, 48>, 2> bannerColours_{};  ///< each of those banners' sixteen, and its dots in them
+  std::array<std::array<u8, 48>, 4> bannerColours_{};  ///< each of Dreams' tables' banners' sixteen colours, and its dots in them
   int dreamsSelected_ = 0;  ///< which of Dreams' tables the cursor is on
-  std::array<Bytes, 2> bannerDots_;
-  void reduceBanner(std::size_t which, std::size_t table);  ///< banner `table`, as the page's upper (0) or lower (1)
+  std::array<Bytes, 4> bannerDots_;
+  void reduceBanner(std::size_t table);  ///< Dreams' banner `table`, in sixteen colours of its own
   void bannerRow(std::size_t which, std::size_t table, int row);  ///< a row of one of Dreams' banners, upper or lower
   std::array<std::vector<u8>, 4> planes_;
   std::array<u8, 4> latch_{};
@@ -403,7 +403,7 @@ class Front {
   int launch_ = -1;                ///< a table asked for while a page was shown
   // for the tall screen: what the part beside the panel shows, and which rows of the
   // banners have been drawn in
-  enum class Showing { Banners, Page, Scores } showing_ = Showing::Banners;
+  enum class Showing { Banners, Page, Scores, Dreams } showing_ = Showing::Banners;
   std::array<bool, 96> bannerTop_{}, bannerBottom_{};
   int stripWidth_ = 0, stripHeight_ = 0;
   bool lastWasScores_ = false;     ///< the page shown last was one of best scores

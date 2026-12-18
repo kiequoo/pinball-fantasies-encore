@@ -84,8 +84,10 @@ With Pinball Dreams' folder (`DREAMS`) beside `FANTASY`, the menu has a page of 
 it, reached from the banners with the left and right arrows: two banners to a page as the four tables
 have, Pinball Dreams' own, from `PDTIT.VGA`, the screen its tables are chosen on. Two more
 make a second page: space turns to it, and a controller's cursor goes on to it past the second
-banner. F1 or F2 plays one of the page's, or enter or a controller's button the one the cursor is
-on. Best scores are kept in `TABLE5.HI` (Ignition), `TABLE6.HI` (Steel Wheel), `TABLE7.HI`
+banner. On the tall screens (full, tall) all four are shown at once. F1 to F4 play Ignition to
+Nightmare, wherever they are, as they do the four on the first page; enter or a controller's button
+plays the one the cursor is on. The banners' HD pictures are `dream1.png` to `dream4.png`, made by
+`tools/dreams_ai_banner.py` (see the README), with the key's label (F1 to F4) drawn on each. Best scores are kept in `TABLE5.HI` (Ignition), `TABLE6.HI` (Steel Wheel), `TABLE7.HI`
 (Beat Box) and `TABLE8.HI` (Nightmare). No recording of any is kept or sent.
 
 Steel Wheel, Beat Box and Nightmare have ramps: the ball goes up and comes down where the maps' sensor lines say, and
