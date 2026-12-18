@@ -448,3 +448,23 @@ gravity values, the 44 probes' offsets, angles and order, the six maps. Differen
 3. **The probe due left** counts with another quarter (rare channel cases).
 4. **Probably a one-dot offset of the collision ring** (Amiga centre `(x+8, y+8)`, PC `(x+7, y+7)`)
    over identical maps: to be confirmed by checking where each game draws the ball.
+
+### Open items for the physics (where to carry on)
+
+1. **The ring's origin (difference 4 above is unproven).** `0x28a0` blits from the map
+   (hunk 1 `0x42228`, the ground marks) with a set-up block at `0x246e4` (`a5`): `+2` x, `+4` y,
+   `+6` width in words, `+8` height, `+0xa..+0x10` the box in which the ball is probed, `+0x18`
+   the plane stride, `+0x1e` the plane, `+0x2c` the destination. Who fills `+2/+4` was not
+   traced (writers: `0x75b0`, `0x760e`, `0x779e`, `0x77c4`, `0x781a`, ...; `0x7db4` waits for the
+   blitter). To settle the offset, find where `+2/+4` get the ball's x and y, and the ring's
+   own shape in the blitter source. Method that works: read `0x28a0..0x2a00`, then
+   compare PC `probeBall`'s pixel `(ballX + dx + 7 [- 1], ballY + dy + 7 [- 1])`
+   (`EnginePhysics.cpp`).
+2. The material number to record mapping (Amiga `0x876c`, 7 records, PC 8; the PC doubles
+   `1792/448/400/-600/18`): see `0x2476..0x2678` for the use, and `0x2260..0x2290` for how the
+   probe turns the three plane bits into material 0..7 (it indexes `0x875c + material*16`).
+3. The plunger and the ball's start (`0x16f4`, `0x1a10`; the ball starts at `(0x12e, 0x240)`
+   with velocity `(0x4b800, 0x90000)`>>10, and again at `(0x12e, 0x216)` at `0x415c`).
+4. Whether the Amiga NTSC build runs 60 Hz (240 steps a second).
+5. Then the non-physics part: scores computed in code, timers, sequences, tilt's real-time
+   thresholds, the two awards without a PC twin.
