@@ -245,8 +245,8 @@ Front::Front(ByteView prg, ByteView module, const Config& config, int returningF
   // the others: a heading of twelve letters (the words stand a fixed way along each line), an
   // empty line, the items, an empty line, the line back, and saving
   static const char* const kLabels[18] = {"", "", "", "", "", "", "  ARTWORK:", "  AUDIO:", "  DOT MATRIX:", "  PAD:",
-                                          "  PORTABLE:", "  BUTTONS:", "  RUMBLE:", "  BUMPERS:", "  FLIPPERS:", "  LAUNCH:",
-                                          "  NUDGE:", ""};
+                                          "  PORTABLE:", "  BUTTONS:", "  RUMBLE:", "    BUMPERS:", "    FLIPPERS:", "    LAUNCH:",
+                                          "    NUDGE:", ""};
   static const char* const kHeadings[5] = {"", "MORE OPTIONS", "  DISPLAY   ", "  CONTROLS  ", "   SYSTEM   "};
   static const char* const kGroups[5] = {"", "", "  DISPLAY", "  CONTROLS", "  SYSTEM"};
   for (std::size_t page = 1; page < 5; ++page) {
