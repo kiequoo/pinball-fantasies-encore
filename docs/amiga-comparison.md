@@ -290,3 +290,52 @@ values**, for: the five PARTY letters (250,000 + 25,000), tunnel 1M/3M/5M (+25,0
 
 Scores that the PC computes (the jackpot, the bonus count, the arcade's random prize) are not in
 these tables and are the next thing to read: see the checklist below.
+
+## Party Land: ball physics (user: "physics is the most important")
+
+PC reference: `docs/engine-physics.md` and `src/engine/table/EnginePhysics.cpp` (`probeBall` =
+`cs:8829`, `bounce` = `cs:8e95`, `integrate` = `cs:908f`, `pickGravity` = `cs:59d9`). The Amiga's
+ball block is `A4 = 0x125dc`: `+0` contact angle, `+2` spin, `+4/+6` ball x/y, `+8/+0xa` vx/vy,
+`+0xc`/`+0x10` x/y as 32-bit fixed point, `+0x1c` the number of probes that touched, `+0x20/+0x22`
+the flipper's vx/vy added at a bounce, `+0x4a` a bumper is pending, `+0x4b` the material;
+`0x125ca` is the table's velocity (nudge). Constants are in the data at `0x8750..0x875a`:
+`0x8752` gain, `0x8754` spin gain (copied per material), `0x8756` the bounce factor, `0x8758`
+the least speed to bounce, `0x875a` the most glancing angle. The sine table (2048 x 16384) is at
+file `0x2a94`, **the same table as the PC's**; the cosines are the sines offset by a quarter.
+
+### Material table: **same values**
+
+The Amiga's seven records at `0x876c` (8 words each: gain, spin gain, bounce factor, bounce
+trade, a flag; then zeros) hold the same numbers as the PC's eight (`ds:231d`, found in the
+Deluxe `TABLE1.PRG` at file `0x100ed`): 1792/448/400/-300/38; 1792/448/400/-600/18 (the PC has it
+twice, class 1 and 2); 896/224/875/-200/38 (rubber); 1792/448/400/-300/38; 30000/7500/1000/-400/38;
+10000/2500/450/-700/38; 10000/2500/400/-500/38. (The PC's doc lists only classes 2, 3, 6, 7 as
+used.) The Amiga has one record fewer, the doubled -600/18 one; how its material number maps to
+a record is not yet traced (the mapping decides which surface gets which record): **to check**.
+
+### The bounce, Amiga `0x2476`..`0x2678` against PC `bounce`: **same algorithm, instruction for instruction**
+
+- inputs `vx + flipperVx`, `vy + flipperVy + tableVelocity`, each clamped to **-4100..4100** (`0x1004`);
+- turned by `(0x800 - angle)*2` into the sine table; `normal = (cos*vx - sin*vy) << 3 >> 16`,
+  `along = (sin*vx + cos*vy) << 3 >> 16`; `normal <= 0`: no bounce, the bumper and trigger
+  pointers (`+0x3e`, `+0x42`, `+0x4a`) cleared;
+- `normal = -normal`; too slow (`>= [0x8758]`) or too glancing (`|along*16/normal| >= [0x875a]`):
+  `normal = 0`;
+- a pending bumper: material 3 (the kick plate) `normal += -2000` only if `normal <= -300`;
+  any other material `normal += -7000` (the PC's `bumperSpeedBoost`/`kickerSpeedBoost`);
+  anything not kicked clears the bumper flag and the trigger pointers;
+- `normal -= normal*256/[0x8756]`; if `normal >= -1023` both gains are multiplied by
+  `(-normal >> 6) + 1` **in 16-bit** (`mulu.w` then `divs.w` uses the low word: the PC's overflow
+  quirk, `wholeGains` off, is the Amiga's behaviour too);
+- `slip = (spin + tableVelocity - along) * 256`; `along += slip/gain`; `spin -= slip/spinGain`;
+  `along = along*0x800/0x801`;
+- turned back (`<< 1 >> 16`), the flipper's and the table's velocity taken off, clamped to
+  -4100..4100; with 6 or more probes touching the ball is moved a quarter of a dot out along the
+  normal (`-256*cos >> 14`, the PC's `-1024*cos >> 16`).
+
+So the **bounce is identical**. Not yet read, and the next things to compare: the ball's
+move (`integrate`), gravity and its zones, the probe order and the 44 angles, the material
+classification (`probeBall`), the flippers (surface speed, angles, the swing), the nudge
+(`tableVelocity` values 600/-200), and the **number of steps per frame** (PC: 3 at about 70 Hz
+= 210 a second; the Amiga's credits say 200 a second, which fits 4 at 50 Hz: two in `0x843a`
+and two in `0x713e`; to check).
