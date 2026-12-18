@@ -339,3 +339,26 @@ classification (`probeBall`), the flippers (surface speed, angles, the swing), t
 (`tableVelocity` values 600/-200), and the **number of steps per frame** (PC: 3 at about 70 Hz
 = 210 a second; the Amiga's credits say 200 a second, which fits 4 at 50 Hz: two in `0x843a`
 and two in `0x713e`; to check).
+
+### More of the physics, Party Land: same so far
+
+- **The move (`integrate`)**: Amiga `0x267a`: `fixed += v` (32-bit), position `= fixed >> 10`,
+  `vx += [0x46(a4)]`, `vy += [0x48(a4)]` (gravity), spin pulled 2 towards 0. Same as the PC.
+  (The PC divides a negative fixed value by 0x400, the Amiga shifts: only different for a
+  negative position, which does not happen on the table.)
+- **The nudge (`0x26d0`)**: key held: table velocity `+0x258` (600), the accumulator
+  (`0x125cc`) takes it, at `0x800` or more the velocity is 0 and the accumulator `0x800`; let go:
+  `-200` (`0xff38`), the accumulator stops at 0; lift = accumulator `>> 9` (0..4). Same as the
+  PC (`nudgeAndFlippers`), but for `>= 0x800` where the PC has `> 0x800`: not reachable with
+  steps of 600 from 0.
+- **The flippers' step (`0x275c`..)**: record of `0x30` bytes (the PC's `0x3c`; the Amiga's has no
+  draw-state tail), type `0x7e` left, `0x7f` right; `+0x1a` speed, `+0x1c` position, `+0x1e`
+  picture, `+0x20` last picture, `+0x22` last position, `+0x24` held accel, `+0x26` let-go
+  accel, `+0x28` held speed cap. Held: `speed = min(speed + held, cap)`; let go: `speed += letgo`
+  (no cap); `position -= speed`; picture from the position table; `<= 0`: speed and position to 0;
+  `>= last picture`: speed 0, position and picture to the last. **Same as the PC.**
+- **The flippers' data, Party Land**: the PC's three records (`TABLE1.PRG` file `0x14700`, `0x1473c`,
+  `0x14778`) against the Amiga's (`0x246e4` and on): position, box, the ball's box (0..142 x
+  400..576 etc.), pivot (95,536 / 204,536 / 27,234), mask step 1272/918, last picture 20/13, last
+  position 1100/715, accelerations **-7/4/-68** (-8/4/-68 for the third): **identical**. The
+  position-to-picture table (1,300 words, PC `ds:248a`, Amiga `0x4831a`): **identical**.
