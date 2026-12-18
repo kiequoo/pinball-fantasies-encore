@@ -23,6 +23,7 @@ enum class HdPicture : u16 {
   Plunger,                                 // the plunger, the same on every table
   LeftRepeat,                              // a strip of the side panel's plain part, repeated down the tall menu
   Dream1, Dream2, Dream3, Dream4,          // the menu's Pinball Dreams banners (Ignition, Steel Wheel, Beat Box, Nightmare)
+  DreamsLeft,                              // the side panel while Pinball Dreams' page is shown: its title, not Fantasies'
   Count,
 };
 
@@ -32,7 +33,7 @@ inline const char* hdPictureName(HdPicture p) {
                                            "left", "table1", "table2", "table3", "table4", "hiscores",
                                            "playfield1_on", "playfield2_on", "playfield3_on", "playfield4_on",
                                            "playfield1_off", "playfield2_off", "playfield3_off", "playfield4_off",
-                                           "plunger", "left_repeat", "dream1", "dream2", "dream3", "dream4"};
+                                           "plunger", "left_repeat", "dream1", "dream2", "dream3", "dream4", "dreams_left"};
   return kNames[static_cast<std::size_t>(p)];
 }
 

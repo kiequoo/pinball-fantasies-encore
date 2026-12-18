@@ -87,7 +87,7 @@ make a second page: space turns to it, and a controller's cursor goes on to it p
 banner. On the tall screens (full, tall) all four are shown at once. F1 to F4 play Ignition to
 Nightmare, wherever they are, as they do the four on the first page; enter or a controller's button
 plays the one the cursor is on. The banners' HD pictures are `dream1.png` to `dream4.png`, made by
-`tools/dreams_ai_banner.py` (see the README), with the key's label (F1 to F4) drawn on each. Best scores are kept in `TABLE5.HI` (Ignition), `TABLE6.HI` (Steel Wheel), `TABLE7.HI`
+`tools/dreams_ai_banner.py` (see the README), with the key's label (F1 to F4) drawn on each. While Dreams' page is up the side panel is `dreams_left.png`: the menu's panel with Pinball Dreams' own logo (`PINBALL.VGA`, upscaled by hand and cut out by colour) in place of Fantasies'. The round of pages (best scores, credits) ends with Dreams' banners. Best scores are kept in `TABLE5.HI` (Ignition), `TABLE6.HI` (Steel Wheel), `TABLE7.HI`
 (Beat Box) and `TABLE8.HI` (Nightmare). No recording of any is kept or sent.
 
 Steel Wheel, Beat Box and Nightmare have ramps: the ball goes up and comes down where the maps' sensor lines say, and

@@ -1265,9 +1265,18 @@ Front::Task Front::dreamsPage() {
     }
     onDreams_ = true;
     bool turn = false;
+    int idle = 0x21c;  // (a page that came up by itself stays as long as the others do, until a key is pressed)
     for (;;) {
       co_await nextFrame();
       const u8 k = takeKey();
+      if (dreamsAuto_ && k != 0) dreamsAuto_ = false;
+      if (dreamsAuto_ && --idle == 0) {
+        if (!tall() && first + 2 < dreams_.size()) {
+          dreamsSelected_ = static_cast<int>(first + 2);
+          turn = true;
+        }
+        break;
+      }
       if (!tall() && static_cast<std::size_t>(dreamsSelected_ / 2) * 2 != first) {  // the cursor has gone on to the other page
         turn = true;
         break;
@@ -1430,10 +1439,18 @@ Front::Task Front::menu() {
     }
     if (next != Next::Banners) {  // cs:1a3b
       scrollerOn_ = true;
-      if (next == Next::Page)
+      if (next == Next::Page) {
         co_await page();
-      else
+        // (the round of pages ends with Dreams' tables, when they are there, before the first pair again)
+        if (launch_ < 0 && !wantOptions_ && !dreams_.empty() && dsw(var::tablePair) == 0) {
+          dreamsSelected_ = 0;
+          dreamsAuto_ = true;
+          co_await dreamsPage();
+          dreamsAuto_ = false;
+        }
+      } else {
         co_await dreamsPage();
+      }
       if (launch_ >= 0) {
         co_await leave(launch_);
         co_return;
@@ -1621,10 +1638,12 @@ void Front::drawScreen(u8* frame, HdFrame* hd, int top) const {
       }
       const u32 dot = from_[std::size_t{at} * 8 + static_cast<std::size_t>(x & 7)];
       if (dot == 0) continue;
-      const auto is = static_cast<HdPicture>(dot >> 20);
+      auto is = static_cast<HdPicture>(dot >> 20);
+      if (is == HdPicture::Left && onDreams_) is = HdPicture::DreamsLeft;  // (Pinball Dreams' page: its own title on the panel)
+      const bool panel = is == HdPicture::Left || is == HdPicture::DreamsLeft;
       const bool banner = (is >= HdPicture::Table1 && is <= HdPicture::Table4) || (is >= HdPicture::Dream1 && is <= HdPicture::Dream4);
       mark(x, y, is, ((dot >> 10) & 0x3ffu) * 8, (dot & 0x3ffu) * 8 + static_cast<u32>(y & 1) * 4, HdFrame::kHalfY,
-           is == HdPicture::Left ? 130 : banner ? 440 : 400, is == HdPicture::Left ? 240 : banner ? 95 : 40);
+           panel ? 130 : banner ? 440 : 400, panel ? 240 : banner ? 95 : 40);
     }
   }
 }
@@ -1699,11 +1718,14 @@ void Front::drawTallMenu(u8* frame, HdFrame* hd) const {
       if (showing_ == Showing::Scores && settled && x >= 160 && static_cast<HdPicture>(dot >> 20) != HdPicture::HiScores) continue;
       out[x] = static_cast<u8>(upper(row) | colour);
       if (!hd || dot == 0) continue;
-      const auto is = static_cast<HdPicture>(dot >> 20);
+      auto is = static_cast<HdPicture>(dot >> 20);
+      const bool plain = is == HdPicture::Left;
+      if (plain && onDreams_) is = HdPicture::DreamsLeft;
+      const bool panel = is == HdPicture::Left || is == HdPicture::DreamsLeft;
       const bool banner = (is >= HdPicture::Table1 && is <= HdPicture::Table4) || (is >= HdPicture::Dream1 && is <= HdPicture::Dream4);
       // (the panel's plain stretch is one line of its picture all the way down)
       const bool drawnOut = x < 160 && u > 186 && u <= 427;
-      if (drawnOut && is == HdPicture::Left && stripHeight_ > 0) {
+      if (drawnOut && plain && stripHeight_ > 0) {
         // the strip is as fine as the panel's picture: so many of its rows to a row of the screen
         const int perRow8 = stripWidth_ * 4 / 130, down = y - 187 * 2;
         mark(x, y, HdPicture::LeftRepeat, ((dot >> 10) & 0x3ffu) * 8, static_cast<u32>((down * perRow8) % (stripHeight_ * 8)), 130,
@@ -1713,7 +1735,7 @@ void Front::drawTallMenu(u8* frame, HdFrame* hd) const {
         continue;
       }
       mark(x, y, is, ((dot >> 10) & 0x3ffu) * 8, (dot & 0x3ffu) * 8 + (drawnOut ? 4 : static_cast<u32>(y & 1) * 4),
-           is == HdPicture::Left ? 130 : banner ? 440 : 400, is == HdPicture::Left ? 240 : banner ? 95 : 40,
+           panel ? 130 : banner ? 440 : 400, panel ? 240 : banner ? 95 : 40,
            drawnOut ? HdFrame::kFlatY : u16{0});
     }
   }
