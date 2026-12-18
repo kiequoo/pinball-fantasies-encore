@@ -45,3 +45,41 @@ raw tracks.
 - libretro PUAE (https://docs.libretro.com/library/puae/) is the emulator core to use if a
   running trace is wanted, in the way `tools/oracle` is used for DOS. `puae_libretro.so` is not
   installed here yet.
+
+## First finding: the two games' messages differ, so their rules do
+
+Amiga Fantasies (AGA, 1993) against `TABLE?.PRG` of PC Fantasies Deluxe (1996). The Amiga's text
+is ASCII with `_` for a space; the PC's is ASCII. Tables: `pinfilea`=Party Land (TABLE1),
+`pinfileb`=Speed Devils (TABLE2), `pinfilec`=Gameshow (TABLE3), `pinfiled`=Stones 'n' Bones
+(TABLE4). Text only shows where the rules differ; it is a pointer, not the proof. Selected
+differences (a message on one side and not the other):
+
+| | Amiga | PC |
+|---|---|---|
+| all tables: cheat | `YOU WILL NOW GET 5 BALLS INSTEAD OF 3` | `YOU WILL NOW GET 7 BALLS DUDE` |
+| all tables: tilt | `THE TILT FUNCTION IS NOW DEACTIVATED` | `THE TILT FEATURE IS NOW DISABLED` |
+| all tables: bonus | `X2 DOUBLE BONUS X2`, `DOUBLE BONUS ->`, `DOUBLE SCORE ->`, `GET BONUS MULTIPLIER` | `X9 DOUBLE BONUS X9` |
+| all tables | `PUSH TABLE WITH SPACE`, `P PAUSES THE GAME`, mouse/Amiga key hints | none |
+| Party Land | `ALL TARGETS SCORE`, `LOOPS AND TRAPS SCORE`, `CRAZY LETTER IS LIT`, `CYCLONES X 10` | `CYCLONES X` |
+| Speed Devils | `LITES THE JUMP`, `JUMP JUMP JUMP JUMP`, `OFF ROAD TOTAL` | `87 LITES OFF ROAD`, `MILES X`, `TURBOMODE TOTAL` |
+| Gameshow | `ALL RAMPS SCORES`, `ALL TARGETS SCORES 50`, `ROUND WE GO`, `EXTRA BALL IS LIT` | `SKILLS X`, `A NICE 5 MILLION DOLLAR BOAT`, `89 LITES EXTRA BALL` |
+| Stones 'n' Bones | `ENTER THE VAULT FOR`, `LITES 5 MILLIONS`, `ALL RAMPS AND TRAPS SCORE` | `LOOP COMBO`, `HOLD BONUS`, `GHOST HUNT TOTAL`, `SCREAMS X` |
+
+Caution: the PC release here is the 1995/96 one and the Amiga's is 1993, so some differences
+may be revisions of the game, not Amiga against PC. The Amiga's credits text says the source
+is "about 13000 lines, each table adds about 3000" and the ball is "recalculated 200 times per
+second" with "5 different materials".
+
+## What a selectable Amiga mode would take (plan, nothing built)
+
+1. The rules in this engine are PC x86 code written out again by hand, over the PC's data
+   segment, and checked against a referee that runs the PC programs. The Amiga's are 68000 code
+   over Amiga data. Each table's rules would have to be read from the 68000 listing and written
+   again, as a second rules class beside each table's, and the player must supply the Amiga
+   files (like the PC ones).
+2. A 68000 referee, like `tools/oracle`, to check the rewrite: an emulator core (libretro PUAE,
+   or Musashi) wrapped the way `Machine.cpp` wraps the 80186.
+3. A setting that picks the rules, which also enters the recording format
+   (`Recording::kFormat`) so that kept games and the online scores keep playing as they did.
+4. Order: Fantasies first (files are plain hunks), then Dreams (needs its code taken off the raw
+   tracks).
