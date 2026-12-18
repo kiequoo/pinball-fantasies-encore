@@ -554,3 +554,42 @@ offset of the probe (unproven); the Amiga's texts and cheat words; NTSC's 240 mo
 mode is PAL's). **Not known:** how the Amiga's timers and computed scores compare (see
 "Timers"), so the rules are the PC's: *physics and tilt are the Amiga's, the rest of the
 game is not claimed to be*. And no emulator has checked how it plays.
+
+## Pinball Dreams (Amiga): getting the code off the disks (started 2026-12-18)
+
+Tools: `re/amiga/pdstream.py` (reads a `.dsk` made by `disk-analyse -f "Pinball Dreams" in.ipf out.dsk`:
+track by track, 6,242 bytes of data per custom track), `re/amiga/pd_unlock.py` (below). Needs
+`machine68k` (pip, in the venv) for the CPU. The scratch work is in `$SCRATCH/pdraw`, `dsk`.
+
+What the disks are (both disks have the same two normal tracks, then 140 custom ones; the
+loader names them *stream offsets* of `0x1862` bytes a track, so offset / 0x1862 = physical track):
+
+1. **Track 0** (normal): the boot block reads this track to `0x7aa00` and jumps to `0x7aa36`.
+2. **Copy protection that works by exceptions**: the code sets the vectors from a table, turns
+   the trace bit on (`sr = 0xa200`) and XORs `0x7ae1e..0x7b282` with a key, but the *trace
+   handler* (`0x7ab62`) also XORs the next two words with the program counter after every
+   instruction, and the CHK handler (`0x7ab7a`) resets the key's index, so it only decrypts
+   under the trace. `re/amiga/pd_unlock.py` does it by running the code on the Musashi CPU
+   (which here does not raise trace exceptions, so the handler's effects are done by hand:
+   `mem32[a5] ^= pc_next; d7 = (d7 + pc_next) ^ 0x7ab6c; d0 = 0x7ab6c`); it reaches the loader at
+   `0x7ae1e` with `PROT` (`0x50524f54`) in place, in 3,420 steps. Its output (the decrypted
+   track 0) is not kept in the repository.
+3. **The loader** (`0x7ae1e..`): `load(d0=stream offset, d1=destination, length in the request
+   block)` reads custom tracks (sync `0x448a448a`, checksum, bytes with their nibbles swapped:
+   `libdisk/format/amiga/pinball_dreams.c`). It loads `0x2800` bytes from stream offset
+   `0x30d8` (track 2, byte 20) to `0x100` and jumps there.
+4. **Stage 3** at `0x100` (track 2 on): the loader library (jump table at `0x1000`:
+   `0x1010` load by 4-letter name, `0x101c` pick a disk, `0x1020`/`0x1180` load by offset, `0x102e`
+   ...), then it loads by name `PD00`, `EXTM`, `SMUS`, `SELC`, `HIGH`, `HI00`, `IMUS`, `INTR`,
+   `LOAD`, `PDxx` and runs `jsr $3000`. The name lookup is a table at `0x7fef0` of (name,
+   offset) the library loads itself; where its data lives on the disk was **not** found yet.
+5. **Where the game is**: disk 1 tracks 2..64 and disk 2 tracks 2..138 are all high-entropy data
+   (7.0 to 7.9 bits a byte: **compressed**), disk 1 tracks 65..139 are empty, 64 and 156 have
+   code. So the program and the tables' code are packed, and unpacked by the loader library.
+
+**Next:** either read the library's track reader and unpacker (`0x138c`, `0x11f4`, `0x16ba`,
+`0x16f2`, `0x17a8`, `0x177e` in stage 3) and do the same in Python, or run the whole of stage 3
+on the CPU with a small model of the disk hardware (DSKPT, DSKLEN, DSKSYNC, INTREQR, the drive
+bits on CIA-B/CIA-A, the tracks given back as raw MFM made with the format's own encoder), and
+read the unpacked program from memory. The second is more code but needs no knowledge of the
+packer.
