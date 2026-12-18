@@ -5,7 +5,15 @@ import java.io.*;
 
 public class ExportC extends GhidraScript {
   @Override public void run() throws Exception {
-    String out = getScriptArgs()[0];
+    String[] a = getScriptArgs();
+    String out = a[0];
+    // More arguments: addresses (hex) of code the analysis did not reach (state routines,
+    // trigger handlers): each is disassembled and made a function before the export.
+    for (int i = 1; i < a.length; i++) {
+      ghidra.program.model.address.Address ad = toAddr(Long.parseLong(a[i], 16));
+      disassemble(ad);
+      if (getFunctionAt(ad) == null) createFunction(ad, null);
+    }
     DecompInterface di = new DecompInterface();
     di.openProgram(currentProgram);
     PrintWriter w = new PrintWriter(new FileWriter(out));

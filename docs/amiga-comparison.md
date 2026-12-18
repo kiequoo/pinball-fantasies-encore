@@ -156,3 +156,18 @@ the bonus multiplier (`X2 DOUBLE BONUS X2`), the skill shots and the arcade's pr
 - Next: find the table's per-frame routine and the roll/hit trigger lists (the PC's `runRules`,
   `rollTriggers`, `hitTriggers`); find where the ball count (3, or 5 with the cheat) is set; then
   compare awards and scores for Party Land one at a time, writing each into a table here.
+- 2026-12-18 (later still): **the Amiga's structure, Party Land**. Ghidra addresses; file offset
+  = address - `0x21f000`.
+  - `0x21f3e4` is the main loop: it calls `jmp table[state]` (`0x21f424`, 6 bytes a state) until
+    quit. The state is the byte `0x22789a`: 0..11 used. Routines: 0 `0x2205f2`, 1 `0x21f490`,
+    2 `0x21f57e`, 3 `0x21fe08`, 4 `0x2201ac`, **5 `0x220262` = a game in play**, 6 `0x220722`,
+    7 `0x2204b8`, 8 `0x22014c` (the start), 9 `0x224146` = paused, 10 `0x220254`, 11 `0x220222`.
+    (Exports with `ExportC.java <out> <addr>...` make Ghidra define functions at those
+    addresses; the analysis alone does not find them.)
+  - State 5 sets up a ball (players' pointers at `0x227d68`), runs 50 and then 25 settling frames
+    and then the **frame loop**: `0x2209a8` (frame sync?), `0x22743a`, `0x220c36`, `0x220868`,
+    `0x22425e`, `0x225f86`, `0x226eea`; a flag `0x243027` ends the ball (to state 1), `0x243019`
+    is the ball's frame done. This is the Amiga's `frameCallback` / `runRules` of `table1.txt`.
+  - Keyboard (`0x224634`): Amiga raw keys (space `0x40` plunger/push, down arrow `0x4d`, P `0x19`
+    pause, M `0x37` music, Esc `0x45`); the pause (`0x224146`) stores the state in `0x22789e`.
+  - Sound: `0x224aac`..`0x224b46` is a ProTracker-style driver on the Paula registers.
