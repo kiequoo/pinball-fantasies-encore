@@ -432,9 +432,12 @@ The six planes the ball's physics reads, from the Amiga against the Deluxe PC `T
 (Note: `0x42228` and some other long constants in the code are relocated into **hunk 1**, not
 hunk 0: check the relocation's hunk before reading an address. `re/amiga/hunks.py parse()` gives
 it in `h[0][3]`.) So the table is the same table, pixel for pixel, with the same coordinates.
-The PC Deluxe's `TABLE1.PRG` is a **different release from the one this repo supports**
-(the sha256 differs); the Amiga's maps equal the Deluxe's, which is what was available here. The
-repo's own release has not been compared.
+The comparison above used the Deluxe `TABLE1.PRG`, which is **not** the release this repo
+supports (sha256 differs). **Re-checked against the supported release** (`TABLE1.PRG` sha256
+`3b897533...`, copied from the Odin: `~/.local/share/Encore/Pinball Fantasies/FANTASY/`): all six
+planes are again 100.0000% identical. Its segment values (the Deluxe values are in the table
+above): ground walls `0x3b74`, ground slopes `0x7194`, ramps' walls `0x46b4`, ramps' slopes
+`0x7cd4`, ground marks `0x4114`, ramps' marks `0x7734`. The maps do not depend on the release.
 
 ### What the physics comparison comes to so far (Party Land)
 
