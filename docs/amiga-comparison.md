@@ -499,3 +499,17 @@ gravity values, the 44 probes' offsets, angles and order, the six maps. Differen
   (the step count). When set, set-up also writes `$90ffc1` to `0x12776`, `0x18a` to `0x8748` and
   `0x46` to `0x874a`. Nothing in this file sets it; it is 0 in the file, so it is probably set by
   the loader or another file (`pinfile*.dat`s' startup) for a slower machine. **Not checked.**
+
+### Timers: a search by value finds nothing (Party Land)
+
+Tried: the PC's frame counts (`PartyLandRules.cpp`: demon `0x19a`, Party-T `0x258`, Party-Pr and skill
+shot `0x12c`, tunnel `0x5a0` and `0x2d0`, arcade `0x8c` and `0xb4`) as 68000 immediates, as they
+are and scaled by 50/70, 50/60 and 5/6, within one count. Every hit is unrelated (`0x258` at `0x8870`
+is an idle countdown reset from `0x4b0`; `0x157` is a probe angle). **So the question is open, not
+answered "same"**: the Amiga's rules do not keep these counts as immediates, or keep them in
+data or at other values. This cannot be settled by searching for numbers. Method that will:
+find the Party Land rule routines the trigger records call (the records' pointers, the same
+design as the PC; the award records' tune pointers lead to them), decompile each in `pa.c`,
+and compare with the matching routine in `PartyLandRules.cpp` by hand, starting with the
+shortest (the PARTY letters, the duck, the demon). Expect the unit to follow the Amiga's 50 Hz
+frame; if the counts are equal the real time is 40% longer than the PC's default.
