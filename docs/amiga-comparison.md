@@ -16,6 +16,31 @@ Pinball Dreams does differently, so it can be added as a choice for the player.
     input file"). Run it with `-c disk-analyse/formats -f "Pinball Dreams"` (or `"Pinball Fantasies AGA"`).
   - `amitools` (pip) for `xdftool <adf> unpack <dir>`; `capstone` (pip) has an m68k disassembler.
 
+## How to resume (read this first)
+
+Everything made from the game's files stays out of the repo (see `.gitignore`). The tools do not:
+
+    re/amiga/setup.sh <work dir> <dir holding the 6 IPF files>
+
+rebuilds, in the work directory: `capsimg`, `disk-analyse` (built `caps=y`), the ADFs, the files
+unpacked from the Fantasies disks (`x/pfa1..4`), Ghidra 12.0.1 with BartmanAbyss's Amiga
+extension, and for each Fantasies table a Ghidra import plus its decompiled C (`pa.c` Party
+Land, `pb.c` Speed Devils, `pc.c` Gameshow, `pd.c` Stones 'n' Bones, with `.funcs` lists).
+Also here: `hunks.py` (reads an Amiga hunk file), `m68dis.py` (a plain capstone listing),
+`ExportC.java` (the Ghidra script), `messages_vs_pc.py` (the message comparison below; it wants
+`PCDIR` set to the folder with the PC `TABLE?.PRG`).
+
+**Ghidra addresses**: the loader places the code hunk at `0x21f000`, so a file offset in hunk 0
+is `0x21f000 + offset` (messages at file `0x23422` are Ghidra `0x242422`). Ghidra 12.0.1 only:
+the extension is built for that version.
+
+**Pitfalls met**: `disk-analyse` without `caps=y` says "Failed to probe input file"; a script
+called `dis.py` shadows Python's own `dis` module and breaks `capstone`; Ghidra finds only 383
+functions in Party Land's 303 KB of hunk 0 (14 KB of code, the rest is data among it), so
+unreached code needs `Disassemble` by hand from the tables of pointers.
+
+**Where the work stands** is the last section of this file, "Log". Add to it as you go.
+
 ## What is on the disks
 
 **Pinball Fantasies (Europe) (AGA)**, 4 disks, plain AmigaDOS (FFS):
@@ -111,3 +136,10 @@ Not yet done: the rules themselves. The next piece is to find the table's frame 
 hit/roll trigger lists, as the PC's are (`cs:5989 runRules` in `re/symbols/table1.txt`), and to
 read what each trigger does, starting with the ones the messages point to: the cheat's 5 balls,
 the bonus multiplier (`X2 DOUBLE BONUS X2`), the skill shots and the arcade's prizes.
+
+## Log
+
+- 2026-12-18: tools built (see above). Messages compared: they differ (section above). Ghidra
+  imports `pinfilea.dat` cleanly: 383 functions, `start` at `0x21f000` calls the AmigaDOS
+  start-up at `0x21f014`. Biggest functions: `0x220d3c` (1604 bytes), `0x224d6a`, `0x225034`,
+  `0x2254a6`. Nothing yet named or matched against the PC's routines.
