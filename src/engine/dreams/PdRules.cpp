@@ -328,8 +328,16 @@ void PdRules::frame() {
     }
     if (--wait_ != 0) return;
     // it is over: what is left of the object's turn, and of the frame
-    if (const u16 message = m.w(static_cast<u16>(counting_ + 0x1a))) offerMessage(counting_, message);
+    const u16 object = counting_;
+    if (const u16 message = m.w(static_cast<u16>(object + 0x1a))) offerMessage(object, message);
     counting_ = 0;
+    // The program counts inside the object's own turn and returns with the zero flag set, which
+    // ends a running object (pd:34c8). Left running, it would count the bonus into the score again
+    // on every frame there is: a bonus paid over and over with the ball still in play.
+    if (m.w(0x8f8e) == object) {
+      m.b(0x8fa1, 0);
+      m.w(0x8f8e, 0);
+    }
     finishFrame();
     return;
   }
