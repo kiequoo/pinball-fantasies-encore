@@ -399,8 +399,11 @@ and two in `0x713e`; to check).
   angles are the PC's** (`0x000`, `0x029`, `0x050`, `0x084`, ... `0x7d7`), and **the order they are
   taken in is the PC's `kProbeOrder` exactly** (35, 34, 33, 32, 31, 37, 36, 30, ...; the last to
   touch decides the material).
-- **The Amiga does the probing with the blitter**: it ANDs a ring (at `0x4e8e8`) with the wall
-  plane and keeps the result in five words; `0x1d3c` asks `BZERO` (`btst #5, dmaconr`) whether
+- **Correction (later, see "The ring" below): `0x28a0` is not the probe.** It loops over the
+  0x30-byte flipper records at `0x246e4` and blits their pictures into the map (the PC's
+  `stampFlippers`). The probe is `0x23a8` (copy a window) + `0x1d3c` (test the bits).
+- **The Amiga does the probing with the blitter**: it copies a window of the map (at `0x4e8e8`)
+  with the blitter and keeps the result in five words; `0x1d3c` asks `BZERO` (`btst #5, dmaconr`) whether
   anything touched; `0x220d3c` goes through the bits and sums the angles. The PC tests 44 pixels
   one by one. Same result in principle.
 - **Difference 3 (rare): the point due left, angle `0x400` (probe 22).** The Amiga counts it with
@@ -471,3 +474,28 @@ gravity values, the 44 probes' offsets, angles and order, the six maps. Differen
 4. Whether the Amiga NTSC build runs 60 Hz (240 steps a second).
 5. Then the non-physics part: scores computed in code, timers, sequences, tilt's real-time
    thresholds, the two awards without a PC twin.
+
+
+### The probe's position and the step rate (Party Land), settled as far as the code goes
+
+- **The probe** (`0x23a8` then `0x1d3c`): `0x23a8` copies a 17-row window of the wall plane
+  (and the marks) starting at the ball's x rounded down to 16 and at row `y + lift` (`lift` =
+  `0x125ce`) into `0x4e8e8`, then the blitter shifts it so that pixel `x` is bit 16. Probe `i`
+  tests bit `16 - dx` on row `dy`, where `(dx, dy)` is the PC's `(dx, dy)` + (8, 8). So the Amiga
+  tests map pixel **`(x + dx_pc + 8, y + lift + dy_pc + 8)`**; the PC (`probeBall`) tests
+  **`(x + dx_pc + 7, y + lift + dy_pc + 7)`**. A one-dot difference in both axes **if** the two games
+  give the ball the same coordinates in the same places on the map. Whether that is a physics
+  difference or only a different origin for the ball's coordinates depends on where each game
+  draws the ball (Amiga sprite at `x + 0x81`, `y + 0x4a - scroll`, `0x2824`); that was not
+  settled. Effect on play if real: the whole table's collisions shift by one dot, a constant
+  and tiny difference (the ball is 16 wide). **Low priority.**
+- **Frame pacing**: one game frame per vertical-blank interrupt (level 3, `0x190c`, tests
+  `INTREQR` bit 5 and acknowledges it), with no test for PAL or NTSC anywhere in `pinfilea.dat`
+  (no read of `VPOSR`/`$dff004`). So the Amiga's steps a second follow the machine's frame rate:
+  **PAL 50 Hz = 200 steps a second** (credits: "recalculated 200 times per second"), **NTSC 60 Hz
+  = 240**. Which one the player gets depends on the machine; the Amiga version published for
+  Europe was PAL. For the mode, 200 is the one to use.
+- **`0x874c`** (the byte that makes a frame 3 steps): read at `0x2de` (set-up) and `0x1c36`
+  (the step count). When set, set-up also writes `$90ffc1` to `0x12776`, `0x18a` to `0x8748` and
+  `0x46` to `0x874a`. Nothing in this file sets it; it is 0 in the file, so it is probably set by
+  the loader or another file (`pinfile*.dat`s' startup) for a slower machine. **Not checked.**
