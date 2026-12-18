@@ -209,6 +209,21 @@ BoardGame TableGame::boardGame() const {
     const u16 at = engine_->A(at::score);
     for (u16 i = 0; i < 12; ++i) s.digits[i] = engine_->nativeB(static_cast<u16>(at + i));
   }
+  if (playing_ && g.player >= 1 && g.player <= g.players) {
+    const Bcd& own = g.scores[static_cast<std::size_t>(g.player - 1)];
+    for (std::size_t i = 0; i < bestAtStart_.size(); ++i) {
+      const Bcd& best = bestAtStart_[i].score;
+      if (best > own && (!g.toBeat || best < *g.toBeat)) g.toBeat = best, g.beatRank = static_cast<int>(i) + 1;
+    }
+  }
+  // (each table keeps it at its own place; Dreams' tables, on Party Land's, at Party Land's)
+  switch (engine_->table()) {
+    case 1: g.bonusMultiplier = engine_->nativeB(speed::var::bonusMultiplier); break;
+    case 2: g.bonusMultiplier = engine_->nativeB(show::var::bonusMultiplier); break;
+    case 3: g.bonusMultiplier = engine_->nativeB(stones::var::bonusMultiplier); break;
+    default: g.bonusMultiplier = engine_->nativeB(party::var::bonusMultiplier); break;
+  }
+  g.bonusMultiplier = std::clamp(g.bonusMultiplier, 1, 99);
   return g;
 }
 
