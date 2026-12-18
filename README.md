@@ -197,8 +197,8 @@ on the Atari Jaguar: the D-pad is the left flipper, A the right, X the plunger a
 Steam Input, choose a Gamepad layout.
 
 The controller rumbles for the bumpers and slingshots, the flippers, the plunger and a lost
-ball, and nudges and tilts. RUMBLE, on the last page of options, sets how hard (OFF, LIGHT or
-STRONG) and turns each of those on or off.
+ball, and nudges and tilts. The rumble settings, under MORE OPTIONS then CONTROLS, set how hard (OFF, LIGHT or
+STRONG) and turn each of those on or off.
 
 ## First run on macOS and Windows
 
