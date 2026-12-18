@@ -134,3 +134,45 @@ TEST(dreams_games_score_and_come_to_an_end) {
     CHECK(felt.drain);
   }
 }
+
+// With the Amiga option a Dreams table plays as the Amiga's does: the ball still leaves its lane
+// and goes up the table, and the third press of the nudge key tilts it (its history counts the
+// key's changes, a press and a release each, and 0x1f is five of them).
+TEST(dreams_amiga_mode_plays_and_tilts_on_the_third_nudge) {
+  const char* dreams = std::getenv("ENCORE_DREAMS");
+  const auto prg = file::readAll(test::gameDir() / "TABLE1.PRG");
+  const auto module = file::readAll(test::gameDir() / "TABLE1.MOD");
+  if (!dreams || !prg || !module) return;
+  const DreamsData data = DreamsData::load(dreams, 0);
+  TableGame::Setup setup;
+  setup.dreams = &data;
+  setup.picture = false;
+  setup.options.amiga = true;
+  TableGame game(*prg, *module, 0, setup);
+  const auto run = [&](int frames) {
+    for (int i = 0; i < frames; ++i) game.frame(), game.noSound();
+  };
+  run(120);
+  game.key(Key::F1, true);
+  run(1);
+  game.key(Key::F1, false);
+  run(400);
+  const auto ball = [&]() -> int { return game.engine().W(at::ballY).s(); };
+  game.key(Key::ArrowDown, true);
+  run(60);
+  game.key(Key::ArrowDown, false);
+  int highest = ball();
+  for (int i = 0; i < 200; ++i) run(1), highest = std::min(highest, ball());
+  CHECK(game.failure().empty());
+  CHECK(highest < 250);
+  for (int n = 1; n <= 3; ++n) {
+    CHECK(game.engine().B(at::tilted) != 0xff);  // not before the third
+    game.key(Key::Space, true);
+    run(3);
+    game.key(Key::Space, false);
+    run(3);
+    if (n == 2) CHECK(game.engine().B(at::musicRepeats) == 1);  // a jingle (the warning) is playing after two nudges
+  }
+  std::printf("  tilted: %d\n", game.engine().B(at::tilted));
+  CHECK_EQ(game.engine().B(at::tilted), 0xff);
+}

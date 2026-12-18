@@ -53,7 +53,7 @@ void Engine::physicsSteps() {
   if (CB(at::physicsBusy) == kSet) return;
   CB(at::physicsBusy) = kSet;
   const bool twice = !((B(at::keys) & B(at::inMidFrame)) & keyBits::oneStep);
-  for (int i = 0; i < (twice ? 2 : 1); ++i) {
+  for (int i = 0, n = stepsWanted_ != 0 ? stepsWanted_ : twice ? 2 : 1; i < n; ++i) {
     if (B(at::ballHidden) == kSet) {
       spinDue_ = false;  // (put away, not sent off: it leaves later with the spin it has)
       stepsKept_ = 0;
@@ -112,8 +112,9 @@ bool Engine::probeBall() {
     sum = static_cast<u16>(sum + p.angle);
     ++count;
     // (the point due left, at 0x400, is counted with the quarter below it: cs:8a2f)
-    if (p.angle <= 0x400) ++lowerHalf;
-    quadrants |= p.angle == 0x400 ? ballAngles::q2 : 1 << (p.angle >> 9);
+    // (the Amiga counts it with the quarter above it, as it does any other: no lower half, and a third quarter)
+    if (p.angle <= 0x400 && !(amiga && p.angle == 0x400)) ++lowerHalf;
+    quadrants |= p.angle == 0x400 && !amiga ? ballAngles::q2 : 1 << (p.angle >> 9);
     last = index;
   }
   // Touches either side of "pointing right" would average to pointing left.
@@ -392,7 +393,16 @@ void Engine::stampFlippers() {
 
 /// cs:59aa
 void Engine::afterSteps() {
-  if (W(at::tiltCounter) != 0) --W(at::tiltCounter);
+  if (amiga) {
+    // The Amiga keeps the shakes as a row of bits, halved every 25 of its frames: half a second,
+    // which is every 30 of these.
+    if (++amigaShakeFrames_ >= 30) {
+      amigaShakeFrames_ = 0;
+      W(at::tiltCounter) = static_cast<u16>(W(at::tiltCounter) >> 1);
+    }
+  } else if (W(at::tiltCounter) != 0) {
+    --W(at::tiltCounter);
+  }
   if (!ownPhysics) {
     bumperEvent();
     pickGravity();
@@ -436,8 +446,8 @@ void Engine::pickGravity() {
     if (x < 0 || x >= 320 || y < 0 || y >= 0x240) return;
     const u8 slope = slopes_[ground ? 0 : 1][static_cast<std::size_t>(y * 0x28 + (x >> 3))];
     if (slope >= cs_[static_cast<u16>(F(at::slopeCount) + 2)]) return;
-    W(at::gravityX) = nativeW(static_cast<u16>(koffset(high() ? pullXHighInsn : pullXLowInsn) + slope * slopeRec::size));
-    W(at::gravityY) = nativeW(static_cast<u16>(koffset(high() ? pullYHighInsn : pullYLowInsn) + slope * slopeRec::size));
+    W(at::gravityX) = nativeW(static_cast<u16>(koffset(fullSpeed() ? pullXHighInsn : pullXLowInsn) + slope * slopeRec::size));
+    W(at::gravityY) = nativeW(static_cast<u16>(koffset(fullSpeed() ? pullYHighInsn : pullYLowInsn) + slope * slopeRec::size));
     return;
   }
   for (int i = 0; i < 3; ++i, ++at) {
@@ -451,8 +461,8 @@ void Engine::pickGravity() {
     }
     if (solid != 0) continue;
     if (slope >= cs_[static_cast<u16>(F(at::slopeCount) + 2)]) return;  // more than the table has
-    W(at::gravityX) = nativeW(static_cast<u16>(koffset(high() ? pullXHighInsn : pullXLowInsn) + slope * slopeRec::size));
-    W(at::gravityY) = nativeW(static_cast<u16>(koffset(high() ? pullYHighInsn : pullYLowInsn) + slope * slopeRec::size));
+    W(at::gravityX) = nativeW(static_cast<u16>(koffset(fullSpeed() ? pullXHighInsn : pullXLowInsn) + slope * slopeRec::size));
+    W(at::gravityY) = nativeW(static_cast<u16>(koffset(fullSpeed() ? pullYHighInsn : pullYLowInsn) + slope * slopeRec::size));
     return;
   }
 }
@@ -558,7 +568,7 @@ void Engine::bindPlunger() {
     if (const u8 pull = B(at::plungerPull); pull != 0) {
       if (B(at::ballOnPlunger) != 0) {  // a ball waits on it
         feel_.launch = pull;
-        i16 speed = static_cast<i16>((high() ? -166 : -138) * pull - chance(0x100, W(at::loopCounter) & 0xff));
+        i16 speed = static_cast<i16>((fullSpeed() ? -166 : -138) * pull - chance(0x100, W(at::loopCounter) & 0xff));
         if (angle_ == tableAngle::steeper) speed = static_cast<i16>(speed * 5 / 4);  // this version's steeper table
         if (B(at::loopCounter, 2) != kSet) {  // (that is at::codeChanged)
           W(at::ballVy) = static_cast<u16>(speed);

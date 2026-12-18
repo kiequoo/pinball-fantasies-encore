@@ -49,7 +49,7 @@ They're kept in a `FANTASY` folder here:
 | Linux | `~/.local/share/Encore/Pinball Fantasies/FANTASY` |
 | Windows | `%APPDATA%\Encore\Pinball Fantasies\FANTASY` |
 
-**Portable.** PORTABLE: YES in the options (under MORE OPTIONS) moves all of that, with your
+**Portable.** PORTABLE: YES in the options (under MORE OPTIONS, then SYSTEM) moves all of that, with your
 settings, high scores, recordings and the remastered pictures, into the game's own folder,
 beside the program (beside the app on a Mac), and PORTABLE: NO moves it back. There's only ever
 one copy, so a high score made either way goes with you. A `portable.txt` beside the program is
@@ -81,6 +81,16 @@ get the original pictures.
 smooth modern player: less metallic edge on the samples but still crisp, stereo that's a little
 easier on headphones, and no clicks. AUDIO in the options (or the 0 key) switches back to the
 original sound.
+
+**Amiga physics.** PHYSICS in the options (the seventh line of the first page) plays
+every table as the Amiga version does: the ball moves 200 times a second where here it moves
+240, so it is slower and floatier, and a shake of the table tilts on the third quick shake. It is
+the same tables, rules and sound; only how the ball and the tilt behave change. Pinball Dreams'
+tables follow it too, with their own Amiga numbers: 200 steps a second, slower flippers, a nudge
+that pushes while the key is held, and a tilt on the third nudge. Each game keeps
+the physics it was started with. Games played so are kept and can be played again, but they are
+not sent to the online scores, which are played on the PC's. How the two compare, and what is
+the same, is in [docs/amiga-comparison.md](docs/amiga-comparison.md).
 
 **Four screen sizes,** under Resolution in the options or with R in the pause:
 
@@ -167,8 +177,8 @@ at once, see below). Choose with <kbd>↑</kbd> <kbd>↓</kbd>, change with <kbd
 
 Any controller SDL knows plays the game; plug it in at any time, and a game pauses if the one
 in use goes away. While one is in use, the prompts on screen name its buttons, as PlayStation,
-Nintendo or (for any other) Xbox pads have them; if that guesses wrong, BUTTONS on the second
-page of options sets it.
+Nintendo or (for any other) Xbox pads have them; if that guesses wrong, BUTTONS under MORE OPTIONS,
+then CONTROLS, sets it.
 
 The table below names buttons by where they are on an Xbox pad.
 
@@ -182,13 +192,13 @@ The table below names buttons by where they are on an Xbox pad.
 | Initials | D-pad chooses a letter, A enters it |
 | Any time | R3 remastered or original pictures, L3 (when not paused) CRT look |
 
-PAD on the second page of options changes the layout at the table from SHOULDERS to CLASSIC, as
+PAD under MORE OPTIONS, then CONTROLS, changes the layout at the table from SHOULDERS to CLASSIC, as
 on the Atari Jaguar: the D-pad is the left flipper, A the right, X the plunger and B nudges. With
 Steam Input, choose a Gamepad layout.
 
 The controller rumbles for the bumpers and slingshots, the flippers, the plunger and a lost
-ball, and nudges and tilts. RUMBLE, on the last page of options, sets how hard (OFF, LIGHT or
-STRONG) and turns each of those on or off.
+ball, and nudges and tilts. The rumble settings, under MORE OPTIONS then CONTROLS, set how hard (OFF, LIGHT or
+STRONG) and turn each of those on or off.
 
 ## First run on macOS and Windows
 

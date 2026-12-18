@@ -49,10 +49,19 @@ void Engine::frame() {
 /// The ball's moves at the start of the frame: the two that are due there, and with
 /// `stepsTogether` the ones from part way down the frame as well.
 void Engine::frameSteps() {
+  // The Amiga's 200 moves a second, in frames of 60: three, three and four in turn. (The start
+  // of the frame makes two of them and the rest follow part way down it.)
+  const bool paced = amiga && stepsTogether;
+  if (paced) stepsWanted_ = 2;
   physicsSteps();
   if (!stepsTogether) return;
   B(at::inMidFrame) = kSet;
+  if (paced) {
+    stepsWanted_ = amigaFrame_ == 2 ? 2 : 1;
+    amigaFrame_ = static_cast<u8>((amigaFrame_ + 1) % 3);
+  }
   physicsSteps();
+  stepsWanted_ = 0;
   B(at::inMidFrame) = 0;
 }
 
@@ -491,14 +500,17 @@ void Engine::typeCheat() {
 void Engine::nudgeKey() {
   if (B(at::noTilt) == kSet) return;
   if (B(at::ballUntouched) != kSet && B(at::tilted) != kSet && B(at::ballLost) != kSet && CB(at::nudgeHeld) != kSet) {
-    W(at::tiltCounter) += 0x3c;
+    // (the Amiga's shakes are a row of bits: a shake puts a 1 in at the end; the third of a run
+    // warns and the seventh tilts, where the PC adds up a count that runs down)
+    if (amiga) W(at::tiltCounter) = static_cast<u16>(W(at::tiltCounter) * 2 + 1);
+    else W(at::tiltCounter) += 0x3c;
     CB(at::nudgeHeld) = kSet;
     feel_.nudge = true;
-    if (W(at::tiltCounter) > 0x78) {
+    if (amiga ? W(at::tiltCounter) == 7 : W(at::tiltCounter) > 0x78) {
       B(at::tilted) = kSet;
       feel_.tilt = true;
       todo(at::tableTilt);
-    } else if (W(at::tiltCounter) > 0x3c) {
+    } else if (amiga ? W(at::tiltCounter) == 3 : W(at::tiltCounter) > 0x3c) {
       todo(at::tableTiltWarning);
     }
   }

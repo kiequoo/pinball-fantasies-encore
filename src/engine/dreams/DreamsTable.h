@@ -18,6 +18,9 @@ class DreamsTable : public PartyLand {
   DreamsTable(ByteView prg, const DreamsData& data);
   /// The table's module in the place of Party Land's: what the engine's own calls play in it.
   const ForeignModule& module() const { return module_; }
+  /// Play as the Amiga's Pinball Dreams does: 200 steps a second, four to a frame, and its
+  /// flippers, nudge and tilt (docs/amiga-comparison.md). Set before the game starts.
+  void playAmiga(bool on) { amiga_ = on; }
 
  private:
   void clearBall() override;
@@ -59,7 +62,8 @@ class DreamsTable : public PartyLand {
   std::unique_ptr<dreams::PdPhysics> ball_;
   const DreamsData& data_;
   int owed_ = 0;           ///< sixtieths of a step the ball is behind
-  int steps_done_ = 0;     ///< of the three of a frame of PD.EXE's
+  int steps_done_ = 0;     ///< of the three (the Amiga's four) of a frame
+  bool amiga_ = false;     ///< see playAmiga
   bool held_ = false;      ///< the rules have the ball
   bool releasing_ = false; ///< a locked ball is on its way back, in place of a drained one
   bool unseen_ = false;    ///< a ball served and waiting, not yet shown

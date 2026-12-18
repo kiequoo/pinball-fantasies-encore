@@ -388,14 +388,32 @@ class Front {
   /// to turn to the other, which has this version's options, as the original's has no room for
   /// them. A line of an option is 0x18 letters, its word from the 0x10th; the first is the third
   /// line, after the heading and an empty one, on both pages.
-  std::array<std::vector<u8>, 3> optionsPages_;
+  std::array<std::vector<u8>, 5> optionsPages_;
   int optionsShown_ = 0;           ///< which of them
-  static constexpr int kFirstOptions = 6;  ///< the options on the first page; the rest on the others
-  static constexpr int kPageRows[4] = {0, kFirstOptions, 12, 17};  ///< each page's first option, and the end
+  /// The pages: the first has the original's six and, under them, the physics, with a line to turn
+  /// to MORE OPTIONS, which is a list of groups (each a page of its own: display, controls,
+  /// system); every page but the first ends with a line to go back. An item is an option (its
+  /// number) or, negative, a page to turn to.
+  struct OptionsPage {
+    int count;
+    int items[7];
+    int back;  ///< the page the line after the items turns to
+  };
+  static constexpr int kPhysics = 17;
+  static constexpr OptionsPage kOptionPages[5] = {
+      {7, {0, 1, 2, 3, 4, 5, kPhysics}, 1},   // the original's, and the physics
+      {3, {-2, -3, -4}, 0},                   // MORE OPTIONS: the groups
+      {3, {6, 7, 8}, 1},                      // DISPLAY: artwork, audio, dot matrix
+      {7, {9, 11, 12, 13, 14, 15, 16}, 1},    // CONTROLS: pad, buttons, the rumble's five
+      {1, {10}, 1},                           // SYSTEM: portable
+  };
   static constexpr int kFirstWord = 0x1e;  ///< where the first option's word is in a page of them
   u8* optionWord(int row) {
-    const int page = row < kPageRows[1] ? 0 : row < kPageRows[2] ? 1 : 2, line = row - kPageRows[page];
-    return &optionsPages_[static_cast<std::size_t>(page)][static_cast<std::size_t>(kFirstWord + line * 0x18)];
+    for (std::size_t page = 0; page < 5; ++page)
+      for (int line = 0; line < kOptionPages[page].count; ++line)
+        if (kOptionPages[page].items[line] == row)
+          return &optionsPages_[page][static_cast<std::size_t>(kFirstWord + line * 0x18)];
+    return &optionsPages_[0][static_cast<std::size_t>(kFirstWord)];
   }
   void writeOptionWord(int row);   ///< cs:404a: an option's word into its page's text
   PortableLock portableLock_ = PortableLock::None;

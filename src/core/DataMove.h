@@ -18,7 +18,7 @@ namespace encore {
 /// log. Anything else in the folder is not the game's, and stays where it is.
 inline constexpr std::string_view kMovedItems[] = {
     "PINBALL.CFG", "TABLE1.HI", "TABLE2.HI", "TABLE3.HI", "TABLE4.HI", "fullscreen.txt", "crt.txt",
-    "hd.txt", "sfx.txt", "dotmatrix.txt", "trail.txt", "release-offered.txt", "downloaded.txt",
+    "hd.txt", "sfx.txt", "dotmatrix.txt", "trail.txt", "amiga.txt", "release-offered.txt", "downloaded.txt",
     "online.txt", "art", "replays", "FANTASY", "log.txt", "log-previous.txt"};
 
 /// The items' size in bytes, of those that are there.

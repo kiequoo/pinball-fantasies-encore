@@ -29,7 +29,7 @@ constexpr u8 kFlipperEffect = 3, kNewBallEffect = 5, kLaunchEffect = 7, kCountEf
 /// sound segment 1c0d:4d61).
 constexpr u32 kSoundClock = 3600000;
 /// PD.EXE's steps a second (three a frame, seventy frames), and this engine's frames.
-constexpr int kStepsASecond = 210, kFramesASecond = 60;
+constexpr int kStepsASecond = 210, kAmigaStepsASecond = 200, kFramesASecond = 60;
 /// Where PD.EXE keeps the keys held, a bit each, and what tells of the ball and the flippers.
 constexpr u16 kKeys = 0x9b91, kState = 0x8f5f, kDrained = 0x8f94, kLevel = 0x7c4b;
 constexpr u16 kLeftPicture = 0x9c04, kRightPicture = 0x9c0c;
@@ -288,10 +288,12 @@ void DreamsTable::ballTime() {
   giveKeys();
   W(at::tiltCounter) = 0;  // Dreams counts the nudges itself
   const bool away = B(var::ballHidden) == kSet && !held_;  // put away by the engine
-  for (owed_ += kStepsASecond; owed_ >= kFramesASecond; owed_ -= kFramesASecond) {
+  ball_->amiga = amiga_;
+  const int perFrame = amiga_ ? 4 : 3;  // (the Amiga's 50 frames of four make 200 steps a second)
+  for (owed_ += amiga_ ? kAmigaStepsASecond : kStepsASecond; owed_ >= kFramesASecond; owed_ -= kFramesASecond) {
     // (a countdown on the display stands the whole program still but for itself)
     if (!rules_->busy() && !away) ball_->step();
-    if (++steps_done_ < 3) continue;
+    if (++steps_done_ < perFrame) continue;
     steps_done_ = 0;
     pdFrame();
     playRequests();
@@ -301,6 +303,7 @@ void DreamsTable::ballTime() {
   feel_.bumper |= felt.bumper;
   feel_.sling |= felt.sling;
   feel_.nudge |= felt.nudge;
+  if (felt.warn) jingle(kWarnJingle);
   if (felt.launch) feel_.launch = felt.launch;
 }
 

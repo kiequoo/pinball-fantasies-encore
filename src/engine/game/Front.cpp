@@ -103,6 +103,7 @@ constexpr u16 kBalanced = 0x49e4;
 constexpr u16 kBottom = 0x49ee;  ///< (past the question's words too, which are not shown either)
 constexpr u16 kTop = 0x49f5;
 constexpr u16 kLeft = 0x4a95, kRight = 0x4a9c;  ///< (after all the others)
+constexpr u16 kPc = 0x4aa3, kAmiga = 0x4aac;      ///< and PHYSICS', eight letters, after those
 /// PORTABLE's words, all of eight letters, since a new word is written over the old to its own
 /// length: yes, no, and why it cannot be changed (PortableLock), or that changing it failed.
 constexpr u16 kShoulder = 0x4a3b, kClassic = 0x4a44;  ///< PAD's words, eight letters too
@@ -111,7 +112,7 @@ constexpr u16 kAuto = 0x4a71, kXbox = 0x4a7a, kSony = 0x4a83, kNintendo = 0x4a8c
 constexpr u8 kCursorColour = 0xff;  ///< a colour the menu does not use
 constexpr u16 kYes = 0x49fc, kNo = 0x4a05, kReadOnly = 0x4a0e, kNoSpace = 0x4a17, kNotHere = 0x4a20, kMoveApp = 0x4a29,
               kError = 0x4a32;
-constexpr int kOptions = 17;     ///< the original's six, ARTWORK, AUDIO, DOT MATRIX, PAD, PORTABLE, BUTTONS, and rumble's five
+constexpr int kOptions = 18;     ///< the original's six, ARTWORK, AUDIO, DOT MATRIX, PAD, PORTABLE, BUTTONS, rumble's five, and the physics
 constexpr int kPortable = 10;
 
 /// Places in the card's memory as the menu lays it out: rows of 80 bytes (640 dots).
@@ -219,6 +220,8 @@ Front::Front(ByteView prg, ByteView module, const Config& config, int returningF
   std::memcpy(&ds(kLight), "LIGHT   ", 9);
   std::memcpy(&ds(kStrong), "STRONG  ", 9);
   std::memcpy(&ds(kOn), "ON      ", 9);
+  std::memcpy(&ds(kPc), "PC      ", 9);
+  std::memcpy(&ds(kAmiga), "AMIGA   ", 9);
   std::memcpy(&ds(kAuto), "AUTO    ", 9);
   std::memcpy(&ds(kXbox), "XBOX    ", 9);
   std::memcpy(&ds(kSony), "SONY    ", 9);
@@ -232,24 +235,34 @@ Front::Front(ByteView prg, ByteView module, const Config& config, int returningF
     to.insert(to.end(), text.begin(), text.end());
   };
   std::vector<u8>& firstPage = optionsPages_[0];
-  std::vector<u8>& morePage = optionsPages_[1];
-  copy(firstPage, var::optionsText, var::optionsSave);  // the heading, an empty line, the six options and an empty line
+  // the heading, an empty line and the six options, then the physics under them, an empty line,
+  // the line to turn, and saving: twelve lines, the page's last (an empty one) not drawn
+  copy(firstPage, var::optionsText, var::optionsSave - 1);  // (an empty line is one nought)
+  addLine(firstPage, "  PHYSICS:");
+  firstPage.push_back(0);
   addLine(firstPage, "  MORE OPTIONS");
-  copy(firstPage, var::optionsSave, var::optionsTextEnd);  // saving, and an empty line
-  for (const char c : std::string_view("MORE OPTIONS")) morePage.push_back(static_cast<u8>(c));
-  morePage.insert(morePage.end(), {0, 0});
-  for (const char* label : {"  ARTWORK:", "  AUDIO:", "  DOT MATRIX:", "  PAD:", "  PORTABLE:", "  BUTTONS:"}) addLine(morePage, label);
-  morePage.push_back(0);
-  addLine(morePage, "  RUMBLE");
-  copy(morePage, var::optionsSave, var::optionsTextEnd);
-  std::vector<u8>& rumblePage = optionsPages_[2];
-  for (const char ch : std::string_view("RUMBLE SETUP")) rumblePage.push_back(static_cast<u8>(ch));
-  rumblePage.insert(rumblePage.end(), {0, 0});
-  for (const char* label : {"  STRENGTH:", "  BUMPERS:", "  FLIPPERS:", "  LAUNCH:", "  NUDGE:"}) addLine(rumblePage, label);
-  rumblePage.push_back(0);
-  addLine(rumblePage, "  BACK");
-  copy(rumblePage, var::optionsSave, var::optionsTextEnd);
-  rumblePage.push_back(0);
+  copy(firstPage, var::optionsSave, var::optionsTextEnd);
+  // the others: a heading of twelve letters (the words stand a fixed way along each line), an
+  // empty line, the items, an empty line, the line back, and saving
+  static const char* const kLabels[18] = {"", "", "", "", "", "", "  ARTWORK:", "  AUDIO:", "  DOT MATRIX:", "  PAD:",
+                                          "  PORTABLE:", "  BUTTONS:", "  RUMBLE:", "    BUMPERS:", "    FLIPPERS:", "    LAUNCH:",
+                                          "    NUDGE:", ""};
+  static const char* const kHeadings[5] = {"", "MORE OPTIONS", "  DISPLAY   ", "  CONTROLS  ", "   SYSTEM   "};
+  static const char* const kGroups[5] = {"", "", "  DISPLAY", "  CONTROLS", "  SYSTEM"};
+  for (std::size_t page = 1; page < 5; ++page) {
+    std::vector<u8>& to = optionsPages_[page];
+    for (const char ch : std::string_view(kHeadings[page])) to.push_back(static_cast<u8>(ch));
+    to.insert(to.end(), {0, 0});
+    for (int line = 0; line < kOptionPages[page].count; ++line) {
+      const int item = kOptionPages[page].items[line];
+      addLine(to, item < 0 ? kGroups[-item] : kLabels[item]);
+    }
+    to.push_back(0);
+    addLine(to, "  BACK");
+    copy(to, var::optionsSave, var::optionsTextEnd);
+    // (a page is drawn to its twelfth line, whatever is there: a short one gets empty lines)
+    to.insert(to.end(), static_cast<std::size_t>(std::max(0, 6 - kOptionPages[page].count)) + 1, u8{0});
+  }
 
   // cs:371f: the best scores, written into the two pages that show them
   static constexpr u16 kRows[4] = {var::scoresTable1, var::scoresTable2, var::scoresTable3, var::scoresTable4};
@@ -930,6 +943,7 @@ void Front::optionText(int row, u16& words) {
     case 14: words = options_.rumbleFlippers ? kOn : kStill; break;
     case 15: words = options_.rumbleLaunch ? kOn : kStill; break;
     case 16: words = options_.rumbleNudge ? kOn : kStill; break;
+    case 17: words = options_.amiga ? kAmiga : kPc; break;
     default:
       words = portableError_                              ? kError
               : portableLock_ == PortableLock::ReadOnly     ? kReadOnly
@@ -964,6 +978,7 @@ void Front::changeOption(int row) {
     case 14: options_.rumbleFlippers = !options_.rumbleFlippers; break;
     case 15: options_.rumbleLaunch = !options_.rumbleLaunch; break;
     case 16: options_.rumbleNudge = !options_.rumbleNudge; break;
+    case 17: options_.amiga = !options_.amiga; break;
     default: optionsDone_ = true; break;
   }
   options_.balls = ds(var::balls) ? 5 : 3;
@@ -996,7 +1011,7 @@ Front::Task Front::chooseOptions() {
   optionRow_ = 0;
   for (bool moved = true;;) {
     // the page's options, among all of them, and the rows: theirs, turning, saving
-    const int first = kPageRows[optionsShown_], count = kPageRows[optionsShown_ + 1] - first;
+    const int count = kOptionPages[optionsShown_].count;
     const auto rowY = [&](int row) { return static_cast<u16>((row < count ? row : row + 1) * 0x12 + 0x32); };  // (the empty line before turning)
     if (moved) {  // cs:3f5a: the mark beside the row
       const u16 y = rowY(optionRow_);
@@ -1024,13 +1039,21 @@ Front::Task Front::chooseOptions() {
       optionRow_ = optionRow_ <= 0 ? count + 1 : optionRow_ - 1;
       moved = true;
     } else if (k == scan::space || k == scan::enter) {
-      if (optionRow_ == count) {  // the other page: the mark on its first option, or back on turning
-        co_await turnOptions((optionsShown_ + 1) % 3);
-        optionRow_ = optionsShown_ ? 0 : kFirstOptions;  // (back on the first: the mark on turning)
+      if (optionRow_ == count || (optionRow_ < count && kOptionPages[optionsShown_].items[optionRow_] < 0)) {
+        // a line that turns: to a group, or back (the mark on the group left, or on the line turned from)
+        const int from = optionsShown_;
+        const int to = optionRow_ == count ? kOptionPages[from].back : -kOptionPages[from].items[optionRow_];
+        co_await turnOptions(to);
+        optionRow_ = 0;
+        if (to == 0)
+          optionRow_ = kOptionPages[0].count;  // (on MORE OPTIONS)
+        else if (to == 1)
+          for (int i = 0; i < kOptionPages[1].count; ++i)
+            if (-kOptionPages[1].items[i] == from) optionRow_ = i;
         moved = true;
         continue;
       }
-      const int row = optionRow_ < count ? first + optionRow_ : kOptions;
+      const int row = optionRow_ < count ? kOptionPages[optionsShown_].items[optionRow_] : kOptions;
       changeOption(row);
       if (row < kOptions) {  // cs:4101: the new word into the page's text, and onto the screen
         u16 words = 0;
@@ -1143,7 +1166,7 @@ Front::Task Front::optionsMenu() {
       options_.dotMatrix != saved_.dotMatrix || options_.classicPad != saved_.classicPad || options_.buttonNames != saved_.buttonNames ||
       options_.rumble != saved_.rumble || options_.rumbleBumpers != saved_.rumbleBumpers ||
       options_.rumbleFlippers != saved_.rumbleFlippers || options_.rumbleLaunch != saved_.rumbleLaunch ||
-      options_.rumbleNudge != saved_.rumbleNudge ||
+      options_.rumbleNudge != saved_.rumbleNudge || options_.amiga != saved_.amiga ||
       options_.portable != saved_.portable) {
     saved_ = options_;
     action_.kind = Action::Kind::SaveOptions;

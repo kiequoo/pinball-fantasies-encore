@@ -134,7 +134,10 @@ TableGame::TableGame(ByteView prg, ByteView module, int table, const Setup& setu
   engine_->servesAlike = true;
   engine_->keysFirst = true;
   engine_->stepsTogether = true;
-  engine_->wholeGains = true;
+  // (Pinball Dreams' ball is PD.EXE's own code, so its Amiga mode is DreamsTable's, not the engine's)
+  engine_->wholeGains = !options_.amiga || dreams_;  // (the Amiga's gains wrap as the PC's do)
+  engine_->amiga = options_.amiga && !dreams_;
+  if (setup.dreams) static_cast<DreamsTable&>(*engine_).playAmiga(options_.amiga);
   engine_->amended = true;
   engine_->seedChance(setup.seed);
   if (setup.dreams) {

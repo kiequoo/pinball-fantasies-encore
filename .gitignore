@@ -19,6 +19,7 @@ re/*
 !re/disasm.py
 !re/annot.py
 !re/unexepack.py
+!re/amiga/
 !re/align.py
 !re/gensymbols.py
 !re/show.py

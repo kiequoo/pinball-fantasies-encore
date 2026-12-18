@@ -309,6 +309,11 @@ class Engine : public Program {
   /// the hardest hits, and what is left of them is what it divides by. With this they are
   /// scaled in full, so a soft touch on steel trades as little as the numbers mean it to.
   bool wholeGains = false;
+  /// The Amiga's physics (docs/amiga-comparison.md): the table's full-speed constants at the
+  /// Amiga's 200 moves of the ball a second, which here, in frames of 60 a second, is three
+  /// moves, three and four in turn, and its own way of telling a shake of the table from a push.
+  /// Needs `stepsTogether`, and is set before `start`.
+  bool amiga = false;
   /// This version's amendments to the tables' rules, each said where it is made. Without
   /// this the rules are the original's to the byte.
   bool amended = false;
@@ -555,6 +560,9 @@ class Engine : public Program {
   void effect(u16 record);  ///< plays the four-byte effect record at Party Land's address
 
   bool high() { return B(at::highResolution) == kSet; }
+  /// Whether the table's speeds are the full ones, as at 350 lines, and not the 240-line ones
+  /// (five sixths of them): the Amiga's are the full ones.
+  bool fullSpeed() { return high() || amiga; }
   /// A number below `n` by chance: the generator's next, or `counted`, which is what the
   /// original makes of its count of loops at this place.
   u16 chance(u16 n, u16 counted) {
@@ -573,6 +581,9 @@ class Engine : public Program {
   int angle_ = tableAngle::high;
   std::array<i16, 2> speedLimits_{};  ///< as the start-up left them, while the steeper angle has them greater
   std::array<Step, kSteps> steps_{};
+  u8 amigaFrame_ = 0;      ///< which of the three frames, whose moves are 3, 3 and 4 (amiga)
+  u8 stepsWanted_ = 0;     ///< the moves the next physicsSteps makes, if not its own two (amiga)
+  u8 amigaShakeFrames_ = 0;  ///< frames since the shakes' history was halved (amiga)
   std::size_t stepsKept_ = 0;
   std::optional<std::mt19937_64> generator_;
   std::array<std::vector<u8>, 2> slopes_;  ///< the slope at each stretch of eight dots, playfield and ramps
