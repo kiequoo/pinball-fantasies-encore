@@ -14,7 +14,8 @@
 namespace encore {
 
 enum class PauseItem : u8 {
-  Resume, Angle, Scrolling, Resolution, Music, DotMatrix, Lamps, Trail, Crt, Artwork, Sound, Rumble, GiveUp, Leave,
+  Resume, Angle, Scrolling, Resolution, Music, DotMatrix, Lamps, Trail, Crt, Artwork, Sound, Rumble, RumbleBumpers, RumbleFlippers, RumbleLaunch, RumbleNudge, PadLayout, ButtonNames, Fullscreen,
+  GiveUp, Leave,
 };
 
 /// Everything the menu shows the value of.
@@ -29,6 +30,10 @@ struct PauseValues {
   bool remastered = true;  ///< the redrawn pictures rather than the original's
   bool balanced = true;    ///< this version's mixing rather than the driver's
   RumbleStrength rumble = RumbleStrength::Light;
+  bool rumbleBumpers = true, rumbleFlippers = true, rumbleLaunch = true, rumbleNudge = true;
+  bool classicPad = false;  ///< the pad's buttons as the original's (PadLayout::Classic)
+  u8 buttonNames = 0;       ///< 0 chosen from the pad, 1 Xbox's, 2 Sony's, 3 Nintendo's
+  bool fullscreen = false;
 };
 
 class PauseMenu {
