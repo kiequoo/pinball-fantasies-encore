@@ -631,3 +631,22 @@ Not yet checked against `PdPhysics` line by line; these are the first things rea
 
 So for Dreams the **steps a second and the flippers differ**, which is likely what a player feels.
 Next: read `0x4b4c` against `PdPhysics::step`, the nudge and tilt, then decide the Dreams option.
+
+### Pinball Dreams: what was built (2026-12-18)
+
+The ball's bounce is the **same algorithm** as PD.EXE (the Amiga `0x4b4c` has `0xe4a8`, `0xf63c`,
+`0xfc01`, `0x801`, the same divides), so only these differ, and are in PHYSICS MODE: AMIGA for a Dreams
+table (`DreamsTable::playAmiga`, `PdPhysics::amiga`):
+
+- **Steps:** 4 a frame, 200 a second (`0x43be` calls the step four times).
+- **Flippers** (`0x4e78..`): pressed, speed `-7` a step with a first step to `-65`; released `+5`.
+- **Nudge** (`0x4e32`, a call per step): `0x4aa6`-style key (scancode `0x40`, space) held: push `+600`
+  and the displacement `0x9ce2` up to `0x800`, then push 0; released: push `-200` down to 0. The
+  push is `0x9ce0`, added to the ball's vertical speed in the bounce, as the PC's `0x9bf0`.
+- **Tilt** (`0x757a`, once a frame): the nudge key's **changes** (press and release alike) do
+  `history = history*2+1`; the history is halved every 25 frames; `0xf` plays a warning sound
+  (left out here) and `0x1f` tilts. So two nudges warn and the third press tilts.
+
+Left out: the warning sound, the table-shake picture's size (`0x9ce4`), the other three tables'
+checks (that they share Ignition's code is likely, as the Fantasies four did, but is unchecked), and
+timers and scoring. Test: `dreams_amiga_mode_plays_and_tilts_on_the_third_nudge` (needs `ENCORE_DREAMS`).

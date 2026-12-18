@@ -639,6 +639,7 @@ void PdPhysics::bounce(u8 code) {
 
 void PdPhysics::flipper(u16 at_, bool pressed) {
   u8 c;
+  u16 speed;
   if (pressed) {
     if (!b(kLeft + kDrawn) && !b(kRight + kDrawn)) {
       b(0x8769, 3);  // the flipper's sound
@@ -649,7 +650,14 @@ void PdPhysics::flipper(u16 at_, bool pressed) {
   } else {
     c = static_cast<u8>(b(at_) + 6);
   }
-  const u16 speed = static_cast<u16>(static_cast<i16>(static_cast<i8>(c)));
+  if (amiga) {  // 7 more a step with a first kick of 65 up, and 5 back (Amiga code at 0x4e78..)
+    i16 v = static_cast<i16>(w(at_));
+    v = pressed ? static_cast<i16>(v - 7) : static_cast<i16>(v + 5);
+    if (pressed && v > -65) v = -65;
+    speed = static_cast<u16>(v);
+  } else {
+    speed = static_cast<u16>(static_cast<i16>(static_cast<i8>(c)));
+  }
   w(at_, speed);
   const u16 angle = static_cast<u16>(at_ + kAngle);
   w(angle, static_cast<u16>(w(angle) - speed));
@@ -687,6 +695,17 @@ void PdPhysics::flippersAndGravity() {
   flipper(kLeft, !off && (b(kKeys + 5) & 0x04));
   flipper(kRight, !off && (b(kKeys + 6) & 0x40));
   flipperPictures();
+  if (amiga) {  // the nudge as a push while the key is down (0x4e32): 600 a step to 0x800, back 200
+    const bool held = (b(kKeys + 7) & 0x02) != 0;
+    i16 push = held ? 600 : -200;
+    i32 shove = static_cast<i32>(amigaShove_) + push;
+    if (held ? shove >= 0x800 : shove < 0) {
+      push = 0;
+      shove = held ? 0x800 : 0;
+    }
+    amigaShove_ = static_cast<u16>(shove);
+    w(kNudgePush, static_cast<u16>(push));
+  }
   w(kVx, static_cast<u16>(w(kVx) + w(kGravityX)));
   w(kVy, static_cast<u16>(w(kVy) + w(kGravity)));
   u16 push = w(kTablePush);  // the table settles
@@ -728,6 +747,19 @@ void PdPhysics::picture() {
 }
 
 void PdPhysics::nudge() {
+  if (amiga) {  // the Amiga counts every change of the key, a press and a release alike (0x757a)
+    const bool key = (b(kKeys + 7) & 0x02) != 0;
+    if (key != amigaKey_) {
+      amigaKey_ = key;
+      amigaShakes_ = static_cast<u16>((amigaShakes_ << 1) | 1);
+      if (amigaShakes_ == 0x1f) w(0x8f5f, 9);  // tilt (a warning at 0xf has a sound only)
+    }
+    if (--amigaWait_ == 0) {
+      amigaWait_ = 25;
+      amigaShakes_ >>= 1;
+    }
+    return;
+  }
   const u8 count = static_cast<u8>(b(0x9bfc) - 1);
   b(0x9bfc, count);
   if (count & 0x80) {  // every so often, the nudges are counted up

@@ -85,7 +85,9 @@ original sound.
 **Amiga physics.** PHYSICS MODE in the options (MORE OPTIONS, then RUMBLE, then PHYSICS) plays
 every table as the Amiga version does: the ball moves 200 times a second where here it moves
 240, so it is slower and floatier, and a shake of the table tilts on the third quick shake. It is
-the same tables, rules and sound; only how the ball and the tilt behave change. Each game keeps
+the same tables, rules and sound; only how the ball and the tilt behave change. Pinball Dreams'
+tables follow it too, with their own Amiga numbers: 200 steps a second, slower flippers, a nudge
+that pushes while the key is held, and a tilt on the third nudge. Each game keeps
 the physics it was started with. Games played so are kept and can be played again, but they are
 not sent to the online scores, which are played on the PC's. How the two compare, and what is
 the same, is in [docs/amiga-comparison.md](docs/amiga-comparison.md).

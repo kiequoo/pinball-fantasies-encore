@@ -110,9 +110,6 @@ bool same(const HighScores& a, const HighScores& b) {
 
 TableGame::TableGame(ByteView prg, ByteView module, int table, const Setup& setup)
     : options_(setup.options), dreams_(setup.dreams != nullptr), music_(48000) {
-  // (Pinball Dreams' tables move the ball by the program's own physics, which this does not change:
-  // they are not Amiga games, whatever the option says)
-  if (dreams_) options_.amiga = false;
   if (setup.dreams)
     engine_ = std::make_unique<DreamsTable>(prg, *setup.dreams);
   else
@@ -137,8 +134,10 @@ TableGame::TableGame(ByteView prg, ByteView module, int table, const Setup& setu
   engine_->servesAlike = true;
   engine_->keysFirst = true;
   engine_->stepsTogether = true;
-  engine_->wholeGains = !options_.amiga;  // (the Amiga's gains wrap as the PC's do)
-  engine_->amiga = options_.amiga;
+  // (Pinball Dreams' ball is PD.EXE's own code, so its Amiga mode is DreamsTable's, not the engine's)
+  engine_->wholeGains = !options_.amiga || dreams_;  // (the Amiga's gains wrap as the PC's do)
+  engine_->amiga = options_.amiga && !dreams_;
+  if (setup.dreams) static_cast<DreamsTable&>(*engine_).playAmiga(options_.amiga);
   engine_->amended = true;
   engine_->seedChance(setup.seed);
   if (setup.dreams) {

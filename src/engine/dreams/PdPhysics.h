@@ -19,6 +19,11 @@ class PdPhysics {
 
   explicit PdPhysics(PdMemory& memory) : m(memory) {}
 
+  /// Play as the Amiga's Pinball Dreams does (re/amiga, docs/amiga-comparison.md): the flippers'
+  /// speeds, a nudge that pushes while the key is held, and a tilt counted from the key's changes.
+  /// The ball's own code is the same. Not PD.EXE's, so the referee does not check it.
+  bool amiga = false;
+
   /// The map segment: what PD.EXE holds there, then TBLDETLO at kLowerMap and, where the table
   /// has ramps, TBLDETHI at kUpperMap.
   void load(ByteView segment, ByteView lower, ByteView upper);
@@ -60,6 +65,11 @@ class PdPhysics {
   void b(u16 at, u8 v) { m.b(at, v); }
   void w(u16 at, u16 v) { m.w(at, v); }
   u8 map(u16 at) const { return maps_[at]; }
+
+  u16 amigaShove_ = 0;     ///< the table's displacement while a nudge is held (0 to 0x800)
+  u16 amigaShakes_ = 0;    ///< the key's changes, a bit each, halved every 25 frames
+  u16 amigaWait_ = 25;     ///< frames to the next halving
+  bool amigaKey_ = false;  ///< the nudge key as the last frame saw it
 
   u8 stepSize();                                      // pd:222c
   void sweep(u16 flipper, Pos& p);                    // pd:1e15
