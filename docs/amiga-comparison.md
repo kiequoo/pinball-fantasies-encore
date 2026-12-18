@@ -255,3 +255,38 @@ per-player light masks, a display-script queue by priority). What can differ is 
 numbers and the table's own routines, which are what to compare next: start from the trigger
 chains' data (`0x228f04`, `0x2291c8`, `0x229092`, `0x228e90` in Ghidra; lists of pointers to
 trigger records) and match them to the PC's lights (`party::lights`) and awards.
+
+## Party Land: awards compared (scores and bonuses)
+
+**Method (reuse it for the other tables).** An award on both games is a record of a tune, a
+score and a bonus. PC (`Engine::award`, 28 bytes): tune word, score 12 digit-bytes, bonus 12
+digit-bytes, script word; the PC's list is `party::awards` in `PartyLand.h`, in the data
+segment (file offset = `0xdd7d` + address in `TABLE1.PRG`; look the base up for each table by
+searching the file for `points::k7510`'s digits). Amiga: the tune's **pointer** (4 bytes, a
+file offset into hunk 0), 2 zero bytes, the score as **6 packed-BCD bytes**, 2 zero bytes, the
+bonus as 6 packed-BCD bytes, then pointers to the display script and to the light. Most are in
+a table of 50-byte records from `0xa772` to `0xb1a0`, in the **same order as the PC's list**;
+the older-style ones are among the table's text at `0x237be`..`0x24100`. `re/amiga/awards_scan.py
+<file>` lists all 58 of them; `pc_awards` (the PC side) is made by reading `party::awards` out of
+the PC file as above (see the Log for the one-off script).
+
+**Result: every PC award's score and bonus is on the Amiga, with the same order and the same
+values**, for: the five PARTY letters (250,000 + 25,000), tunnel 1M/3M/5M (+25,000/250,000/
+500,000), demon 250k (+10,030) and 5M (+10,000), snack nope (50,000 + 40), the three orbits
+(250k/500k/750k, +10,000), arcade 5M/1M/500k (+25,000), the three snacks (250k+25k, 500k+50k,
+1M+100k), the four multi-bonus orbit awards and the two extra balls (10,000 + 5,000), cyclone
+(100,000 + 25,000) and cyclone x5 (2,500,000 + 500,000), the duck (7,510 + 750), the top lanes
+(20,070 + 1,000), the outlane (50,030), the inlane roll (10,040 + 1,000), the secret
+(50,000 + 20,000), the Mad lights and the skyride (100k/250k/500k, bonuses a tenth).
+
+**Not matched, to look at** (a difference, or only how the Amiga keeps it):
+1. `arcadeSideExtraBall`, PC 100,000 + 5,000: no such pair on the Amiga.
+2. An Amiga record **1,000,000 + 10,000** at `0xb022` (tune `0x24868`, the tunnel 1M's) with no PC counterpart.
+3. An Amiga record **15,530 + 500** at `0x23cce` (tune `0x247ba`), and the Amiga's bumper-type
+   scores generally: the PC has no 15,530 (it has 10,040 for the inlane roll, which the Amiga
+   also has).
+4. Not awards on the Amiga, but plain timers' end bonuses: `happyHourEnd` (bonus 1,000,000)
+   and `megaLaughEnd` (5,000,000) are there at `0x9f28`/`0x9fe6` (record with score 0, as the PC).
+
+Scores that the PC computes (the jackpot, the bonus count, the arcade's random prize) are not in
+these tables and are the next thing to read: see the checklist below.
