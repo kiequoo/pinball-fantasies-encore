@@ -34,3 +34,14 @@ a code hunk of about 290 KB: one per table. Not packed.
 and data in custom tracks (`Pinball Dreams` track type, `libdisk/format/amiga/pinball_dreams.c`),
 disk 2 is mostly filler. Harder to take apart than Fantasies; its code has to be found on the
 raw tracks.
+
+## Prior work (searched 2026-12-18)
+
+- No published disassembly or source of Amiga Pinball Dreams or Fantasies turned up.
+- Tools others use for Amiga code: Ghidra with `ghidra_amiga_ldr` (BartmanAbyss's fork is newer),
+  IRA, Peasauce, resrc4, `amitools`. See https://tetracorp.github.io/guide/reverse-engineering-amiga.html
+  and https://tetracorp.github.io/guide/intro-amiga-ghidra.html. Notes on the Amiga game's
+  oddities: https://tcrf.net/Pinball_Dreams_(Amiga).
+- libretro PUAE (https://docs.libretro.com/library/puae/) is the emulator core to use if a
+  running trace is wanted, in the way `tools/oracle` is used for DOS. `puae_libretro.so` is not
+  installed here yet.
