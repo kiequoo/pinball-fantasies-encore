@@ -648,5 +648,5 @@ table (`DreamsTable::playAmiga`, `PdPhysics::amiga`):
   (left out here) and `0x1f` tilts. So two nudges warn and the third press tilts.
 
 Left out: the warning sound, the table-shake picture's size (`0x9ce4`), the other three tables'
-checks (that they share Ignition's code is likely, as the Fantasies four did, but is unchecked), and
+checks (a byte search finds the flipper, nudge, tilt-`0x1f` and 25-frame halving code in all four tables; the warning compare `0xf` is found only in Ignition, which affects the warning sound alone; the ball step itself is not compared in B to D), and
 timers and scoring. Test: `dreams_amiga_mode_plays_and_tilts_on_the_third_nudge` (needs `ENCORE_DREAMS`).
