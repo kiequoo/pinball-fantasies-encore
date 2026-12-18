@@ -408,7 +408,7 @@ void App::loadHdPictures() {
 
 /// The flippers drawn at any angle: a picture of each on its own, if there is one, and
 /// otherwise the flipper cut out of the original artwork.
-void App::loadFlipperPictures(int table) {
+void App::loadFlipperPictures(int table, int dreams) {
   renderer_.clearSpritePictures();
   const auto cutOut = table_->flipperPictures();
   const auto sides = table_->flipperIsLeft();
@@ -417,7 +417,8 @@ void App::loadFlipperPictures(int table) {
   // One picture of a bat for every flipper of every table (TableScreen::sharedFlipper), when there
   // is one; otherwise each flipper's own, or the one cut out of the original artwork.
   std::string why;
-  if (const auto picture = readPicture(hdPicturePath("flipper.png"), why)) {
+  // (a Pinball Dreams table has pictures of its own or none: the bat shared by the four tables is not its own)
+  if (const auto picture = dreams >= 0 ? std::nullopt : readPicture(hdPicturePath("flipper.png"), why)) {
     renderer_.setSpritePicture(0, picture->width, picture->height, picture->pixels.data());
     ownFlipperPictures_ = static_cast<u8>((1u << cutOut.size()) - 1);
     sharedFlipper_ = true;
@@ -430,7 +431,7 @@ void App::loadFlipperPictures(int table) {
   for (std::size_t f = 0; f < cutOut.size() && !sharedFlipper_; ++f) {
     const bool left = sides[f];
     const int nth = ++seen[left ? 0 : 1];
-    const std::string name = "flipper" + std::to_string(table + 1) + (left ? "_left" : "_right") +
+    const std::string name = (dreams >= 0 ? "dream_flipper" + std::to_string(dreams + 1) : "flipper" + std::to_string(table + 1)) + (left ? "_left" : "_right") +
                              (nth > 1 ? std::to_string(nth) : "") + ".png";
     const auto picture = readPicture(hdPicturePath(name), why);
     if (!why.empty()) log::error("flipper picture: " + why + "; the original's instead");
@@ -449,7 +450,7 @@ void App::loadFlipperPictures(int table) {
   // pure red is clear plastic, which shows it greyed.
   renderer_.clearCoverPictures();
   for (int layer = 0; layer < 2; ++layer) {
-    const auto path = hdPicturePath("hides_ball" + std::to_string(table + 1) + (layer ? "_ramps" : "_playfield") + ".png");
+    const auto path = hdPicturePath((dreams >= 0 ? "dream_hides_ball" + std::to_string(dreams + 1) : "hides_ball" + std::to_string(table + 1)) + (layer ? "_ramps" : "_playfield") + ".png");
     const auto cover = readPicture(path, why);
     if (!cover) {
       if (!why.empty()) log::error("what hides the ball: " + why);
@@ -460,7 +461,9 @@ void App::loadFlipperPictures(int table) {
   }
 
   // The ball: its own picture if there is one, and otherwise the original's, saying why.
-  const auto ball = readPicture(hdPicturePath("ball.png"), why);
+  auto ball = dreams >= 0 ? readPicture(hdPicturePath("dream_ball.png"), why) : std::nullopt;
+  if (!ball && dreams >= 0) why.clear();
+  if (!ball && dreams < 0) ball = readPicture(hdPicturePath("ball.png"), why);
   if (ball) {
     renderer_.setSpritePicture(HdSprite::kBall, ball->width, ball->height, ball->pixels.data());
     log::info("ball picture: " + std::to_string(ball->width) + "x" + std::to_string(ball->height));
@@ -619,7 +622,8 @@ void App::openTable(int index, const encore::Recording* recording) {
     setup.seed = static_cast<u64>(std::chrono::steady_clock::now().time_since_epoch().count());
   }
   if (theirs) setup.dreams = &dreams_.at(static_cast<std::size_t>(index - encore::Front::kIgnition));
-  holdHd(theirs);
+  // (Pinball Dreams' table has the redrawn pictures only when it has a picture of its own)
+  holdHd(theirs && !renderer_.hasHdPicture(static_cast<HdPicture>(static_cast<int>(HdPicture::DreamPlayfield1Off) + index - encore::Front::kIgnition)));
   table_ = std::make_unique<encore::TableGame>(tablePrg_, tableMod_, program, setup);
   showLooks();
   if (recording) table_->playBack(recording);
@@ -630,7 +634,7 @@ void App::openTable(int index, const encore::Recording* recording) {
   replayFrame_ = 0;
   resizeTableFrame();
   audio_.setSource([t = table_.get()](float* out, int frames) { t->sound(out, frames); });
-  loadFlipperPictures(program);
+  loadFlipperPictures(program, theirs ? index - encore::Front::kIgnition : -1);
   log::info(theirs ? std::string("opened a Pinball Dreams table") : "opened table " + std::to_string(index + 1));
 }
 
@@ -833,7 +837,7 @@ void App::handleKey(const SDL_Event& e) {
     return;
   }
   if (e.type == SDL_EVENT_KEY_DOWN && e.key.key == SDLK_F10) {
-    if (renderer_.hasHdPictures() && !(table_ && onDreams())) setHd(!renderer_.hdEnabled());
+    if (table_ ? hdForTable() : renderer_.hasHdPictures()) setHd(!renderer_.hdEnabled());
     return;
   }
   // and the sound's, beside them: 0, which nothing in the game uses
@@ -956,8 +960,15 @@ void App::applyPad(const PadMap::Outputs& outputs) {
   }
 }
 
+/// The table open has redrawn pictures to show: the four tables' own, and a Dreams table's when it has one.
+bool App::hdForTable() const {
+  if (!renderer_.hasHdPictures()) return false;
+  if (!onDreams()) return true;
+  return renderer_.hasHdPicture(static_cast<HdPicture>(static_cast<int>(HdPicture::DreamPlayfield1Off) + tableIndex_ - encore::Front::kIgnition));
+}
+
 void App::openPauseMenu() {
-  pauseMenu_.emplace(renderer_.hasHdPictures() && !onDreams(), !onDreams());
+  pauseMenu_.emplace(hdForTable(), !onDreams());
   if (table_) table_->menuShown = true;
 }
 

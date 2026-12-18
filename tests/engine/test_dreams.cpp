@@ -203,3 +203,32 @@ TEST(dreams_bonus_counted_into_the_score_is_paid_once) {
   }
   CHECK_EQ(counts, 1);
 }
+
+// A table's lamps, for its redrawn pictures: a lamp is a colour from 40h and each has an unlit and
+// a lit value, the lit ones from PD.EXE. Nightmare has 62, the dots they cover are the picture's
+// own, and every lit colour is a colour (not left empty) that differs from the unlit.
+TEST(dreams_lamps_are_the_pictures_colours_from_40h_with_a_lit_value_each) {
+  const char* dreams = std::getenv("ENCORE_DREAMS");
+  if (!dreams) return;
+  const int lamps[4] = {61, 46, 51, 62};
+  for (int table = 0; table < 4; ++table) {
+    const DreamsData data = DreamsData::load(dreams, table);
+    const TableScreen::DreamsLamps& l = data.lamps();
+    CHECK_EQ(l.table, table);
+    CHECK_EQ(static_cast<int>(l.unlit.size()), lamps[table] * 3);
+    CHECK_EQ(static_cast<int>(l.lit.size()), lamps[table] * 3);
+    CHECK_EQ(l.areas.size(), data.picture().size());
+    int differ = 0;
+    for (int i = 0; i < lamps[table]; ++i)
+      for (int part = 0; part < 3; ++part)
+        if (l.lit[static_cast<std::size_t>(i * 3 + part)] != l.unlit[static_cast<std::size_t>(i * 3 + part)]) {
+          ++differ;
+          break;
+        }
+    // (nearly every lamp lights to a colour of its own)
+    CHECK(differ > lamps[table] * 3 / 4);
+    // no dot is a lamp that does not exist, and the lamps do not all vanish
+    const int top = *std::max_element(l.areas.begin(), l.areas.end());
+    CHECK(top >= 1 && top <= lamps[table]);
+  }
+}
