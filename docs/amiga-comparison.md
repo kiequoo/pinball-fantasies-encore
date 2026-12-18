@@ -210,3 +210,17 @@ with the cheat, the same as the PC engine (`B(at::balls) = 5` / `3`). The PC tex
   shake count for up to about 60 frames. Which is stricter depends on the frame rates (the
   Amiga's frame wait is on its vertical blank, `0x2209a8`, so 50 Hz on PAL; the PC game's rate is
   in `docs/engine-physics.md`). To settle by playing a recording: no emulator yet.
+
+### Correction to the map above (checked later the same day)
+
+**State 1 (`0x21f490`, file `0x490`) is the frame of a ball in play**, not state 5: it is a
+straight list of calls, once a frame (file offsets; add `0x21f000` for Ghidra): `0x19a8` (wait for
+the frame), `0x843a`, `0x1c36`, `0x4808`, `0x4518`, `0x5900`, `0x595a`, `0x59de`, `0x6d9e`,
+`0x7e40`, `0x5a9a`, `0x713e` (then, while no ball is held, `0x6f86` and the same four again, i.e.
+a second ball step), `0x3f0e`, `0x48b6`, `0x7eea`, `0x81e8`, `0x811e`, `0x823a`, `0x818e`,
+`0x803e`, `0x8406`, **`0x57e2` (shakes and tilt)**, `0x585a`, `0x441a`, `0x7e7c`, `0x0b88`. A4 is
+`0x125dc` (the table's variables). Which of these is the ball's physics, the triggers and the
+display is the next thing to find, by their calls: the PC's order is in `table1.txt`
+(`frameCallback`, `physicsSteps`, `afterSteps`, `runRules`). State 5 (`0x220262`) is the start of
+a ball: it sets the player's records up and runs 50 + 25 settling frames, then a loop of its own.
+So the tilt routine `0x57e2` does run every frame of play: the tilt finding above stands.
