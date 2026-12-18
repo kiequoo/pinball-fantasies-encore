@@ -51,6 +51,7 @@ class PdPhysics {
   /// ball on it (how far it was drawn back, 1 to 32).
   struct Felt {
     bool bumper = false, sling = false, nudge = false;
+    bool warn = false;  ///< the Amiga's tilt warning (its sound only)
     u8 launch = 0;
   } felt;
 

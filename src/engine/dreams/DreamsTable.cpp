@@ -303,6 +303,7 @@ void DreamsTable::ballTime() {
   feel_.bumper |= felt.bumper;
   feel_.sling |= felt.sling;
   feel_.nudge |= felt.nudge;
+  if (felt.warn) jingle(kWarnJingle);
   if (felt.launch) feel_.launch = felt.launch;
 }
 

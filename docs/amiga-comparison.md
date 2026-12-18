@@ -645,8 +645,8 @@ table (`DreamsTable::playAmiga`, `PdPhysics::amiga`):
   push is `0x9ce0`, added to the ball's vertical speed in the bounce, as the PC's `0x9bf0`.
 - **Tilt** (`0x757a`, once a frame): the nudge key's **changes** (press and release alike) do
   `history = history*2+1`; the history is halved every 25 frames; `0xf` plays a warning sound
-  (left out here) and `0x1f` tilts. So two nudges warn and the third press tilts.
+  (PD's warn jingle here) and `0x1f` tilts. So two nudges warn and the third press tilts.
 
-Left out: the warning sound, the table-shake picture's size (`0x9ce4`), the other three tables'
+Warning sound: at history `0xf` the Amiga asks for a list of effects (`0xcd20`: effects `0x36`, `1`, `2`, ... a chord, no text). Here it plays PD's "warn" jingle (number 9, the one the engine's own tilt warning, place 49, already maps to), not the Amiga's exact mix, and shows no message. Left out: the table-shake picture's size (`0x9ce4`), the other three tables'
 checks (a byte search finds the flipper, nudge, tilt-`0x1f` and 25-frame halving code in all four tables; the warning compare `0xf` is found only in Ignition, which affects the warning sound alone; the ball step itself is not compared in B to D), and
 timers and scoring. Test: `dreams_amiga_mode_plays_and_tilts_on_the_third_nudge` (needs `ENCORE_DREAMS`).

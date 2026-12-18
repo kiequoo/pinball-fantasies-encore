@@ -171,6 +171,7 @@ TEST(dreams_amiga_mode_plays_and_tilts_on_the_third_nudge) {
     run(3);
     game.key(Key::Space, false);
     run(3);
+    if (n == 2) CHECK(game.engine().B(at::musicRepeats) == 1);  // a jingle (the warning) is playing after two nudges
   }
   std::printf("  tilted: %d\n", game.engine().B(at::tilted));
   CHECK_EQ(game.engine().B(at::tilted), 0xff);

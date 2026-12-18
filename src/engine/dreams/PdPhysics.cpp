@@ -752,7 +752,8 @@ void PdPhysics::nudge() {
     if (key != amigaKey_) {
       amigaKey_ = key;
       amigaShakes_ = static_cast<u16>((amigaShakes_ << 1) | 1);
-      if (amigaShakes_ == 0x1f) w(0x8f5f, 9);  // tilt (a warning at 0xf has a sound only)
+      if (amigaShakes_ == 0xf) felt.warn = true;       // a warning: a sound only
+      if (amigaShakes_ == 0x1f) w(0x8f5f, 9);           // tilt
     }
     if (--amigaWait_ == 0) {
       amigaWait_ = 25;
