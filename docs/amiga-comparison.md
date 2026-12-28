@@ -50,6 +50,21 @@ found nothing, which says only that no plain IFF picture is stored under that ta
 may be in the `pinfile?.dat` hunks in another form, or drawn by code. Looking at the screen
 itself needs an emulator (not set up here: it needs a Kickstart ROM).
 
+**What the menu looks like on the original A500 release** (seen in RetroArch with the PUAE core,
+`Pinball Fantasies (Europe)`, four `.ipf` disks): the side panel holds only the Digital Illusions
+logo in a framed box at the top, a dithered strip, the rotated "Pinball Fantasies" title in the
+middle, and the 21st Century Entertainment logo in a framed box at the bottom. There is no
+Frontline Design logo. The spacing is not even either: the two boxes sit at the top and bottom
+edges and the title floats between them (roughly 90 px above it and 120 px below, of 1,350). The
+AGA and USA releases boot to a text loader instead (press 1 to 4), so only the A500 one shows the
+graphical menu.
+
+**Loading `.ipf` disks in RetroArch:** PUAE reads IPF only if the `capsimg` library is in the
+system (BIOS) folder as `capsimg.so`; without it the game stays on Kickstart's "insert disk" hand.
+The `libcapsimage.so.5.1` built for `disk-analyse` (see `re/amiga/setup.sh`) works when copied
+there under that name. Also unbind RetroArch's keyboard-to-pad keys (see the game-copy-protection
+note above) or letters will not type.
+
 ## What is on the disks
 
 **Pinball Fantasies (Europe) (AGA)**, 4 disks, plain AmigaDOS (FFS):
