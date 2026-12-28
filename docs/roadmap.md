@@ -1,0 +1,217 @@
+# Roadmap
+
+What is planned, and what is done. Tick a box (`[x]`) in the same change that finishes the item,
+and move anything learned that outlasts the work into the doc it belongs to (`dreams.md`,
+`building.md`, ...). It began as a TickTick list; the "Why" and "Done when" lines are the
+elaboration, and the details of how are a first guess to be corrected by whoever does the work.
+
+Order below is rough priority: small fixes that make the game feel finished first, then
+the larger features, then the build and release work.
+
+## To do
+
+### Small fixes and polish
+
+- [ ] **Can't quit the game without starting a table**
+  - *Why:* Esc in the menu quits, but there is a state (a table opened and not yet started, the
+    reported case) with no way out except closing the window. Players on a controller or a
+    handheld have no window to close. Reproduce it first and find the other states like it.
+  - *Plan:* list every screen and state the game can be in, and check each has a way out with the
+    keyboard and with a pad (the pad already quits by holding Back in the menu, `quitHeld_` in
+    `App.cpp`). Make Esc / Back on a table that has not been started go back to the menu, and from
+    the menu leave the game, with the same Y to confirm the table uses.
+  - *Done when:* from every screen, with no game started, the game can be left using only the
+    keyboard, and only a pad, without killing it.
+
+- [ ] **Show the high score table**
+  - *Why:* the menu has pages of best scores (`Front`'s `Showing::Scores`), but they are only
+    reached from the banners with the arrow keys, and it is not clear Pinball Dreams' tables show
+    theirs the same way (check). They are easy to miss.
+  - *Plan:* give the scores a visible place: an entry in the menu and in the pause menu, reachable
+    with a pad. Show all eight tables (four Fantasies, four Dreams), and after a game that makes
+    the list, show the table with the new entry marked.
+  - *Done when:* a new player can find their scores within a few seconds, from keyboard or pad,
+    for every table of both games.
+
+- [ ] **Keep more than 5 high scores**
+  - *Why:* each table keeps five, in the DOS game's own format (`TABLEn.HI`, `Config.h`).
+  - *Plan:* the original file format has room for five, so more can't go in it unchanged. Keep the
+    DOS files as they are, for compatibility and for the portable folder, and add a longer list
+    beside them (for instance 20 or 50 per table, with name, score and date), which the screen
+    shows by scrolling. Read the old files into it on first run. The menu pages stay at five; the
+    full list is the new screen above.
+  - *Open question:* whether the scores of the Amiga-physics games are kept apart from the
+    others (they are different games, and comparing them is unfair).
+  - *Done when:* the sixth best score of a table is still there after restarting, and an old
+    `TABLEn.HI` is carried over without losing a score.
+
+- [ ] **Use the gyro for tilt and nudge**
+  - *Why:* on a handheld or a controller with motion sensors (Steam Deck, Switch Pro, DualSense,
+    Odin) shaking the device is the natural nudge.
+  - *Plan:* SDL 3 exposes controller motion through `SDL_SENSOR_GYRO` and `SDL_SENSOR_ACCEL`
+    (`SDL_SetGamepadSensorEnabled`, then `SDL_EVENT_GAMEPAD_SENSOR_UPDATE`), so no new library is
+    needed. Turn a sharp acceleration into the same nudge Space gives, left, right or up, with a
+    threshold and a strength in the options, off by default. It must feed the existing tilt rules
+    (the third shake tilts in Amiga physics) rather than bypass them, and a recording
+    (`Recording`) must record it like any other nudge so replays stay exact.
+  - *Done when:* shaking a DualSense nudges the table and shaking hard tilts it, a replay of that
+    game shows the same, and a controller without sensors is unaffected.
+
+### Bigger features
+
+- [ ] **Support for Pinball Illusions**
+  - *Why:* the third game of the trilogy, after Fantasies and Dreams.
+  - *Plan:* start as `dreams.md` and `dreams-porting.md` did for Dreams: find out which release is
+    the target (the DOS release is probably the one to match, like the other two, as it can be
+    checked with a referee under `tools/oracle`), take its files apart (`docs/file-formats.md`),
+    write down what is the same as Fantasies and Dreams, and port the tables one at a time,
+    picture and ball first, then rules, then display and sound. It is a page of its own in the
+    menu, like Dreams, and optional when the files aren't there.
+  - *Risk:* the largest item here by far, and the first thing to check is whether the engine of
+    Illusions is the Fantasies one or a third. Cut it into a first step that only plays one table
+    before promising all of them.
+  - *Done when:* the tables play, with their rules and music, checked against the original, with a
+    file check like `game-files.md`. Each table ticked in `illusions.md` (new, like `dreams.md`).
+
+- [ ] **RetroAchievements**
+  - *Why:* a goal list on each table gives the games something to chase; RetroAchievements is the
+    community's usual way to do it.
+  - *Plan:* RetroAchievements gives achievements to emulators through `rcheevos`, which reads an
+    emulated machine's memory. This engine isn't an emulator, so the game's own state has to be
+    exposed: a table of what the achievement logic can read (score, ball number, lamps, mode), or
+    the game raising its own events. First find out, from the RetroAchievements side, whether a
+    native game with its own set can be listed at all, as their rules are about emulators and
+    game IDs; do that before writing code.
+  - *Open questions:* needs an account and a login screen; the game sends nothing anywhere today
+    and says so in the README, so this must be opt-in and say what it sends. An online check also
+    conflicts with the "no data sent" promise unless it is only on when turned on.
+  - *Done when:* a first achievement unlocks on a real account, with the option off by default.
+
+### Files and import
+
+- [x] **Remove the code that downloads the game files**: gone; the only network use left is the
+  remastered pictures and the release check.
+
+- [ ] **Recognise and import the many versions of each game, PC and Amiga**
+  - *Why:* today the game accepts exactly one release of each (Fantasies' 1994 DOS files, checked by
+    SHA-256 in `game-files.md`; Dreams' 1993 DOS files) and refuses everything else with little
+    explanation. People own other copies, in other shapes: archives, installers, disk images.
+  - *The shapes seen so far* (from a real collection, to be the first test set):
+    - **DOS, a folder as installed**: Fantasies 1994 (`FANTASY/*.PRG`, `*.MOD`), Dreams 1993
+      (`PD.EXE` and friends).
+    - **DOS, other releases**: Fantasies 1992 (`pinbllf/21STCENT/FANTASY`, with its `.SDR`
+      sound drivers, `PF.EXE`) and the Fantasies Deluxe 1996 installer (`PFD/FANTASY`, a different
+      `INTRO.PRG` from the 1994 one). These are different builds, so the data sits at other
+      addresses and may need their own tables of offsets, not only a longer checksum list.
+    - **Amiga disk images**: Fantasies (OCS and AGA, Europe and USA, four disks each), Dreams
+      (Europe, two disks), Illusions (AGA, four disks), as ADF or IPF, plus a CD32 rip of Fantasies.
+      The Amiga data is in the disks' own filesystem or custom format, not DOS `PRG` files.
+    - **Containers**: `.zip`, `.7z`, the old DOS installer (`INSTALL.COM`), and GOG's own installers (a Windows `.exe` and a Linux `.sh`, which hold the files in an archive that has to be opened).
+    - **GOG's [Pinball Gold Pack](https://www.gog.com/en/game/pinball_gold_pack)** (the one most
+      people will own, so the one to support first). From its store page: DRM-free, 20 tables, run
+      in DOSBox Staging, with Pinball Dreams, Pinball Dreams 2, Pinball Illusions, Pinball Fantasies
+      (as the Deluxe release, which the per-game DOSBox configs call `PFD`) and Pinball Mania. Two
+      things follow. Its Fantasies is probably the Deluxe build rather than the 1994 one, so the
+      Deluxe loader matters more than the 1992 one. And Dreams 2, Illusions and Mania are games
+      this project does not have at all. What is in the install, and whether Dreams 2 and Mania are
+      worth a place, is for whoever does this to check against a real copy; the above is from the
+      page and its reviews, not from the files.
+    - **Illusions** arrives as one 3.7 MB `illusion.exe`, so it may be a packed or single-file
+      release (see the Illusions item).
+  - *Plan:*
+    1. **Identify, don't assume.** A scanner that takes a folder, archive or disk image and says
+       what it is by content hash and size (never by file name): game, platform, region, release
+       and what is missing. Keep the known releases in one data table, so a new one is one line.
+       Unknown input gets a message naming the closest match and which file differs.
+    2. **One reader per container**, behind a common "give me the file named X" interface:
+       plain folder, zip (`core/Zip` exists), 7z (decide: add a small reader or ask for a zip),
+       ADF, IPF (needs capsimg or a reimplementation; the repo's notes already use it), CD32 ISO.
+    3. **One loader per release family**, translating each release's data into what the engine
+       already uses. The DOS 1994 loader is the reference; each other release is a loader plus
+       offsets, checked by playing it beside the original (`tools/oracle`).
+    4. **Import** copies the needed files into the game's folder in the layout the engine expects
+       (a screen and `--import <path>`, and drag-and-drop on the window, as `.RPL` files already
+       are), so later starts need no source.
+  - *Needs deciding:* which releases are worth supporting. Suggested order: the GOG pack's
+    Dreams and Fantasies Deluxe, then other DOS builds of the games already supported (cheap, same engine), then the Amiga versions (they are also what
+    the Amiga physics mode copies, `amiga-comparison.md`), then Illusions. Do not promise AGA and
+    OCS and CD32 together; each is its own loader.
+  - *Done when, per release:* dropping its folder, archive or disk image on the game imports it and
+    it plays; a wrong or damaged one says which file is wrong; and its checksums are in
+    `game-files.md`. Keep a table of releases here with a tick each:
+
+    | Release | Status |
+    | --- | --- |
+    | Fantasies, DOS 1994 | [x] supported |
+    | Dreams, DOS 1993 | [x] supported |
+    | Fantasies, DOS 1992 | [ ] |
+    | Fantasies Deluxe, DOS 1996 | [ ] |
+    | GOG Pinball Gold Pack (installer or its installed folder) | [ ] |
+    | Fantasies, Amiga ECS/OCS | [ ] |
+    | Fantasies, Amiga AGA (Europe, USA) | [ ] |
+    | Fantasies, CD32 | [ ] |
+    | Dreams, Amiga | [ ] |
+    | Illusions, Amiga AGA | [ ] |
+    | Illusions, DOS | [ ] |
+    | Archives (zip, 7z) | [ ] |
+
+- [ ] **Play with only some of the games: only Dreams, only Fantasies, only Amiga**
+  - *Why:* the game must work with whatever the player owns. Today Fantasies' DOS files are
+    required and the game stops without them (`reportMissingGameData` in `DataLocator.cpp`),
+    while Dreams is optional and only looked for in a `DREAMS` folder beside `FANTASY`
+    (`App.cpp`). Someone with only Pinball Dreams, or only the Amiga disks, can't start it.
+  - *Plan:*
+    1. **A library of what is installed, not a fixed pair of folders.** On start, list each game
+       and platform found (Fantasies, Dreams, later Illusions; DOS or Amiga), each with its
+       tables. The import item above fills this library; the game reads from it.
+    2. **The menu follows the library.** Show a page per game that is present and none for the
+       rest. With one game installed, go straight to its page. With none, show a first-run screen
+       that says what to drop on the window and which versions work, instead of an error and exit.
+    3. **Don't tie the engine to Fantasies' files.** Find what the engine takes from Fantasies'
+       data that Dreams does not carry (the front end's pictures, fonts, intro music, `INTRO.PRG`
+       and `MOD2.MOD`, the best-score pages) and give Dreams its own, or fall back to ones that
+       don't need the original. A Dreams-only start must not need a single Fantasies file.
+    4. **Both platforms of one game.** When DOS and Amiga copies of a game are both present,
+       choose which to play per game, and say how that relates to the Amiga *physics* option,
+       which today changes the rules on DOS data (`amiga-comparison.md`). Decide whether Amiga
+       data plays with Amiga physics always, or can be mixed. Keep high scores and recordings
+       apart per version, as they are different games.
+  - *Depends on:* "Recognise and import the many versions", which does the finding and reading.
+  - *Done when:* each of these starts and plays with nothing else installed, and the menu shows
+    only what is there: Fantasies DOS only; Dreams DOS only; Fantasies Amiga only; Dreams Amiga
+    only; and no files at all gives a first-run screen, not a crash or an exit.
+
+### Build and release
+
+- [ ] **Fix the macOS build**
+  - *Why:* the macOS workflow (`.github/workflows/macos.yml`) has not been seen to finish: its latest
+    runs were still queued when this list was written, so first find out whether it fails or
+    only waits. macOS is the first download link in the README.
+  - *Plan:* read the failing run's log first. Then check the usual suspects: the SDL3 framework
+    from the `.dmg`, the universal (arm64 + x86_64) build, `MacMenu.mm` and `MacPointer.mm` against
+    the current SDK, the `Info.plist`, and the "app assembled" checks. Run the whole job on
+    `macos-15` and on a pull request, not only on release.
+  - *Done when:* the macOS job is green on main and a release attaches a zip that starts on both
+    an Apple Silicon and an Intel Mac. The README's macOS first-run notes are checked against it.
+
+- [ ] **Build setup with a private repo**
+  - *Why:* the game files, and any art or tools that must not be public, need a home the build can
+    use without publishing them. The tests that play whole games already want the original files
+    (`ENCORE_REQUIRE_DATA=1` in CI).
+  - *Plan:* a private repository (or private release assets) holding what can't be public. CI fetches
+    it with a read-only deploy key or token stored as an Actions secret, and builds without it
+    when the secret isn't there (forks, pull requests from outside). Keep it out of the public
+    release: nothing from it may end up in a build artefact. Document the layout in
+    `building.md`.
+  - *Open question:* putting the original game's files in any hosted repository, even private,
+    is a licensing question of its own; settle that first and prefer keeping only checksums and
+    derived test data there.
+  - *Done when:* CI on main runs the full tests with the private data, and a fork's CI still passes
+    without it.
+
+## Done
+
+- [x] **Rename the project to Pinball Mirage Anthology** (#19)
+- [x] **Store the HD tables and make them downloadable**: art on the project's own GitHub Pages (#20)
+- [x] **AI upscaling for Dreams**: redrawn playfields, lamps, flippers and ball for all four tables (#13)
+- [x] **Remove the code that uploads scores**: nothing is sent anywhere (#20)
