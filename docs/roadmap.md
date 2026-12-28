@@ -60,8 +60,7 @@ the larger features, then the build and release work.
 ### Bigger features
 
 - [ ] **Support for Pinball Illusions**
-  - *Why:* the third game of the trilogy, and the one people ask about (the Downloads folder is
-    already full of the Amiga disks and the 21st Century release).
+  - *Why:* the third game of the trilogy, after Fantasies and Dreams.
   - *Plan:* start as `dreams.md` and `dreams-porting.md` did for Dreams: find out which release is
     the target (the DOS release is probably the one to match, like the other two, as it can be
     checked with a referee under `tools/oracle`), take its files apart (`docs/file-formats.md`),
