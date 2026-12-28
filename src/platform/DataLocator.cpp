@@ -47,11 +47,23 @@ std::optional<std::filesystem::path> locateGameData(const std::optional<std::fil
 std::filesystem::path preferencesDir() { return portableMode() ? programDir() : osPreferencesDir(); }
 
 std::filesystem::path osPreferencesDir() {
-  char* base = SDL_GetPrefPath("Encore", "Pinball Fantasies");
+  char* base = SDL_GetPrefPath("Encore", "Pinball Mirage Anthology");
   if (!base) return {};
   std::filesystem::path path(base);
   SDL_free(base);
   return path;
+}
+
+void migrateOldPreferences() {
+  if (portableMode()) return;  // (beside the program: it was never in the old folder)
+  const std::filesystem::path now = osPreferencesDir();
+  if (now.empty()) return;
+  // The folder the game kept its things in before it was renamed is the new one's neighbour.
+  const std::filesystem::path before = (now.has_filename() ? now : now.parent_path()).parent_path() / "Pinball Fantasies";
+  const auto moved = migrateRenamedFolder(before, now);
+  if (!moved) return;
+  if (moved->ok) log::info("moved the game's files from " + before.string() + " to " + now.string());
+  else log::error("the game's files could not be moved from " + before.string() + " (" + moved->step + ": " + moved->why + "); they stay there");
 }
 
 std::filesystem::path programDir() {
@@ -132,11 +144,11 @@ void reportMissingGameData() {
       "This game reads the artwork, music and tables from your own copy of the 1994\n"
       "MS-DOS release. Put INTRO.PRG, TABLE1..4.PRG and the MOD files in:\n\n" +
       gameDataDir().string() + "\n\nor start the game with:  --data /path/to/pinball";
-  SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Pinball Fantasies", msg.c_str(), nullptr);
+  SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Pinball Mirage Anthology", msg.c_str(), nullptr);
 }
 
 void reportError(const std::string& message) {
-  SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Pinball Fantasies: Encore!", message.c_str(), nullptr);
+  SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Pinball Mirage Anthology", message.c_str(), nullptr);
 }
 
 }  // namespace encore

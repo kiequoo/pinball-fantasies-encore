@@ -1,22 +1,61 @@
-<p align="center"><img src="docs/readme-header.png" alt="Pinball Fantasies: Encore!" width="820"></p>
+<p align="center"><img src="docs/readme-header.png" alt="Pinball Mirage Anthology" width="820"></p>
 
-# Pinball Fantasies: Encore!
+# Pinball Mirage Anthology
 
-[![macOS](https://github.com/pedrocatalao/pinball-fantasies-encore/actions/workflows/macos.yml/badge.svg)](https://github.com/pedrocatalao/pinball-fantasies-encore/actions/workflows/macos.yml)
-[![Linux](https://github.com/pedrocatalao/pinball-fantasies-encore/actions/workflows/linux.yml/badge.svg)](https://github.com/pedrocatalao/pinball-fantasies-encore/actions/workflows/linux.yml)
-[![Windows](https://github.com/pedrocatalao/pinball-fantasies-encore/actions/workflows/windows.yml/badge.svg)](https://github.com/pedrocatalao/pinball-fantasies-encore/actions/workflows/windows.yml)
+[![macOS](https://github.com/kiequoo/pinball-mirage-anthology/actions/workflows/macos.yml/badge.svg)](https://github.com/kiequoo/pinball-mirage-anthology/actions/workflows/macos.yml)
+[![Linux](https://github.com/kiequoo/pinball-mirage-anthology/actions/workflows/linux.yml/badge.svg)](https://github.com/kiequoo/pinball-mirage-anthology/actions/workflows/linux.yml)
+[![Windows](https://github.com/kiequoo/pinball-mirage-anthology/actions/workflows/windows.yml/badge.svg)](https://github.com/kiequoo/pinball-mirage-anthology/actions/workflows/windows.yml)
 
-*Pinball Fantasies*, the 1994 PC classic by Digital Illusions, running natively on macOS,
-Windows and Linux. All four tables, with the original rules and physics, and redrawn
-high-resolution artwork you can switch on and off at any time.
+*Pinball Fantasies* (1994) and *Pinball Dreams* (1993), the PC classics by Digital Illusions,
+in one game that runs natively on macOS, Windows and Linux. Eight tables with their original
+rules and physics, redrawn high-resolution artwork you can switch on and off at any time, an
+Amiga physics mode, and game controller support.
+
+## What this project is
+
+Pinball Mirage Anthology is a fork of [Pinball Fantasies: Encore!](https://github.com/pedrocatalao/pinball-fantasies-encore)
+by Pedro Catalão, which rewrote Pinball Fantasies' engine from scratch from the DOS game's code.
+It keeps that engine and the four Fantasies tables, and goes on from there:
+
+- **Pinball Dreams.** Ignition, Steel Wheel, Beat Box and Nightmare, on a page of their own in the
+  menu. They use Pinball Dreams' own physics and rules, rewritten by hand from its program and
+  checked against it, not the Fantasies physics ([docs/dreams.md](docs/dreams.md)).
+- **Amiga physics.** An option that plays every table, of both games, the way the Amiga versions do
+  ([docs/amiga-comparison.md](docs/amiga-comparison.md)).
+- **Game controllers,** with rumble, button prompts and a pause menu you can drive from a pad or the
+  keyboard, and a choice of where the dot matrix display goes: below or above the table, or turned
+  on its side next to it (<kbd>D</kbd>).
+- **Redrawn artwork for Pinball Dreams** as well, made with an AI image model and checked against
+  the originals (see below).
+- **No scores or play data are sent anywhere.** The online high scores of the original project are gone.
+
+The names *Pinball Fantasies* and *Pinball Dreams* belong to their owners. This project is not
+affiliated with them, and none of their files are included.
+
+## Built on
+
+- [SDL 3](https://libsdl.org) for the window, OpenGL context, audio and game controllers (zlib licence),
+  and OpenGL 4.1 for drawing. There is no other library: pictures are decoded by the project's own PNG
+  reader, and OpenGL functions past 1.1 are asked of the driver through SDL.
+- libcurl on macOS and Linux (the system's own copy, loaded when needed) and WinHTTP on Windows, to
+  fetch the remastered pictures.
+- [Pillow](https://python-pillow.org) and [NumPy](https://numpy.org), for the picture tools in `tools`
+  and the checks on the pictures before they are published; [oxipng](https://github.com/oxipng/oxipng)
+  makes them smaller without changing a pixel.
+- Google's Gemini image model, for the Pinball Dreams pictures.
+- To take the original programs apart, for the notes in `re` and `docs`: [Ghidra](https://ghidra-sre.org)
+  (with BartmanAbyss's Amiga extension), [capstone](https://www.capstone-engine.org),
+  [amitools](https://github.com/cnvogelg/amitools), and, for the Amiga disks,
+  [disk-utilities](https://github.com/keirf/disk-utilities) with SPS's
+  [capsimg](https://github.com/FrodeSolheim/capsimg). None of them is needed to build or play.
 
 ## Download
 
 <p align="center">
-<a href="https://github.com/pedrocatalao/pinball-fantasies-encore/releases/latest/download/pinball-fantasies-encore-macos-universal.zip"><img src="https://img.shields.io/badge/macOS-Universal-66a8c2?style=for-the-badge&labelColor=14232b&color=66a8c2&logoColor=white&logo=apple" alt="Download for macOS (Universal)"></a>
-<a href="https://github.com/pedrocatalao/pinball-fantasies-encore/releases/latest/download/pinball-fantasies-encore-windows-x64.zip"><img src="https://img.shields.io/badge/Windows-x64-66a8c2?style=for-the-badge&labelColor=14232b&color=66a8c2&logoColor=white&logo=data%3Aimage%2Fsvg%2Bxml%3Bbase64%2CPHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0id2hpdGUiPjxwYXRoIGQ9Ik0yIDMuNWw4LjUtMS4ydjguM0gyek0xMS41IDIuMkwyMiAuOHY5LjhIMTEuNXpNMiAxMS42aDguNXY4LjNMMiAxOC43ek0xMS41IDExLjZIMjJ2OS43bC0xMC41LTEuNHoiLz48L3N2Zz4%3D" alt="Download for Windows (x64)"></a>
-<a href="https://github.com/pedrocatalao/pinball-fantasies-encore/releases/latest/download/pinball-fantasies-encore-linux-x86_64.tar.gz"><img src="https://img.shields.io/badge/Linux-x86__64-66a8c2?style=for-the-badge&labelColor=14232b&color=66a8c2&logoColor=white&logo=linux" alt="Download for Linux (x86_64)"></a>
-<a href="https://github.com/pedrocatalao/pinball-fantasies-encore/releases/latest/download/pinball-fantasies-encore-linux-arm64.tar.gz"><img src="https://img.shields.io/badge/Linux-arm64-66a8c2?style=for-the-badge&labelColor=14232b&color=66a8c2&logoColor=white&logo=linux" alt="Download for Linux (arm64)"></a>
+<a href="https://github.com/kiequoo/pinball-mirage-anthology/releases/latest/download/pinball-mirage-anthology-macos-universal.zip"><img src="https://img.shields.io/badge/macOS-Universal-66a8c2?style=for-the-badge&labelColor=14232b&color=66a8c2&logoColor=white&logo=apple" alt="Download for macOS (Universal)"></a>
+<a href="https://github.com/kiequoo/pinball-mirage-anthology/releases/latest/download/pinball-mirage-anthology-windows-x64.zip"><img src="https://img.shields.io/badge/Windows-x64-66a8c2?style=for-the-badge&labelColor=14232b&color=66a8c2&logoColor=white&logo=data%3Aimage%2Fsvg%2Bxml%3Bbase64%2CPHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0id2hpdGUiPjxwYXRoIGQ9Ik0yIDMuNWw4LjUtMS4ydjguM0gyek0xMS41IDIuMkwyMiAuOHY5LjhIMTEuNXpNMiAxMS42aDguNXY4LjNMMiAxOC43ek0xMS41IDExLjZIMjJ2OS43bC0xMC41LTEuNHoiLz48L3N2Zz4%3D" alt="Download for Windows (x64)"></a>
+<a href="https://github.com/kiequoo/pinball-mirage-anthology/releases/latest/download/pinball-mirage-anthology-linux-x86_64.tar.gz"><img src="https://img.shields.io/badge/Linux-x86__64-66a8c2?style=for-the-badge&labelColor=14232b&color=66a8c2&logoColor=white&logo=linux" alt="Download for Linux (x86_64)"></a>
+<a href="https://github.com/kiequoo/pinball-mirage-anthology/releases/latest/download/pinball-mirage-anthology-linux-arm64.tar.gz"><img src="https://img.shields.io/badge/Linux-arm64-66a8c2?style=for-the-badge&labelColor=14232b&color=66a8c2&logoColor=white&logo=linux" alt="Download for Linux (arm64)"></a>
 </p>
 
 Unzip it and run it, there's nothing to install.
@@ -25,9 +64,9 @@ Unzip it and run it, there's nothing to install.
   before opening it. See [first run on macOS and Windows](#first-run-on-macos-and-windows) below.
 - **Linux:** `./install.sh` in the unpacked folder adds the game to your app menu with its icon
   (everything goes under `~/.local`). It's optional, the game runs from the folder too.
-- Older versions are on the [releases page](https://github.com/pedrocatalao/pinball-fantasies-encore/releases).
+- Older versions are on the [releases page](https://github.com/kiequoo/pinball-mirage-anthology/releases).
 
-Found a problem? Please [open an issue](https://github.com/pedrocatalao/pinball-fantasies-encore/issues),
+Found a problem? Please [open an issue](https://github.com/kiequoo/pinball-mirage-anthology/issues),
 and attach `log.txt` (and `log-previous.txt`, from the start before) from the game's folder
 (see the table below, one level up from `FANTASY`): it says what the game did and what went wrong.
 
@@ -45,9 +84,16 @@ They're kept in a `FANTASY` folder here:
 
 | System | Folder |
 | --- | --- |
-| macOS | `~/Library/Application Support/Encore/Pinball Fantasies/FANTASY` |
-| Linux | `~/.local/share/Encore/Pinball Fantasies/FANTASY` |
-| Windows | `%APPDATA%\Encore\Pinball Fantasies\FANTASY` |
+| macOS | `~/Library/Application Support/Encore/Pinball Mirage Anthology/FANTASY` |
+| Linux | `~/.local/share/Encore/Pinball Mirage Anthology/FANTASY` |
+| Windows | `%APPDATA%\Encore\Pinball Mirage Anthology\FANTASY` |
+
+A game that was kept under the old name, in `Encore/Pinball Fantasies`, is moved to the new
+folder the first time this version starts.
+
+**Pinball Dreams is optional.** For its four tables put the files of the 1993 DOS release (`PD.EXE`
+and the rest) in a `DREAMS` folder beside `FANTASY`, or start the game with `--dreams <dir>`.
+Without them the Dreams page is not there. [docs/dreams.md](docs/dreams.md) has the details.
 
 **Portable.** PORTABLE: YES in the options (under MORE OPTIONS, then SYSTEM) moves all of that, with your
 settings, high scores, recordings and the remastered pictures, into the game's own folder,
@@ -209,7 +255,7 @@ system will stop and ask. You only need to do this once.
 On macOS you can also do it from a terminal instead:
 
 ```bash
-xattr -dr com.apple.quarantine "Pinball Fantasies.app"
+xattr -dr com.apple.quarantine "Pinball Mirage Anthology.app"
 ```
 
 ## Building it yourself
@@ -223,5 +269,5 @@ and a map of the source.
 The code is under the [GNU GPL, version 3 or later](LICENSE). The redrawn artwork in `assets`
 is under CC BY-SA 4.0, which suits pictures better. [NOTICE.md](NOTICE.md) has the details.
 
-*Pinball Fantasies* belongs to its owners, and this project isn't affiliated with them. No file
+*Pinball Fantasies* and *Pinball Dreams* belong to their owners, and this project isn't affiliated with them. No file
 from the original game is included here or in the downloads.

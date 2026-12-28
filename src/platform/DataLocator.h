@@ -24,6 +24,11 @@ std::filesystem::path preferencesDir();
 /// The system's folder for them, whether or not they are there now.
 std::filesystem::path osPreferencesDir();
 
+/// Once, at the start: what the game kept under its old name (Encore/Pinball Fantasies) is moved
+/// into the folder it keeps its things in now, unless that already has them or the game is
+/// portable (core/DataMove.h, migrateRenamedFolder).
+void migrateOldPreferences();
+
 /// The program's own folder: the one the executable is in, or on macOS the one the application
 /// bundle is in.
 std::filesystem::path programDir();

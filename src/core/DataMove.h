@@ -46,6 +46,13 @@ MoveReport moveData(const std::filesystem::path& from, const std::filesystem::pa
                     const std::function<void(std::uintmax_t)>& progress = {},
                     std::span<const std::string_view> items = kMovedItems);
 
+/// The game's things from the folder the game kept them in under its old name, into the one it
+/// keeps them in now: once, the first time it starts under the new name. Nothing happens (and
+/// nothing is returned) when there is no old folder, or when the new one already holds the game's
+/// things (they are the newer ones, and are not to be replaced). Otherwise it is a `moveData`:
+/// the old folder keeps only what is not the game's.
+std::optional<MoveReport> migrateRenamedFolder(const std::filesystem::path& from, const std::filesystem::path& to);
+
 /// Removes what a move left in the folder if the program ended in the middle of one. (The
 /// source is whole until the commit, and after it the target is: nothing is lost either way.)
 void discardStaleMove(const std::filesystem::path& dir);

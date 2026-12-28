@@ -44,7 +44,7 @@ std::optional<Bytes> httpDownload(const std::string& url, std::string* error) {
   std::wstring path(parts.lpszUrlPath, parts.dwUrlPathLength);
   path.append(parts.lpszExtraInfo, parts.dwExtraInfoLength);
 
-  Handle session{WinHttpOpen(L"Pinball Fantasies: Encore!", WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY,
+  Handle session{WinHttpOpen(L"Pinball Mirage Anthology", WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY,
                              WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0)};
   if (!session) return fail("no connection could be opened");
   Handle connection{WinHttpConnect(session, host.c_str(), parts.nPort, 0)};
@@ -93,7 +93,7 @@ std::optional<HttpReply> httpPost(const std::string& url, ByteView data, const s
   std::wstring lines;
   for (const std::string& h : headers) lines += widen(h) + L"\r\n";
 
-  Handle session{WinHttpOpen(L"Pinball Fantasies: Encore!", WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY,
+  Handle session{WinHttpOpen(L"Pinball Mirage Anthology", WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY,
                              WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0)};
   if (!session) return fail("no connection could be opened");
   WinHttpSetTimeouts(session, 10000, 10000, 15000, 15000);
@@ -219,7 +219,7 @@ std::optional<Bytes> httpDownload(const std::string& url, std::string* error) {
   curl.easy_setopt(handle, kOptUrl, url.c_str());
   curl.easy_setopt(handle, kOptFollow, 1L);
   curl.easy_setopt(handle, kOptFailOnError, 1L);
-  curl.easy_setopt(handle, kOptUserAgent, "Pinball Fantasies: Encore!");
+  curl.easy_setopt(handle, kOptUserAgent, "Pinball Mirage Anthology");
   curl.easy_setopt(handle, kOptWriteFunction, collect);
   curl.easy_setopt(handle, kOptWriteData, &body);
   curl.easy_setopt(handle, kOptErrorBuffer, message);
@@ -247,7 +247,7 @@ std::optional<HttpReply> httpPost(const std::string& url, ByteView data, const s
   HttpReply reply;
   char message[kErrorSize] = {};
   curl.easy_setopt(handle, kOptUrl, url.c_str());
-  curl.easy_setopt(handle, kOptUserAgent, "Pinball Fantasies: Encore!");
+  curl.easy_setopt(handle, kOptUserAgent, "Pinball Mirage Anthology");
   curl.easy_setopt(handle, kOptPost, 1L);
   curl.easy_setopt(handle, kOptPostFields, data.data());
   curl.easy_setopt(handle, kOptPostFieldSize, static_cast<long>(data.size()));

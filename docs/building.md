@@ -14,7 +14,7 @@ and set `-DCMAKE_OSX_ARCHITECTURES="arm64;x86_64"`):
 cmake -S . -B build
 cmake --build build -j
 ctest --test-dir build
-open "build/Pinball Fantasies.app"
+open "build/Pinball Mirage Anthology.app"
 ```
 
 The tests that play whole games need the game's files, from `ENCORE_DATA` or a `FANTASY` folder
@@ -26,7 +26,7 @@ failure instead, as CI has it (see [own-engine.md](own-engine.md#the-game)).
 ```bash
 cmake -S . -B build -DCMAKE_BUILD_TYPE=RelWithDebInfo
 cmake --build build -j
-"./build/Pinball Fantasies" --data /path/to/FANTASY
+"./build/Pinball Mirage Anthology" --data /path/to/FANTASY
 ```
 
 **Windows** (Visual Studio 2022, and the SDL3 development files unpacked somewhere):
@@ -38,7 +38,7 @@ cmake --build build --config RelWithDebInfo
 
 On macOS the shaders and pictures go inside the application bundle; elsewhere they are copied
 next to the executable, which is where the game looks for them. Settings and high scores live
-in the folder SDL keeps for the platform, under `Encore/Pinball Fantasies`
+in the folder SDL keeps for the platform, under `Encore/Pinball Mirage Anthology`
 (`~/Library/Application Support/...`, `~/.local/share/...`, `%APPDATA%\...`), or, with a
 `portable.txt` beside the executable (beside the bundle on macOS), in that folder instead; the
 PORTABLE option moves everything between the two (`src/core/DataMove.h`).

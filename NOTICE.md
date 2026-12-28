@@ -1,6 +1,6 @@
 # Copyright and licences
 
-**Pinball Fantasies: Encore!** Copyright © 2026 Pedro Catalão.
+**Pinball Mirage Anthology** is a fork of **Pinball Fantasies: Encore!**, Copyright © 2026 Pedro Catalão.
 
 ## The code
 
@@ -20,7 +20,8 @@ the same terms.
 ## The original game
 
 *Pinball Fantasies* was made by Digital Illusions and published by 21st Century
-Entertainment in 1992 for the Amiga and 1994 for MS-DOS. The game, its data files, its
+Entertainment in 1992 for the Amiga and 1994 for MS-DOS; *Pinball Dreams* by the same
+developers and publisher in 1992 for the Amiga and 1993 for MS-DOS. The game, its data files, its
 artwork, its music and its name belong to their respective owners, and this project is not
 affiliated with, endorsed by or connected to any of them.
 
