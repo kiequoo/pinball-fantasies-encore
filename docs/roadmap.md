@@ -155,6 +155,32 @@ the larger features, then the build and release work.
     | Illusions, DOS | [ ] |
     | Archives (zip, 7z) | [ ] |
 
+- [ ] **Play with only some of the games: only Dreams, only Fantasies, only Amiga**
+  - *Why:* the game must work with whatever the player owns. Today Fantasies' DOS files are
+    required and the game stops without them (`reportMissingGameData` in `DataLocator.cpp`),
+    while Dreams is optional and only looked for in a `DREAMS` folder beside `FANTASY`
+    (`App.cpp`). Someone with only Pinball Dreams, or only the Amiga disks, can't start it.
+  - *Plan:*
+    1. **A library of what is installed, not a fixed pair of folders.** On start, list each game
+       and platform found (Fantasies, Dreams, later Illusions; DOS or Amiga), each with its
+       tables. The import item above fills this library; the game reads from it.
+    2. **The menu follows the library.** Show a page per game that is present and none for the
+       rest. With one game installed, go straight to its page. With none, show a first-run screen
+       that says what to drop on the window and which versions work, instead of an error and exit.
+    3. **Don't tie the engine to Fantasies' files.** Find what the engine takes from Fantasies'
+       data that Dreams does not carry (the front end's pictures, fonts, intro music, `INTRO.PRG`
+       and `MOD2.MOD`, the best-score pages) and give Dreams its own, or fall back to ones that
+       don't need the original. A Dreams-only start must not need a single Fantasies file.
+    4. **Both platforms of one game.** When DOS and Amiga copies of a game are both present,
+       choose which to play per game, and say how that relates to the Amiga *physics* option,
+       which today changes the rules on DOS data (`amiga-comparison.md`). Decide whether Amiga
+       data plays with Amiga physics always, or can be mixed. Keep high scores and recordings
+       apart per version, as they are different games.
+  - *Depends on:* "Recognise and import the many versions", which does the finding and reading.
+  - *Done when:* each of these starts and plays with nothing else installed, and the menu shows
+    only what is there: Fantasies DOS only; Dreams DOS only; Fantasies Amiga only; Dreams Amiga
+    only; and no files at all gives a first-run screen, not a crash or an exit.
+
 ### Build and release
 
 - [ ] **Fix the macOS build**
