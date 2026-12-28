@@ -237,6 +237,11 @@ play and end games, and the games score as 1993's do on the same seeds. What is 
 not read: its text strings, the launcher's paths and the front end's tables.
 
 Not found in Deluxe: the list of the demo's and the high-score table's tunes, and the period the
-effects are played at (1993's are used). Checked by running both programs' data through the same
-engine; the real Deluxe `PD.EXE` has not been run (`tools/oracle` stops at the launcher's new
-services).
+effects are played at (1993's are used). Comparing Deluxe's `LEVEL1..4.MOD` with 1993's shows why
+that is safe. The song lists are the same but for position 0, which Deluxe gives to a new pattern
+(the old first song moves to the end of the list); no kept tune number is 0, so every one still
+names the same song. All 31 samples of each file are byte-identical, and the only difference in
+their headers is a loop length of 1 against 0 (both mean no loop), so the period that pitches an
+effect for 1993's sample pitches Deluxe's the same. This is a comparison of the data, not a run of
+Deluxe's own program (`tools/oracle` stops at the launcher's new services), so what Deluxe really
+plays is still unchecked.
