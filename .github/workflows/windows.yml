@@ -74,7 +74,7 @@ jobs:
         shell: pwsh
         run: |
           foreach ($f in @(
-            "build/RelWithDebInfo/Pinball Fantasies.exe",
+            "build/RelWithDebInfo/Pinball Mirage Anthology.exe",
             "build/RelWithDebInfo/shaders/post.frag",
             "build/RelWithDebInfo/font.png",
             "build/RelWithDebInfo/encore-play.exe",
@@ -84,33 +84,33 @@ jobs:
           # The C++ runtime is built in (CMakeLists.txt): nothing but Windows and SDL3.dll is needed.
           $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -property installationPath
           $dumpbin = Get-ChildItem "$vs\VC\Tools\MSVC\*\bin\Hostx64\x64\dumpbin.exe" | Select-Object -First 1
-          $needs = & $dumpbin.FullName /dependents "build/RelWithDebInfo/Pinball Fantasies.exe"
+          $needs = & $dumpbin.FullName /dependents "build/RelWithDebInfo/Pinball Mirage Anthology.exe"
           $needs
           if ($needs -match "VCRUNTIME|MSVCP|vcruntime|msvcp") { throw "the game needs Microsoft's C++ runtime installed" }
           # And it reads text as UTF-8 (packaging/windows/utf8.manifest).
-          $exe = [System.IO.File]::ReadAllBytes("build/RelWithDebInfo/Pinball Fantasies.exe")
+          $exe = [System.IO.File]::ReadAllBytes("build/RelWithDebInfo/Pinball Mirage Anthology.exe")
           if (-not ([System.Text.Encoding]::ASCII.GetString($exe) -match "activeCodePage")) { throw "the game has no UTF-8 manifest" }
 
       # SDL3.dll goes beside the executable, where Windows looks for it first.
       - name: Package
         shell: pwsh
         run: |
-          $dist = "pinball-fantasies-encore"
+          $dist = "pinball-mirage-anthology"
           New-Item -ItemType Directory -Path $dist | Out-Null
-          Copy-Item "build/RelWithDebInfo/Pinball Fantasies.exe" $dist
+          Copy-Item "build/RelWithDebInfo/Pinball Mirage Anthology.exe" $dist
           Copy-Item -Recurse "build/RelWithDebInfo/shaders" $dist
           Copy-Item "build/RelWithDebInfo/font.png" $dist
           Copy-Item "sdl3/SDL3-$env:SDL_VERSION/lib/x64/SDL3.dll" $dist
-          Compress-Archive -Path $dist -DestinationPath "pinball-fantasies-encore-windows-x64.zip"
+          Compress-Archive -Path $dist -DestinationPath "pinball-mirage-anthology-windows-x64.zip"
 
       - name: Attach to the release
         if: github.event_name == 'release'
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release upload "${{ github.event.release.tag_name }}" "pinball-fantasies-encore-windows-x64.zip" --clobber
+        run: gh release upload "${{ github.event.release.tag_name }}" "pinball-mirage-anthology-windows-x64.zip" --clobber
 
       - uses: actions/upload-artifact@v4
         with:
-          name: pinball-fantasies-encore-windows-x64
-          path: pinball-fantasies-encore-windows-x64.zip
+          name: pinball-mirage-anthology-windows-x64
+          path: pinball-mirage-anthology-windows-x64.zip
           if-no-files-found: error

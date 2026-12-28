@@ -19,7 +19,7 @@
 namespace {
 
 void usage() {
-  std::puts("Pinball Fantasies: Encore!\n"
+  std::puts("Pinball Mirage Anthology\n"
             "  --data <dir>     folder with the original game files (INTRO.PRG, TABLE1.PRG, ...)\n"
             "  --dreams <dir>  Pinball Dreams' folder, and straight to one of its tables\n"
             "  --dreams-table <n>    with --dreams: 1 Ignition (the default), 2 Steel Wheel, 3 Beat Box, 4 Nightmare\n"

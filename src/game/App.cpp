@@ -57,7 +57,7 @@ void startLog(const std::filesystem::path& dir) {
   char stamp[32];
   std::strftime(stamp, sizeof stamp, "%Y-%m-%d %H:%M:%S", std::localtime(&now));
   const std::string_view version = thisRelease().empty() ? "dev" : thisRelease();
-  log::info("Pinball Fantasies: Encore! " + std::string(version) + " on " + SDL_GetPlatform() + ", started " + stamp);
+  log::info("Pinball Mirage Anthology " + std::string(version) + " on " + SDL_GetPlatform() + ", started " + stamp);
 }
 
 
@@ -201,7 +201,7 @@ App::App(AppOptions options) : options_(std::move(options)), frame_(640, 480) {}
 bool App::init() {
   // Who this is, for the system: on Linux the identifier is the window's app id, which is how
   // the desktop matches the window to its menu entry and icon (see packaging/linux).
-  SDL_SetAppMetadata("Pinball Fantasies: Encore!", nullptr, "org.encore.pinball-fantasies");
+  SDL_SetAppMetadata("Pinball Mirage Anthology", nullptr, "org.encore.pinball-mirage-anthology");
   if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO | SDL_INIT_GAMEPAD)) {
     log::error(std::string("SDL_Init: ") + SDL_GetError());
     return false;
@@ -209,6 +209,8 @@ bool App::init() {
   // Portable (a portable.txt beside the program) is read first: the system's folder is then
   // not so much as made.
   portable_ = portableMode();
+  // (before the log is started: it is one of the things that move, and a new one would stop the move)
+  migrateOldPreferences();
   saveDir_ = preferencesDir();
   startLog(saveDir_);
   if (portable_) log::info("portable: the game's things are in " + saveDir_.string());
@@ -232,7 +234,7 @@ bool App::init() {
       return release;
     });
 
-  if (!window_.create("Pinball Fantasies: Encore!", 640 * std::max(1, options_.windowScale) / 2,
+  if (!window_.create("Pinball Mirage Anthology", 640 * std::max(1, options_.windowScale) / 2,
                       480 * std::max(1, options_.windowScale) / 2))
     return false;
   // Fullscreen or in a window, as it was left last time, unless told otherwise.

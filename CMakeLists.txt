@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.24)
-project(PinballFantasiesEncore VERSION 0.1.0 LANGUAGES CXX)
+project(PinballMirageAnthology VERSION 0.1.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -73,7 +73,7 @@ if(NOT ENCORE_TOOLS_ONLY)
 # ---------------------------------------------------------------------------
 # Executable: SDL3 window, OpenGL renderer, audio device, game loop.
 # ---------------------------------------------------------------------------
-add_executable(pinball-fantasies WIN32 MACOSX_BUNDLE
+add_executable(pinball-mirage-anthology WIN32 MACOSX_BUNDLE
   src/main.cpp
   src/platform/Window.cpp
   src/platform/DataLocator.cpp
@@ -98,24 +98,24 @@ add_executable(pinball-fantasies WIN32 MACOSX_BUNDLE
 # On macOS, a few lines that have to speak to AppKit itself, in Objective-C++.
 if(APPLE)
   enable_language(OBJCXX)
-  target_sources(pinball-fantasies PRIVATE src/platform/MacMenu.mm src/platform/MacPointer.mm)
+  target_sources(pinball-mirage-anthology PRIVATE src/platform/MacMenu.mm src/platform/MacPointer.mm)
   set_source_files_properties(src/platform/MacMenu.mm src/platform/MacPointer.mm PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
-  target_link_libraries(pinball-fantasies PRIVATE "-framework AppKit")
+  target_link_libraries(pinball-mirage-anthology PRIVATE "-framework AppKit")
 endif()
 if(WIN32)
   enable_language(RC)
-  target_sources(pinball-fantasies PRIVATE packaging/windows/pinball.rc packaging/windows/utf8.manifest)
+  target_sources(pinball-mirage-anthology PRIVATE packaging/windows/pinball.rc packaging/windows/utf8.manifest)
   # the resource compiler does not say what the .rc pulls in
   set_source_files_properties(packaging/windows/pinball.rc PROPERTIES OBJECT_DEPENDS
     "${CMAKE_SOURCE_DIR}/packaging/windows/pinball.ico")
 endif()
-target_link_libraries(pinball-fantasies PRIVATE encore_engine encore_core SDL3::SDL3 OpenGL::GL)
+target_link_libraries(pinball-mirage-anthology PRIVATE encore_engine encore_core SDL3::SDL3 OpenGL::GL)
 # Fetching a set of pictures uses what the platform already has, so there is nothing to
 # install: libcurl ships with macOS and every Linux, WinHTTP is part of Windows.
 if(WIN32)
-  target_link_libraries(pinball-fantasies PRIVATE winhttp)
+  target_link_libraries(pinball-mirage-anthology PRIVATE winhttp)
 else()
-  target_link_libraries(pinball-fantasies PRIVATE ${CMAKE_DL_LIBS})
+  target_link_libraries(pinball-mirage-anthology PRIVATE ${CMAKE_DL_LIBS})
 endif()
 # The release this build is, as 1.2.3: the release builds give it from the release's tag. Any
 # other build is of no release, and never asks whether there is a newer one.
@@ -125,13 +125,13 @@ if(ENCORE_VERSION)
 else()
   set(ENCORE_BUNDLE_VERSION "${PROJECT_VERSION}")
 endif()
-target_compile_definitions(pinball-fantasies PRIVATE GL_SILENCE_DEPRECATION=1 ENCORE_VERSION="${ENCORE_VERSION}")
-set_target_properties(pinball-fantasies PROPERTIES OUTPUT_NAME "Pinball Fantasies")
+target_compile_definitions(pinball-mirage-anthology PRIVATE GL_SILENCE_DEPRECATION=1 ENCORE_VERSION="${ENCORE_VERSION}")
+set_target_properties(pinball-mirage-anthology PROPERTIES OUTPUT_NAME "Pinball Mirage Anthology")
 
 if(APPLE)
-  set_target_properties(pinball-fantasies PROPERTIES
-    MACOSX_BUNDLE_BUNDLE_NAME "Pinball Fantasies"
-    MACOSX_BUNDLE_GUI_IDENTIFIER "org.encore.pinball-fantasies"
+  set_target_properties(pinball-mirage-anthology PROPERTIES
+    MACOSX_BUNDLE_BUNDLE_NAME "Pinball Mirage Anthology"
+    MACOSX_BUNDLE_GUI_IDENTIFIER "org.encore.pinball-mirage-anthology"
     MACOSX_BUNDLE_BUNDLE_VERSION "${ENCORE_BUNDLE_VERSION}"
     MACOSX_BUNDLE_SHORT_VERSION_STRING "${ENCORE_BUNDLE_VERSION}"
     MACOSX_BUNDLE_ICON_FILE "icon"
@@ -156,7 +156,7 @@ if(APPLE)
     DEPENDS "${CMAKE_SOURCE_DIR}/assets/app/icon.png"
     COMMENT "Building the application icon")
   add_custom_target(encore_icon DEPENDS "${ICON_FILE}")
-  add_dependencies(pinball-fantasies encore_icon)
+  add_dependencies(pinball-mirage-anthology encore_icon)
 endif()
 
 # Shaders and the letters of the screens before the game (font.png) travel with the
@@ -165,9 +165,9 @@ endif()
 # This runs on every build, not only when the executable is relinked, so editing a shader
 # alone still reaches the application.
 if(APPLE)
-  set(ENCORE_RESOURCE_DIR "$<TARGET_BUNDLE_CONTENT_DIR:pinball-fantasies>/Resources")
+  set(ENCORE_RESOURCE_DIR "$<TARGET_BUNDLE_CONTENT_DIR:pinball-mirage-anthology>/Resources")
 else()
-  set(ENCORE_RESOURCE_DIR "$<TARGET_FILE_DIR:pinball-fantasies>")
+  set(ENCORE_RESOURCE_DIR "$<TARGET_FILE_DIR:pinball-mirage-anthology>")
 endif()
 
 add_custom_target(encore_shaders ALL
@@ -175,7 +175,7 @@ add_custom_target(encore_shaders ALL
           "${CMAKE_SOURCE_DIR}/shaders" "${ENCORE_RESOURCE_DIR}/shaders"
   COMMAND ${CMAKE_COMMAND} -E copy
           "${CMAKE_SOURCE_DIR}/assets/hd/font.png" "${ENCORE_RESOURCE_DIR}/font.png"
-  DEPENDS pinball-fantasies
+  DEPENDS pinball-mirage-anthology
   COMMENT "Copying shaders and letters next to the application")
 
 if(APPLE)

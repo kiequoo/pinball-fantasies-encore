@@ -100,7 +100,7 @@ jobs:
 
       - name: Check what was built
         run: |
-          test -x "build/Pinball Fantasies"
+          test -x "build/Pinball Mirage Anthology"
           test -f build/shaders/post.frag
           test -f build/font.png
           test -x build/encore-play && test -x build/encore-extract
@@ -109,20 +109,20 @@ jobs:
       # package runs on a machine that has no SDL3 of its own.
       - name: Package
         run: |
-          dist="pinball-fantasies-encore"
+          dist="pinball-mirage-anthology"
           mkdir -p "$dist/lib"
-          cp "build/Pinball Fantasies" "$dist/"
+          cp "build/Pinball Mirage Anthology" "$dist/"
           cp -r build/shaders build/font.png "$dist/"
           # To put it in the menu, with its icon: optional, and all under ~/.local.
           cp packaging/linux/install.sh assets/app/icon.png "$dist/"
-          cp -L "$(ldd "build/Pinball Fantasies" | awk '/libSDL3/ {print $3}')" "$dist/lib/"
+          cp -L "$(ldd "build/Pinball Mirage Anthology" | awk '/libSDL3/ {print $3}')" "$dist/lib/"
           # The build keeps its debugging information inside the files, most of their size;
           # players have no use for it.
-          strip "$dist/Pinball Fantasies"
+          strip "$dist/Pinball Mirage Anthology"
           strip --strip-unneeded "$dist/lib/"libSDL3.so*
-          patchelf --set-rpath '$ORIGIN/lib' "$dist/Pinball Fantasies"
-          tar czf "pinball-fantasies-encore-linux-${{ matrix.arch }}.tar.gz" "$dist"
-          ldd "$dist/Pinball Fantasies" | grep -i sdl
+          patchelf --set-rpath '$ORIGIN/lib' "$dist/Pinball Mirage Anthology"
+          tar czf "pinball-mirage-anthology-linux-${{ matrix.arch }}.tar.gz" "$dist"
+          ldd "$dist/Pinball Mirage Anthology" | grep -i sdl
 
       # The runner has every library this was built against, so it proves nothing about
       # anyone else's machine: the package is unpacked in a bare Debian instead, which has
@@ -132,20 +132,20 @@ jobs:
       # program can load at all.
       - name: Check the package runs on an older distribution
         run: |
-          mkdir -p pkgtest && tar xzf "pinball-fantasies-encore-linux-${{ matrix.arch }}.tar.gz" -C pkgtest
-          docker run --rm -v "$PWD/pkgtest:/pkg:ro" -w /pkg/pinball-fantasies-encore \
+          mkdir -p pkgtest && tar xzf "pinball-mirage-anthology-linux-${{ matrix.arch }}.tar.gz" -C pkgtest
+          docker run --rm -v "$PWD/pkgtest:/pkg:ro" -w /pkg/pinball-mirage-anthology \
             debian:bookworm-slim sh -c '
               apt-get -qq update && apt-get -qq install -y --no-install-recommends libgl1 >/dev/null
-              ldd "./Pinball Fantasies" && ./"Pinball Fantasies" --help'
+              ldd "./Pinball Mirage Anthology" && ./"Pinball Mirage Anthology" --help'
 
       - name: Attach to the release
         if: github.event_name == 'release'
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release upload "${{ github.event.release.tag_name }}" "pinball-fantasies-encore-linux-${{ matrix.arch }}.tar.gz" --clobber
+        run: gh release upload "${{ github.event.release.tag_name }}" "pinball-mirage-anthology-linux-${{ matrix.arch }}.tar.gz" --clobber
 
       - uses: actions/upload-artifact@v4
         with:
-          name: pinball-fantasies-encore-linux-${{ matrix.arch }}
-          path: pinball-fantasies-encore-linux-${{ matrix.arch }}.tar.gz
+          name: pinball-mirage-anthology-linux-${{ matrix.arch }}
+          path: pinball-mirage-anthology-linux-${{ matrix.arch }}.tar.gz
           if-no-files-found: error

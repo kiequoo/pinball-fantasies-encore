@@ -139,6 +139,33 @@ TEST(what_the_target_had_of_the_same_names_is_replaced) {
   cleanUp();
 }
 
+TEST(a_renamed_games_folder_is_moved_to_the_new_one_once) {
+  makeTree(kFrom);
+  std::error_code ec;
+  fs::create_directories(kTo, ec);  // (what the system's folder call leaves: made, and empty)
+  const auto moved = migrateRenamedFolder(kFrom, kTo);
+  CHECK(moved.has_value());
+  CHECK(moved && moved->ok);
+  CHECK(snapshot(kTo) == kGameFiles);
+  CHECK((snapshot(kFrom) == std::map<std::string, std::uintmax_t>{{"backup/keep.txt", 7}}));
+  CHECK(!migrateRenamedFolder(kFrom, kTo).has_value());  // (nothing of the game's is left to move)
+  cleanUp();
+}
+
+TEST(a_renamed_games_folder_does_not_replace_what_the_new_one_has) {
+  makeTree(kFrom);
+  std::error_code ec;
+  fs::create_directories(kTo, ec);
+  const std::vector<u8> newer(3, 9);
+  CHECK(file::writeAll(kTo / "PINBALL.CFG", ByteView(newer.data(), newer.size())));
+  const auto before = snapshot(kFrom);
+  CHECK(!migrateRenamedFolder(kFrom, kTo).has_value());
+  CHECK(snapshot(kFrom) == before);
+  CHECK((snapshot(kTo) == std::map<std::string, std::uintmax_t>{{"PINBALL.CFG", 3}}));
+  cleanUp();
+  CHECK(!migrateRenamedFolder(kFrom, kTo).has_value());  // (no old folder at all)
+}
+
 TEST(a_move_that_cannot_begin_leaves_the_source_as_it_was) {
   makeTree(kFrom);
   const auto before = snapshot(kFrom);

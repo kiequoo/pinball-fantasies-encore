@@ -168,6 +168,13 @@ MoveReport moveData(const fs::path& from, const fs::path& to, const std::functio
   return MoveReport{true, {}, {}};
 }
 
+std::optional<MoveReport> migrateRenamedFolder(const fs::path& from, const fs::path& to) {
+  std::error_code ec;
+  if (!fs::is_directory(from, ec) || dataSize(from) == 0) return std::nullopt;
+  if (dataSize(to) != 0) return std::nullopt;
+  return moveData(from, to, [] { return std::string(); });
+}
+
 void discardStaleMove(const fs::path& dir) {
   std::error_code ec;
   const fs::path staging = dir / kStaging;
