@@ -37,6 +37,10 @@ i16 clampTo(i16 v, i16 low, i16 highest) { return v < low ? low : v > highest ? 
 constexpr u16 pullXLowInsn = 0x5a2a, pullXHighInsn = 0x5a39;
 constexpr u16 pullYLowInsn = 0x5a31, pullYHighInsn = 0x5a40;
 
+/// The instructions of cs:8db6 that load the addresses of the kickers' and bumpers' lists: the
+/// program names them there, and nowhere else a number can be told from them.
+constexpr u16 kickersInsn = 0x8db6, bumpersInsn = 0x8dbb;
+
 /// What probeBall makes of the quarters touched: those that lie either side of pointing
 /// right, whose angles would average to pointing left.
 constexpr int kAcrossRight1 = ballAngles::q1 | ballAngles::q4, kAcrossRight2 = ballAngles::q1 | ballAngles::q2 | ballAngles::q4,
@@ -157,7 +161,7 @@ bool Engine::probeBall() {
 
   if (material == material::bumper || material == material::kicker) {  // a bumper's plastic, a kicker's rubber: which one?
     if (B(at::tilted) == kSet) return true;
-    for (u16 e = material == material::bumper ? A(at::bumpers) : A(at::kickers); nativeW(e) != kNone; e = static_cast<u16>(e + zoneRec::size)) {
+    for (u16 e = kw(material == material::bumper ? bumpersInsn : kickersInsn, 1); nativeW(e) != kNone; e = static_cast<u16>(e + zoneRec::size)) {
       if (x < nativeW(static_cast<u16>(e + zoneRec::xMin))) continue;
       if (y < nativeW(static_cast<u16>(e + zoneRec::yMin))) return true;  // as the original: above one ends the search
       if (x > nativeW(static_cast<u16>(e + zoneRec::xMax)) || y > nativeW(static_cast<u16>(e + zoneRec::yMax))) continue;

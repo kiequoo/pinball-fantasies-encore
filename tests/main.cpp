@@ -2,6 +2,7 @@
 
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <vector>
 
 #include "engine/GameDir.h"
@@ -20,8 +21,11 @@ int main() {
     std::printf("\n");
     return 1;
   }
+  // ENCORE_ONLY=<text> runs only the cases whose name holds the text
+  const char* only = std::getenv("ENCORE_ONLY");
   int failedCases = 0;
   for (const auto& c : test::registry()) {
+    if (only && !std::strstr(c.name, only)) continue;
     const int before = test::failures();
     std::printf("[ RUN  ] %s\n", c.name);
     c.fn();

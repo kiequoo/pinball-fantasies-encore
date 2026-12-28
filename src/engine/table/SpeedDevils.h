@@ -387,8 +387,8 @@ class SpeedDevils : public Flow {
   explicit SpeedDevils(ByteView prg);
 
  private:
-  u8& b(u16 a) { return nativeB(a); }
-  Word w(u16 a) { return nativeW(a); }
+  u8& b(u16 a) { return nativeB(nd(a)); }
+  Word w(u16 a) { return nativeW(nd(a)); }
   void sfx(u16 record) { sound->effect(b(static_cast<u16>(record + soundRec::sample)), b(static_cast<u16>(record + soundRec::note)), 0, static_cast<u8>(b(static_cast<u16>(record + soundRec::channel)) + 1)); }
   u8& lightState(u8 light) { return b(static_cast<u16>(speed::var::lightStates + light)); }
   /// Where in a blink's period a light begins that is to be out of step with its neighbour.
@@ -428,7 +428,7 @@ class SpeedDevils : public Flow {
   void bindRules();
   void bindSteps();
   void resetJackpot();  // cs:0217
-  void incJackpot() { addScore(speed::var::jackpot, speed::var::jackpotStep); }  // cs:0225
+  void incJackpot() { addScoreC(speed::var::jackpot, speed::var::jackpotStep); }  // cs:0225
   bool hitBur();        // cs:1534
   bool hitNin();        // cs:15b9
   bool gear();          // cs:1638

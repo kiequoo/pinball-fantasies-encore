@@ -30,6 +30,10 @@ struct PdMemory {
   }
 };
 
+/// PD.EXE as the engine reads it: 1993's as it is; Pinball Dreams Deluxe's put in the same layout
+/// (re/genpd.py), by the places in the file the engine looks at.
+Bytes legacyPdExe(const std::filesystem::path& exe);
+
 /// The places in the data segment that are named outside the rules.
 namespace at {
 constexpr u16 tableNumber = 0x9bdf;  ///< 0 Ignition

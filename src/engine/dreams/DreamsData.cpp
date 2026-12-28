@@ -135,7 +135,7 @@ void set(Bytes& mask, int x, int y) { mask[static_cast<std::size_t>(y) * kPitch 
 DreamsData DreamsData::load(const std::filesystem::path& dir, int table) {
   const Layout& layout = layoutOf(table);
   const std::string ext = layout.ext;
-  const Bytes exe = need(dir / "PD.EXE"), art = need(dir / ("TABLE2M." + ext));
+  const Bytes exe = dreams::legacyPdExe(dir / "PD.EXE"), art = need(dir / ("TABLE2M." + ext));
   if (art.size() != static_cast<std::size_t>(kWidth) * kDreamsRows) throw DataError("TABLE2M." + ext + " is not a table's picture");
   if (exe.size() < kHeader + kPaletteSegment + layout.palette + static_cast<std::size_t>(layout.colours) * 3)
     throw DataError("PD.EXE is too short");
@@ -214,7 +214,14 @@ DreamsData DreamsData::load(const std::filesystem::path& dir, int table) {
   s.sounds_.mainTune = sound[kMainTune + n];
   s.sounds_.period = static_cast<u16>(sound[kEffectPeriod + 2 * n] | sound[kEffectPeriod + 2 * n + 1] << 8);
   s.music_ = need(dir / ("LEVEL" + std::to_string(table + 1) + ".MOD"));
-  s.title_ = need(dir / "PDTIT.VGA");
+  // (Deluxe's has the banners as the first rows of its picture of them all, SELECT.VGA)
+  if (file::findCaseInsensitive(dir, "PDTIT.VGA")) {
+    s.title_ = need(dir / "PDTIT.VGA");
+  } else {
+    s.title_ = need(dir / "SELECT.VGA");
+    if (s.title_.size() < static_cast<std::size_t>(kTitleWidth) * kTitleRows) throw DataError("SELECT.VGA is not the tables' banners");
+    s.title_.resize(static_cast<std::size_t>(kTitleWidth) * kTitleRows);
+  }
   if (s.title_.size() != static_cast<std::size_t>(kTitleWidth) * kTitleRows) throw DataError("PDTIT.VGA is not the tables' banners");
   if (exe.size() < kHeader + kPaletteSegment + kTitlePalette + 768) throw DataError("PD.EXE is too short");
   std::copy_n(exe.data() + kHeader + kPaletteSegment + kTitlePalette, kTitleColours * 3, s.titleColours_.begin());

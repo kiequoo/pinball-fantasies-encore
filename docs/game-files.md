@@ -26,3 +26,57 @@ copy protection, so no two copies agree.
 The game neither includes nor downloads them. Where to put them is in the [README](../README.md);
 to point the game at another folder,
 `--data <dir>` ([building.md](building.md#command-line)).
+
+## Importing a copy, and the releases that are known
+
+Rather than putting the files in place by hand, let the game do it: `--import <path>`, or drop
+the folder, zip, disc image or GOG installer on the window. The game looks inside whatever it is
+given, as far as it goes (an installer holds a disc image holds the files), and tells releases
+apart by the SHA-256 of their files, never by their names. A folder it has already put a copy in
+is not overwritten. A copy that is not whole is named: which release it looks like, and which files
+are missing or have other contents. GOG's installer is not needed after it has run: the game
+reads the folder it installed too.
+
+| Release | Plays? |
+| --- | --- |
+| Pinball Fantasies, DOS 1994 | yes |
+| Pinball Dreams, DOS 1993 | yes |
+| Pinball Fantasies Deluxe (GOG, `PFD/FANTASY`) | yes: the same tables, rebuilt (see below). The first slide of the intro, the publisher's, is another picture there and is left out |
+| Pinball Dreams Deluxe (GOG, `DREAMS1/` and `DELUXE/SELECT.VGA`) | yes: `PD.EXE` is a rebuild (77 KB, against 519 KB) with another layout of its data, put back in the 1993 one when it is loaded (see below). The tables' files are the 1993 ones |
+| Pinball Dreams 2 (GOG, `DREAMS2/`) | recognised only: a game with tables this one has none of |
+| Pinball Illusions (GOG) | recognised only: a single `ILLUSION.EXE`, which this game does not play |
+
+**How Dreams Deluxe plays.** The Dreams engine reads `PD.EXE`'s data segment at the 1993 addresses.
+Deluxe's is the same game rebuilt with 39,600 bytes in place of 40,816 and the tables moved, so
+`re/genpd.py` lines the two up (the code says where some variables went; the bytes between them are
+matched) and writes `src/engine/dreams/PdDeluxe.inc`: the stretches that moved, the words that hold
+addresses (read as 1993's), where Deluxe keeps its sound lists and the ball's picture. At load the
+Deluxe data is laid out as 1993's and everything else is shared. Differences kept, since GOG's is the
+reference: the jingle lists (the plunger's tune is a new place in each `LEVEL*.MOD`), the effects'
+samples, and `SELECT.VGA` in place of `PDTIT.VGA` for the table banners. The tunes of the demo and
+the high-score table and the effects' period have no list that could be found in Deluxe, so 1993's
+are used. `ENCORE_DREAMS` takes either release in the tests.
+
+**How Fantasies Deluxe plays.** Its tables are the 1994 programs rebuilt (TLINK 5.0 for 3.0) from
+the same source with small changes, and linked with their parts in another order (the frame table
+first, the code last). The art and music are the same bytes. The engine keeps the 1994 program's
+addresses and goes through a second map to the Deluxe one (`src/engine/table/MapsDeluxe.inc`,
+written by `re/gendeluxe.py` from a line-up of the two programs' instructions); the menu's
+`INTRO.PRG` is put back in the 1994 layout when it is loaded (`IntroDeluxe.inc`, `re/genintro.py`).
+All 16 kept recordings (`tests/recordings`) play again on it to the same scores, initials and
+events as on the 1994 files. What the rebuild changed in behaviour:
+
+- The program no longer checks its own code for changes (the jump after the checksum in
+  `newGame` is gone), so a game always counts as played on the unmodified code.
+- The launcher answers two more services (`int 65h`, AX=0300 and 0400: the drive the game is on,
+  and a read of a file there), which look like plumbing for the CD's audio tracks.
+- `INTRO.PRG` is 28 KB smaller: its first slide is a different picture, and its data and code
+  moved.
+
+The table of releases and their hashes is `src/data/Releases.cpp`: a new release is a few lines
+there. Where GOG sells them: the [Pinball Gold Pack](https://www.gog.com/en/game/pinball_gold_pack).
+
+What a scan will not do, so that a folder of other things is safe to point it at: it reads no
+file larger than 512 MB whole (a note says which it left out), stops reading after 2 GB in all,
+follows no link out of the folder, and never writes anything outside the game's own folder.
+

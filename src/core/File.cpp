@@ -57,4 +57,19 @@ std::optional<std::filesystem::path> findCaseInsensitive(const std::filesystem::
   return std::nullopt;
 }
 
+bool safeRelativePath(const std::string& name) {
+  if (name.empty() || name.front() == '/' || name.find('\\') != std::string::npos) return false;
+  if (name.size() > 1 && name[1] == ':') return false;
+  std::size_t at = 0;
+  while (at <= name.size()) {
+    const std::size_t slash = name.find('/', at);
+    const std::string part = name.substr(at, slash == std::string::npos ? std::string::npos : slash - at);
+    if (part == ".." || part == "." || part.empty()) return false;
+    if (part == "__MACOSX" || part.front() == '.') return false;
+    if (slash == std::string::npos) break;
+    at = slash + 1;
+  }
+  return true;
+}
+
 }  // namespace encore::file

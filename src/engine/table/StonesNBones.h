@@ -542,12 +542,12 @@ class StonesNBones : public Flow {
   explicit StonesNBones(ByteView prg);
 
  private:
-  u8& b(u16 a) { return nativeB(a); }
-  Word w(u16 a) { return nativeW(a); }
+  u8& b(u16 a) { return nativeB(nd(a)); }
+  Word w(u16 a) { return nativeW(nd(a)); }
   void sfx(u16 record, u8 how = 0) { sound->effect(b(static_cast<u16>(record + soundRec::sample)), b(static_cast<u16>(record + soundRec::note)), how, static_cast<u8>(b(static_cast<u16>(record + soundRec::channel)) + 1)); }
   void wait1() {
     w(stones::var::taskState) = 1;
-    w(stones::var::task) = stones::code::waitTask;
+    w(stones::var::task) = nf(stones::code::waitTask);
   }
   void copy12(u16 to, u16 from) {
     for (u16 i = 0; i < 12; ++i) b(static_cast<u16>(to + i)) = b(static_cast<u16>(from + i));
@@ -601,7 +601,7 @@ class StonesNBones : public Flow {
   bool clearsScoreAtEnd() override { return false; }
   bool restoresAtTurn() override { return false; }
   void afterRestore() override {}
-  void serveMusic() override { music(stones::tunes::plunger); }
+  void serveMusic() override { musicC(stones::tunes::plunger); }
   void ballShown() override { b(stones::text::ballA) = b(stones::text::ballB); }
   void playerShown() override { b(stones::text::playerA) = b(stones::text::playerB); }
   bool redrawNameWhileWaiting() override { return false; }
@@ -629,10 +629,10 @@ class StonesNBones : public Flow {
   void digits(u16 value, u16 at);  // cs:2f5d
   /// cs:1d37 and its like: the way into the tower blinks, if it does not already.
   void lightTower();
-  void incTowerBonus() { addScore(stones::var::towerBonus, stones::var::towerBonusStep); }  // cs:34f8
-  void incVault() { addScore(stones::var::vault, stones::var::vaultStep); }                 // cs:3504
-  void incWell() { addScore(stones::var::well, stones::var::wellStep); }                    // cs:3510
-  void incJackpot() { addScore(stones::var::jackpot, stones::var::jackpotStep); }           // cs:351c
+  void incTowerBonus() { addScoreC(stones::var::towerBonus, stones::var::towerBonusStep); }  // cs:34f8
+  void incVault() { addScoreC(stones::var::vault, stones::var::vaultStep); }                 // cs:3504
+  void incWell() { addScoreC(stones::var::well, stones::var::wellStep); }                    // cs:3510
+  void incJackpot() { addScoreC(stones::var::jackpot, stones::var::jackpotStep); }           // cs:351c
   void modeCountRamp();  // cs:3528
   void modeCountHit();   // cs:3542
   void scrollPicture(u16 row);  // cs:36c0

@@ -45,6 +45,7 @@ constexpr u16 state = 0x0000;        ///< AH: first run; BL: the table, 1 to 4
 constexpr u16 storeConfig = 0x0100;  ///< from ES:BX, the six bytes of PINBALL.CFG
 constexpr u16 readConfig = 0x0200;   ///< into ES:BX
 constexpr u16 readKey = 0x0012;      ///< AL: the last key, then cleared (none here)
+constexpr u16 driveLetter = 0x0300;  ///< Deluxe only: BL, the drive the game is on (0 is A), kept as a letter
 constexpr u16 next = 0xffff;         ///< BL: the program to run next
 }  // namespace int65
 
@@ -201,6 +202,7 @@ void Machine::launcher() {
       for (int i = 0; i < 6; ++i) config_.bytes[i] = peek8(cpu.s[Cpu::ES], static_cast<u16>(cpu.r[Cpu::BX] + i));
       break;
     case int65::readKey: cpu.setLo(Cpu::AX, 0); break;
+    case int65::driveLetter: cpu.setLo(Cpu::BX, 2); break;  // C:
     case int65::next: break;
     default: throw CpuError("launcher service " + std::to_string(ax) + " at " + cpu.where());
   }

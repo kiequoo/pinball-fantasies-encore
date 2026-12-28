@@ -21,14 +21,31 @@ std::size_t findEnd(ByteView zip) {
 
 }  // namespace
 
+bool isZip(ByteView zip) { return findEnd(zip) != std::string::npos; }
+
 std::vector<ZipEntry> readZip(ByteView zip) {
+  return readZip(zip, nullptr);
+}
+
+std::vector<ZipEntry> readZip(ByteView zip, const std::function<bool(const std::string&, std::size_t)>& wanted) {
   const std::size_t end = findEnd(zip);
   if (end == std::string::npos) {
     log::error("not a zip archive");
     return {};
   }
   const std::size_t count = rd16le(zip, end + 10);
+  const std::size_t directorySize = rd32le(zip, end + 12);
   std::size_t at = rd32le(zip, end + 16);
+  // Where the archive begins: the directory ends at the end record, and the offsets in it are
+  // counted from the archive's own start.
+  if (at + directorySize > end) {
+    log::error("not a zip archive");
+    return {};
+  }
+  std::size_t lead = end - (at + directorySize);
+  // (a zip that has something between its directory and its end record is not shifted by it)
+  if (lead && !(at + lead + 4 <= zip.size() && rd32le(zip, at + lead) == kCentralFile)) lead = 0;
+  at += lead;
 
   std::vector<ZipEntry> entries;
   entries.reserve(count);
@@ -37,11 +54,12 @@ std::vector<ZipEntry> readZip(ByteView zip) {
     const u16 method = rd16le(zip, at + 10);
     const u32 packed = rd32le(zip, at + 20), unpacked = rd32le(zip, at + 24);
     const std::size_t nameLen = rd16le(zip, at + 28), extraLen = rd16le(zip, at + 30),
-                      commentLen = rd16le(zip, at + 32), local = rd32le(zip, at + 42);
+                      commentLen = rd16le(zip, at + 32), local = std::size_t{rd32le(zip, at + 42)} + lead;
     if (at + 46 + nameLen > zip.size()) break;
     std::string name(reinterpret_cast<const char*>(zip.data() + at + 46), nameLen);
     at += 46 + nameLen + extraLen + commentLen;
     if (name.empty() || name.back() == '/') continue;  // a folder
+    if (wanted && !wanted(name, unpacked)) continue;
 
     // The local header repeats the name, and its own extra field is usually a different size.
     if (local + 30 > zip.size() || rd32le(zip, local) != kLocalFile) continue;

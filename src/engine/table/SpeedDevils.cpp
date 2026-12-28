@@ -21,12 +21,12 @@ SpeedDevils::SpeedDevils(ByteView prg) : Flow(prg, kTableIndex) {
     for (u16 i = 0; i < 0x10; ++i) b(static_cast<u16>(text::matchWinners + i)) = 0x20;
   });
   bindNative(routines::tableAttractMusic, [this] {  // the music while nobody plays
-    music(tunes::attract);
+    musicC(tunes::attract);
     b(var::musicAfter) = b(tunes::attract + tuneRec::priority);
     b(var::musicNext) = songAt::afterAttract;
   });
   bindNative(routines::tableGameMusic, [this] {  // the music a game opens with
-    music(tunes::gameStart);
+    musicC(tunes::gameStart);
     b(var::musicAfter) = b(tunes::gameStart + tuneRec::priority);
     b(var::musicNext) = songAt::plunger;
   });
@@ -38,11 +38,11 @@ SpeedDevils::SpeedDevils(ByteView prg) : Flow(prg, kTableIndex) {
     b(var::flippersLive) = 0;
     b(var::modeRunning) = 0;
     b(var::musicPriority) = 0;
-    award(awards::drained);
-    addTimer(timers::drainSfx.routine);
+    awardC(awards::drained);
+    addTimerC(timers::drainSfx.routine);
   });
   bindNative(timers::drainSfx.routine, [this] {
-    if (!countTo(timers::drainSfx.counter, 5)) return;
+    if (!countToC(timers::drainSfx.counter, 5)) return;
     sfx(sounds::ballDrained);
     endTimer();
   });
@@ -53,12 +53,12 @@ SpeedDevils::SpeedDevils(ByteView prg) : Flow(prg, kTableIndex) {
   bindNative(routines::tableTilt, [this] {  // tilt
     b(var::flippersLive) = 0;
     b(var::musicNext) = songAt::afterTilt;
-    music(tunes::tilt);
-    startScript(scripts::tilt);
+    musicC(tunes::tilt);
+    startScriptC(scripts::tilt);
     stopBlinks();
     lightsDark();
   });
-  bindNative(routines::tableTiltWarning, [this] { music(tunes::warnTilt); });
+  bindNative(routines::tableTiltWarning, [this] { musicC(tunes::warnTilt); });
   bindNative(routines::tableFlipperPressed, [this] {  // a flipper pressed: each row of three lights, BUR, NIN and PIT, moves along one
     if (b(var::flipperPressed) != kSet) return;
     b(var::flipperPressed) = 0;
@@ -86,7 +86,7 @@ SpeedDevils::SpeedDevils(ByteView prg) : Flow(prg, kTableIndex) {
     modeCountHit();
     w(var::idleFrames) = 0;
     if (w(var::idleShowing) == kSet) {
-      startScript(scripts::showScore);
+      startScriptC(scripts::showScore);
       w(var::idleShowing) = 0;
     }
   });
@@ -95,7 +95,7 @@ SpeedDevils::SpeedDevils(ByteView prg) : Flow(prg, kTableIndex) {
     for (u16 mode : {var::modeRamp, var::modeHit})
       if (b(mode) == kSet) {
         b(var::musicRepeats) = 1;
-        music(mode == var::modeRamp ? tunes::modeOverRamp : tunes::modeOverHit);
+        musicC(mode == var::modeRamp ? tunes::modeOverRamp : tunes::modeOverHit);
         b(var::musicNext) = songAt::afterMode;
       }
     b(var::modeHit) = 0;
@@ -123,7 +123,7 @@ void SpeedDevils::scored() {
   b(var::scoredThisBall) = kSet;
   w(var::idleFrames) = 0;
   if (w(var::idleShowing) == kSet) {
-    startScript(scripts::showScore);
+    startScriptC(scripts::showScore);
     w(var::idleShowing) = 0;
   }
 }
@@ -133,7 +133,7 @@ void SpeedDevils::scored() {
 /// is added as many times as the multiplier now stands at.
 void SpeedDevils::addBonus(u16 amount) {
   u16 times = amended ? b(var::bonusMultiplier) : w(var::bonusTimes);
-  do addScore(var::bonus, amount);
+  do addScoreC(var::bonus, amount);
   while (times-- > 1);
 }
 
@@ -147,7 +147,7 @@ void SpeedDevils::sameBallAgain() {
   w(var::idleFrames) = 0;
   for (u16 i = 0; i < 12; ++i) b(static_cast<u16>(var::scoreDrawn + i)) = kScoreUndrawn;
   w(var::scoreDrawnGroups) = 0;
-  bx = scripts::shootAgain;
+  bx = nd(scripts::shootAgain, 2);
   call(nativeW(bx));
 }
 
@@ -252,7 +252,7 @@ void SpeedDevils::restorePlayer() {
 
 bool SpeedDevils::hitBur() {
   modeCountHit();
-  addScore(var::score, points::k7510);
+  addScoreC(var::score, points::k7510);
   scored();
   addBonus(points::k550);
   sfx(sounds::hitTarget);
@@ -265,7 +265,7 @@ bool SpeedDevils::hitNin() {
   modeCountHit();
   // (the original gives this row ten points and twenty of bonus more than the other;
   // amended: the two rows score alike)
-  addScore(var::score, amended ? points::k7510 : points::k7520);
+  addScoreC(var::score, amended ? points::k7510 : points::k7520);
   scored();
   addBonus(amended ? points::k550 : points::k570);
   sfx(sounds::hitTarget);
@@ -283,8 +283,8 @@ bool SpeedDevils::gear() {
   nextGear();
   for (u16 a = var::lightStates + lights::gear; a <= var::lightStates + lights::gear + 3; ++a) b(a) = 0;
   for (u8 light = lights::gear; light <= lights::gear + 3; ++light) blink(light, 0, 2);
-  addTimer(timers::unblinkGearAll.routine);
-  award(awards::gear);
+  addTimerC(timers::unblinkGearAll.routine);
+  awardC(awards::gear);
   return true;
 }
 
@@ -314,7 +314,7 @@ void SpeedDevils::gearBlinkOver() {
 void SpeedDevils::addPlaces() {
   const u16 n = w(var::maxPlace);
   if (n == 0x0a) {
-    award(awards::extraGear);
+    awardC(awards::extraGear);
     return;
   }
   blink(static_cast<u8>(n + lights::place), b(var::lightPhasePlace), 0x0f);
@@ -328,40 +328,40 @@ void SpeedDevils::gainPlace() {
   ++w(var::curPlace);
   stopBlink(static_cast<u8>(n + lights::place));
   setLight(static_cast<u8>(n + lights::place));
-  award(awards::overtake);
+  awardC(awards::overtake);
   if (w(var::curPlace) != 0x0a) return;
   blink(lights::pitStopGoal, later(b(var::lightPhasePlace), 0x0f), 0x0f);
   setLight(lights::pitStopGoal);
   blink(lights::miniRampJackpot, b(var::lightPhasePlace), 0x0f);
   setLight(lights::miniRampJackpot);
   w(var::timeoutJackpot) = 0x4b0;
-  award(awards::overtakeFinal);
+  awardC(awards::overtakeFinal);
 }
 
 void SpeedDevils::goal() {
   for (u8 light = lights::place + 9; light >= lights::place; --light) clearLight(light);
   w(var::curPlace) = 0;
   w(var::maxPlace) = 0;
-  if (b(var::modeRunning) == kSet) addTimer(timers::turbo);
+  if (b(var::modeRunning) == kSet) addTimerC(timers::turbo);
   else doTurbo();
 }
 
 void SpeedDevils::doTurbo() {
-  award(awards::turbo);
+  awardC(awards::turbo);
   b(var::modeRunning) = kSet;
   b(var::modeRamp) = kSet;
 }
 
 void SpeedDevils::offroad() {
-  if (b(var::modeRunning) == kSet) addTimer(timers::offroad);
+  if (b(var::modeRunning) == kSet) addTimerC(timers::offroad);
   else doOffroad();
 }
 
 void SpeedDevils::doOffroad() {
   b(var::musicPriority) = 0;
-  music(tunes::modeHit);
+  musicC(tunes::modeHit);
   b(var::modeRunning) = kSet;
-  startScript(scripts::modeHit);
+  startScriptC(scripts::modeHit);
   b(var::modeHit) = kSet;
 }
 
@@ -371,20 +371,20 @@ void SpeedDevils::carModsAll() {
   for (u8 light = lights::carPart; light <= lights::carPart + 4; ++light) clearLight(light);
   for (u8 light = lights::carPart; light <= lights::carPart + 4; ++light) stopBlink(light);
   for (u8 light = lights::carPart; light <= lights::carPart + 4; ++light) blink(light, 0, 1);
-  addTimer(timers::unblinkCar.routine);
+  addTimerC(timers::unblinkCar.routine);
   w(var::carMods) = 0;
 }
 
 bool SpeedDevils::rollPit() {
   modeCountHit();
   sfx(sounds::hitTarget);
-  award(awards::pit);
+  awardC(awards::pit);
   for (u16 light = lights::pit; light < lights::pit + 3; ++light)
     if (b(static_cast<u16>(var::lightStates + light)) != kSet) return false;
   if (w(var::timeoutPitAll) != 0) return false;
-  award(awards::pitAll);
+  awardC(awards::pitAll);
   if (static_cast<u8>(b(var::mbActive) + b(var::mbPending)) >= 8) {
-    award(awards::million);
+    awardC(awards::million);
   } else if (++b(var::mbPending) == 1) {
     lightState(lights::offroadMultiBonus) = kSet;
     blink(lights::offroadMultiBonus, 0, 0x0a);
@@ -396,7 +396,7 @@ bool SpeedDevils::rollPit() {
 
 void SpeedDevils::pedalMetal() {
   if (w(var::pedalMetal0) != kSet || w(var::pedalMetal1) != kSet || w(var::pedalMetalJump) != kSet) return;
-  award(awards::pedalMetal);
+  awardC(awards::pedalMetal);
   w(var::pedalMetal0) = 0;
   w(var::pedalMetal1) = 0;
   w(var::pedalMetalJump) = 0;
@@ -420,7 +420,7 @@ void SpeedDevils::lightCarPart() {
 /// pedal to the metal.
 void SpeedDevils::overtake() {
   gainPlace();
-  award(awards::million);
+  awardC(awards::million);
   w(var::pedalMetal0) = kSet;
   w(var::pedalMetal1) = kSet;
 }
@@ -438,38 +438,38 @@ void SpeedDevils::threeDigits(u16 value, u16 at, bool blankHundreds) {
 /// the two counts that move up twenty at a time, and the display's lines about them are made up.
 void SpeedDevils::bumpMiles() {
   incJackpot();
-  award(static_cast<u16>(awards::miles + (w(var::curSpeed) > 0x0b ? 0x0b : w(var::curSpeed)) * awards::milesSize));
+  awardC(static_cast<u16>(awards::miles + (w(var::curSpeed) > 0x0b ? 0x0b : w(var::curSpeed)) * awards::milesSize));
   if (b(var::modeRamp) == kSet) {
-    award(awards::turboRamp);
+    awardC(awards::turboRamp);
     modeCountRamp();
   }
   do {
     ++w(var::miles);
-    addScore(var::milesDigits, points::k1);
+    addScoreC(var::milesDigits, points::k1);
   } while (w(var::miles) == 1);
   const u16 miles = w(var::miles);
   if (miles <= 0x14) {
     if (miles > 0x0a) {
-      award(awards::milesToExtraBall);
+      awardC(awards::milesToExtraBall);
       if (miles == 0x14) {
         blink(lights::pitLoopExtraBall, 0, 0x0f);
         setLight(lights::pitLoopExtraBall);
-        award(awards::milesExtraBall);
+        awardC(awards::milesExtraBall);
       }
     }
     if (miles == 0x0a) offroad();
-    else if (miles < 0x0a) award(awards::milesToFirstOffroad);
+    else if (miles < 0x0a) awardC(awards::milesToFirstOffroad);
   }
   if (miles == w(var::jumpAt)) {
     w(var::jumpAt) += 0x14;
     if (lightState(lights::miniRampJump) != kSet) {
       setLight(lights::miniRampJump);
       blink(lights::miniRampJump, 0, 0x0f);
-      award(awards::milesJump);
+      awardC(awards::milesJump);
     }
   } else if (static_cast<u16>(w(var::jumpAt) - miles) < 0x0a) {
     threeDigits(w(var::jumpAt), text::milesToJump, true);
-    award(awards::milesToJump);
+    awardC(awards::milesToJump);
   }
   if (static_cast<u16>(w(var::offroadAt) - w(var::miles)) <= 0x0a) {
     if (w(var::miles) == w(var::offroadAt)) {
@@ -477,7 +477,7 @@ void SpeedDevils::bumpMiles() {
       offroad();
     }
     threeDigits(w(var::offroadAt), text::milesToOffroad, true);
-    award(awards::milesToOffroad);
+    awardC(awards::milesToOffroad);
   }
   threeDigits(w(var::miles), text::miles, false);
   for (u16 at = text::miles; b(at) == 0x37; ++at) b(at) = 0x2a;  // no noughts in front
@@ -485,13 +485,13 @@ void SpeedDevils::bumpMiles() {
 
 void SpeedDevils::modeCountHit() {
   if (b(var::modeHit) != kSet) return;
-  addScore(var::modeHitScore, points::k100000b);
+  addScoreC(var::modeHitScore, points::k100000b);
   b(var::modeScored) = kSet;
 }
 
 void SpeedDevils::modeCountRamp() {
   if (b(var::modeRamp) != kSet) return;
-  addScore(var::modeRampScore, points::k5000000);
+  addScoreC(var::modeRampScore, points::k5000000);
   b(var::modeScored) = kSet;
 }
 
@@ -524,7 +524,7 @@ void SpeedDevils::everyFrame() {
 void SpeedDevils::bindRules() {
   auto after = [this](u16 at, u16 counter, u16 limit, std::function<void()> then) {
     bindNative(at, [this, counter, limit, then] {
-      if (countTo(counter, limit)) then();
+      if (countToC(counter, limit)) then();
     });
   };
 
@@ -551,12 +551,12 @@ void SpeedDevils::bindRules() {
         for (u16 i = 0; i < 3; ++i) b(static_cast<u16>(busy + i)) = kSet;
         for (u8 i = 0; i < 3; ++i) blink(static_cast<u8>(first + i), 0, 1);
         b(t.bur ? var::lightStates + lights::gear + 2 : var::lightStates + lights::gear + 3) = kSet;
-        addTimer(t.bur ? timers::unblinkBurAll.routine : timers::unblinkNinAll.routine);
+        addTimerC(t.bur ? timers::unblinkBurAll.routine : timers::unblinkNinAll.routine);
         if (!gear()) blink(t.bur ? lights::gear + 2 : lights::gear + 3, 0, 1);
         return;
       }
       blink(t.light, 0, 1);
-      addTimer(t.timer);
+      addTimerC(t.timer);
     });
     after(t.timer, t.counter, 0x0a, [this, t] {  // unblinks the target's light
       stopBlink(t.light);
@@ -606,12 +606,12 @@ void SpeedDevils::bindRules() {
       stopBlink(lights::pitStopSuperJackpot);
       clearLight(lights::pitStopSuperJackpot);
       if (lightState(lights::pitStopGoal) == kSet) {
-        award(awards::superJackpotGoal);
+        awardC(awards::superJackpotGoal);
         pitStop = true;
       } else {
         b(var::countdownHeld) = kSet;
         b(var::musicPriority) = 0;
-        awardAlways(awards::superJackpot);
+        awardAlwaysC(awards::superJackpot);
       }
     }
     if (!pitStop) {
@@ -621,7 +621,7 @@ void SpeedDevils::bindRules() {
         goal();
       }
       if (lightState(lights::pitStopHoldBonus) == kSet) {
-        award(awards::holdBonus);
+        awardC(awards::holdBonus);
         stopBlink(lights::pitStopHoldBonus);
         clearLight(lights::pitStopHoldBonus);
         b(var::holdBonus) = kSet;
@@ -631,29 +631,29 @@ void SpeedDevils::bindRules() {
     // prize) and then a second more, unless a mode's clock is running. Amended: a third of a
     // second, or a second and a third while a mode's clock runs; two and a half for the prize.
     pitWait_ = pitStop ? 0x96 : b(var::modeRunning) == kSet ? 0x50 : 0x14;
-    if (b(var::pitStopHeld) != kSet) addTimer(pitStop ? timers::pitStopLong.routine : timers::pitStop.routine);  // (nothing sets it)
+    if (b(var::pitStopHeld) != kSet) addTimerC(pitStop ? timers::pitStopLong.routine : timers::pitStop.routine);  // (nothing sets it)
   });
   bindNative(timers::pitStop.routine, [this] {
     hold();
-    if (!countTo(timers::pitStop.counter, amended ? pitWait_ : 0x14)) return;
-    amended ? addTimerNow(timers::pitEject.routine) : addTimer(timers::pitEject.routine);
+    if (!countToC(timers::pitStop.counter, amended ? pitWait_ : 0x14)) return;
+    amended ? addTimerNow(nf(timers::pitEject.routine)) : addTimerC(timers::pitEject.routine);
     endTimer();
   });
   bindNative(timers::pitStopLong.routine, [this] {
     hold();
-    if (!countTo(timers::pitStopLong.counter, 0x96)) return;
-    amended ? addTimerNow(timers::pitEject.routine) : addTimer(timers::pitEject.routine);
+    if (!countToC(timers::pitStopLong.counter, 0x96)) return;
+    amended ? addTimerNow(nf(timers::pitEject.routine)) : addTimerC(timers::pitEject.routine);
     endTimer();
   });
   bindNative(timers::pitEject.routine, [this] {
     hold();
-    if (!amended && b(var::modeRunning) != kSet && !countTo(timers::pitEject.counter, 0x3c)) return;
+    if (!amended && b(var::modeRunning) != kSet && !countToC(timers::pitEject.counter, 0x3c)) return;
     sfx(sounds::ejectPit);
     hold();
     b(var::ballHidden) = 0;
     w(var::ballVy) = 0x320;
     w(var::ballVx) = 0xf7cc;
-    addTimer(timers::pitDone.routine);
+    addTimerC(timers::pitDone.routine);
     endTimer();
   });
   after(timers::pitDone.routine, timers::pitDone.counter, 0x3c, [this] {
@@ -670,17 +670,17 @@ void SpeedDevils::bindRules() {
     if (b(lit) != kSet) return;
     clearLight(light);
     stopBlink(light);
-    award(record);
+    awardC(record);
     b(flag) = kSet;
     blink(rowLight, outOfStep ? later(b(var::lightPhasePlace), 0x0f) : b(var::lightPhasePlace), 0x0f);
     carModsAll();
   };
   bindNative(routines::rampOffroad, [=, this] {  // the off road ramp
     if (b(var::modeRamp) == kSet) {
-      award(awards::turboRamp);
+      awardC(awards::turboRamp);
       modeCountRamp();
     }
-    award(awards::rampOffroad);
+    awardC(awards::rampOffroad);
     carMod(var::lightStates + lights::carPartLit0, lights::carPartLit0, awards::car0, var::lightStates + lights::carPart0, lights::carPart0, true);
     carMod(var::lightStates + lights::carPartLit3, lights::carPartLit3, awards::car3, var::lightStates + lights::carPart3, lights::carPart3, false);
     if (lightState(lights::offroadMultiBonus) == kSet) {  // cs:1cd0
@@ -696,7 +696,7 @@ void SpeedDevils::bindRules() {
         ++n;
         record = static_cast<u16>(record + awards::mbSize);
       }
-      award(record);
+      awardC(record);
       b(static_cast<u16>(var::lightStates + lights::bonus + n)) = kSet;
       lightOn(static_cast<u8>(n + lights::bonus));
     }
@@ -704,7 +704,7 @@ void SpeedDevils::bindRules() {
     incJackpot();
     if (gear()) return;
     blink(lights::gear + 1, 0, 1);
-    addTimer(timers::unblinkGear1.routine);
+    addTimerC(timers::unblinkGear1.routine);
   });
   after(timers::unblinkGear1.routine, timers::unblinkGear1.counter, 0x0a, [this] {
     stopBlink(lights::gear + 1);
@@ -712,11 +712,11 @@ void SpeedDevils::bindRules() {
     endTimer();
   });
   bindNative(routines::pitLoopJump, [=, this] {  // the pit loop, or the jump
-    if (w(var::lastTrigger) == routines::pitLoopPre) {
+    if (w(var::lastTrigger) == nf(routines::pitLoopPre)) {
       carMod(var::lightStates + lights::carPartLit2, lights::carPartLit2, awards::car2, var::lightStates + lights::carPart2, lights::carPart2, true);
       carMod(var::lightStates + lights::carPartLit4, lights::carPartLit4, awards::car4, var::lightStates + lights::carPart4, lights::carPart4, false);
       if (lightState(lights::pitLoopExtraBall) == kSet) {
-        award(awards::extraBall);
+        awardC(awards::extraBall);
         clearLight(lights::pitLoopExtraBall);
         stopBlink(lights::pitLoopExtraBall);
         setLight(lights::extraBall);
@@ -724,30 +724,30 @@ void SpeedDevils::bindRules() {
       }
       return;
     }
-    if (w(var::lastTrigger) != routines::jumpPre) return;
+    if (w(var::lastTrigger) != nf(routines::jumpPre)) return;
     if (b(var::modeRamp) == kSet) {
-      award(awards::turboRamp);
+      awardC(awards::turboRamp);
       modeCountRamp();
     }
     incJackpot();
     if (lightState(lights::miniRampJackpot) == kSet) {
-      addScore(var::score, var::jackpot);
+      addScoreC(var::score, var::jackpot);
       resetJackpot();
       if (b(var::modeRamp) == kSet) {
         b(var::musicPriority) = 0;
-        awardAlways(awards::jackpot);
+        awardAlwaysC(awards::jackpot);
         b(var::countdownHeld) = kSet;
       } else {
-        award(awards::jackpot);
+        awardC(awards::jackpot);
       }
       clearLight(lights::miniRampJackpot);
       stopBlink(lights::miniRampJackpot);
       setLight(lights::pitStopSuperJackpot);
       blink(lights::pitStopSuperJackpot, b(var::lightPhasePlace), 0x0f);
-      addTimer(timers::resetSuperJackpot.routine);
+      addTimerC(timers::resetSuperJackpot.routine);
     }
     if (lightState(lights::miniRampJump) == kSet) {
-      award(awards::jump);
+      awardC(awards::jump);
       clearLight(lights::miniRampJump);
       stopBlink(lights::miniRampJump);
     }
@@ -758,7 +758,7 @@ void SpeedDevils::bindRules() {
     incJackpot();
     if (gear()) return;
     blink(lights::gear, 0, 1);
-    addTimer(timers::unblinkGear0.routine);
+    addTimerC(timers::unblinkGear0.routine);
   });
   after(timers::resetSuperJackpot.routine, timers::resetSuperJackpot.counter, 0x4b0, [this] {
     stopBlink(lights::pitStopSuperJackpot);
@@ -787,18 +787,18 @@ void SpeedDevils::bindRules() {
       blink(l.light, 0, 1);
     });
   }
-  bindNative(routines::laneOuter, [this] { award(awards::laneOuter); });
+  bindNative(routines::laneOuter, [this] { awardC(awards::laneOuter); });
   bindNative(routines::laneInner, [this] {
     sfx(sounds::inlane);
-    award(awards::laneInner);
+    awardC(awards::laneInner);
   });
-  bindNative(routines::offroadExit, [this] { award(awards::offroadExit); });
+  bindNative(routines::offroadExit, [this] { awardC(awards::offroadExit); });
   bindNative(routines::enter, [this] {  // the ball came back down the lane: it is given again
-    if (w(var::lastTrigger) != routines::plungerExit) return;
+    if (w(var::lastTrigger) != nf(routines::plungerExit)) return;
     b(var::playersMayJoin) = 0;
-    music(tunes::main);
+    musicC(tunes::main);
     b(var::musicNext) = songAt::afterMain;
-    startScript(scripts::main);
+    startScriptC(scripts::main);
     b(var::ballUntouched) = 0;
     b(var::specialPlungerEvent) = 0;
     b(var::ballOnPlunger) = 0;
@@ -828,7 +828,7 @@ void SpeedDevils::bindSteps() {
   auto arg = [this](u16 n) { return nativeW(static_cast<u16>(bx + n)); };
   auto wait1 = [this] {
     w(var::taskState) = 1;
-    w(var::task) = code::waitTask;
+    w(var::task) = nf(code::waitTask);
   };
   bindNative(routines::startTurbo, [this] {  // turbo begins
     stopBlink(lights::pitStopGoal);
@@ -839,7 +839,7 @@ void SpeedDevils::bindSteps() {
   bindNative(routines::checkTurboCont, [this] {  // turbo's count-down goes on, if a jackpot held it
     if (b(var::countdownHeld) != kSet) return nextStep(4);
     b(var::countdownHeld) = 0;
-    bx = scripts::modeRampContinue;
+    bx = nd(scripts::modeRampContinue, 2);
     w(var::nextStep) = bx;
     b(var::modeRamp) = kSet;
     call(nativeW(bx));
@@ -869,7 +869,7 @@ void SpeedDevils::bindSteps() {
   bindNative(routines::setSpecialPlungerEvent, [this] {
     b(var::specialPlungerEvent) = kSet;
     w(var::taskState) = 1;
-    w(var::task) = code::nothingTask;
+    w(var::task) = nf(code::nothingTask);
     nextStep(4);
   });
   bindNative(routines::noop, [=, this] {
@@ -877,7 +877,7 @@ void SpeedDevils::bindSteps() {
     nextStep(4);
   });
   bindNative(routines::waitWhileGameStarting, [this] {
-    w(var::task) = code::gameStartingTask;
+    w(var::task) = nf(code::gameStartingTask);
     w(var::taskState) = 0x2c;
     nextStep(4);
   });
@@ -896,7 +896,7 @@ void SpeedDevils::bindSteps() {
   });
   bindNative(routines::multiplyBonus, [=, this] {  // the bonus times its multiplier
     for (u16 i = 0; i < 12; ++i) b(static_cast<u16>(var::bonusOnce + i)) = b(static_cast<u16>(var::bonus + i));
-    for (u8 n = static_cast<u8>(b(var::bonusMultiplier) - 1); n > 0; --n) addScore(var::bonus, var::bonusOnce);
+    for (u8 n = static_cast<u8>(b(var::bonusMultiplier) - 1); n > 0; --n) addScoreC(var::bonus, var::bonusOnce);
     b(text::bonusTimes) = static_cast<u8>(b(var::bonusMultiplier) + 0x37);
     wait1();
     nextStep(4);
@@ -912,12 +912,12 @@ void SpeedDevils::bindSteps() {
   bindNative(routines::jump, [=, this] { goTo(arg(2)); });
   bindNative(routines::accBonusModeHit, [=, this] {
     wait1();
-    addScore(var::bonus, var::modeHitScore);
+    addScoreC(var::bonus, var::modeHitScore);
     nextStep(2);
   });
   bindNative(routines::accBonusModeRamp, [=, this] {
     wait1();
-    addScore(var::bonus, var::modeRampScore);
+    addScoreC(var::bonus, var::modeRampScore);
     nextStep(2);
   });
   bindNative(routines::accBonusCyclones, [=, this] {  // the miles into the bonus
@@ -925,8 +925,8 @@ void SpeedDevils::bindSteps() {
     wait1();
     u32 times = w(var::miles);
     if (times == 0) times = 0x10000;  // as the original's loop does with a count of nought
-    for (u32 i = 0; i < times; ++i) addScore(var::milesBonus, points::k100000);
-    addScore(var::bonus, var::milesBonus);
+    for (u32 i = 0; i < times; ++i) addScoreC(var::milesBonus, points::k100000);
+    addScoreC(var::bonus, var::milesBonus);
     nextStep(2);
   });
   bindNative(routines::extraBall, [=, this] {  // an extra ball

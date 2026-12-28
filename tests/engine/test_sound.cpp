@@ -11,12 +11,21 @@
 
 using namespace encore;
 
+namespace {
+/// extractSounds reads the 1994 release's addresses (the engine itself finds a sound by the
+/// program's own routines): a Deluxe table, which starts running elsewhere, is not for it.
+bool is1994(const std::filesystem::path& prg) {
+  const auto bytes = file::readAll(prg);
+  return bytes && bytes->size() > 23 && ((*bytes)[22] | ((*bytes)[23] << 8)) == 0x0010;
+}
+}  // namespace
+
 TEST(sounds_are_valid_notes_of_the_tables_own_module) {
   const std::filesystem::path dir = test::gameDir();
   for (int i = 0; i < 4; ++i) {
     auto prg = file::findCaseInsensitive(dir, "TABLE" + std::to_string(i + 1) + ".PRG");
     auto mod = file::findCaseInsensitive(dir, "TABLE" + std::to_string(i + 1) + ".MOD");
-    if (!prg || !mod) { std::printf("  (skipped table %d)\n", i + 1); continue; }
+    if (!prg || !mod || !is1994(*prg)) { std::printf("  (skipped table %d)\n", i + 1); continue; }
     TableData t = TableData::load(*prg, i);
     ModFile music = ModFile::load(*mod);
     TableSounds s = extractSounds(t.dataSegment, i);
@@ -48,7 +57,7 @@ TEST(party_land_flipper_uses_its_named_sample) {
   const std::filesystem::path dir = test::gameDir();
   auto prg = file::findCaseInsensitive(dir, "TABLE1.PRG");
   auto mod = file::findCaseInsensitive(dir, "TABLE1.MOD");
-  if (!prg || !mod) { std::printf("  (skipped)\n"); return; }
+  if (!prg || !mod || !is1994(*prg)) { std::printf("  (skipped)\n"); return; }
   TableSounds s = extractSounds(TableData::load(*prg, 0).dataSegment, 0);
   ModFile music = ModFile::load(*mod);
   CHECK_EQ(s.flipper.sample, 25);

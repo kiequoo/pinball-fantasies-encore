@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <cstring>
 #include <string_view>
+#include <vector>
 
 #include "core/Error.h"
 
@@ -12,6 +13,77 @@ namespace encore {
 using namespace intro;
 
 namespace {
+
+/// INTRO.PRG of Pinball Fantasies Deluxe, put back in the 1994 program's layout, which the menu
+/// was written from: its pictures where the 1994 program has them, its data and the texts among
+/// its code where they were, and the places that hold addresses and segments mended. (The first
+/// slide, the publisher's, is another picture in Deluxe: it is left out.)
+struct IntroDx {
+  struct Seg { u16 old, now; u32 length; };
+  struct Run { int block; u32 first, last; int shift; };
+  struct Cell { u16 place, where; };
+  std::vector<Seg> segs;
+  std::vector<Run> runs;
+  std::vector<Cell> pointers, segments;
+};
+const IntroDx& introDx() {
+  static const IntroDx dx = [] {
+    IntroDx m;
+#define INTRO_DX_SEG(o, n, l) m.segs.push_back({o, n, l});
+#define INTRO_DX_RUN(b, f, l, s) m.runs.push_back({b, f, l, s});
+#define INTRO_DX_POINTER(p, w) m.pointers.push_back({p, w});
+#define INTRO_DX_SEGMENT(p, w) m.segments.push_back({p, w});
+#include "engine/game/IntroDeluxe.inc"
+#undef INTRO_DX_SEG
+#undef INTRO_DX_RUN
+#undef INTRO_DX_POINTER
+#undef INTRO_DX_SEGMENT
+    return m;
+  }();
+  return dx;
+}
+
+constexpr u16 kDeluxeCode = 0x362d;  ///< where Deluxe's INTRO.PRG starts running
+constexpr std::size_t kHeader = 0x400, kImage1994 = std::size_t{0x4d6a} * 16 + 27566;
+
+/// The program's image in the 1994 layout, whichever release it is of.
+std::vector<u8> intro1994Image(ByteView prg) {
+  if (prg.size() < kHeader + 0x100 || prg[0] != 'M' || prg[1] != 'Z') throw DataError("INTRO.PRG is not the program it should be");
+  const u16 entry = static_cast<u16>(prg[22] | (prg[23] << 8));
+  if (entry != kDeluxeCode) {
+    if (prg.size() < kHeader + 0x4daa0) throw DataError("INTRO.PRG is not the program it should be");
+    return std::vector<u8>(prg.begin() + kHeader, prg.end());
+  }
+  const ByteView now = prg.subspan(kHeader);
+  std::vector<u8> out(kImage1994, 0);
+  const IntroDx& dx = introDx();
+  auto copy = [&](std::size_t to, std::size_t from, std::size_t length) {
+    if (from + length > now.size() || to + length > out.size()) throw DataError("INTRO.PRG is not the program it should be");
+    std::copy_n(now.begin() + static_cast<std::ptrdiff_t>(from), length, out.begin() + static_cast<std::ptrdiff_t>(to));
+  };
+  for (const auto& g : dx.segs) copy(std::size_t{g.old} * 16, std::size_t{g.now} * 16, g.length);
+  // the data segment (0x80), and the block that holds the second set of best scores' picture and the code
+  const std::size_t from[2] = {std::size_t{0x80} * 16, std::size_t{0x347a} * 16}, to[2] = {std::size_t{0x80} * 16, std::size_t{0x3499} * 16};
+  for (const auto& r : dx.runs) copy(to[r.block] + r.first, static_cast<std::size_t>(static_cast<std::ptrdiff_t>(from[r.block] + r.first) + r.shift), r.last - r.first);
+  auto word = [&](std::size_t at) { return static_cast<u16>(now[at] | (now[at + 1] << 8)); };
+  auto put = [&](u16 place, u16 value) {
+    out[std::size_t{0x80} * 16 + place] = static_cast<u8>(value);
+    out[std::size_t{0x80} * 16 + place + 1] = static_cast<u8>(value >> 8);
+  };
+  for (const auto& c : dx.pointers) {  // a place in the data: where the 1994 program has what this one has there
+    u16 v = word(from[0] + c.where);
+    if (v >= 0x100 && v != 0xffff)
+      for (const auto& r : dx.runs)
+        if (r.block == 0 && v >= r.first + r.shift && v < r.last + r.shift) { v = static_cast<u16>(v - r.shift); break; }
+    put(c.place, v);
+  }
+  for (const auto& c : dx.segments) {  // a picture's segment: the 1994 one of it
+    const u16 v = word(from[0] + c.where);
+    for (const auto& g : dx.segs)
+      if (g.now == v) { put(c.place, g.old); break; }
+  }
+  return out;
+}
 
 /// The letters the PC keeps in its ROM, eight dots square, which the menu's scroller is
 /// written in (the original reads them at F000:FA6E): the ones its two texts use. A row is a
@@ -164,8 +236,8 @@ Front::Front(ByteView prg, ByteView module, const Config& config, int returningF
              bool portableError, std::vector<MenuBanner> dreams)
     : music_(48000), options_(config.options), saved_(config.options), returningFrom_(returningFrom),
       portableLock_(portableLock), portableError_(portableError) {
-  if (prg.size() < 0x400 + 0x4daa0) throw DataError("INTRO.PRG is not the program it should be");
-  image_.assign(prg.begin() + 0x400, prg.end());
+  image_ = intro1994Image(prg);
+  noLogo0_ = image_[std::size_t{seg::logo0Upper} * 16] != 'F';  // (Deluxe's first slide is another picture: left out)
   for (auto& plane : planes_) plane.assign(0x10000, 0);
   from_.assign(0x10000 * 8, 0);
   if (!music_.load(module)) throw DataError("the menu's music is not a module");
@@ -807,9 +879,11 @@ Front::Task Front::slides() {
   slide_ = 1;
   level_ = 0;
   co_await waitTicks(1);
-  co_await fade(0x14, seg::data, dsw(var::logo0Palette), seg::data, var::black, 0xc0);
-  co_await waitTicks(0x12e);
-  co_await fade(0x14, seg::data, var::black, seg::data, dsw(var::logo0Palette), 0xc0);
+  if (!noLogo0_) {
+    co_await fade(0x14, seg::data, dsw(var::logo0Palette), seg::data, var::black, 0xc0);
+    co_await waitTicks(0x12e);
+    co_await fade(0x14, seg::data, var::black, seg::data, dsw(var::logo0Palette), 0xc0);
+  }
   if (!skip_) {
     setStart(screenStart::logo1);
     slide_ = 2;
@@ -1572,9 +1646,11 @@ Front::Task Front::menu() {
 
 Front::Task Front::main() {
   // cs:23df: the first three slides, two pictures each, into one tall screen
-  setw(var::logo0Cmap, unpackChunky(seg::logo0Upper, slideRows::logo0Upper, 0x2f40));
-  for (u16 i = 0; i < 0x300; ++i) ds(i) = farByte(seg::logo0Upper, static_cast<u32>(dsw(var::logo0Cmap) + i));
-  unpackChunky(seg::logo0Lower, slideRows::logo0Lower, 0x2f40);
+  if (!noLogo0_) {
+    setw(var::logo0Cmap, unpackChunky(seg::logo0Upper, slideRows::logo0Upper, 0x2f40));
+    for (u16 i = 0; i < 0x300; ++i) ds(i) = farByte(seg::logo0Upper, static_cast<u32>(dsw(var::logo0Cmap) + i));
+    unpackChunky(seg::logo0Lower, slideRows::logo0Lower, 0x2f40);
+  }
   setw(var::logo1Cmap, unpackChunky(seg::logo1Upper, slideRows::logo1Upper, 0x3e80));
   for (u16 i = 0; i < 0x300; ++i) ds(static_cast<u16>(var::logo1Colours + i)) = farByte(seg::logo1Upper, static_cast<u32>(dsw(var::logo1Cmap) + i));
   unpackChunky(seg::logo1Lower, slideRows::logo1Lower, 0x2f40);

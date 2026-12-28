@@ -488,6 +488,7 @@ class Engine : public Program {
   void endTimer();
   /// cs:5777: counts the word at `counter` up to `limit`; true, and back to 0, when there.
   bool countTo(u16 nativeCounter, u16 limit);
+  bool countToC(u16 native1994, u16 limit) { return countTo(nd(native1994), limit); }  ///< for a constant of the rule files
 
   // --- lights, which are colours of the picture (EngineLights.cpp)
   void queueColours(u16 nativeRecord, bool half);
@@ -537,6 +538,7 @@ class Engine : public Program {
   /// cs:5c3f: asks for a piece of the music (place, repeats, priority); false if something
   /// more important is playing.
   bool music(u16 nativeRecord);
+  void addScoreC(u16 to1994, u16 amount1994) { addScore(nd(to1994), nd(amount1994, amount1994 < 0x100 ? 1 : 2)); }  // (a low address is a place, not a field's offset)  ///< for constants of the rule files
   void addScore(u16 nativeTo, u16 nativeAmount);  // cs:6a5e: twelve digits, one to a byte
   void placeBall(u16 x, u16 y);
   /// cs:5b9f: an award: its music if nothing more important plays, its score and bonus, and
@@ -544,6 +546,12 @@ class Engine : public Program {
   bool award(u16 nativeRecord);
   /// cs:5b40: the same, whatever else is playing or showing.
   bool awardAlways(u16 nativeRecord);
+  // The same, given a constant of the rule files (a 1994 address), which is this build's own place by nd/nf.
+  void addTimerC(u16 native1994) { addTimer(nf(native1994)); }
+  void startScriptC(u16 native1994) { startScript(nd(native1994, 2)); }
+  bool musicC(u16 native1994) { return music(nd(native1994, 2)); }
+  bool awardC(u16 native1994) { return award(nd(native1994, 2)); }
+  bool awardAlwaysC(u16 native1994) { return awardAlways(nd(native1994, 2)); }
   /// cs:5c98: lights the next of a row of lights, one more each time; true when that was
   /// the last, and the row starts again.
   bool nextOfRow(u16 nativeRow);

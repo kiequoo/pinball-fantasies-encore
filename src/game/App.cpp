@@ -4,7 +4,9 @@
 #include <algorithm>
 #include <array>
 #include <atomic>
+#include <cctype>
 #include <chrono>
+#include <cstdio>
 #include <cmath>
 #include <ctime>
 #include <memory>
@@ -20,6 +22,7 @@
 #include "gfx/Layout.h"
 #include "core/Png.h"
 #include "game/Art.h"
+#include "game/Import.h"
 #include "game/Release.h"
 #include "platform/DataLocator.h"
 #include "platform/ImageFile.h"
@@ -279,6 +282,11 @@ bool App::init() {
     if (askFont_.width == 0 && letters != own) askFont_ = loadAskFont(own);
     // Without letters there is no way to put a question, and no question means no offer.
     if (askFont_.width == 0) log::error("the letters could not be read; not offering the remastered pictures");
+  }
+  // Copies of the games the player asked to take in (--import), before they are looked for.
+  for (const auto& path : options_.imports) {
+    const ImportResult result = importGame(path, preferencesDir());
+    std::fputs((result.message + "\n").c_str(), stdout);
   }
   // The player's own copy of the original game: the game does not fetch it.
   const auto dataDir = locateGameData(options_.dataDir);
@@ -633,6 +641,20 @@ void App::openTable(int index, const encore::Recording* recording) {
 
 /// Plays a recording, dropped on the program or its window or named on its command line, on
 /// the table it was played on. Once it is over the table stays, for a game of one's own.
+void App::importDropped(const std::filesystem::path& path) {
+  // A recording is played; anything else is a copy of a game to take in.
+  std::string ext = path.extension().string();
+  for (char& c : ext) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+  std::error_code ec;
+  if (ext == ".rpl" && std::filesystem::is_regular_file(path, ec)) {
+    openReplay(path);
+    return;
+  }
+  const ImportResult result = importGame(path, preferencesDir());
+  if (result.changed) reportNotice(result.message + "\nStart the game again to see it.");
+  else reportNotice(result.message);
+}
+
 bool App::openReplay(const std::filesystem::path& path) {
   const auto data = file::readAll(path);
   auto recording = data ? encore::Recording::load(*data) : std::nullopt;
@@ -1510,7 +1532,7 @@ int App::run() {
             (e.type == SDL_EVENT_WINDOW_FOCUS_GAINED && SDL_GetMouseFocus() == window_.handle()))
           window_.hidePointer(true);
         if (e.type == SDL_EVENT_WINDOW_MOUSE_LEAVE || e.type == SDL_EVENT_WINDOW_FOCUS_LOST) window_.hidePointer(false);
-        if (e.type == SDL_EVENT_DROP_FILE && e.drop.data) openReplay(e.drop.data);
+        if (e.type == SDL_EVENT_DROP_FILE && e.drop.data) importDropped(e.drop.data);
         handleKey(e);
         handlePad(e);
         if (e.type == SDL_EVENT_GAMEPAD_REMOVED && pads_.none()) padText_ = false;

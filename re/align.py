@@ -5,14 +5,21 @@ Matching the instruction streams with the numbers taken out, then pairing the nu
 matched instructions, gives where each routine and each variable of table A is in table B.
 
   python3 re/align.py A B      (table numbers; reads re/fantasy, writes re/fantasy/map_A_B.txt)
+  python3 re/align.py A B <disasm of one release> <disasm of another> <out folder>
+                               (the same table, or two, of two releases, as re/disasm.py wrote them:
+                                writes <out folder>/map_A_B.txt; re/gendeluxe.py uses this)
 """
 import collections, difflib, pathlib, re, sys
 
 here = pathlib.Path(__file__).parent / 'fantasy'
+there = here    # where B's listing is, and where the map goes (other releases: the arguments)
+out_dir = here
+if len(sys.argv) > 5: here, there, out_dir = (pathlib.Path(x) for x in sys.argv[3:6])
 num = re.compile(r'0x[0-9a-f]+')
 
-def load(t):
-    f = next(here.glob(f'TABLE{t}_seg0010.asm'))
+def load(t, where):
+    # the code segment is the one the program starts in: 0010 in the 1994 release, elsewhere in a rebuilt one
+    f = next(where.glob(f'TABLE{t}_seg0010.asm'), None) or max(where.glob(f'TABLE{t}_seg*.asm'), key=lambda p: p.stat().st_size)
     out = []
     for line in f.read_text().splitlines():
         try: addr = int(line[:8], 16)
@@ -36,7 +43,7 @@ def kind(ins):
     return kinds
 
 def main(a, b):
-    A, B = load(a), load(b)
+    A, B = load(a, here), load(b, there)
     na = [num.sub('#', i) for _, i in A]
     nb = [num.sub('#', i) for _, i in B]
     sm = difflib.SequenceMatcher(None, na, nb, autojunk=False)
@@ -64,7 +71,7 @@ def main(a, b):
             for kd, x, y in pairs:
                 if odd and kd in ('data', 'idx', 'csdata'): continue
                 votes[kd][int(x, 16)][int(y, 16)] += 1
-    with open(here / f'map_{a}_{b}.txt', 'w') as o:
+    with open(out_dir / f'map_{a}_{b}.txt', 'w') as o:
         o.write(f'# TABLE{a} -> TABLE{b}: {matched} of {len(A)} instructions lined up\n')
         o.write('# code: a run of instructions of A (first, last), and where the first is in B\n')
         # as runs: first and last instruction of A, and where the first is in B
