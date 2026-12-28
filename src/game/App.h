@@ -105,6 +105,7 @@ class App {
   PadContext padContext() const;
   /// The controller's pause menu: opened over a game its Start paused, closed when the pause ends.
   bool pausedKey(const SDL_Event& e);
+  bool hdForTable() const;
   void openPauseMenu();
   void closePauseMenu();
   /// What a press in the menu does on the row the cursor is on: `by` is 1 for a step on (right,
@@ -120,7 +121,8 @@ class App {
   void resizeFrame(int width, int height, double pixelAspect, int displayRows = 0, DotMatrix place = DotMatrix::Bottom);
   void setCrt(bool on);
   void loadHdPictures();
-  void loadFlipperPictures(int table);
+  /// `dreams`: which of Pinball Dreams' tables (0 to 3) is open, or -1 for one of the four.
+  void loadFlipperPictures(int table, int dreams = -1);
   std::filesystem::path hdPicturePath(const std::string& name) const;
   void setHd(bool on);
   void setBalancedSound(bool on);

@@ -50,6 +50,7 @@ class Renderer {
   /// A high-resolution replacement for one of the original pictures, RGBA.
   void setHdPicture(HdPicture p, int width, int height, const u8* rgba);
   bool hasHdPictures() const { return hdLoaded_ != 0; }
+  bool hasHdPicture(HdPicture p) const { return (hdLoaded_ & (u64{1} << static_cast<std::size_t>(p))) != 0; }
   void setHdEnabled(bool on) { hdEnabled_ = on; }
   /// A picture drawn over the scene at an angle (a flipper), RGBA; `slot` is HdSprite::picture.
   void setSpritePicture(std::size_t slot, int width, int height, const u8* rgba);
@@ -111,7 +112,7 @@ class Renderer {
   ShaderProgram hdPass_;
   bool hdPassLoaded_ = false;
   bool hdEnabled_ = true;
-  u32 hdLoaded_ = 0;  ///< bit per picture with a replacement
+  u64 hdLoaded_ = 0;  ///< bit per picture with a replacement
   std::array<GLuint, HdFrame::kCount> hdTex_{};
   GLuint hdMapTex_ = 0;
   int hdMapW_ = 0, hdMapH_ = 0;

@@ -62,6 +62,16 @@ class TableScreen {
   bool keepTopRow = false;
   /// Another table's picture in this one's place, before attach (engine/dreams).
   void replacePlayfield(Bytes picture) { data_.playfield = std::move(picture); }
+  /// What a Pinball Dreams table's lamps are, for its redrawn pictures: a lamp is a colour of the
+  /// picture (from 40h), and is lit when the video card has it at the lit values PD.EXE keeps
+  /// for it rather than the unlit ones. `areas` is the playfield's dots, the lamp (from 1) each
+  /// belongs to or 0; `unlit` and `lit` are three bytes (6 bits each) for every lamp.
+  struct DreamsLamps {
+    int table = 0;  ///< 0 Ignition, 1 Steel Wheel, 2 Beat Box, 3 Nightmare
+    Bytes areas, unlit, lit;
+  };
+  void setDreams(DreamsLamps lamps) { dreams_ = std::move(lamps); }
+  bool isDreams() const { return dreams_.has_value(); }
   /// Another ball than the table's program draws (engine/dreams).
   void replaceBall(BallSprite ball) { ball_ = std::move(ball); }
   /// One picture of a flipper to lay over the table's own: palette numbers, nought for none.
@@ -120,7 +130,9 @@ class TableScreen {
   void lampsLit(Engine& engine, int lamps, std::array<bool, 256>& lit) const;
 
   void drawBat(u16 record, u16 picture);
+  void paintBat(Bytes& picture, std::size_t which, int step) const;
   TableData data_;
+  std::optional<DreamsLamps> dreams_;
   int table_ = 0;  ///< 0 to 3
   BallSprite ball_;
   Bytes picture_;  ///< the playfield as it now is on the screen: its picture, and the flippers as they stand

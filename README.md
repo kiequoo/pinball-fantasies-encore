@@ -69,8 +69,11 @@ and [the engine notes](docs/own-engine.md) explain how it was made.
 
 **Remastered artwork, not an upscale.** Every playfield, flipper, ball, slide and banner was
 redrawn by hand at high resolution, following the original's shapes, colours and lamps. No
-filters, no AI (the four Pinball Dreams banners are the exception: they were repainted with an AI image
-model from the originals, and fitted to the menu by `tools/dreams_ai_banner.py`). Because the new pictures line up exactly with the old ones, F10 swaps between
+filters, no AI. The exception is Pinball Dreams: its four banners and its four tables' playfields (lit
+and unlit), flippers and ball were repainted with an AI image model from the originals. Each picture is
+checked against its original (shapes, edges, colours), the lit playfields are built from the original's
+lamps, and the flippers and ball are drawn inside the game's own outlines. The banners are fitted to the
+menu by `tools/dreams_ai_banner.py`. Because the new pictures line up exactly with the old ones, F10 swaps between
 them at any moment, even in the middle of a ball.
 
 The redrawn pictures aren't in the download. The first time you run the game it offers to

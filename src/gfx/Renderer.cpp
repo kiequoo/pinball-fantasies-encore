@@ -139,7 +139,7 @@ void Renderer::drawSprites(const HdFrame& hd) {
     glUniform1i(spritePass_.uniform("uCover"), 4);
     glUniform2f(spritePass_.uniform("uCoverSource"), static_cast<float>(coverSource_[layer][0]), static_cast<float>(coverSource_[layer][1]));
     glUniform1ui(spritePass_.uniform("uFirstPlayfield"), static_cast<unsigned>(HdPicture::Playfield1On));
-    glUniform1ui(spritePass_.uniform("uLastPlayfield"), static_cast<unsigned>(HdPicture::Playfield4Off));
+    glUniform1ui(spritePass_.uniform("uLastPlayfield"), static_cast<unsigned>(HdPicture::DreamPlayfield4Off));
   }
   glEnable(GL_BLEND);
   glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
@@ -192,7 +192,7 @@ void Renderer::setHdPicture(HdPicture p, int width, int height, const u8* rgba) 
   glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
   glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
   glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, p == HdPicture::LeftRepeat ? GL_REPEAT : GL_CLAMP_TO_EDGE);
-  hdLoaded_ |= 1u << i;
+  hdLoaded_ |= u64{1} << i;
 }
 
 void Renderer::drawHd(const HdFrame& hd) {
@@ -225,15 +225,14 @@ void Renderer::drawHd(const HdFrame& hd) {
   glUniform3f(hdPass_.uniform("uFadeColor"), hd.fadeColor.r / 255.0f, hd.fadeColor.g / 255.0f, hd.fadeColor.b / 255.0f);
   glActiveTexture(GL_TEXTURE3);
   for (std::size_t i = 1; i < HdFrame::kCount; ++i) {
-    if (!(hd.used & hdLoaded_ & (1u << i))) continue;
+    if (!(hd.used & hdLoaded_ & (u64{1} << i))) continue;
     // A playfield comes as a pair: the unlit picture is drawn and the lit one blended into it
     // lamp by lamp, so the lit picture is never a pass of its own.
     const auto picture = static_cast<HdPicture>(i);
-    if (picture >= HdPicture::Playfield1On && picture <= HdPicture::Playfield4On) continue;
-    const bool pair = picture >= HdPicture::Playfield1Off && picture <= HdPicture::Playfield4Off;
-    const std::size_t lit = i - (static_cast<std::size_t>(HdPicture::Playfield1Off) -
-                                 static_cast<std::size_t>(HdPicture::Playfield1On));
-    const bool hasLit = pair && (hdLoaded_ & (1u << lit));
+    if (isPlayfieldLit(picture)) continue;
+    const bool pair = isPlayfieldUnlit(picture);
+    const std::size_t lit = i - kLitApart;
+    const bool hasLit = pair && (hdLoaded_ & (u64{1} << lit));
     if (hasLit) {
       glActiveTexture(GL_TEXTURE4);
       glBindTexture(GL_TEXTURE_2D, hdTex_[lit]);

@@ -1627,7 +1627,7 @@ void Front::drawScreen(u8* frame, HdFrame* hd, int top) const {
     const auto id = static_cast<std::size_t>(is);
     hd->map[static_cast<std::size_t>(y + top) * kWidth + static_cast<std::size_t>(x)] =
         HdPixel{static_cast<u16>(across8), static_cast<u16>(down8), static_cast<u16>(id | halves), 0};
-    hd->used |= 1u << id;
+    hd->used |= u64{1} << id;
     hd->size[id] = {width, height};
   };
   for (int y = 0; y < kHeight; ++y) {
@@ -1682,7 +1682,7 @@ void Front::drawTallMenu(u8* frame, HdFrame* hd) const {
     const auto id = static_cast<std::size_t>(is);
     hd->map[static_cast<std::size_t>(y) * kWidth + static_cast<std::size_t>(x)] =
         HdPixel{static_cast<u16>(across8), static_cast<u16>(down8), static_cast<u16>(id | HdFrame::kHalfY | more), 0};
-    hd->used |= 1u << id;
+    hd->used |= u64{1} << id;
     hd->size[id] = {width, height};
   };
   auto dots = [&](u16 at, int x) {
