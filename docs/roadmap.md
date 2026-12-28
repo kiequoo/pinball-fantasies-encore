@@ -90,22 +90,61 @@ the larger features, then the build and release work.
 
 ### Files and import
 
-- [ ] **Import the game from a PC or an Amiga copy, no download**
-  - *Why:* players should never have to fetch the game from the internet, and today they must find
-    the exact files and put them in the right folder by hand.
-  - *What the code does now:* as far as I can see the game already downloads no game files: the
-    only network use is the remastered pictures (`Art.cpp`) and the check for a newer release
-    (`Release.cpp`), both over `platform/Http`. So the "remove code to download" half may be done;
-    check for leftovers (text in the menu, README lines, a `--download` option) and tick it when
-    none is found.
-  - *Plan for the import:* a screen, or a command (`--import <path>`), that takes a folder, a zip
-    or an installer of the DOS release, checks the files against the checksums in `game-files.md`,
-    and copies them into the right folder. Then the same for an Amiga set (ADF or IPF disks), which
-    needs the notes in `amiga-comparison.md` (disk-utilities and capsimg are what read IPF).
-    Dropping a file or folder on the window already plays `.RPL` files, so the same gesture can
-    import.
-  - *Done when:* a player with a folder of DOS files, or a zip of them, ends up playing without
-    having copied a file by hand, and a wrong release gives a message saying which file is wrong.
+- [x] **Remove the code that downloads the game files**: gone; the only network use left is the
+  remastered pictures and the release check.
+
+- [ ] **Recognise and import the many versions of each game, PC and Amiga**
+  - *Why:* today the game accepts exactly one release of each (Fantasies' 1994 DOS files, checked by
+    SHA-256 in `game-files.md`; Dreams' 1993 DOS files) and refuses everything else with little
+    explanation. People own other copies, in other shapes: archives, installers, disk images.
+  - *The shapes seen so far* (from a real collection, to be the first test set):
+    - **DOS, a folder as installed**: Fantasies 1994 (`FANTASY/*.PRG`, `*.MOD`), Dreams 1993
+      (`PD.EXE` and friends).
+    - **DOS, other releases**: Fantasies 1992 (`pinbllf/21STCENT/FANTASY`, with its `.SDR`
+      sound drivers, `PF.EXE`) and the Fantasies Deluxe 1996 installer (`PFD/FANTASY`, a different
+      `INTRO.PRG` from the 1994 one). These are different builds, so the data sits at other
+      addresses and may need their own tables of offsets, not only a longer checksum list.
+    - **Amiga disk images**: Fantasies (OCS and AGA, Europe and USA, four disks each), Dreams
+      (Europe, two disks), Illusions (AGA, four disks), as ADF or IPF, plus a CD32 rip of Fantasies.
+      The Amiga data is in the disks' own filesystem or custom format, not DOS `PRG` files.
+    - **Containers**: `.zip`, `.7z`, and an installer to unpack (`INSTALL.COM`).
+    - **Illusions** arrives as one 3.7 MB `illusion.exe`, so it may be a packed or single-file
+      release (see the Illusions item).
+  - *Plan:*
+    1. **Identify, don't assume.** A scanner that takes a folder, archive or disk image and says
+       what it is by content hash and size (never by file name): game, platform, region, release
+       and what is missing. Keep the known releases in one data table, so a new one is one line.
+       Unknown input gets a message naming the closest match and which file differs.
+    2. **One reader per container**, behind a common "give me the file named X" interface:
+       plain folder, zip (`core/Zip` exists), 7z (decide: add a small reader or ask for a zip),
+       ADF, IPF (needs capsimg or a reimplementation; the repo's notes already use it), CD32 ISO.
+    3. **One loader per release family**, translating each release's data into what the engine
+       already uses. The DOS 1994 loader is the reference; each other release is a loader plus
+       offsets, checked by playing it beside the original (`tools/oracle`).
+    4. **Import** copies the needed files into the game's folder in the layout the engine expects
+       (a screen and `--import <path>`, and drag-and-drop on the window, as `.RPL` files already
+       are), so later starts need no source.
+  - *Needs deciding:* which releases are worth supporting. Suggested order: other DOS builds of
+    the games already supported (cheap, same engine), then the Amiga versions (they are also what
+    the Amiga physics mode copies, `amiga-comparison.md`), then Illusions. Do not promise AGA and
+    OCS and CD32 together; each is its own loader.
+  - *Done when, per release:* dropping its folder, archive or disk image on the game imports it and
+    it plays; a wrong or damaged one says which file is wrong; and its checksums are in
+    `game-files.md`. Keep a table of releases here with a tick each:
+
+    | Release | Status |
+    | --- | --- |
+    | Fantasies, DOS 1994 | [x] supported |
+    | Dreams, DOS 1993 | [x] supported |
+    | Fantasies, DOS 1992 | [ ] |
+    | Fantasies Deluxe, DOS 1996 | [ ] |
+    | Fantasies, Amiga ECS/OCS | [ ] |
+    | Fantasies, Amiga AGA (Europe, USA) | [ ] |
+    | Fantasies, CD32 | [ ] |
+    | Dreams, Amiga | [ ] |
+    | Illusions, Amiga AGA | [ ] |
+    | Illusions, DOS | [ ] |
+    | Archives (zip, 7z) | [ ] |
 
 ### Build and release
 
