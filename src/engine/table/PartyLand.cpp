@@ -165,7 +165,7 @@ void PartyLand::savePlayer(u16 player) {
   flushColours();
   nativeW(static_cast<u16>(player + nd(var::players) + rec::cyclones)) = W(var::cyclones);
   nativeB(static_cast<u16>(player + nd(var::players) + rec::crazyRow)) = B(var::crazyRow);
-  struct Kept { u16 at, from; };
+  struct Kept { int at; u16 from; };
   for (const Kept k : {Kept{nd(var::players) + rec::score, var::score}, {nd(var::players) + rec::bonus, var::bonus},
                        {nd(var::players) + rec::tunnelSkillShot, var::tunnelSkillShot}, {nd(var::players) + rec::cycloneSkillShot, var::cycloneSkillShot},
                        {nd(var::players) + rec::cyclonesDigits, var::cyclonesDigits}, {nd(var::players) + rec::cycloneBonus, var::cycloneBonus}})
@@ -182,7 +182,7 @@ void PartyLand::restorePlayer() {
   flushColours();
   W(var::cyclones) = nativeW(static_cast<u16>(player + nd(var::players) + rec::cyclones));
   B(var::crazyRow) = nativeB(static_cast<u16>(player + nd(var::players) + rec::crazyRow));
-  struct Kept { u16 at, to; };
+  struct Kept { int at; u16 to; };
   for (const Kept k : {Kept{nd(var::players) + rec::score, var::score}, {nd(var::players) + rec::bonus, var::bonus},
                        {nd(var::players) + rec::tunnelSkillShot, var::tunnelSkillShot}, {nd(var::players) + rec::cycloneSkillShot, var::cycloneSkillShot},
                        {nd(var::players) + rec::cyclonesDigits, var::cyclonesDigits}, {nd(var::players) + rec::cycloneBonus, var::cycloneBonus}})
