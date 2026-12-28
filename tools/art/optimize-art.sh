@@ -1,6 +1,6 @@
 #!/bin/bash
 # optimize-art.sh — copies a folder of HD pictures (assets/hd by default) into another, each
-# made smaller without changing a pixel of it, for publish-art.sh to publish: what every
+# made smaller without changing a pixel of it, for build-site.sh to publish: what every
 # game downloads is then smaller, and the pictures kept in the repository stay as drawn.
 #
 # oxipng packs each picture tighter, keeping it to what the game reads (8 bits a channel, not
@@ -15,7 +15,7 @@
 set -euo pipefail
 
 to="$1"
-from="${2:-$(dirname "$0")/../assets/hd}"
+from="${2:-$(dirname "$0")/../../assets/hd}"
 here="$(cd "$(dirname "$0")" && pwd)"
 python="${PYTHON:-python3}"
 shopt -s nullglob

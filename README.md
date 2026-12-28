@@ -79,8 +79,9 @@ It needs exactly the 1994 disk release, since it reads data from fixed places in
 Every file is checked when the game starts, and other releases are refused.
 [docs/game-files.md](docs/game-files.md) lists the files and their checksums.
 
-The first time it runs, once you confirm you own a legal copy of the game, it downloads the right files for you from a preservation website.
-They're kept in a `FANTASY` folder here:
+The game doesn't include these files and never downloads them: you supply your own copy. Put
+`INTRO.PRG`, `TABLE1.PRG` to `TABLE4.PRG`, `MOD2.MOD`, `TABLE1.MOD` to `TABLE4.MOD` and `INTRO.MOD`
+in a folder named `FANTASY`, here:
 
 | System | Folder |
 | --- | --- |
@@ -123,7 +124,7 @@ menu by `tools/dreams_ai_banner.py`. Because the new pictures line up exactly wi
 them at any moment, even in the middle of a ball.
 
 The redrawn pictures aren't in the download. The first time you run the game it offers to
-fetch them (about 30 MB), and later it offers updates when there are new ones. Say no and you
+fetch them (about 50 MB, from this project's own GitHub Pages site, and nothing else is contacted), and later it offers updates when there are new ones. Say no and you
 get the original pictures.
 
 **Balanced sound.** The same music and sound effects, halfway between the 1994 sound driver and a

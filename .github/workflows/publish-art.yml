@@ -1,18 +1,16 @@
-name: Publish HD art
+name: Publish art
 
-# Puts the HD pictures in assets/hd on the server, as the set every game is offered
-# (server/README.md): whenever they change on main, or by hand from the Actions tab. Only the
-# pictures the server does not have are uploaded, and the same pictures again publish nothing.
+# Builds the static site the game fetches from (tools/art/build-site.sh) and puts it on the
+# GitHub Pages branch of the art repository: whenever the HD pictures change on main, when a
+# release is published (the "newer release" notice), or by hand from the Actions tab.
+# The pictures are the ones in assets/hd, made smaller without a pixel changed.
 on:
   push:
     branches: [main]
-    paths: ["assets/hd/**"]
+    paths: ["assets/hd/**", "tools/art/**", ".github/workflows/publish-art.yml"]
+  release:
+    types: [published]
   workflow_dispatch:
-    inputs:
-      format:
-        description: "Art format; leave empty for the game's own (kArtFormat in src/game/Art.h)"
-        required: false
-        default: ""
 
 permissions:
   contents: read
@@ -21,16 +19,19 @@ concurrency:
   group: publish-art
   cancel-in-progress: false
 
+env:
+  ART_REPO: kiequoo/pinball-mirage-anthology-art
+
 jobs:
   publish:
-    # Forks have neither the server nor its secret.
-    if: github.repository == 'pedrocatalao/pinball-fantasies-encore'
+    if: github.repository == 'kiequoo/pinball-mirage-anthology'
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v5
-      # The pictures are published made smaller, without a pixel changed (server/optimize-art.sh).
-      # oxipng is pinned: the same version makes the same files, so the same pictures publish nothing.
+        with:
+          fetch-depth: 0   # the art version counts the commits that changed assets/hd
+      # oxipng is pinned: the same version makes the same files, so the same pictures publish nothing new.
       - name: Tools to make the pictures smaller
         run: |
           curl -fsSL -o "$RUNNER_TEMP/oxipng.tar.gz" \
@@ -43,11 +44,34 @@ jobs:
       - name: Make the pictures smaller
         env:
           PYTHON: ${{ runner.temp }}/venv/bin/python
-        run: server/optimize-art.sh "$RUNNER_TEMP/hd"
+        run: tools/art/optimize-art.sh "$RUNNER_TEMP/hd"
+      # The newest release that is not a draft, as the game's notice should say (whatever
+      # triggered this run), pre-releases included as on the releases page.
+      - name: The newest release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          json=$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=10" --jq '[.[] | select(.draft | not)][0] // empty')
+          if [ -n "$json" ]; then
+            echo "RELEASE_TAG=$(jq -r .tag_name <<< "$json")" >> "$GITHUB_ENV"
+            echo "RELEASE_URL=$(jq -r .html_url <<< "$json")" >> "$GITHUB_ENV"
+            { echo "RELEASE_BODY<<__END__"; jq -r '.body // ""' <<< "$json"; echo "__END__"; } >> "$GITHUB_ENV"
+          fi
+      - name: Build the site
+        run: tools/art/build-site.sh "$RUNNER_TEMP/hd" "$RUNNER_TEMP/site"
+      # A single commit each time, so the repository does not keep every old picture.
       - name: Publish
         env:
-          ENCORE_API: ${{ vars.ENCORE_API }}
-          PUBLISH_TOKEN: ${{ secrets.PUBLISH_TOKEN }}
-          # (empty, as on a push: the script takes kArtFormat from src/game/Art.h)
-          ART_FORMAT: ${{ github.event.inputs.format }}
-        run: server/publish-art.sh "$RUNNER_TEMP/hd"
+          ART_DEPLOY_KEY: ${{ secrets.ART_DEPLOY_KEY }}
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$ART_DEPLOY_KEY" > ~/.ssh/art_key && chmod 600 ~/.ssh/art_key
+          ssh-keyscan github.com >> ~/.ssh/known_hosts 2>/dev/null
+          cd "$RUNNER_TEMP/site"
+          git init -q -b gh-pages
+          git config user.name "publish-art"
+          git config user.email "publish-art@users.noreply.github.com"
+          git add -A
+          git commit -q -m "Art for $GITHUB_SHA"
+          GIT_SSH_COMMAND="ssh -i ~/.ssh/art_key -o IdentitiesOnly=yes" \
+            git push -f "git@github.com:$ART_REPO.git" gh-pages

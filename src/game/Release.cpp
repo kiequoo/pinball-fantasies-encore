@@ -50,7 +50,7 @@ std::optional<ReleaseInfo> parseRelease(std::string_view text) {
 }
 
 std::optional<ReleaseInfo> fetchLatestRelease(std::string* error) {
-  const auto body = httpDownload(onlineApi() + "/v1/release", error);
+  const auto body = httpDownload(siteBase() + "/v1/release", error);
   if (!body) return std::nullopt;
   auto r = parseRelease(std::string(body->begin(), body->end()));
   if (!r && error) *error = "the server's answer is not a release";

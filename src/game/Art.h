@@ -1,6 +1,6 @@
 #pragma once
-// The HD pictures do not travel with the application: the server keeps the current set
-// (server/publish-art.sh puts it there) and the game fetches it, when the player says yes,
+// The HD pictures do not travel with the application: the art site keeps the current set
+// (tools/art/build-site.sh builds it) and the game fetches it, when the player says yes,
 // into its preferences folder as art/<version>. A set is fetched into art/<version>.part, every
 // picture checked against its SHA-256, and only renamed into place once all of it is there, so
 // an interrupted fetch never leaves half a set in use. The sets before it are then removed.
@@ -16,8 +16,8 @@
 namespace encore {
 
 /// What this game understands of a set. A set of a higher format needs code this game does
-/// not have, and is left alone; raise it with the pictures that need it (server/README.md).
-/// The server is told it, and gives the newest set of this format or older. 2: one picture of
+/// not have, and is left alone; the site has only one set, so it is not raised once games that cannot read it are out
+/// (docs/building.md). The site is told it and ignores it. 2: one picture of
 /// a bat for every flipper (flipper.png), where 1 had a picture of each flipper.
 constexpr int kArtFormat = 2;
 

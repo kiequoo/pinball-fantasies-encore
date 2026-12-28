@@ -1,5 +1,0 @@
-# Everyone is welcome, search engines and AI assistants alike.
-User-agent: *
-Allow: /
-
-Sitemap: https://thebestpinball.com/sitemap.xml
