@@ -106,7 +106,16 @@ the larger features, then the build and release work.
     - **Amiga disk images**: Fantasies (OCS and AGA, Europe and USA, four disks each), Dreams
       (Europe, two disks), Illusions (AGA, four disks), as ADF or IPF, plus a CD32 rip of Fantasies.
       The Amiga data is in the disks' own filesystem or custom format, not DOS `PRG` files.
-    - **Containers**: `.zip`, `.7z`, and an installer to unpack (`INSTALL.COM`).
+    - **Containers**: `.zip`, `.7z`, the old DOS installer (`INSTALL.COM`), and GOG's own installers (a Windows `.exe` and a Linux `.sh`, which hold the files in an archive that has to be opened).
+    - **GOG's [Pinball Gold Pack](https://www.gog.com/en/game/pinball_gold_pack)** (the one most
+      people will own, so the one to support first). From its store page: DRM-free, 20 tables, run
+      in DOSBox Staging, with Pinball Dreams, Pinball Dreams 2, Pinball Illusions, Pinball Fantasies
+      (as the Deluxe release, which the per-game DOSBox configs call `PFD`) and Pinball Mania. Two
+      things follow. Its Fantasies is probably the Deluxe build rather than the 1994 one, so the
+      Deluxe loader matters more than the 1992 one. And Dreams 2, Illusions and Mania are games
+      this project does not have at all. What is in the install, and whether Dreams 2 and Mania are
+      worth a place, is for whoever does this to check against a real copy; the above is from the
+      page and its reviews, not from the files.
     - **Illusions** arrives as one 3.7 MB `illusion.exe`, so it may be a packed or single-file
       release (see the Illusions item).
   - *Plan:*
@@ -123,8 +132,8 @@ the larger features, then the build and release work.
     4. **Import** copies the needed files into the game's folder in the layout the engine expects
        (a screen and `--import <path>`, and drag-and-drop on the window, as `.RPL` files already
        are), so later starts need no source.
-  - *Needs deciding:* which releases are worth supporting. Suggested order: other DOS builds of
-    the games already supported (cheap, same engine), then the Amiga versions (they are also what
+  - *Needs deciding:* which releases are worth supporting. Suggested order: the GOG pack's
+    Dreams and Fantasies Deluxe, then other DOS builds of the games already supported (cheap, same engine), then the Amiga versions (they are also what
     the Amiga physics mode copies, `amiga-comparison.md`), then Illusions. Do not promise AGA and
     OCS and CD32 together; each is its own loader.
   - *Done when, per release:* dropping its folder, archive or disk image on the game imports it and
@@ -137,6 +146,7 @@ the larger features, then the build and release work.
     | Dreams, DOS 1993 | [x] supported |
     | Fantasies, DOS 1992 | [ ] |
     | Fantasies Deluxe, DOS 1996 | [ ] |
+    | GOG Pinball Gold Pack (installer or its installed folder) | [ ] |
     | Fantasies, Amiga ECS/OCS | [ ] |
     | Fantasies, Amiga AGA (Europe, USA) | [ ] |
     | Fantasies, CD32 | [ ] |
