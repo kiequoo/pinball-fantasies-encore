@@ -54,7 +54,7 @@ PORTABLE option moves everything between the two (`src/core/DataMove.h`).
 | `--crt`, `--no-crt` | CRT look (scanlines, shadow mask, glow); remembered |
 | `--hd`, `--no-hd` | the remastered pictures, or the originals; remembered |
 | `--trail`, `--no-trail` | the fading ghosts behind the ball; remembered |
-| `--hd-dir <dir>` | HD pictures to use instead of the ones fetched from the server; `--hd-dir assets/hd` shows changes to them at once |
+| `--hd-dir <dir>` | HD pictures to use instead of the ones fetched from the art site; `--hd-dir assets/hd` shows changes to them at once |
 | `--smooth` | soften the one pixel that straddles two source pixels; steadies scrolling |
 | `--square-pixels` | show the picture unstretched instead of filling a 4:3 screen |
 | `--fullscreen`, `--scale <n>` | window options; fullscreen is otherwise as it was left last time |
@@ -72,7 +72,7 @@ PORTABLE option moves everything between the two (`src/core/DataMove.h`).
 | Tool | Purpose |
 | --- | --- |
 | `encore-play <dir> <table> <frames> <seed> [out.png] [out.wav]` | plays games with no window by keys pressed at random, twice and from their recording, and says whether all three came out the same |
-| `encore-play <dir> --replay <file.RPL>`, `--verify <file.RPL>` | plays a recording again; or checks it as the server does, and answers in JSON |
+| `encore-play <dir> --replay <file.RPL>`, `--verify <file.RPL>` | plays a recording again; or checks it, and answers in JSON |
 | `encore-front <dir> <frames> <out prefix> [--menu <table>] [--keys ...]` | the slides and the menu with no window, frames of it written as pictures |
 | `encore-music <dir> <module> <seconds> <out.wav>` | a module of the game's played through the sound driver of ours, into a sound file |
 | `encore-extract <dir> <out>` | writes each table's playfield as the original draws it, with every lamp lit and with every lamp out |
@@ -81,6 +81,22 @@ PORTABLE option moves everything between the two (`src/core/DataMove.h`).
 | `tools/hd_unlit.py <lit.png> <unlit.png> <table dir>` | derives a playfield's lights-off picture from its lights-on one, using the original's lamps (needs `encore-extract` output) |
 | `tools/mkico.py <icon.png> <out.ico>` | the Windows icon, compiled into the `.exe`; run once when the icon changes, and commit `packaging/windows/pinball.ico` |
 | `tools/mkappicon.py <icon.png> <out.h>` | the window's own icon for the taskbar on Linux and Windows; run once when the icon changes, and commit `src/platform/AppIcon.h` |
+
+## The art site
+
+The remastered pictures and the newest-release notice are served by GitHub Pages from a
+separate repository, `kiequoo/pinball-mirage-anthology-art` (branch `gh-pages`, one commit,
+force-pushed). `assets/hd` stays the source of truth. The `publish-art` workflow runs when
+`assets/hd` changes on `main`, when a release is published, or by hand; it makes the pictures
+smaller without changing a pixel (`tools/art/optimize-art.sh`), builds the site
+(`tools/art/build-site.sh`: `v1/art`, `art/<sha256>.png`, `v1/release`) and pushes it with the
+deploy key in the secret `ART_DEPLOY_KEY`. The set's number is 1000 plus the commits that changed
+`assets/hd`, so it only grows. By hand: run the two scripts and push the output folder to
+`gh-pages` of the art repository. To try a site locally, serve the built folder
+(`python3 -m http.server`) and start the game with `ENCORE_SITE=http://localhost:8000`; the
+pictures' URLs in the manifest are the base given to `build-site.sh`, so build it with that
+base. `kArtFormat` (`src/game/Art.h`) can't be raised once released games exist: the static site
+has one set, which older games would then be given.
 
 ## Layout
 

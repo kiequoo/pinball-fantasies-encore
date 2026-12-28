@@ -20,7 +20,6 @@
 #include "gfx/Layout.h"
 #include "core/Png.h"
 #include "game/Art.h"
-#include "game/Fantasy.h"
 #include "game/Release.h"
 #include "platform/DataLocator.h"
 #include "platform/ImageFile.h"
@@ -266,12 +265,9 @@ bool App::init() {
     const auto saved = file::readAll(saveDir_ / "crt.txt");
     setCrt(options_.crt.value_or(saved && !saved->empty() && (*saved)[0] == '1'));
   }
-  // A trial: files offered on the first run and unpacked where this version keeps what is
-  // its own -- the same folder as PINBALL.CFG, the high scores and the remembered settings,
-  // whatever the platform calls it. Turning the offer down ends the game.
   {
-    // The letters come with this version, not from the original, so the question can be put
-    // before a single game file is there, or any HD picture. The fetched set has them too, so
+    // The letters come with this version, not from the original, so the questions about the
+    // remastered pictures and a newer release can be put before a single game file is there. The fetched set has them too, so
     // that they can change without a release: once there, they are used instead (and --hd-dir's
     // before either). If those cannot be read, the application's own still can.
     const std::filesystem::path own = executableDir() / "font.png";
@@ -281,15 +277,10 @@ bool App::init() {
       letters = fetched->dir / "font.png";
     askFont_ = loadAskFont(letters);
     if (askFont_.width == 0 && letters != own) askFont_ = loadAskFont(own);
-    // Without letters there is no way to put the question, and no question means no offer.
-    if (askFont_.width == 0) log::error("the letters could not be read; not offering the download");
-    if (askFont_.width != 0 && !downloadFantasyOnce(
-            saveDir_, [this] { return askToDownload(); },
-            [this](double seconds) { drawWaiting(seconds, "DOWNLOADING GAME FILES"); }))
-      return false;
+    // Without letters there is no way to put a question, and no question means no offer.
+    if (askFont_.width == 0) log::error("the letters could not be read; not offering the remastered pictures");
   }
-  // The game files are looked for only once the download above has had its say, so that a
-  // first start can fetch what it offers before anything of the original is asked for.
+  // The player's own copy of the original game: the game does not fetch it.
   const auto dataDir = locateGameData(options_.dataDir);
   if (!dataDir) {
     log::error("the Pinball Fantasies data files were not found");
@@ -1202,13 +1193,6 @@ void App::update(double dt) {
       if (table_) resizeTableFrame();
     }
   }
-}
-
-/// The offer of the pictures, put in the game's own window rather than in a box of the
-/// system's: two lines and a choice, answered with the arrow keys and enter, or with Y and
-/// N, or turned down with escape.
-bool App::askToDownload() {
-  return askYesNo({"YOU LEGALLY OWN", "PINBALL FANTASIES", "TO PLAY ENCORE?"});
 }
 
 /// A question in the intro's letters, a line or more of it, with YES and NO under it: the

@@ -81,7 +81,6 @@ class App {
   bool init();
   void update(double dt);
   void render();
-  bool askToDownload();
   bool askYesNo(std::span<const std::string_view> lines);
   bool askYesNo(std::initializer_list<std::string_view> lines) { return askYesNo(std::span(lines.begin(), lines.size())); }
   void drawWaiting(double seconds, std::string_view line, std::string_view detail = {});
