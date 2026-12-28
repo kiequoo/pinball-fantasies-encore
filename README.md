@@ -265,6 +265,11 @@ You need CMake, a C++20 compiler and SDL3, on macOS, Linux or Windows.
 [docs/building.md](docs/building.md) has the steps, the command-line options, the extra tools
 and a map of the source.
 
+## What's planned
+
+The [roadmap](docs/roadmap.md) lists what is coming (more game versions from PC and Amiga, Pinball
+Illusions, a longer high score list, motion-sensor nudging, and more) and what is done.
+
 ## Licence
 
 The code is under the [GNU GPL, version 3 or later](LICENSE). The redrawn artwork in `assets`
