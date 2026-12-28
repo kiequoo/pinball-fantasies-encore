@@ -139,7 +139,8 @@ for display and never writes them.
 The intro runs only on the first launch in the original; the remake plays it on every launch and
 `--skip-intro` goes straight to the chooser.
 
-Its three logo screens are packed into **one tall 320-wide buffer** and shown by moving the display
+(This anthology shows two of them, not three; see "The intro" in
+[differences-from-the-original.md](differences-from-the-original.md).) The original's three logo screens are packed into **one tall 320-wide buffer** and shown by moving the display
 window, never by redrawing. Six pictures are placed into that buffer, and the window then sits at
 three positions:
 
@@ -147,11 +148,16 @@ three positions:
 | --- | --- |
 | 0 | 21st Century Entertainment |
 | 247 | Digital Illusions |
-| 492 | Frontline Design |
+| 492 | (a third company's logo, which this anthology leaves out) |
 
 Each screen takes the palette of the picture that fills it, and the pictures pair up into exactly
 three palette groups, one per screen. After the logos come a title card and the wide Pinball
 Fantasies logo in the 16-colour mode.
+
+`waitTicks(n)` is not a delay: it returns once the music's tick count is above `n`, counted from the
+start of the music. A slide that has to stay up longer therefore needs a higher `n`, not a longer
+wait, and a slide whose `n` has already passed is not held at all (which is why the original's
+"Presents..." slide, with `n` 0, was only as long as its fades).
 
 Timing is driven by the music, not by frames: the original held each screen until the replayer's
 tick counter, running at fifty ticks a second, reached 302, 620 and 891, and ran the closing logo

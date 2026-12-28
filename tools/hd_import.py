@@ -4,7 +4,7 @@
     hd_import.py [--out <dir>] [--scale <n>] <name>=<picture.png> ...
 
 <name> is one of slide1 ... slide5 (the opening slideshow: 21st Century, Digital Illusions,
-Frontline Design, "Presents...", the Pinball Fantasies title), left (the menu's side panel),
+"Presents..." (this anthology shows a credit line there), the title), left (the menu's side panel),
 table1 ... table4 (the menu's banners, F1 to F4), hiscores (the high-score pages' heading),
 or playfield1_on ... playfield4_on and playfield1_off ... playfield4_off (a table's playfield
 with every lamp lit, and with every lamp off; the two must line up exactly).
