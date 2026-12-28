@@ -125,6 +125,22 @@ online high-score list at the time of writing (17) was played again the same way
 | A new ball is drawn rolling out from under the apron into the plunger lane, over the few frames it waits there. | It is hidden under the apron and then, in one frame, shown in the lane: where the artwork does not cover that place (Speed Devils), it is suddenly there. |
 | The dot display is drawn at the screen's own resolution, evenly spaced at any size of window: each dot its own pixel's shape, square where the screen's pixels are square (240 rows, tall) and as flat as they are where they are not (350 rows, the whole table). | Its dots are single pixels with single gaps between them: enlarged by a factor that is not a whole number (the whole table on one screen), they come out uneven and shimmer. |
 
+## The intro and the menu panel (this anthology)
+
+Digital Illusions and 21st Century Entertainment made the games, not this anthology, so what the
+original's slides say is changed where it would say otherwise:
+
+- The third logo screen (a porting company's) is left out of the intro (`Front::slides`), and its
+  box is painted out of the menu's side panel, with what was below it moved up twenty rows so the
+  empty space is shared (`Front.cpp`, before `writeMode(1)`; the HD panels `left.png` and
+  `dreams_left.png` are the same edit, made with the panel's own background rows).
+- The "Presents..." slide is replaced by a credit: the original developer and publisher, and that
+  this is an unaffiliated fan project (`Front::drawCredit`: its own small letters, so it needs no
+  game file; the HD picture is `slide4.png`). It is held until music tick 0x3e0.
+- The HD title picture (`slide5.png`) reads Pinball Mirage Anthology. Without the HD pictures the
+  title is still the original's own picture, which is in the player's files and says Pinball
+  Fantasies.
+
 ## Speeds and screen sizes
 
 | This version | The original |

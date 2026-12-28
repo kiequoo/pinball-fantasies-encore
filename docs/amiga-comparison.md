@@ -11,7 +11,10 @@ Pinball Dreams does differently, so it can be added as a choice for the player.
   directory, not kept here) turns an IPF into an ADF, with `-c .../formats -f "Pinball Dreams"`.
 - Tools that worked (all in a scratch directory, nothing kept in the repo):
   - `capsimg` (FrodeSolheim/capsimg): `./bootstrap && ./configure && make` gives
-    `libcapsimage.so.5.1`; copy it as `libcapsimage.so` on `LD_LIBRARY_PATH`.
+    `libcapsimage.so.5.1`; copy it as `libcapsimage.so` **and link it as `libcapsimage.so.5`** on
+    `LD_LIBRARY_PATH` (`disk-analyse` asks for `libcapsimage.so.5` or `.so.4` by name; with only
+    `libcapsimage.so` it says "Unable to open libcapsimage.so.5 or libcapsimage.so.4" under `-v`,
+    and otherwise just "Failed to probe input file"). `re/amiga/setup.sh` does not make that link.
   - `disk-analyse`: **build it with `make caps=y`**, or it cannot read IPF at all ("Failed to probe
     input file"). Run it with `-c disk-analyse/formats -f "Pinball Dreams"` (or `"Pinball Fantasies AGA"`).
   - `amitools` (pip) for `xdftool <adf> unpack <dir>`; `capstone` (pip) has an m68k disassembler.
@@ -40,6 +43,10 @@ functions in Party Land's 303 KB of hunk 0 (14 KB of code, the rest is data amon
 unreached code needs `Disassemble` by hand from the tables of pointers.
 
 **Where the work stands** is the last section of this file, "Log". Add to it as you go.
+
+The Fantasies files on the disks are not plain IFF pictures (no `ILBM` in any of them), so the
+Amiga menu or table-select screen cannot be looked at by extracting a picture; to see it, run the
+game in an emulator (not set up here: it needs a Kickstart ROM).
 
 ## What is on the disks
 

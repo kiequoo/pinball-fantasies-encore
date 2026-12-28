@@ -10,6 +10,29 @@ reading its lists from the player's own program, and a referee compares it with 
 What the two games have in common is the engine's: players, high scores, the dot matrix, lamps,
 sound and pause. A game's own rules and the way its ball moves are its own.
 
+## Making the HD pictures
+
+The pictures for Pinball Dreams' tables (`dream_playfieldN_off/on`, `dream_flipperN_left/right`,
+one shared `dream_ball`; N is 1 to 4 for Ignition, Steel Wheel, Beat Box, Nightmare) were made
+with an AI image model (Gemini's web app, driven with `playwright-cli` and a signed-in Chrome
+profile) from the originals, and are published like the others (see "The art site" in
+[building.md](building.md)). What matters if they are made again:
+
+- **Size.** The game's playfield picture is 576 rows: 64 black rows above the table's 512
+  (`kTop = 64` in `DreamsData.cpp`). An HD playfield is therefore **960 by 1728** (192 black rows
+  on top), like Fantasies'. At 960 by 1536 it is stretched 1.125 times and the flippers and lamps
+  are out of line with the sprites.
+- **A picture a table is made of tiles**, each one made in its own new chat: a follow-up message in
+  the same chat often fails with "I encountered an error". Each result is compared with the
+  original (shapes, edges, colours) before it is accepted, and one that has drifted a pixel is made
+  again. The lit playfield is built from the original's own lamps, not asked for.
+- **Flippers and the ball** are cut from the game's own outlines, so they fit; the ball the model
+  drew for three tables had coloured halos, so one ball (Nightmare's) serves all four.
+- **The parked ball.** In the original-picture view of a Dreams table in attract mode the ball sits
+  in the 64-row strip above the table; `TableScreen.cpp` hides it there (`!(waiting && dreams_)`).
+- The scripts are not in the repository: they live in the maker's own folder, and the artwork is
+  the product.
+
 ## The physics
 
 The Dreams tables' ball is Pinball Dreams' own (`PdPhysics`), not this engine's Fantasies

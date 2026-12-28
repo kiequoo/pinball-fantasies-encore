@@ -1420,17 +1420,26 @@ Front::Task Front::menu() {
                       i == pictures::left     ? HdPicture::Left
                       : i >= pictures::table1 ? static_cast<HdPicture>(static_cast<int>(HdPicture::Table1) + (i - pictures::table1) / 2)
                                               : HdPicture::None));
-  {  // (the porting company's box at the top of the panel is left out of this anthology: painted over
-     // with the panel's own colours, from a row of the panel just below it)
+  {  // (the porting company's box at the top of the panel is left out of this anthology, and what was
+     // under it moves up by twenty rows so that the empty space is shared between the logos: painted
+     // over with the panel's own colours, from a row of the panel just below the box)
     const u16 top = dsw(static_cast<u16>(var::pictureRows + pictures::left));
-    const std::size_t template_ = static_cast<std::size_t>(top + 44) * 80;
-    for (int y = 2; y <= 43; ++y)
-      for (int x = 4; x <= 125; ++x) {
-        const std::size_t to = static_cast<std::size_t>(top + y) * 80 + static_cast<std::size_t>(x / 8);
-        const std::size_t from = template_ + static_cast<std::size_t>(x / 8);
-        const u8 bit = static_cast<u8>(0x80 >> (x & 7));
-        for (auto& plane : planes_) plane[to] = static_cast<u8>((plane[to] & ~bit) | (plane[from] & bit));
+    constexpr int kFirst = 2, kLast = 186, kSourceFrom = 44, kUp = 20, kInnerLeft = 4, kInnerRight = 125;
+    auto at = [&](int y, int x) { return std::pair{static_cast<std::size_t>(top + y) * 80 + static_cast<std::size_t>(x / 8), static_cast<u8>(0x80 >> (x & 7))}; };
+    std::array<std::array<std::array<bool, 4>, kInnerRight + 1>, kLast + 1> old{};
+    for (int y = kFirst; y <= kLast; ++y)
+      for (int x = kInnerLeft; x <= kInnerRight; ++x) {
+        const auto [byte, bit] = at(y, x);
+        for (std::size_t p = 0; p < 4; ++p) old[static_cast<std::size_t>(y)][static_cast<std::size_t>(x)][p] = planes_[p][byte] & bit;
       }
+    for (int y = kFirst; y <= kLast; ++y) {
+      const int from = y + kUp >= kSourceFrom && y + kUp <= kLast ? y + kUp : kSourceFrom;  // (the template row where nothing moves in)
+      for (int x = kInnerLeft; x <= kInnerRight; ++x) {
+        const auto [byte, bit] = at(y, x);
+        for (std::size_t p = 0; p < 4; ++p)
+          planes_[p][byte] = static_cast<u8>((planes_[p][byte] & ~bit) | (old[static_cast<std::size_t>(from)][static_cast<std::size_t>(x)][p] ? bit : 0));
+      }
+    }
   }
   writeMode(1);
   {  // cs:2d3a: the banners' rows, 55 bytes of each, moved up against each other
