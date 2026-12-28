@@ -62,8 +62,8 @@ graphical menu.
 **Loading `.ipf` disks in RetroArch:** PUAE reads IPF only if the `capsimg` library is in the
 system (BIOS) folder as `capsimg.so`; without it the game stays on Kickstart's "insert disk" hand.
 The `libcapsimage.so.5.1` built for `disk-analyse` (see `re/amiga/setup.sh`) works when copied
-there under that name. Also unbind RetroArch's keyboard-to-pad keys (see the game-copy-protection
-note above) or letters will not type.
+there under that name. Also unbind RetroArch's keyboard-to-pad keys (a, x, z, s, q, w, Enter, right Shift)
+or letters will not type in the AGA copy-protection prompt.
 
 ## What is on the disks
 
