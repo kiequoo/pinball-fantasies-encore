@@ -772,7 +772,9 @@ void TableScreen::draw(Engine& e, u8* frame, const View& v, HdFrame* hd) const {
       }
   }
   // the ball, but for the dots of it that something on the table passes over (cs:95b0)
-  if (ball_.valid() && !hd && !e.ballUnseen()) {
+  // (with no game on, a Pinball Dreams table keeps its ball parked in the rows above the table:
+  // the HD pictures leave it out, and so do the originals' now)
+  if (ball_.valid() && !hd && !e.ballUnseen() && !(waiting && dreams_)) {
     const u16 maps = e.S(at::coverGround);
     const u16 map = drawnOnRamps_ ? coverMap::ramps : coverMap::playfield;
     for (int y = 0; y < ball_.height; ++y)
