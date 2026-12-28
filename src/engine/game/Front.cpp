@@ -734,6 +734,74 @@ Front::Task Front::leave(int table) {
   action_.table = table < 0 ? 0 : table;
 }
 
+namespace {
+
+/// The letters of the credit slide: 5 dots by 7, one row to a number, the left dot the highest bit.
+/// Only what that text needs.
+struct CreditLetter {
+  char c;
+  u8 rows[7];
+};
+constexpr CreditLetter kCreditLetters[] = {
+    {'A', {0x0e, 0x11, 0x11, 0x1f, 0x11, 0x11, 0x11}}, {'B', {0x1e, 0x11, 0x11, 0x1e, 0x11, 0x11, 0x1e}},
+    {'C', {0x0e, 0x11, 0x10, 0x10, 0x10, 0x11, 0x0e}}, {'D', {0x1e, 0x11, 0x11, 0x11, 0x11, 0x11, 0x1e}},
+    {'E', {0x1f, 0x10, 0x10, 0x1e, 0x10, 0x10, 0x1f}}, {'F', {0x1f, 0x10, 0x10, 0x1e, 0x10, 0x10, 0x10}},
+    {'G', {0x0e, 0x11, 0x10, 0x17, 0x11, 0x11, 0x0f}}, {'H', {0x11, 0x11, 0x11, 0x1f, 0x11, 0x11, 0x11}},
+    {'I', {0x0e, 0x04, 0x04, 0x04, 0x04, 0x04, 0x0e}}, {'J', {0x07, 0x02, 0x02, 0x02, 0x02, 0x12, 0x0c}},
+    {'L', {0x10, 0x10, 0x10, 0x10, 0x10, 0x10, 0x1f}}, {'M', {0x11, 0x1b, 0x15, 0x15, 0x11, 0x11, 0x11}},
+    {'N', {0x11, 0x19, 0x15, 0x13, 0x11, 0x11, 0x11}}, {'O', {0x0e, 0x11, 0x11, 0x11, 0x11, 0x11, 0x0e}},
+    {'P', {0x1e, 0x11, 0x11, 0x1e, 0x10, 0x10, 0x10}}, {'R', {0x1e, 0x11, 0x11, 0x1e, 0x14, 0x12, 0x11}},
+    {'S', {0x0f, 0x10, 0x10, 0x0e, 0x01, 0x01, 0x1e}}, {'T', {0x1f, 0x04, 0x04, 0x04, 0x04, 0x04, 0x04}},
+    {'U', {0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x0e}}, {'W', {0x11, 0x11, 0x11, 0x15, 0x15, 0x1b, 0x11}},
+    {'Y', {0x11, 0x11, 0x0a, 0x04, 0x04, 0x04, 0x04}}, {'1', {0x04, 0x0c, 0x04, 0x04, 0x04, 0x04, 0x0e}},
+    {'2', {0x0e, 0x11, 0x01, 0x06, 0x08, 0x10, 0x1f}}, {',', {0x00, 0x00, 0x00, 0x00, 0x0c, 0x04, 0x08}},
+};
+
+/// What the slide says, a line to a row, set in the middle. (This anthology's own words, not the original's:
+/// the slide that was here said that the companies whose logos came before it "presents" the game.)
+constexpr const char* kCredit[] = {"ORIGINAL GAMES BY",  "DIGITAL ILLUSIONS",       "PUBLISHED BY",   "21ST CENTURY",
+                                   "ENTERTAINMENT",      "",                        "THIS ANTHOLOGY IS A FAN", "PROJECT, NOT AFFILIATED",
+                                   "WITH THEM"};
+
+}  // namespace
+
+/// The slide after the logos: in place of "Presents...", who made the games, and that this is not theirs.
+/// Drawn in the 320 by 240 picture's own memory, the dimmest and the brightest of its first 64 colours
+/// (the ones the slide's fade moves) for the ground and the letters, at twice the size.
+void Front::drawCredit(u16 colours) {
+  auto sum = [&](int i) {
+    int total = 0;
+    for (int n = 0; n < 3; ++n) total += farByte(seg::presents, static_cast<u32>(colours + i * 3 + n));
+    return total;
+  };
+  int dark = 0, light = 0;
+  for (int i = 1; i < 64; ++i) {
+    if (sum(i) < sum(dark)) dark = i;
+    if (sum(i) > sum(light)) light = i;
+  }
+  for (auto& plane : planes_) std::fill(plane.begin(), plane.begin() + 0x4b00, static_cast<u8>(dark));
+  auto dot = [&](int x, int y, int colour) {
+    if (x < 0 || x >= 320 || y < 0 || y >= 240) return;
+    planes_[static_cast<std::size_t>(x & 3)][static_cast<std::size_t>(y * 80 + x / 4)] = static_cast<u8>(colour);
+  };
+  constexpr int kScale = 2, kAdvance = 6 * kScale, kRow = 9 * kScale + 2;
+  constexpr int kLines = static_cast<int>(sizeof kCredit / sizeof *kCredit);
+  int y = (240 - kLines * kRow) / 2;
+  for (const char* line : kCredit) {
+    const int length = static_cast<int>(std::strlen(line));
+    int x = (320 - length * kAdvance + kScale) / 2;
+    for (int i = 0; i < length; ++i, x += kAdvance)
+      for (const CreditLetter& letter : kCreditLetters)
+        if (letter.c == line[i])
+          for (int row = 0; row < 7; ++row)
+            for (int col = 0; col < 5; ++col)
+              if (letter.rows[row] & (0x10 >> col))
+                for (int dy = 0; dy < kScale; ++dy)
+                  for (int dx = 0; dx < kScale; ++dx) dot(x + col * kScale + dx, y + row * kScale + dy, light);
+    y += kRow;
+  }
+}
+
 Front::Task Front::slides() {
   setStart(0);
   slide_ = 1;
@@ -749,14 +817,8 @@ Front::Task Front::slides() {
     co_await waitTicks(0x26c);
     co_await fade(0x14, seg::data, var::black, seg::data, dsw(var::logo1Palette), 0x300);
   }
-  if (!skip_) {
-    co_await fade(1, seg::data, var::black, seg::data, var::black, 0x300);
-    setStart(screenStart::logo2);
-    slide_ = 3;
-    co_await fade(0x0a, seg::logo2Upper, dsw(var::logo2Cmap), seg::data, var::white, 0x300);
-    co_await waitTicks(0x37b);
-    co_await fade(0x14, seg::data, var::black, seg::logo2Upper, dsw(var::logo2Cmap), 0x300);
-  }
+  // (the original's third logo screen, a porting company's, is left out of this anthology: the
+  // slides are the publisher's, the developer's, "presents" and the title)
   if (!skip_) {
     setStart(0);
     for (auto& plane : planes_) std::fill(plane.begin(), plane.begin() + 0x4b00, u8{0});  // (0x2580 words: the screen's 240 rows)
@@ -765,8 +827,9 @@ Front::Task Front::slides() {
     slide_ = 4;
     const u16 colours = unpackChunky(seg::presents, slideRows::presents, 0x2f40);
     setw(var::presentsCmap, colours);
+    drawCredit(colours);
     co_await fade(0x08, seg::presents, colours, seg::data, var::black, 0xc0);
-    co_await waitTicks(0);
+    co_await waitTicks(0x3e0);  // (the music's own count, not a wait: a little past where the third logo screen ended)
     co_await fade(0x14, seg::data, var::black, seg::presents, colours, 0xc0);
   }
   if (!skip_) {
@@ -1357,6 +1420,18 @@ Front::Task Front::menu() {
                       i == pictures::left     ? HdPicture::Left
                       : i >= pictures::table1 ? static_cast<HdPicture>(static_cast<int>(HdPicture::Table1) + (i - pictures::table1) / 2)
                                               : HdPicture::None));
+  {  // (the porting company's box at the top of the panel is left out of this anthology: painted over
+     // with the panel's own colours, from a row of the panel just below it)
+    const u16 top = dsw(static_cast<u16>(var::pictureRows + pictures::left));
+    const std::size_t template_ = static_cast<std::size_t>(top + 44) * 80;
+    for (int y = 2; y <= 43; ++y)
+      for (int x = 4; x <= 125; ++x) {
+        const std::size_t to = static_cast<std::size_t>(top + y) * 80 + static_cast<std::size_t>(x / 8);
+        const std::size_t from = template_ + static_cast<std::size_t>(x / 8);
+        const u8 bit = static_cast<u8>(0x80 >> (x & 7));
+        for (auto& plane : planes_) plane[to] = static_cast<u8>((plane[to] & ~bit) | (plane[from] & bit));
+      }
+  }
   writeMode(1);
   {  // cs:2d3a: the banners' rows, 55 bytes of each, moved up against each other
     u16 from = kBanners + 80, to = kBanners + 0x37;  // (from the second row: the first is in place)

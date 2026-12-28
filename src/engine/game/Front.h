@@ -288,6 +288,7 @@ class Front {
   // --- the routines
   Task main();
   Task slides();
+  void drawCredit(u16 colours);
   Task menu();
   Task fade(int frames, u16 fromSegment, u16 from, u16 toSegment, u16 to, int bytes);
   Task leave(int table);           ///< cs:1e18, cs:1d49: the long fade out

@@ -147,7 +147,7 @@ three positions:
 | --- | --- |
 | 0 | 21st Century Entertainment |
 | 247 | Digital Illusions |
-| 492 | Frontline Design |
+| 492 | (a third company's logo, which this anthology leaves out) |
 
 Each screen takes the palette of the picture that fills it, and the pictures pair up into exactly
 three palette groups, one per screen. After the logos come a title card and the wide Pinball
