@@ -184,13 +184,16 @@ the larger features, then the build and release work.
 ### Build and release
 
 - [ ] **Fix the macOS build**
-  - *Why:* the macOS workflow (`.github/workflows/macos.yml`) has not been seen to finish: its latest
-    runs were still queued when this list was written, so first find out whether it fails or
-    only waits. macOS is the first download link in the README.
-  - *Plan:* read the failing run's log first. Then check the usual suspects: the SDL3 framework
-    from the `.dmg`, the universal (arm64 + x86_64) build, `MacMenu.mm` and `MacPointer.mm` against
-    the current SDK, the `Info.plist`, and the "app assembled" checks. Run the whole job on
-    `macos-15` and on a pull request, not only on release.
+  - *Why:* release v0.1.0 has no macOS zip, so the README's first download link is broken.
+  - *Found (2026-12-28):* not the code. Since the last green run the macOS job has never started:
+    no steps, no runner, and GitHub's note says the job "was not acquired by Runner of type
+    hosted" because of macOS arm64 capacity. It gives up after about 15 minutes. The last green
+    run itself waited ten.
+  - *Fix:* `macos-retry.yml` runs a job again that never got a runner (three tries, and not when a
+    newer run exists, except for a release); the macOS workflow can be run by hand with a `tag` to
+    build that release and attach the zip; and docs-only changes no longer start the three
+    builds. Then attach the zip to v0.1.0.
+  - *Still to check:* the zip on a real Apple Silicon and a real Intel Mac, which no CI run shows.
   - *Done when:* the macOS job is green on main and a release attaches a zip that starts on both
     an Apple Silicon and an Intel Mac. The README's macOS first-run notes are checked against it.
 

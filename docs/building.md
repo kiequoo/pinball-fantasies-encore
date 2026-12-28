@@ -98,6 +98,15 @@ pictures' URLs in the manifest are the base given to `build-site.sh`, so build i
 base. `kArtFormat` (`src/game/Art.h`) can't be raised once released games exist: the static site
 has one set, which older games would then be given.
 
+## When the macOS build gets no runner
+
+GitHub's macOS runners are sometimes all busy, and a macOS job that waits about 15 minutes
+without one is given up on: it ends with no steps run (the run's annotation says the job "was not
+acquired by Runner"), whatever the code is. The `macOS retry` workflow runs such a job again, up to
+three tries. If a release still has no macOS zip, run the `macOS` workflow by hand (Actions, Run
+workflow) with the release's tag in `tag`: it builds that tag and attaches the zip to the release.
+Changes to `docs` and `*.md` files only don't start the builds.
+
 ## Layout
 
 | Path | Purpose |

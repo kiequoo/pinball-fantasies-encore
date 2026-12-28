@@ -3,8 +3,15 @@ name: macOS
 on:
   push:
     branches: [main]
+    paths-ignore: ['docs/**', '**.md']
   pull_request:
+    paths-ignore: ['docs/**', '**.md']
   workflow_dispatch:
+    inputs:
+      tag:
+        description: Build this release's tag and attach the zip to it (for when its own run never got a runner)
+        required: false
+        default: ''
   release:
     types: [published]
 
@@ -17,7 +24,7 @@ concurrency:
 
 env:
   # The release's tag (v1.2.3) when building one, so the game knows which it is; empty otherwise.
-  ENCORE_VERSION: ${{ github.event_name == 'release' && github.event.release.tag_name || '' }}
+  ENCORE_VERSION: ${{ github.event_name == 'release' && github.event.release.tag_name || inputs.tag || '' }}
   SDL_VERSION: 3.4.16
 
 jobs:
@@ -26,6 +33,8 @@ jobs:
     runs-on: macos-15
     steps:
       - uses: actions/checkout@v5
+        with:
+          ref: ${{ inputs.tag || '' }}
 
       # The official framework carries both architectures, which Homebrew's SDL does not, so
       # one build runs on Apple Silicon and Intel alike.
@@ -73,10 +82,10 @@ jobs:
           ditto -c -k --sequesterRsrc --keepParent "Pinball Mirage Anthology.app" ../pinball-mirage-anthology-macos-universal.zip
 
       - name: Attach to the release
-        if: github.event_name == 'release'
+        if: github.event_name == 'release' || inputs.tag != ''
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release upload "${{ github.event.release.tag_name }}" "pinball-mirage-anthology-macos-universal.zip" --clobber
+        run: gh release upload "${{ github.event.release.tag_name || inputs.tag }}" "pinball-mirage-anthology-macos-universal.zip" --clobber
 
       - uses: actions/upload-artifact@v4
         with:

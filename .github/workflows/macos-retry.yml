@@ -1,0 +1,54 @@
+name: macOS retry
+
+# GitHub's macOS runners are often all busy, and a job that waits about 15 minutes without one is
+# given up on: it ends with no steps run, whatever the code is. That left release v0.1.0 without
+# its macOS zip. This runs the macOS job again when that, and only that, happened.
+on:
+  workflow_run:
+    workflows: [macOS]
+    types: [completed]
+
+permissions:
+  actions: write  # to run a job again
+  contents: read
+
+jobs:
+  retry:
+    name: Run again if no runner was found
+    if: github.event.workflow_run.conclusion == 'failure' || github.event.workflow_run.conclusion == 'cancelled'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Retry
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+          ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
+          EVENT: ${{ github.event.workflow_run.event }}
+          BRANCH: ${{ github.event.workflow_run.head_branch }}
+          CREATED: ${{ github.event.workflow_run.created_at }}
+        run: |
+          # Three tries in all, so a runner that never comes can't loop for ever.
+          if [ "$ATTEMPT" -ge 3 ]; then echo "Already tried $ATTEMPT times, leaving it."; exit 0; fi
+
+          # Only a job that never started (no steps) and whose annotation says so. A build that
+          # failed, or a run that a newer push cancelled, is left alone.
+          unacquired=0
+          for job in $(gh api "repos/$REPO/actions/runs/$RUN_ID/attempts/$ATTEMPT/jobs" \
+                         --jq '.jobs[] | select((.steps | length) == 0) | .id'); do
+            if gh api "repos/$REPO/check-runs/$job/annotations" --jq '.[].message' \
+                 | grep -q "was not acquired by Runner"; then
+              unacquired=1
+            fi
+          done
+          if [ "$unacquired" = 0 ]; then echo "It did not fail for want of a runner, leaving it."; exit 0; fi
+
+          # A newer run of the same kind will build something newer; a release must still get its zip.
+          if [ "$EVENT" != release ]; then
+            newer=$(gh run list --repo "$REPO" --workflow macOS --branch "$BRANCH" --event "$EVENT" \
+                      --limit 10 --json createdAt --jq "[.[] | select(.createdAt > \"$CREATED\")] | length")
+            if [ "$newer" != 0 ]; then echo "A newer run exists, leaving this one."; exit 0; fi
+          fi
+
+          echo "No runner was found for run $RUN_ID (attempt $ATTEMPT): running it again."
+          gh run rerun "$RUN_ID" --repo "$REPO" --failed
