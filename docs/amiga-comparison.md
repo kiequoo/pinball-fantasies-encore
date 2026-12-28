@@ -44,9 +44,11 @@ unreached code needs `Disassemble` by hand from the tables of pointers.
 
 **Where the work stands** is the last section of this file, "Log". Add to it as you go.
 
-The Fantasies files on the disks are not plain IFF pictures (no `ILBM` in any of them), so the
-Amiga menu or table-select screen cannot be looked at by extracting a picture; to see it, run the
-game in an emulator (not set up here: it needs a Kickstart ROM).
+Nothing here covers the Amiga game's front-end (the table-select screen and its side panel):
+the work so far is the tables' code. A search of the unpacked Fantasies files for the text `ILBM`
+found nothing, which says only that no plain IFF picture is stored under that tag; the pictures
+may be in the `pinfile?.dat` hunks in another form, or drawn by code. Looking at the screen
+itself needs an emulator (not set up here: it needs a Kickstart ROM).
 
 ## What is on the disks
 
