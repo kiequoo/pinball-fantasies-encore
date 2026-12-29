@@ -60,9 +60,15 @@ class DreamsGame final : public PlayableTable {
   int screenHeight() const override;
   int viewRows() const override { return screenHeight() - DreamsScreen::kDisplayRows; }
   void draw(u8* frame, Rgb* colours, HdFrame* hd) const override;
-  std::vector<Cutout> flipperPictures() const override { return {}; }
-  std::vector<bool> flipperIsLeft() const override { return {}; }
-  Cutout ballPicture() const override { return {}; }
+  // (the flippers' own redrawn pictures are drawn by the app; without them none are drawn at all)
+  std::vector<Cutout> flipperPictures() const override {
+    Cutout none;
+    none.width = none.height = 1;
+    none.rgba.assign(4, 0);
+    return {none, none};
+  }
+  std::vector<bool> flipperIsLeft() const override { return {true, false}; }
+  Cutout ballPicture() const override { return screen_.ballPicture(); }
   void say(std::string_view text) override;
   int lamps() const override { return lamps_; }
   void showLamps(int how) { lamps_ = how; }
@@ -124,6 +130,7 @@ class DreamsGame final : public PlayableTable {
   int lift() const;
   bool ballShown() const;
   bool stepping() const;
+  std::array<float, 2> fineBall() const;
 
   // the game
   void startGame(int players);
@@ -183,6 +190,8 @@ class DreamsGame final : public PlayableTable {
   bool leftDown_ = false, rightDown_ = false, plungerDown_ = false, nudgeDown_ = false;
   bool up_ = false, down_ = false;
   int owed_ = 0, stepsDone_ = 0, lockFrames_ = 0, laneFrames_ = 0, rolled_ = 16;
+  /// Where the ball's corner was before each of its last steps, for the trail of the redrawn picture.
+  std::deque<std::array<float, 2>> trail_;
   bool amiga_ = false, ntsc_ = false;  ///< the Amiga's physics, at an NTSC machine's 60 Hz
   u8 song_ = 0;
 

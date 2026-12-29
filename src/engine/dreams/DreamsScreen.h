@@ -6,7 +6,9 @@
 #include <array>
 
 #include "engine/dreams/DreamsData.h"
+#include "engine/view/TableScreen.h"
 #include "gfx/DotBoard.h"
+#include "gfx/HdLayer.h"
 
 namespace encore {
 
@@ -38,6 +40,20 @@ class DreamsScreen {
     bool displayTop = false;  ///< the display's rows above the table's instead of below
   };
   void draw(const Scene& scene, u8* frame, const View& view) const;
+
+  /// What the redrawn pictures need besides the scene: the ball and the flippers to a fraction of a dot or of
+  /// a swing, and where the ball was a moment ago.
+  struct HdScene {
+    float ballX = 0, ballY = 0;         ///< the ball's corner, to a fraction of a dot
+    float leftRaised = 0, rightRaised = 0;  ///< how far each flipper has swung, 0 at rest to 1 raised
+    bool trail = false;
+    std::vector<std::array<float, 2>> trailSteps;  ///< where the ball's corner was, oldest first, not counting now
+  };
+  /// The map and the sprites of the redrawn pictures for a frame draw() has made (View as there). Nothing is
+  /// drawn again unless both flippers have a picture of their own (`hd.ownSprites`).
+  void drawHd(const Scene& scene, const HdScene& extra, const dreams::PdMemory& memory, const View& view, HdFrame& hd) const;
+  /// The ball as a picture in the table's colours, for when there is no redrawn one.
+  Cutout ballPicture() const;
   /// The 256 colours: the table's, the lamps' as the rules have them now, and the display's two.
   void colours(const dreams::PdMemory& memory, Rgb* out, int lamps, bool mono) const;
   u8 litDot() const { return lit_; }
@@ -53,6 +69,7 @@ class DreamsScreen {
   std::array<std::vector<Bat>, 2> bats_;
   BallSprite ball_;
   Bytes covers_;  ///< per dot: stands over a ball on the lower level
+  Bytes coverShare_;  ///< and how much of a ball it hides there, 0 to 255 (a dither is partly)
   u8 lit_ = 0, unlit_ = 0, rod_ = 0, knob_ = 0;
   std::array<int, 4> box_{};  ///< the plunger's housing: x, y, width, height
 };

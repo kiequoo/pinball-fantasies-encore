@@ -335,13 +335,29 @@ bool DreamsGame::stepping() const {
   }
 }
 
+/// The ball's corner to a fraction of a dot (its place is in 1024ths; the whole dot the original
+/// draws it on is half a dot short, on average).
+std::array<float, 2> DreamsGame::fineBall() const {
+  const dreams::PdMemory& m = *memory_;
+  const auto place = [&](u16 at) { return static_cast<i32>(m.w(at) | (static_cast<u32>(m.b(static_cast<u16>(at + 2))) << 16)) << 8 >> 8; };
+  return {static_cast<float>(place(kBallX)) / 1024.0f - kMiddle - 0.5f, static_cast<float>(place(kBallY)) / 1024.0f - kMiddle - 0.5f};
+}
+
 void DreamsGame::advance() {
   playRequests();
   ball_->amiga = amiga_;
   const int perFrame = amiga_ ? 4 : 3;  // (the Amiga's 50 frames of four make 200 steps a second)
   for (owed_ += amiga_ ? (ntsc_ ? kNtscSteps : kAmigaSteps) : kSteps; owed_ >= kFramesASecond; owed_ -= kFramesASecond) {
     // (a countdown on the display stands the whole program still but for itself)
-    if (stepping()) ball_->step();
+    if (stepping()) {
+      if (ballShown()) {
+        trail_.push_back(fineBall());
+        if (trail_.size() > 14) trail_.pop_front();
+      } else {
+        trail_.clear();
+      }
+      ball_->step();
+    }
     if (++stepsDone_ < perFrame) continue;
     stepsDone_ = 0;
     pdFrame();
@@ -1010,7 +1026,6 @@ void DreamsGame::nameLine() {
 }
 
 void DreamsGame::draw(u8* frame, Rgb* colours, HdFrame* hd) const {
-  if (hd) hd->reset(DreamsScreen::kWidth, screenHeight());  // (no pictures drawn again for a Dreams table yet)
   const dreams::PdMemory& m = *memory_;
   DreamsScreen::Scene scene;
   const auto place = [&](u16 at) { return static_cast<i32>(m.w(at) | (static_cast<u32>(m.b(static_cast<u16>(at + 2))) << 16)) << 8 >> 8; };
@@ -1028,6 +1043,16 @@ void DreamsGame::draw(u8* frame, Rgb* colours, HdFrame* hd) const {
   view.lamps = lamps_;
   view.displayTop = dotMatrixTop;
   screen_.draw(scene, frame, view);
+  if (hd) {
+    DreamsScreen::HdScene extra;
+    const auto ball = fineBall();
+    extra.ballX = ball[0], extra.ballY = ball[1];
+    extra.leftRaised = std::min(m.b(kLeftPicture), u8{16}) / 16.0f;
+    extra.rightRaised = std::min(m.b(kRightPicture), u8{16}) / 16.0f;
+    extra.trail = ballTrail;
+    extra.trailSteps.assign(trail_.begin(), trail_.end());
+    screen_.drawHd(scene, extra, m, view, *hd);
+  }
   screen_.colours(m, colours, lamps_, options_.mono);
   if (exited_) {  // every colour by how bright the table still is
     const int level = std::max(leaving_, 0);

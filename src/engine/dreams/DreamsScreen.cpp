@@ -1,6 +1,7 @@
 #include "engine/dreams/DreamsScreen.h"
 
 #include <algorithm>
+#include <cmath>
 #include <cstdlib>
 #include <cstring>
 
@@ -58,6 +59,26 @@ DreamsScreen::DreamsScreen(const DreamsData& data) : data_(data), ball_(data.bal
         covers_[static_cast<std::size_t>(y) * kWidth + static_cast<std::size_t>(x)] =
             (cover[static_cast<std::size_t>(y + kPad) * kPitch + static_cast<std::size_t>(x >> 3)] & (0x80 >> (x & 7))) ? 1 : 0;
   }
+  if (!covers_.empty()) {
+    coverShare_.assign(covers_.size(), 0);
+    const auto at = [&](int x, int y) { return covers_[static_cast<std::size_t>(y) * kWidth + static_cast<std::size_t>(x)] != 0; };
+    for (int y = 0; y < kRows; ++y)
+      for (int x = 0; x < kWidth; ++x) {
+        int near = 0;
+        if (x > 0) near += at(x - 1, y);
+        if (x < kWidth - 1) near += at(x + 1, y);
+        if (y > 0) near += at(x, y - 1);
+        if (y < kRows - 1) near += at(x, y + 1);
+        int share = 255;
+        if (!at(x, y) || near < 3) {  // (solid where it is solid; where it is dithered, the share of the dots round it)
+          int covered = 0, counted = 0;
+          for (int ny = std::max(y - 2, 0); ny <= std::min(y + 2, kRows - 1); ++ny)
+            for (int nx = std::max(x - 2, 0); nx <= std::min(x + 2, kWidth - 1); ++nx) covered += at(nx, ny), ++counted;
+          share = covered * 255 / counted;
+        }
+        coverShare_[static_cast<std::size_t>(y) * kWidth + static_cast<std::size_t>(x)] = static_cast<u8>(share);
+      }
+  }
   // The display's two colours are two the picture, the flippers and the ball do not use.
   std::array<bool, 256> used{};
   for (const u8 c : picture_) used[c] = true;
@@ -96,7 +117,7 @@ void DreamsScreen::colours(const dreams::PdMemory& m, Rgb* out, int lamps, bool 
     for (std::size_t i = 0; i < lit.size() && 0x40 * 3 + i < 768; ++i) dac[0x40 * 3 + i] = (lamps == kLampsLit ? lit : unlit)[i] & 0x3f;
   }
   dac[static_cast<std::size_t>(lit_) * 3] = 63, dac[static_cast<std::size_t>(lit_) * 3 + 1] = 36, dac[static_cast<std::size_t>(lit_) * 3 + 2] = 4;
-  dac[static_cast<std::size_t>(unlit_) * 3] = 9, dac[static_cast<std::size_t>(unlit_) * 3 + 1] = 5, dac[static_cast<std::size_t>(unlit_) * 3 + 2] = 1;
+  dac[static_cast<std::size_t>(unlit_) * 3] = 17, dac[static_cast<std::size_t>(unlit_) * 3 + 1] = 10, dac[static_cast<std::size_t>(unlit_) * 3 + 2] = 2;
   const auto wide = [](u8 v) { return static_cast<u8>((v << 2) | (v >> 4)); };  // 0-63 as 0-255
   for (std::size_t i = 0; i < 256; ++i) {
     Rgb c{wide(dac[i * 3]), wide(dac[i * 3 + 1]), wide(dac[i * 3 + 2])};
@@ -148,25 +169,155 @@ void DreamsScreen::draw(const Scene& scene, u8* frame, const View& v) const {
         put(px, py, ball_.at(x, y));
       }
   }
-  // the display: twenty letters of five dots by seven, each dot three wide and four high
-  for (int i = 0; i < kLetters; ++i) {
-    const auto rows = shape(scene.line[static_cast<std::size_t>(i)]);
-    for (int r = 0; r < 7; ++r)
-      for (int c = 0; c < 5; ++c) {
-        const u8 colour = (rows[static_cast<std::size_t>(r)] & (0x10 >> c)) ? lit_ : unlit_;
-        for (int dy = 0; dy < 3; ++dy)
-          for (int dx = 0; dx < 2; ++dx) {
-            const int x = i * 16 + 1 + c * 3 + dx, y = view + kDisplayGap + 1 + r * 4 + dy;
-            if (x < kWidth && y < height) frame[static_cast<std::size_t>(y) * kWidth + static_cast<std::size_t>(x)] = colour;
-          }
-      }
-  }
+  // the display: a grid of dots a dot wide with a dot between, as the original's matrix is, which stays even
+  // at any size the picture is drawn; twenty letters of five dots by seven, each in a cell of eight dots
+  // across, in the middle of the rows
+  constexpr int kPitch = 2, kGridRows = DotBoard::kDisplayHigh, kLetterTop = (kGridRows - 7) / 2;
+  for (int gy = 0; gy < kGridRows; ++gy)
+    for (int gx = 0; gx < DotBoard::kDisplayWide; ++gx) {
+      const int letter = gx / 8, c = gx % 8 - 1, r = gy - kLetterTop;
+      bool on = false;
+      if (letter < kLetters && c >= 0 && c < 5 && r >= 0 && r < 7)
+        on = (shape(scene.line[static_cast<std::size_t>(letter)])[static_cast<std::size_t>(r)] & (0x10 >> c)) != 0;
+      const int y = view + kDisplayGap + gy * kPitch, x = gx * kPitch;  // (on the even dots, which is where the app reads them)
+      if (y < height) frame[static_cast<std::size_t>(y) * kWidth + static_cast<std::size_t>(x)] = on ? lit_ : unlit_;
+    }
   // (a display above the table: its rows taken to the top, and its black rows under its dots)
   if (v.displayTop) {
     const auto row = [&](int y) { return frame + static_cast<std::size_t>(y) * kWidth; };
     std::rotate(frame, row(view), row(height));
     std::rotate(frame, row(kDisplayGap), row(kDisplayRows));
   }
+}
+
+Cutout DreamsScreen::ballPicture() const {
+  Cutout c;
+  if (!ball_.valid()) return c;
+  c.width = ball_.width;
+  c.height = ball_.height;
+  c.rgba.assign(static_cast<std::size_t>(c.width * c.height * 4), 0);
+  const auto wide = [](u8 v) { return static_cast<u8>((v << 2) | (v >> 4)); };
+  const auto& palette = data_.palette();
+  for (int y = 0; y < c.height; ++y)
+    for (int x = 0; x < c.width; ++x) {
+      if (!ball_.covers(x, y)) continue;
+      const std::size_t i = static_cast<std::size_t>(y * c.width + x), p = static_cast<std::size_t>(ball_.at(x, y)) * 3;
+      c.rgba[i * 4] = wide(palette[p]), c.rgba[i * 4 + 1] = wide(palette[p + 1]), c.rgba[i * 4 + 2] = wide(palette[p + 2]), c.rgba[i * 4 + 3] = 0xff;
+    }
+  return c;
+}
+
+void DreamsScreen::drawHd(const Scene& scene, const HdScene& extra, const dreams::PdMemory& m, const View& v, HdFrame& hd) const {
+  constexpr int kHdRows = kRows + kPad;  // (the redrawn picture has the 64 black rows above the table)
+  constexpr float kSwing = 25.5f * 3.14159265f / 180.0f;
+  hd.reset(kWidth, v.height);
+  if ((hd.ownSprites & 3) != 3) return;
+  const int height = v.height, view = height - kDisplayRows, top = v.top;
+  const int table = std::clamp(data_.table(), 0, 3);
+  const auto off = static_cast<u16>(static_cast<int>(HdPicture::DreamPlayfield1Off) + table);
+  const auto on = static_cast<u16>(static_cast<int>(HdPicture::DreamPlayfield1On) + table);
+  hd.used |= (u64{1} << off) | (u64{1} << on);
+  hd.size[off] = hd.size[on] = {static_cast<u16>(kWidth), static_cast<u16>(kHdRows)};
+
+  // which lamps are lit: the colour the rules have given it is nearer its lit or its unlit one
+  const TableScreen::DreamsLamps& lamps = data_.lamps();
+  std::array<bool, 256> lampLit{};
+  const u16 count = m.w(dreams::at::lampCount);
+  for (std::size_t l = 0; l < lamps.unlit.size() / 3 && l + 1 < lampLit.size(); ++l) {
+    int toLit = 0, toUnlit = 0;
+    for (std::size_t part = 0; part < 3; ++part) {
+      const int now = l < count ? m.b(static_cast<u16>(dreams::at::lampColours + l * 3 + part)) : 0;
+      toLit += std::abs(now - (lamps.lit[l * 3 + part] & 0x3f));
+      toUnlit += std::abs(now - (lamps.unlit[l * 3 + part] & 0x3f));
+    }
+    lampLit[l + 1] = v.lamps == kLampsLit ? true : v.lamps == kLampsOut ? false : toLit < toUnlit;
+  }
+  // every dot of the window is a dot of the redrawn picture, how lit taken over the dots round it
+  for (int y = 0; y < view; ++y) {
+    const int row = top + y;
+    if (row < 0 || row >= kRows) continue;
+    const int hdRow = row + kPad;
+    HdPixel* out = hd.map.data() + static_cast<std::size_t>(y) * kWidth;
+    for (int x = 0; x < kWidth; ++x) {
+      int around = 0;
+      for (int ny = std::max(hdRow - 1, 0); ny <= std::min(hdRow + 1, kHdRows - 1); ++ny)
+        for (int nx = std::max(x - 1, 0); nx <= std::min(x + 1, kWidth - 1); ++nx)
+          around += lampLit[lamps.areas[static_cast<std::size_t>(ny) * kWidth + static_cast<std::size_t>(nx)]];
+      const u16 lit = static_cast<u16>(around * HdFrame::kLitMax / 9);
+      out[x] = {static_cast<u16>(x * 8), static_cast<u16>(hdRow * 8), static_cast<u16>(off | (lit << HdFrame::kLitShift)), 0};
+    }
+  }
+  // the plunger is shown in the original's dots
+  if (scene.plungerPull > 0 && box_[2] > 4)
+    for (int row = box_[1]; row < box_[1] + box_[3]; ++row) {
+      const int y = row - top;
+      if (y < 0 || y >= view) continue;
+      for (int x = box_[0]; x < box_[0] + box_[2]; ++x) hd.map[static_cast<std::size_t>(y) * kWidth + static_cast<std::size_t>(x)] = HdPixel{};
+    }
+  // the flippers, turned about their hinges: Ignition's picture is 64 by 53 dots, which the
+  // flipper's pictures fit
+  for (std::size_t side = 0; side < 2; ++side) {
+    const std::array<int, 2> axis = data_.flipperAxis(static_cast<int>(side));
+    constexpr float kW = 64, kH = 53, kAxisX[2] = {9.486f, 48.514f}, kAxisY = 26.537f;
+    const float left = static_cast<float>(axis[0]) - (side == 0 ? 9.0f : 48.0f), topRow = static_cast<float>(axis[1]) - 26.0f;
+    HdSprite s;
+    s.picture = static_cast<u16>(side);
+    s.pivotFrameX = left + kAxisX[side];
+    s.pivotFrameY = topRow + kAxisY - static_cast<float>(top);
+    s.pivotSpriteX = kAxisX[side] / kW;
+    s.pivotSpriteY = kAxisY / kH;
+    s.scaleX = 1.0f / kW;
+    s.scaleY = 1.0f / kH;
+    const float raised = std::clamp(side == 0 ? extra.leftRaised : extra.rightRaised, 0.0f, 1.0f);
+    s.angle = (side == 0 ? -1.0f : 1.0f) * 2 * kSwing * raised;  // (the left one's end rises to the right, the right one's to the left)
+    s.clipTop = 0;
+    s.clipBottom = static_cast<float>(view);
+    hd.sprites.push_back(s);
+  }
+  // the ball goes last, so it passes in front of the flippers, with a faint trail just before it
+  if (!scene.ball) return;
+  hd.ballLayer = scene.onRamps ? 1 : 0;
+  constexpr int kMargin = 3;
+  const auto cover = [&](float fx, float fy) {
+    if (scene.onRamps || coverShare_.empty()) return;
+    const int px = static_cast<int>(std::lround(fx)), py = static_cast<int>(std::lround(fy));
+    for (int oy = -kMargin; oy < 15 + kMargin; ++oy) {
+      const int sy = py + oy, y = sy - top;
+      if (y < 0 || y >= view || sy < 0 || sy >= kRows) continue;
+      for (int ox = -kMargin; ox < 15 + kMargin; ++ox) {
+        const int x = px + ox;
+        if (x < 0 || x >= kWidth) continue;
+        const std::size_t p = static_cast<std::size_t>(sy) * kWidth + static_cast<std::size_t>(x);
+        HdPixel& pixel = hd.map[static_cast<std::size_t>(y) * kWidth + static_cast<std::size_t>(x)];
+        pixel.flags = static_cast<u16>((pixel.flags & 0xff) | (coverShare_[p] << HdPixel::kCoverShift));
+        if (covers_[p]) pixel.flags |= HdPixel::kHidesBall;
+      }
+    }
+  };
+  const auto ball = [&](float x, float y, float opacity) {
+    HdSprite s;
+    s.picture = HdSprite::kBall;
+    s.pivotFrameX = x + 7.5f;
+    s.pivotFrameY = y - static_cast<float>(top) + 7.5f;
+    s.pivotSpriteX = s.pivotSpriteY = 0.5f;
+    s.scaleX = s.scaleY = 1.0f / 15.0f;
+    s.clipTop = 0;
+    s.clipBottom = static_cast<float>(view);
+    s.hiddenBy = HdPixel::kHidesBall;
+    s.opacity = opacity;
+    hd.sprites.push_back(s);
+  };
+  const std::size_t length = extra.trailSteps.size();
+  for (std::size_t i = 0; extra.trail && i < length; ++i) {
+    const float x = extra.trailSteps[i][0], y = extra.trailSteps[i][1];
+    const float recent = static_cast<float>(i + 1) / static_cast<float>(length);
+    const float away = std::hypot(x - extra.ballX, y - extra.ballY);
+    if (away < 0.4f) continue;  // (a ball at rest keeps to itself)
+    cover(x, y);
+    ball(x, y, 0.22f * recent * recent * std::min(away / 2.5f, 1.0f));
+  }
+  cover(extra.ballX, extra.ballY);
+  ball(extra.ballX, extra.ballY, 1.0f);
 }
 
 }  // namespace encore

@@ -235,3 +235,35 @@ TEST(dreamsgame_a_lost_ball_pays_its_bonus_times_the_multiplier) {
   CHECK(gain[0] > 0);
   CHECK_EQ(gain[1], gain[0] * 3);
 }
+
+// The redrawn pictures: with the flippers' own pictures the frame has the playfield mapped, the
+// two flippers turned as far as they are swung, and the ball where the original draws it (to a dot).
+TEST(dreamsgame_draws_the_redrawn_pictures_where_the_original_draws_them) {
+  const char* dreams = std::getenv("ENCORE_DREAMS");
+  if (!dreams) return;
+  const DreamsData data = DreamsData::load(dreams, 0);
+  DreamsGame game(data, setup());
+  game.ballTrail = false;
+  game.key(Key::F1, true);
+  game.key(Key::F1, false);
+  run(game, 600);
+  std::vector<u8> pixels(static_cast<std::size_t>(320) * static_cast<std::size_t>(game.screenHeight()));
+  std::vector<Rgb> colours(256);
+  HdFrame hd;
+  hd.ownSprites = 3;
+  game.draw(pixels.data(), colours.data(), &hd);
+  CHECK(hd.used != 0);
+  CHECK_EQ(hd.sprites.size(), std::size_t{3});  // two flippers and the ball in its lane
+  if (hd.sprites.size() != 3) return;
+  CHECK(std::abs(hd.sprites[0].angle) < 0.01f && std::abs(hd.sprites[1].angle) < 0.01f);  // at rest
+  CHECK(hd.sprites[0].pivotFrameX < hd.sprites[1].pivotFrameX);
+  CHECK(hd.sprites[2].pivotFrameX > 290);  // the lane, on the right
+  game.key(Key::ShiftLeft, true);
+  game.key(Key::ShiftRight, true);
+  run(game, 12);
+  HdFrame raised;
+  raised.ownSprites = 3;
+  game.draw(pixels.data(), colours.data(), &raised);
+  CHECK(raised.sprites[0].angle < -0.5f);  // the left one's far end goes up
+  CHECK(raised.sprites[1].angle > 0.5f);   // and the right one's
+}

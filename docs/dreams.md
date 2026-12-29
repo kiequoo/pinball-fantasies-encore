@@ -39,12 +39,16 @@ profile) from the originals, and are published like the others (see "The art sit
 
 ## The redrawn (HD) pictures
 
-`DreamsGame` draws the original's dots only. The redrawn pictures below were made for the old
-arrangement (a Dreams table on `TableScreen`) and are not used by the native screen yet: a Dreams
-table is shown in its original picture whatever the artwork setting. Porting them means giving
-`DreamsScreen` an `HdFrame`: the lit and unlit playfields blended by `DreamsData::lamps().areas`,
-the flippers cut from `DreamsData::bats()` and turned about `flipperAxis`, and the ball's position
-from the 24-bit place PD.EXE keeps (`9c26`/`9c29`) with the cover maps.
+`DreamsScreen::drawHd` makes the frame the renderer draws the redrawn pictures from: the playfield's
+map (the unlit and lit pictures blended by `DreamsData::lamps().areas` and the colours the rules
+have given the lamps), the two flippers as sprites turned about `flipperAxis` as far as `9c04`/`9c0c`
+say, and the ball from the 24-bit place PD.EXE keeps (`9c26`/`9c29`) with what stands over it on the
+lower level and a trail of its last fourteen steps. It is drawn only when both flippers have a
+picture of their own (`dream_flipperN_left`/`right`); otherwise the original's dots are shown. The
+plunger and the dot display are always in the original's dots.
+
+The display is a grid of dots a dot wide with a dot between, 160 by 16 of them, at the places the
+application reads for the sideways positions (the even dots, from the third row of the strip).
 
 ## The physics
 
