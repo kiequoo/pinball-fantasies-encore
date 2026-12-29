@@ -201,3 +201,37 @@ TEST(dreamsgame_amiga_ntsc_moves_the_ball_a_fifth_faster_than_pal) {
   std::printf("  risen in 20 frames: PAL %d, NTSC %d\n", risen[0], risen[1]);
   CHECK(risen[1] > risen[0]);
 }
+
+// A ball lost pays its bonus, times the multiplier, into the score, and goes on to the next ball.
+TEST(dreamsgame_a_lost_ball_pays_its_bonus_times_the_multiplier) {
+  const char* dreams = std::getenv("ENCORE_DREAMS");
+  if (!dreams) return;
+  const DreamsData data = DreamsData::load(dreams, 0);
+  const int multipliers[2] = {1, 3};
+  long long gain[2] = {0, 0};
+  for (int which = 0; which < 2; ++which) {
+    DreamsGame game(data, setup());
+    game.key(Key::F1, true);
+    game.key(Key::F1, false);
+    run(game, 600);
+    game.key(Key::ArrowDown, true);
+    run(game, 60);
+    game.key(Key::ArrowDown, false);
+    run(game, 300);
+    CHECK_EQ(game.ball(), 1);
+    dreams::PdMemory& m = game.memory();
+    const u16 record = m.w(0x64e0);
+    for (u16 i = 0; i < 8; ++i) m.b(static_cast<u16>(record + 8 + i), 0);
+    m.b(static_cast<u16>(record + 9), 0x25);  // a bonus
+    m.b(0x8f71, static_cast<u8>(multipliers[which]));
+    m.b(0x8f6f, 0);  // (not held)
+    m.b(0x8f94, 0xff);  // the ball drains
+    const long long before = number(game.score(0));
+    for (int i = 0; i < 60 * 90 && game.ball() == 1; ++i) run(game, 1);
+    CHECK_EQ(game.ball(), 2);
+    gain[which] = number(game.score(0)) - before;
+  }
+  std::printf("  bonus paid: x1 %lld, x3 %lld\n", gain[0], gain[1]);
+  CHECK(gain[0] > 0);
+  CHECK_EQ(gain[1], gain[0] * 3);
+}

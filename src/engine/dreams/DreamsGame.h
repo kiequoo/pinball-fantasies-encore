@@ -81,6 +81,8 @@ class DreamsGame final : public PlayableTable {
   std::string display() const { return std::string(line_.begin(), line_.end()); }
   /// PD.EXE's data, for the tests and the referee.
   const dreams::PdMemory& memory() const { return *memory_; }
+  /// (a test sets what a game would have reached)
+  dreams::PdMemory& memory() { return *memory_; }
 
  private:
   enum class Mode { Attract, Game, Over, Name };
