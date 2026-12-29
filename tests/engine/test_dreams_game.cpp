@@ -35,7 +35,6 @@ TEST(dreamsgame_waits_for_a_game_and_shows_its_texts) {
   const DreamsData data = DreamsData::load(dreams, 0);
   DreamsGame game(data, setup());
   CHECK(game.waiting());
-  CHECK(game.startsGame(Key::Enter));
   run(game, 600);
   CHECK(game.waiting());
   CHECK(game.display().find_first_not_of(' ') != std::string::npos);  // the table's texts, after a while

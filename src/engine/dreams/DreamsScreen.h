@@ -54,6 +54,7 @@ class DreamsScreen {
   BallSprite ball_;
   Bytes covers_;  ///< per dot: stands over a ball on the lower level
   u8 lit_ = 0, unlit_ = 0, rod_ = 0, knob_ = 0;
+  std::array<int, 4> box_{};  ///< the plunger's housing: x, y, width, height
 };
 
 }  // namespace encore

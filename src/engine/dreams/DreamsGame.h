@@ -37,7 +37,8 @@ class DreamsGame final : public PlayableTable {
   void playBack(const Recording*) override {}
 
   bool waiting() const override { return mode_ == Mode::Attract; }
-  bool startsGame(Key key) const override;
+  /// (A game of its own is started inside it: the app need not make a new table for each.)
+  bool startsGame(Key) const override { return false; }
   bool paused() const override { return paused_; }
   bool left() const override { return exited_ && leaving_ <= 0; }
   bool askingQuit() const override { return paused_ && asking_; }

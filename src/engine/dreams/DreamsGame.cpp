@@ -181,11 +181,6 @@ void DreamsGame::runScript() {
 // keys
 // ---------------------------------------------------------------------------------------
 
-bool DreamsGame::startsGame(Key key) const {
-  if (!waiting() || left()) return false;
-  return key == Key::Enter || (key >= Key::F1 && key <= Key::F8) || (key >= Key::Digit1 && key <= Key::Digit8);
-}
-
 void DreamsGame::key(Key key, bool down) {
   if (left()) return;
   const bool wasLeft = leftDown_, wasRight = rightDown_;

@@ -9,7 +9,7 @@ namespace {
 
 /// Dreams' table stands at the bottom of Party Land's 576 rows in DreamsData: the rows above are empty.
 constexpr int kPad = 576 - DreamsScreen::kRows;
-constexpr int kLaneX = 308, kLaneWidth = 7, kPlungerRest = 482;
+constexpr int kBoxX = 309, kBoxY = 500;  ///< a dot of the plunger's dark housing, under the lane
 
 /// Letters, a dot five by seven (gfx/DotBoard.h), and the marks the display uses that it has no letter for.
 std::array<u8, 7> shape(char c) {
@@ -72,6 +72,16 @@ DreamsScreen::DreamsScreen(const DreamsData& data) : data_(data), ball_(data.bal
     if (!used[static_cast<std::size_t>(i)]) spare[static_cast<std::size_t>(found++)] = static_cast<u8>(i);
   lit_ = spare[0];
   unlit_ = spare[1];
+  // (the housing: the black the plunger moves in, round a dot of it)
+  if (picture_[static_cast<std::size_t>(kBoxY) * kWidth + kBoxX] == 0) {
+    const auto black = [&](int x, int y) { return picture_[static_cast<std::size_t>(y) * kWidth + static_cast<std::size_t>(x)] == 0; };
+    int x0 = kBoxX, x1 = kBoxX, y0 = kBoxY, y1 = kBoxY;
+    while (x0 > 0 && black(x0 - 1, kBoxY)) --x0;
+    while (x1 < kWidth - 1 && black(x1 + 1, kBoxY)) ++x1;
+    while (y0 > 0 && black(kBoxX, y0 - 1)) --y0;
+    while (y1 < kRows - 1 && black(kBoxX, y1 + 1)) ++y1;
+    box_ = {x0, y0, x1 - x0 + 1, y1 - y0 + 1};
+  }
   rod_ = nearest(data.palette(), 150, 150, 160);
   knob_ = nearest(data.palette(), 230, 230, 235);
 }
@@ -119,15 +129,13 @@ void DreamsScreen::draw(const Scene& scene, u8* frame, const View& v) const {
       for (int x = 0; x < bat.width; ++x)
         if (const u8 colour = bat.pixels[static_cast<std::size_t>(y * bat.width + x)]) put(bat.x + x, bat.y + y, colour);
   }
-  // the plunger, drawn back as far as it is pulled (the artwork has it at rest, which it covers)
-  if (scene.plungerPull > 0) {
-    for (int y = kPlungerRest - 2; y < kRows; ++y)
-      for (int x = 0; x < kLaneWidth; ++x) put(kLaneX + x, y, 0);
-    const int down = kPlungerRest + scene.plungerPull / 2;
-    for (int y = 0; y < 5; ++y)
-      for (int x = 0; x < kLaneWidth; ++x) put(kLaneX + x, down + y, knob_);
-    for (int y = down + 5; y < kRows; ++y)
-      for (int x = 2; x < kLaneWidth - 2; ++x) put(kLaneX + x, y, rod_);
+  // the plunger, drawn back as far as it is pulled: in its housing, a dark box under the lane
+  if (scene.plungerPull > 0 && box_[2] > 4) {
+    const int x0 = box_[0] + 2, width = box_[2] - 4, down = box_[1] + 1 + scene.plungerPull * (box_[3] - 8) / 32;
+    for (int y = down; y < box_[1] + box_[3] - 1; ++y)
+      for (int x = width / 3; x < width - width / 3; ++x) put(x0 + x, y + 4, rod_);
+    for (int y = 0; y < 4; ++y)
+      for (int x = 0; x < width; ++x) put(x0 + x, down + y, knob_);
   }
   // the ball, but for the dots of it that something on the table stands over (on the lower level)
   if (scene.ball && ball_.valid()) {

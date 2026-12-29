@@ -28,6 +28,7 @@
 #include "game/Release.h"
 #include "platform/DataLocator.h"
 #include "data/Library.h"
+#include "engine/dreams/DreamsGame.h"
 #include "gfx/Letters.h"
 #include "platform/ImageFile.h"
 #include "platform/SystemKeys.h"
@@ -613,32 +614,39 @@ void App::openTable(int index, const encore::Recording* recording) {
   closePauseMenu();
   leavePending_ = false;
   table_.reset();
-  // A Dreams table is played on Party Land's program, with its picture and rules in that one's place.
+  // A Dreams table is played on its own (engine/dreams/DreamsGame); the others, on their own programs.
   const bool theirs = index >= encore::Front::kIgnition;
   const int program = theirs ? 0 : index;
-  const auto prg = file::readAll(files_.tables[static_cast<std::size_t>(program)]);
-  const auto mod = file::readAll(files_.tableMusic[static_cast<std::size_t>(program)]);
-  if (!prg || !mod) throw DataError("cannot read the table files");
-  tablePrg_ = *prg;
-  tableMod_ = *mod;
   tableIndex_ = index;
-  encore::TableGame::Setup setup;
-  if (recording) {
-    // played as it was, and seen as this player sees every table
-    setup.options = recording->options;
-    setup.options.resolution = config_.options.resolution;
-    setup.highScores = recording->highScores;
-    setup.seed = recording->seed;
-    setup.carry = recording->carry;
-  } else {
+  if (theirs) {
+    encore::DreamsGame::Setup setup;
     setup.options = config_.options;
     setup.highScores = config_.highScores[static_cast<std::size_t>(index)];
-    setup.seed = static_cast<u64>(std::chrono::steady_clock::now().time_since_epoch().count());
+    // (Pinball Dreams' table has the redrawn pictures only when it has a picture of its own)
+    holdHd(!renderer_.hasHdPicture(static_cast<HdPicture>(static_cast<int>(HdPicture::DreamPlayfield1Off) + index - encore::Front::kIgnition)));
+    table_ = std::make_unique<encore::DreamsGame>(dreams_.at(static_cast<std::size_t>(index - encore::Front::kIgnition)), setup);
+  } else {
+    const auto prg = file::readAll(files_.tables[static_cast<std::size_t>(program)]);
+    const auto mod = file::readAll(files_.tableMusic[static_cast<std::size_t>(program)]);
+    if (!prg || !mod) throw DataError("cannot read the table files");
+    tablePrg_ = *prg;
+    tableMod_ = *mod;
+    encore::TableGame::Setup setup;
+    if (recording) {
+      // played as it was, and seen as this player sees every table
+      setup.options = recording->options;
+      setup.options.resolution = config_.options.resolution;
+      setup.highScores = recording->highScores;
+      setup.seed = recording->seed;
+      setup.carry = recording->carry;
+    } else {
+      setup.options = config_.options;
+      setup.highScores = config_.highScores[static_cast<std::size_t>(index)];
+      setup.seed = static_cast<u64>(std::chrono::steady_clock::now().time_since_epoch().count());
+    }
+    holdHd(false);
+    table_ = std::make_unique<encore::TableGame>(tablePrg_, tableMod_, program, setup);
   }
-  if (theirs) setup.dreams = &dreams_.at(static_cast<std::size_t>(index - encore::Front::kIgnition));
-  // (Pinball Dreams' table has the redrawn pictures only when it has a picture of its own)
-  holdHd(theirs && !renderer_.hasHdPicture(static_cast<HdPicture>(static_cast<int>(HdPicture::DreamPlayfield1Off) + index - encore::Front::kIgnition)));
-  table_ = std::make_unique<encore::TableGame>(tablePrg_, tableMod_, program, setup);
   showLooks();
   if (recording) table_->playBack(recording);
   // A game played back is the recording's, not one to keep or send.
