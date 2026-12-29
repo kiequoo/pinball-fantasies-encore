@@ -180,3 +180,11 @@ asked for (the next state's own, or the picture's). Not yet covered by the refer
 name entry for a best score, the pause, the attract mode. The tilt's state (`pd:126d`) is ported from
 the listing, not yet checked: on a tilt the objects' flags and the bonus's upper part are cleared (`pd:1c48`), and the
 loop that runs until the ball drains does not run the rules, only the lanes' look-ups, the lamps and the objects' timers.
+
+## The attract mode's tour (pd:03ce, Deluxe pd:02d7)
+
+Ported as `PdRules::attractBegin/attractFrame`: the objects lit one after another with their messages (Ignition),
+the screen scrolling down and up the table, then the lamps' tour. Referee stage `ORACLE_ATTRACT=1`: 30000 frames
+agree on all four tables of 1993's PD.EXE and on Deluxe's tables 3 and 4. On Deluxe's tables 1 and 2 the first
+frame differs in one or two object flag bytes (e.g. `3b72` bit 1) that Deluxe's own set-up makes; not explained yet.
+The tilt state's frame (`ORACLE_TILT=<frame>`) agrees on all tables, both programs.

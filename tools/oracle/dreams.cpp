@@ -44,7 +44,7 @@ u16 codeAt(u16 a) {
   // (the routines the line-up cannot tell from their neighbours: found by hand, docs/dreams-flow.md)
   static const std::map<u16, u16> kByHand = {{0x07a9, 0x0788}, {0x0901, 0x08ec}, {0x0a59, 0x0a50}, {0x0bb7, 0x0bba}, {0x1115, 0x1164},
                                               {0x11d3, 0x1233}, {0x131e, 0x1387}, {0x1476, 0x14f9}, {0x0fe0, 0x0ff2},
-                                              {0x2276, 0x1f02}, {0x1b57, 0x2864}, {0x1dba, 0x1a45}, {0x1dda, 0x1a68}, {0x2a9e, 0x4aa0}, {0x2a2c, 0x4a55}, {0x2a14, 0x4a55}, {0x1926, 0x1883}};  // (Deluxe's waits are one routine, 4a55)
+                                              {0x2276, 0x1f02}, {0x1b57, 0x2864}, {0x1dba, 0x1a45}, {0x1dda, 0x1a68}, {0x2a9e, 0x4aa0}, {0x2a2c, 0x4a55}, {0x2a14, 0x4a55}, {0x1926, 0x1883}, {0x03ce, 0x02d7}};  // (Deluxe's waits are one routine, 4a55)
   if (const auto it = kByHand.find(a); it != kByHand.end()) return it->second;
   const int to = deluxeCodeAddress(a);
   if (to < 0) throw std::runtime_error("no such routine in Deluxe's PD.EXE: " + std::to_string(a));
@@ -191,6 +191,7 @@ struct Original {
       }
       if (cpu.ip == draw && cpu.s[oracle::Cpu::CS] == kLoad && data(0x91c1) < line.size())
         line[data(0x91c1)] = static_cast<u8>(cpu.r[oracle::Cpu::DX]);
+      if (std::getenv("ORACLE_IPS") && i < 20000) std::printf("%04x ", cpu.ip);
       cpu.step();
       if (waits != lastWaits) {
         lastWaits = waits;
@@ -750,6 +751,47 @@ int main(int argc, char** argv) {
         if (h == known) objects.push_back(static_cast<u16>(o));
     }
 
+    if (std::getenv("ORACLE_ATTRACT")) {  // the attract mode's own frames (pd:03ce), from its set-up, as ours begins it
+      rules.attractBegin();
+      for (u16 i : {0x8768, 0x7c4b, 0x8e8d, 0x91b5, 0x8e8e, 0x91b4, 0x64de, 0x64df, 0x64e2, 0x8f95, 0x9bb4, 0x9bb5, 0x9bb6, 0x9bb7}) pd.data(i) = mine.data[i];
+      // (the lists' places are each program's own: its pointers hold its own addresses)
+      for (u16 k = 0; k < 2; ++k) {
+        pd.data(static_cast<u16>(0x8f98 + k)) = pd.data(static_cast<u16>(0x8972 + k));
+        pd.data(static_cast<u16>(0x8f9a + k)) = pd.data(static_cast<u16>(0x8974 + k));
+      }
+      {
+        const u16 entry = static_cast<u16>(pd.data(0x8f98) | pd.data(0x8f99) << 8);
+        const u32 base = static_cast<u32>(kLoad + kData) << 4;
+        const u16 object = static_cast<u16>(pd.bus.ram[base + entry] | pd.bus.ram[base + entry + 1] << 8);
+        pd.bus.ram[base + object + 1] = 0;
+      }
+      int bad = 0, shown = 0;
+      std::set<u16> entries;
+      for (int frame = 0; frame < frames && bad < 3; ++frame) {
+        entries.insert(mine.w(0x8f98));
+        entries.insert(mine.w(0x8f9a));
+        if (frame == 0 && std::getenv("ORACLE_DEBUG")) {
+          const u16 entry = mine.w(0x8f98);
+          std::printf("entry ours %04x, PD.EXE %02x%02x; object %04x flag ours %02x PD %02x; 971a %02x 89b9 %02x\n", entry, pd.data(0x8f99), pd.data(0x8f98), mine.w(entry), mine.b(static_cast<u16>(mine.w(entry) + 1)), pd.data(static_cast<u16>(mine.w(entry) + 1)), pd.data(0x9bdf), pd.data(0x8e8e));
+        }
+        rules.attractFrame();
+        try {
+          pd.call(0x03ce);
+        } catch (const std::exception& e) {
+          std::printf("seed %d frame %d: PD.EXE: %s\n", seed, frame, e.what());
+          return 1;
+        }
+        int d = 0;
+        for (std::size_t i = 0; i < kCompared; ++i)
+          if (!(i == 0x9baa || i == 0x9bab) && pd.differs(mine, i) && d++ < 40) {
+            std::printf("seed %d attract frame %d: [%04zx] ours %02x, PD.EXE %02x\n", seed, frame, i, mine.data[i], pd.data(static_cast<u16>(i)));
+            ++shown;
+          }
+        if (d) ++bad;
+      }
+      std::printf("seed %d: %d attract frames, %d differ (tour places %zu)\n", seed, frames, bad, entries.size());
+      continue;
+    }
     bool failed = false;
     for (int frame = 0; frame < frames && !failed; ++frame) {
       if (below(900) == 0) {  // another player's turn

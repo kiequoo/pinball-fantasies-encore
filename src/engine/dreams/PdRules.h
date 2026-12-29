@@ -117,6 +117,8 @@ class PdRules {
   /// The lines of the best scores' text (pd:0e45): each name, and the score right-aligned.
   void bestScoresText();
   /// What the game over's set-up does to the rest (pd:1931): the objects' flags, the ball number, the lamps' draw flags.
+  void attractBegin();     ///< pd:01d1's set-up
+  void attractFrame();     ///< pd:03ce
   void gameOverReset();
   void clearLocks();
   void clearObjectFlags();  ///< pd:1c48
@@ -171,6 +173,9 @@ class PdRules {
   void lamps();                               // pd:2c01
   void blinkLamps();                          // pd:3556
   void updateLamps();                         // pd:35b8
+  void scrollBy(int by);
+  void attractScrollTo();
+  void attractLamps();
   void lampColour(u16 lamp, u16 from);        // pd:418e, pd:41bf
   void lampChains();                          // pd:36a2
   void lampRows();                            // pd:374c

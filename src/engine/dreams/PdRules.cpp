@@ -338,6 +338,113 @@ void PdRules::tiltFrame() {
   }
 }
 
+// --- the attract mode (pd:01d1 and pd:03ce)
+
+void PdRules::attractBegin() {
+  clearObjectFlags();
+  m.b(0x8768, 0);
+  m.w(0x9bb4, 0);
+  m.w(0x9bb6, 0);
+  m.b(0x7c4b, 0x80);
+  m.b(0x8e8d, 0xff);
+  m.b(0x91b5, 0);
+  m.b(0x8e8e, 0);
+  m.b(0x91b4, 1);
+  m.b(0x64de, 0);
+  m.b(0x64df, 0xff);
+  m.b(0x64e2, 1);
+  m.w(0x8f98, m.w(0x8972));
+  m.w(0x8f9a, m.w(0x8974));
+  m.b(static_cast<u16>(m.w(m.w(0x8f98)) + 1), 0);
+  m.b(0x8f95, 0xff);
+}
+
+/// The scroll moves towards a place (pd:0491): an eighth of a unit of 2000h at a time.
+void PdRules::attractScrollTo() {
+  const u16 target = static_cast<u16>(m.w(0x8e90) >> 3);
+  const i16 difference = static_cast<i16>(target - m.w(0x9bb2));
+  if (difference == 0) return;
+  scrollBy(difference < 0 ? -0x2000 : 0x2000);
+}
+
+void PdRules::scrollBy(int by) {
+  u32 v = static_cast<u32>(m.w(0x9bb0)) | static_cast<u32>(m.w(0x9bb2)) << 16;
+  v += static_cast<u32>(by);
+  m.w(0x9bb0, static_cast<u16>(v));
+  m.w(0x9bb2, static_cast<u16>(v >> 16));
+}
+
+/// The lamps of the group the tour is at, ten of them at most (pd:364f).
+void PdRules::attractLamps() {
+  int left = 10;
+  for (u16 at = 0x653f;; at = static_cast<u16>(at + 2)) {
+    const u16 group = m.w(at);
+    if (negative(group)) return;
+    for (u16 lamp = m.w(group); lamp != 0; lamp = m.w(static_cast<u16>(lamp + 6))) {
+      if (m.b(static_cast<u16>(lamp + 2)) != 0) {
+        if (const u16 record = m.w(static_cast<u16>(lamp + 4))) lampColour(record, m.w(0x8e9a));
+      } else if (const u16 record = m.w(static_cast<u16>(lamp + 4))) {
+        lampColour(record, m.w(0x8e98));
+      }
+      if (--left == 0) return;
+    }
+  }
+}
+
+/// A frame of the attract mode's own part (pd:03ce): the objects lit one after another with their messages while the
+/// table scrolls down and up, and then the groups of lamps, the screen at each.
+void PdRules::attractFrame() {
+  if (m.b(at::tableNumber) == 0 && m.b(0x8e8e) != 0) {
+    if (m.b(0x8e8f) != 0) {
+      m.b(0x8e8f, static_cast<u8>(m.b(0x8e8f) - 1));
+      attractScrollTo();
+      m.b(0x8e8d, 0);
+      lamps();
+      m.b(0x8e8d, 0xff);
+      return;
+    }
+    const u16 entry = m.w(0x8f9a);
+    m.w(0x653f, m.w(static_cast<u16>(entry + 2)));
+    m.w(0x8e90, m.w(static_cast<u16>(entry + 4)));
+    if (!message(m.w(entry), true)) {
+      if (negative(m.w(static_cast<u16>(entry + 6)))) {
+        m.w(0x8f9a, m.w(0x8974));
+        m.b(0x8e8e, 0);
+      } else {
+        m.w(0x8f9a, static_cast<u16>(entry + 6));
+        clearObjectFlags();
+        m.b(0x8e8f, 0x10);
+        m.b(static_cast<u16>(m.w(m.w(0x8f9a)) + 1), 0);
+        return;
+      }
+      m.b(static_cast<u16>(m.w(m.w(0x8f9a)) + 1), 0);
+    }
+    attractScrollTo();
+    blinkLamps();  // pd:2c10
+    attractLamps();
+    return;
+  }
+  if (m.b(0x8e92) == 0) {  // pd:04c2
+    if (static_cast<i16>(m.w(0x9bb2)) >= 0x29) m.b(0x8e92, static_cast<u8>(~m.b(0x8e92)));
+    else scrollBy(0x2000);
+  } else {
+    if (m.w(0x9bb2) == 0) m.b(0x8e92, static_cast<u8>(~m.b(0x8e92)));
+    else scrollBy(-0x2000);
+  }
+  lamps();
+  const u16 entry = m.w(0x8f98);
+  if (message(m.w(entry), true)) return;
+  if (negative(m.w(static_cast<u16>(entry + 2)))) {
+    m.w(0x8f98, m.w(0x8972));
+    m.b(0x8e8e, 0xff);
+    clearObjectFlags();
+    m.b(0x8e8f, 0x10);
+  } else {
+    m.w(0x8f98, static_cast<u16>(entry + 2));
+  }
+  m.b(static_cast<u16>(m.w(m.w(0x8f98)) + 1), 0);
+}
+
 void PdRules::gameOverReset() {
   clearObjectFlags();
   m.b(0x9be1, 0);

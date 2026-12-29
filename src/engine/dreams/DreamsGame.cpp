@@ -115,6 +115,7 @@ DreamsGame::DreamsGame(const DreamsData& data, const Setup& setup)
   music_.conductor = tune_.get();
   music_.setClock(kSoundClock);
   newMachine();
+  rules_->attractBegin();
   line_.fill(' ');
   song_ = data_.sounds().tunes[kDemoTune];
   tune(options_.noMusic ? quietPlace() : song_, 0, song_);
@@ -445,8 +446,7 @@ void DreamsGame::pdFrame() {
   if (phaseBefore == Phase::Lost && phase_ == Phase::Play) return;  // (a locked ball is back: pd:1925 returns, and the next state's frames are the next ones)
   if (probing_ && ((modeBefore == Mode::Game && mode_ != modeBefore) || (mode_ == Mode::Game && phase_ == Phase::Intro && phaseBefore != Phase::Intro))) return;
   if (mode_ == Mode::Attract) {
-    rules_->lampsFrame();
-    rules_->display();  // no game: the table's texts, as the program has them after a while
+    rules_->attractFrame();  // the objects lit with their messages, the screen scrolling about the table, the lamps' tour
     return;
   }
   if (mode_ != Mode::Game) {
@@ -922,6 +922,7 @@ void DreamsGame::finish() {
 
 void DreamsGame::endGame() {
   if (!probing_) newMachine();  // (the referee looks at what the game leaves)
+  rules_->attractBegin();
   mode_ = Mode::Attract;
   phase_ = Phase::Intro;
   hidden_ = true;
@@ -1084,6 +1085,12 @@ void DreamsGame::aim() {
       camera_.pos = static_cast<u16>(p);
       camera_.raw = static_cast<i16>(p << 4);
     }
+    return;
+  }
+  if (mode_ == Mode::Attract) {  // the program's own tour (pd:04c2, pd:0491) scrolls the screen: its place, in rows
+    const u32 place = (static_cast<u32>(memory_->w(0x9bb0)) | static_cast<u32>(memory_->w(0x9bb2)) << 16) << 3 >> 16;
+    camera_.pos = static_cast<u16>(std::clamp<int>(static_cast<int>(place & 0x1ff), 0, std::max(cameraTop(), 0)));
+    camera_.raw = static_cast<i16>(camera_.pos << 4);
     return;
   }
   if (mode_ != Mode::Game) {  // nobody plays: the screen drifts up and down the table
