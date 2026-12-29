@@ -865,6 +865,13 @@ int main(int argc, char** argv) {
         pd.copyWord(mine, pda::eventTop, true);
       }
 
+      if (std::getenv("ORACLE_RAW") && frame == 1 && gDeluxe) {
+        const u32 base = static_cast<u32>(kLoad + kData) << 4;
+        auto raw = [&](u32 at) { return static_cast<unsigned>(pd.bus.ram[base + at] | pd.bus.ram[base + at + 1] << 8); };
+        const u32 cell = raw(0x84c4);
+        std::printf("PD raw [84c4]=%04x: %04x %04x %04x %04x; target %04x: %04x %04x %04x %04x\n", cell, raw(cell), raw(cell + 2), raw(cell + 4), raw(cell + 6), raw(cell + 2), raw(raw(cell + 2)), raw(raw(cell + 2) + 2), raw(raw(cell + 2) + 4), raw(raw(cell + 2) + 6));
+        std::printf("ours [899a]=%04x: %04x %04x %04x %04x\n", mine.w(0x899a), mine.w(mine.w(0x899a)), mine.w(mine.w(0x899a) + 2), mine.w(mine.w(0x899a) + 4), mine.w(mine.w(0x899a) + 6));
+      }
       if (std::getenv("ORACLE_TRACE")) std::fprintf(stderr, "seed %d frame %d\n", seed, frame);
       bool full = false;  // a lock with a ball in it
       int locks = 0;
@@ -892,6 +899,7 @@ int main(int argc, char** argv) {
       try {
         for (u16 i = pda::eventStack; i < mine.w(pda::eventTop); i += 4)
           handlers.insert(mine.w(mine.w(i + 2) + 0x16));
+        if (std::getenv("ORACLE_HTRACE") && mine.w(pda::eventTop) > pda::eventStack) for (u16 i = pda::eventStack; i < mine.w(pda::eventTop); i += 4) std::printf("frame %d: event kind %04x object %04x handler %04x\n", frame, mine.w(i), mine.w(i + 2), mine.w(mine.w(i + 2) + 0x16));
         // the sound requests are the driver's to take each frame: cleared, so that a frame which
         // asks again must ask in both
         for (u16 i : {0x8769, 0x876a}) pd.data(i) = 0xff, mine.data[i] = 0xff;
@@ -945,7 +953,7 @@ int main(int argc, char** argv) {
     std::printf("%d of %d seeds differ in the flow (%d serves, %d game overs compared)\n", flows, seeds, gServes, gOvers);
     return flows ? 1 : 0;
   }
-  for (int seed = 1; seed <= seeds; ++seed) balls += ballRun(argv[1], *exe, table, seed, frames, ran) ? 1 : 0;
+  for (int seed = 1; seed <= seeds; ++seed) if (!std::getenv("ORACLE_SEED") || std::atoi(std::getenv("ORACLE_SEED")) == seed) balls += ballRun(argv[1], *exe, table, seed, frames, ran) ? 1 : 0;
   for (std::size_t i = 0x1a8e; i < 0x28bd; ++i) ballSteps += ran[i];
   std::printf("%d of %d seeds differ with the ball moving (%d of its instructions reached)\n", balls, seeds, ballSteps);
   std::printf("%d of %d seeds differ\nhandlers met:", bad, seeds);

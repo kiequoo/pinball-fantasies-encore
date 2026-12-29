@@ -194,11 +194,12 @@ differed in a few rounds. Two causes. The frame counter `9bb8` is not ticked by 
 (pd:0594); ours ticked it twice too many, which put the lamps' blinking out of phase (the referee had masked it).
 And the player's record is switched (pd:0559) after the lead frames' last lamp frame, not before it.
 
-## Open: Deluxe's rules on random play
+## Deluxe's rules on random play (found by 20 seeds of 6000 frames; now agree on all four tables)
 
-Found by 20 seeds of 6000 frames against Deluxe's PD.EXE (1993's agree on all four tables):
-- Water: Deluxe compares an object's hits with a number its table set-up leaves (9, 4, 1, 1; `PdRules::countObject`
-  now has them). At the fourth hit PD.EXE then pushes an event from `[[84c4]+2]`, which on Water's data reads as a
-  pointer into nothing; the referee's PD.EXE side runs into a handler `pd:ffff`. Not known whether real play can reach it.
-- Ignition, seed 16 frame 5210: the score words `650f..` and `060a` differ (a Deluxe-only rule not ported).
-- Beat Box: the prize wheel hangs the random pushes (a harness artifact, "ended").
+- An object's hits are counted against a number the table's set-up leaves (`[844c]`: 9, 4, 1, 1), not 1993's 9
+  (`PdRules::countObject`).
+- When the count is reached Deluxe pushes the list's first item (3eh further on in its memory) instead of the list,
+  so an object or a flagged item is taken for a sequence (pd:34db). The port does the same, at the place the item
+  has in our memory.
+- The list's first item may be the list's end (`ffff`, Beat Box and Nightmare): it is pushed as it is, not moved.
+- Beat Box: the prize wheel hangs the random pushes (a harness artifact, reported as "ended").

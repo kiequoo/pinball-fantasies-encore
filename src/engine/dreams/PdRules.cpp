@@ -1218,7 +1218,20 @@ void PdRules::countObject(u16& di) {
     const u16 hits = m.w(field(0x16));
     static constexpr std::array<u16, 4> kDeluxeHits = {9, 4, 1, 1};  // (Deluxe's pd:34d4 compares with a number its table set-up leaves: [844c]; 1993's is 9 on all)
     if (hits >= (m.deluxe ? kDeluxeHits[m.b(at::tableNumber) & 3] : u16{9})) {
-      di = pushEvent(m.w(0x899a));  // the program's own register is left there
+      // (Deluxe's pd:34db pushes what the list's first item is, not the list: an object, or a flagged item, taken for a sequence)
+      u16 event = m.w(0x899a);
+      if (m.deluxe) {  // (the first item as Deluxe's memory has it, 3eh further on, and where that is in ours)
+        const u16 first = m.w(static_cast<u16>(event + 2));
+        const u16 there = static_cast<u16>(first + 0x3e);
+        event = first;  // (the end of a list is no address and is not moved)
+        if (first != 0xffff)
+          for (u32 at = 0; at < 0x10000; ++at)
+            if (deluxeDataAddress(static_cast<u16>(at)) == there) {
+              event = static_cast<u16>(at);
+              break;
+            }
+      }
+      di = pushEvent(event);  // the program's own register is left there
       m.w(field(0x14), 0);
       m.w(field(0x16), 0);
       return;

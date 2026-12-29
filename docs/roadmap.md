@@ -73,6 +73,58 @@ the larger features, then the build and release work.
   - *Done when:* the tables play, with their rules and music, checked against the original, with a
     file check like `game-files.md`. Each table ticked in `illusions.md` (new, like `dreams.md`).
 
+- [ ] **Record and replay Dreams games**
+  - *Why:* the referee checks the native Dreams engine against PD.EXE on random play, which can reach
+    states a real game never does (the prize wheel's hangs on Beat Box, an event Deluxe pushes on
+    Water that reads garbage). Fantasies has kept real games in `tests/recordings` as a guard;
+    Dreams has none. `DreamsGame::playBack` is empty, `recording_` is never written, and `App`
+    skips saving a Dreams game.
+  - *Plan:* log the keys with their frames in `DreamsGame::key`, together with the release's rules
+    (1993 or Deluxe), the options that change play (ball speed, rules setting) and the random start;
+    implement `playBack`; save the game at its end into `replays/` (local only, nothing is sent);
+    let `encore-play --verify` play Dreams files, with a new recording format for them so Fantasies'
+    recordings and the online format stay as they are. Then keep a few real games per table and
+    release in `tests/recordings`, and add a replay mode to the referee that feeds the recorded keys
+    to PD.EXE's own routines and compares the data segment every frame.
+  - *Done when:* a Dreams game recorded on each table plays back to the same end on the 1993 and
+    the Deluxe rules, and the referee agrees with PD.EXE over those recorded games.
+
+- [ ] **Referee the rest of Dreams' game flow**
+  - *Why:* the serve, ball lost, locked ball, game over, tilt and attract mode are checked against PD.EXE
+    (`docs/dreams-flow.md`); these are not.
+  - *Plan:* pause (ours is the anthology's own UI, so check the state it leaves, not the screen), the quit
+    question (our wording differs from the original's on purpose), best-score name entry, and a new game
+    starting from the attract screen. Each as a stage of `tools/oracle/dreams.cpp`, on all four tables and
+    both releases.
+  - *Done when:* each stage shows no differences, or each difference is listed as deliberate in
+    `differences-from-the-original.md`.
+
+- [ ] **Deluxe's data layout as the engine's own**
+  - *Why:* the engine uses 1993's addresses and translates Deluxe's to them (`PdDeluxe.inc`); the GOG
+    release is the reference, so it should be the other way round.
+  - *Plan:* generate named address constants for Deluxe's layout from `PdDeluxe.inc` and the 1993
+    constants, replace the raw numbers mechanically, and make `PdMemory::load` translate a 1993 PD.EXE
+    into Deluxe's layout. Proof: identical memory traces before and after on both releases, and the referee.
+  - *Done when:* the referee agrees on both releases with Deluxe's layout native.
+
+- [ ] **Look at the HD Dreams art in the running game**
+  - *Why:* the redrawn pictures were made and mapped but never looked at on screen with the native Dreams
+    engine.
+  - *Done when:* screenshots of each table, normal and whole-table view, with and without HD art.
+
+- [ ] **Share what Dreams and Fantasies both do in the shell around the game**
+  - *Why:* the two engines have nothing in common in their rules and physics (Fantasies runs Party Land's
+    bytecode, about 24,000 lines in `src/engine/table`; Dreams is a port of PD.EXE, about 5,300 in
+    `src/engine/dreams`), but the shell around them may be written twice: the pause and quit screens with
+    their options, the dot display, scroll and camera, the high-resolution layer's mapping, high-score entry.
+    `TableScreen` still holds Dreams-specific lamp code (`DreamsLamps`).
+  - *Plan:* first list what `DreamsScreen`/`DreamsGame` and `TableScreen`/`TableGame` each implement, and
+    only then move the duplicates into shared code behind `PlayableTable`. Leave the rules and the physics
+    alone.
+  - *Risk:* Fantasies' recordings must keep replaying exactly (`kept_recordings_play_again_exactly`), so do
+    this after the Dreams recording item, which gives Dreams the same guard.
+  - *Done when:* no screen or option code is written twice, with the recordings and the referee unchanged.
+
 - [ ] **RetroAchievements**
   - *Why:* a goal list on each table gives the games something to chase; RetroAchievements is the
     community's usual way to do it.
