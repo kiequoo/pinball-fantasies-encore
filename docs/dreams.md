@@ -125,7 +125,7 @@ Two places where the rules are not PD.EXE's:
 
 In play, and between games, the matrix shows what PD.EXE would: its routines for the display
 (`pd:2c65`, `pd:2d49`, `pd:3962`) are in `PdRules`, which keeps the twenty characters the
-program has on its own display, and `DreamsScreen` draws them as 5 by 7 dots at the bottom or top: PD.EXE's own letters. `pd:2a9e` draws a letter, whose index is its character
+program has on its own display, and `DreamsScreen` draws them, at the bottom or top, as PD.EXE's own letters. `pd:2a9e` draws a letter, whose index is its character
 less 2fh, as sixteen segments: the groups of dots at `070c:1900` (a count, the bytes the group
 takes, and that many offsets into video memory, 80 bytes to a row; four sets, one for each plane of the
 card, so a byte's dot in plane p is the dot at 4 * byte + p), each lit or not by the letter's byte
