@@ -65,6 +65,8 @@ add_library(encore_core STATIC
   src/game/FileBrowser.cpp
   src/game/Config.cpp
   src/gfx/Framebuffer.cpp
+  src/gfx/Letters.cpp
+  src/game/Menu.cpp
   src/gfx/Palette.cpp
 )
 target_include_directories(encore_core PUBLIC src)
@@ -206,6 +208,7 @@ add_executable(encore-tests
   tests/test_browser.cpp
   tests/test_pad.cpp
   tests/test_pause_menu.cpp
+  tests/test_menu.cpp
 )
 target_compile_definitions(encore-tests PRIVATE ENCORE_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
 target_link_libraries(encore-tests PRIVATE encore_core)

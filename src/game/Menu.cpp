@@ -1,0 +1,307 @@
+#include "game/Menu.h"
+
+#include <algorithm>
+
+namespace encore {
+namespace {
+
+// The main list's own rows, after the tables (a table's id is its number, 0 to 7).
+constexpr int kScores = 100, kOptions = 101, kCredits = 102, kQuit = 103, kHeader = -1;
+
+// The options, by id.
+enum Option : int {
+  oBalls, oAngle, oScroll, oMusic, oScreen, oColour, oArtwork, oAudio, oDots, oPad, oButtons, oRumble,
+  oBumpers, oFlippers, oLaunch, oNudge, oAmiga, oPortable, oImport, oBack, oCount
+};
+constexpr const char* kOptionLabel[oCount] = {
+    "BALLS",   "ANGLE",   "SCROLLING", "MUSIC",   "SCREEN",        "COLOUR",       "ARTWORK",
+    "AUDIO",   "DOTS",    "PAD",       "BUTTONS", "RUMBLE",        "BUMPERS",      "FLIPPERS",
+    "LAUNCH",  "NUDGE",   "AMIGA PHYSICS", "PORTABLE", "IMPORT GAME FILES", "BACK"};
+
+const char* kCredit[] = {"ORIGINAL GAMES BY", "DIGITAL ILLUSIONS", "PUBLISHED BY",   "21ST CENTURY ENTERTAINMENT",
+                         "",                  "THIS ANTHOLOGY IS A FAN", "PROJECT, NOT AFFILIATED", "WITH THEM"};
+
+std::string upper(std::string s) {
+  for (char& c : s) c = static_cast<char>(c >= 'a' && c <= 'z' ? c - 32 : c);
+  return s;
+}
+
+}  // namespace
+
+std::vector<MenuGame> gameList(const Library& library) {
+  std::vector<MenuGame> games;
+  if (library.fantasies)
+    games.push_back({GameId::Fantasies, "PINBALL FANTASIES", 0, {"PARTY LAND", "SPEED DEVILS", "BILLION DOLLAR GAMESHOW", "STONES N BONES"}});
+  if (library.dreams)
+    games.push_back({GameId::Dreams, "PINBALL DREAMS", kDreamsFirst, {"IGNITION", "STEEL WHEEL", "BEAT BOX", "NIGHTMARE"}});
+  return games;
+}
+
+Menu::Menu(const Library& library, const Config& config, int returningFrom, PortableLock portableLock, bool portableError)
+    : games_(gameList(library)), config_(config), options_(config.options), portableLock_(portableLock), portableError_(portableError) {
+  rebuild();
+  if (returningFrom >= 0)
+    for (std::size_t i = 0; i < rows_.size(); ++i)
+      if (rows_[i].id == returningFrom) at_ = mainAt_ = static_cast<int>(i);
+}
+
+void Menu::rebuild() {
+  rows_.clear();
+  switch (view_) {
+    case View::Main:
+      for (const MenuGame& g : games_) {
+        rows_.push_back({g.title, "", kHeader, false});
+        for (int t = 0; t < 4; ++t) rows_.push_back({g.tables[static_cast<std::size_t>(t)], "", g.firstTable + t, true});
+      }
+      rows_.push_back({"BEST SCORES", "", kScores, true});
+      rows_.push_back({"OPTIONS", "", kOptions, true});
+      rows_.push_back({"CREDITS", "", kCredits, true});
+      rows_.push_back({"QUIT", "", kQuit, true});
+      break;
+    case View::Options:
+      for (int o = 0; o < oCount; ++o) rows_.push_back({kOptionLabel[o], valueOf(o), o, true});
+      break;
+    case View::Scores:
+    case View::Credits: break;
+  }
+  at_ = std::clamp(at_, 0, std::max(0, static_cast<int>(rows_.size()) - 1));
+  if (!rows_.empty() && !rows_[static_cast<std::size_t>(at_)].selectable) move(1);
+}
+
+std::string Menu::valueOf(int o) const {
+  const Options& v = options_;
+  const auto on = [](bool b) { return std::string(b ? "ON" : "OFF"); };
+  switch (o) {
+    case oBalls: return std::to_string(v.balls);
+    case oAngle: return v.angle == Angle::Low ? "LOW" : v.angle == Angle::Higher ? "HIGHER" : "HIGH";
+    case oScroll: return v.scrollSpeed == ScrollSpeed::Hard ? "HARD" : v.scrollSpeed == ScrollSpeed::Soft ? "SOFT" : "MEDIUM";
+    case oMusic: return on(!v.noMusic);
+    case oScreen: return v.resolution == Resolution::Normal ? "NORMAL" : v.resolution == Resolution::High ? "HIGH" : v.resolution == Resolution::Full ? "FULL" : "TALL";
+    case oColour: return v.mono ? "MONO" : "COLOUR";
+    case oArtwork: return v.originalPictures ? "ORIGINAL" : "REMASTERED";
+    case oAudio: return v.originalSound ? "ORIGINAL" : "REMASTERED";
+    case oDots: return v.dotMatrix == DotMatrix::Bottom ? "BOTTOM" : v.dotMatrix == DotMatrix::Top ? "TOP" : v.dotMatrix == DotMatrix::Left ? "LEFT" : "RIGHT";
+    case oPad: return v.classicPad ? "CLASSIC" : "SHOULDERS";
+    case oButtons: return v.buttonNames == 1 ? "XBOX" : v.buttonNames == 2 ? "SONY" : v.buttonNames == 3 ? "NINTENDO" : "AUTO";
+    case oRumble: return v.rumble == RumbleStrength::Off ? "OFF" : v.rumble == RumbleStrength::Strong ? "STRONG" : "LIGHT";
+    case oBumpers: return on(v.rumbleBumpers);
+    case oFlippers: return on(v.rumbleFlippers);
+    case oLaunch: return on(v.rumbleLaunch);
+    case oNudge: return on(v.rumbleNudge);
+    case oAmiga: return on(v.amiga);
+    case oPortable:
+      if (portableError_) return "ERROR";
+      return portableLock_ != PortableLock::None ? "LOCKED" : on(v.portable);
+    default: return "";
+  }
+}
+
+void Menu::change(int o, int dir) {
+  Options& v = options_;
+  const auto step = [&](int now, int count) { return (now + dir + count) % count; };
+  switch (o) {
+    case oBalls: v.balls = v.balls == 5 ? 3 : 5; break;
+    case oAngle: {
+      const Angle order[] = {Angle::Low, Angle::High, Angle::Higher};
+      v.angle = order[step(static_cast<int>(v.angle), 3)];
+      break;
+    }
+    case oScroll: v.scrollSpeed = static_cast<ScrollSpeed>(step(static_cast<int>(v.scrollSpeed), 3)); break;
+    case oMusic: v.noMusic = !v.noMusic; break;
+    case oScreen: v.resolution = static_cast<Resolution>(step(static_cast<int>(v.resolution), 4)); break;
+    case oColour: v.mono = !v.mono; break;
+    case oArtwork: v.originalPictures = !v.originalPictures; break;
+    case oAudio: v.originalSound = !v.originalSound; break;
+    case oDots: v.dotMatrix = static_cast<DotMatrix>(step(static_cast<int>(v.dotMatrix), 4)); break;
+    case oPad: v.classicPad = !v.classicPad; break;
+    case oButtons: v.buttonNames = static_cast<u8>(step(v.buttonNames, 4)); break;
+    case oRumble: v.rumble = static_cast<RumbleStrength>(step(static_cast<int>(v.rumble), 3)); break;
+    case oBumpers: v.rumbleBumpers = !v.rumbleBumpers; break;
+    case oFlippers: v.rumbleFlippers = !v.rumbleFlippers; break;
+    case oLaunch: v.rumbleLaunch = !v.rumbleLaunch; break;
+    case oNudge: v.rumbleNudge = !v.rumbleNudge; break;
+    case oAmiga: v.amiga = !v.amiga; break;
+    case oPortable:
+      // (not while it cannot be changed, or its last change is being shown to have failed)
+      if (portableLock_ == PortableLock::None && !portableError_) v.portable = !v.portable;
+      if (portableError_) portableErrorShown_ = true;
+      break;
+    default: return;
+  }
+  dirty_ = true;
+  rows_[static_cast<std::size_t>(at_)].value = valueOf(o);
+}
+
+void Menu::setLooks(bool originalSound, bool originalPictures, DotMatrix dotMatrix, bool portable, PortableLock portableLock,
+                    bool portableError) {
+  options_.originalSound = originalSound;
+  options_.originalPictures = originalPictures;
+  options_.dotMatrix = dotMatrix;
+  options_.portable = portable;
+  portableLock_ = portableLock;
+  portableError_ = portableError;
+  if (view_ == View::Options) rebuild();
+}
+
+void Menu::move(int by) {
+  if (rows_.empty()) return;
+  const int n = static_cast<int>(rows_.size());
+  for (int i = 0; i < n; ++i) {
+    at_ = (at_ + by + n) % n;
+    if (rows_[static_cast<std::size_t>(at_)].selectable) return;
+  }
+}
+
+void Menu::show(View view) {
+  if (view_ == View::Main) mainAt_ = at_;
+  view_ = view;
+  at_ = view == View::Main ? mainAt_ : 0;
+  rebuild();
+}
+
+void Menu::leaveOptions(bool importToo) {
+  if (dirty_ || importToo) pending_.kind = Action::Kind::SaveOptions;
+  pending_.importFiles = importToo;
+  dirty_ = false;
+  show(View::Main);
+}
+
+void Menu::input(Input in) {
+  const bool wasArmed = quitArmed_;
+  quitArmed_ = false;
+  switch (view_) {
+    case View::Main: {
+      if (in == Input::Up || in == Input::Left) move(-1);
+      else if (in == Input::Down || in == Input::Right) move(1);
+      else if (in == Input::Back) {
+        // (a controller's B is Escape too: one press only says how to quit)
+        if (wasArmed) pending_.kind = Action::Kind::Quit;
+        else quitArmed_ = true;
+      } else if (in == Input::Take && !rows_.empty()) {
+        const int id = rows_[static_cast<std::size_t>(at_)].id;
+        if (id >= 0 && id < 100) {
+          pending_.kind = Action::Kind::OpenTable;
+          pending_.table = id;
+        } else if (id == kScores) {
+          show(View::Scores);
+        } else if (id == kOptions) {
+          show(View::Options);
+        } else if (id == kCredits) {
+          show(View::Credits);
+        } else if (id == kQuit) {
+          pending_.kind = Action::Kind::Quit;
+        }
+      }
+      break;
+    }
+    case View::Options:
+      if (in == Input::Up) move(-1);
+      else if (in == Input::Down) move(1);
+      else if (in == Input::Back) leaveOptions(false);
+      else {
+        const int id = rows_[static_cast<std::size_t>(at_)].id;
+        if (id == oBack) leaveOptions(false);
+        else if (id == oImport) leaveOptions(true);
+        else change(id, in == Input::Left ? -1 : 1);
+      }
+      break;
+    case View::Scores: {
+      int count = 0;
+      for (const MenuGame& g : games_) count += static_cast<int>(g.tables.size());
+      if (in == Input::Back) show(View::Main);
+      else if (count > 0) scoresTable_ = (scoresTable_ + (in == Input::Left || in == Input::Up ? -1 : 1) + count) % count;
+      break;
+    }
+    case View::Credits: show(View::Main); break;
+  }
+}
+
+void Menu::key(Key k, bool down) {
+  if (!down) return;
+  switch (k) {
+    case Key::ArrowUp: input(Input::Up); break;
+    case Key::ArrowDown: input(Input::Down); break;
+    case Key::ArrowLeft: input(Input::Left); break;
+    case Key::ArrowRight: input(Input::Right); break;
+    case Key::Enter: case Key::Space: input(Input::Take); break;
+    case Key::Escape: input(Input::Back); break;
+    default:
+      if (k >= Key::F1 && k <= Key::F8) {
+        const int table = static_cast<int>(k) - static_cast<int>(Key::F1);
+        for (const MenuGame& g : games_)
+          if (table >= g.firstTable && table < g.firstTable + 4) {
+            pending_.kind = Action::Kind::OpenTable;
+            pending_.table = table;
+          }
+      }
+      break;
+  }
+}
+
+Menu::Action Menu::frame() {
+  const Action a = pending_;
+  pending_ = {};
+  return a;
+}
+
+void Menu::draw(Framebuffer& frame, const AskFont& font) const {
+  frame.clear(0);
+  putTextCentred(frame, font, "PINBALL MIRAGE ANTHOLOGY", 8, 0x20);
+  constexpr int kTop = 52, kStep = kLetterH + 2;
+  const int visible = (kHeight - kTop - 40) / kStep;
+  const auto hint = [&](std::string_view text) { putTextCentred(frame, font, text, kHeight - 34, 0x30); };
+
+  if (view_ == View::Credits) {
+    int y = 90;
+    for (const char* line : kCredit) {
+      putTextCentred(frame, font, line, y, 0x10);
+      y += kStep;
+    }
+    hint(pad_ ? "A:BACK" : "ENTER:BACK");
+    return;
+  }
+  if (view_ == View::Scores) {
+    int n = scoresTable_;
+    for (const MenuGame& g : games_) {
+      if (n >= 4) {
+        n -= 4;
+        continue;
+      }
+      putTextCentred(frame, font, g.title, kTop + 6, 0x30);
+      putTextCentred(frame, font, g.tables[static_cast<std::size_t>(n)], kTop + 6 + kStep + 8, 0x20);
+      const HighScores& scores = config_.highScores[static_cast<std::size_t>(g.firstTable + n)];
+      for (std::size_t i = 0; i < scores.size(); ++i) {
+        std::string line = std::to_string(i + 1) + ". ";
+        for (u8 c : scores[i].name) line += c >= 'A' && c <= 'Z' ? static_cast<char>(c) : ' ';
+        line += ' ';
+        for (u8 c : scores[i].score.toAscii()) line += static_cast<char>(c);
+        putTextCentred(frame, font, line, kTop + 6 + (static_cast<int>(i) + 3) * kStep + 16, 0x10);
+      }
+      break;
+    }
+    hint(pad_ ? "A:NEXT TABLE  B:BACK" : "ARROWS:TABLE  ESC:BACK");
+    return;
+  }
+
+  const int first = std::clamp(at_ - visible / 2, 0, std::max(0, static_cast<int>(rows_.size()) - visible));
+  for (int i = first; i < static_cast<int>(rows_.size()) && i < first + visible; ++i) {
+    const Row& r = rows_[static_cast<std::size_t>(i)];
+    const int y = kTop + (i - first) * kStep;
+    const bool chosen = i == at_;
+    if (!r.selectable) {
+      putText(frame, font, r.text, 24, y, 0x30);
+      continue;
+    }
+    const int x = view_ == View::Main ? 60 : 40;
+    putText(frame, font, r.text, x, y, chosen ? 0x20 : 0x10);
+    if (!r.value.empty()) putText(frame, font, r.value, 40 + 20 * kLetterW, y, chosen ? 0x20 : 0x10);
+    if (chosen) putArrow(frame, x - kLetterW - 6, y + kLetterH / 2 - 10, 1);
+  }
+  if (first > 0) putMore(frame, 612, kTop - 6, true, 1);
+  if (first + visible < static_cast<int>(rows_.size())) putMore(frame, 612, kTop + visible * kStep, false, 1);
+  if (quitArmed_) hint(pad_ ? "PRESS B AGAIN TO QUIT" : "PRESS ESC AGAIN TO QUIT");
+  else if (view_ == View::Main) hint(pad_ ? "A:PLAY" : "ENTER:PLAY  F1-F8:TABLE");
+  else hint(pad_ ? "A:CHANGE  B:BACK" : "ENTER:CHANGE  ESC:BACK");
+}
+
+}  // namespace encore

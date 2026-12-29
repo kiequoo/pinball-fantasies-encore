@@ -20,6 +20,9 @@
 #include "game/Online.h"
 #include "game/PauseMenu.h"
 #include "gfx/Framebuffer.h"
+#include "gfx/Letters.h"
+#include "game/Menu.h"
+#include "engine/audio/MusicDriver.h"
 #include "gfx/Palette.h"
 #include "gfx/Renderer.h"
 #include "engine/game/Front.h"
@@ -46,6 +49,7 @@ struct AppOptions {
   int table = 0;           ///< open a table directly (1..4), or 0 to start with the intro
   bool fullscreen = false;
   bool skipIntro = false;
+  bool newMenu = false;  ///< the anthology menu (game/Menu.h) in place of Pinball Fantasies' own
   bool squarePixels = false;  ///< show the picture unstretched instead of the original 4:3
   bool smoothEdges = false;   ///< soften the one pixel that straddles two source pixels
   std::optional<Resolution> resolution;  ///< overrides the saved screen mode
@@ -62,16 +66,6 @@ struct AppOptions {
   std::optional<std::filesystem::path> video;
   int videoFrom = 12, videoSeconds = 9;  ///< which seconds of each recording are filmed
   int screenshotFrame = 30;
-};
-
-/// The letters the screens before the game are written with. They are the intro's own,
-/// kept as a picture beside the application (font.png, from assets/hd, 20 cells of 32 x 14 per
-/// row) so that they can be read before any file of the original game is, or even found, and
-/// before any HD picture is fetched. The fetched set carries them too, and its copy is preferred.
-struct AskFont {
-  int width = 0, height = 0;
-  Bytes index;              ///< one colour slot per pixel
-  std::vector<Rgb> colors;  ///< what each slot looks like; slot 0 fills a letter's cell
 };
 
 class App {
@@ -100,6 +94,10 @@ class App {
   bool offerArt();
   bool offerRelease();
   void openIntro(int returningFrom);
+  /// The anthology menu (game/Menu.h), where --new-menu asks for it.
+  void openMenu(int returningFrom);
+  /// What the options page left, saved and carried out (both menus).
+  void saveMenuOptions();
   void openTable(int index, const encore::Recording* recording = nullptr);
   bool openReplay(const std::filesystem::path& path);
   /// Takes a dropped folder, installer or disc image in as a game (game/Import.h) and says what came of it.
@@ -188,6 +186,8 @@ class App {
   PortableLock portableLock_ = PortableLock::None;  ///< why PORTABLE cannot be changed now, if it cannot
   bool portableError_ = false; ///< the last change of it failed, which the options are yet to show
   std::unique_ptr<encore::Front> intro_;
+  std::unique_ptr<Menu> menu_;                 ///< the anthology menu, when it is the one shown
+  std::unique_ptr<MusicDriver> menuMusic_;     ///< and its tune
   std::unique_ptr<encore::TableGame> table_;
   std::optional<PauseMenu> pauseMenu_;  ///< open while a controller's pause is shown
   std::array<bool, 2> swallowed_{};  ///< Enter, Escape: taken by the menu, their release too

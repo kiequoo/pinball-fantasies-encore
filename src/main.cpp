@@ -29,6 +29,7 @@ void usage() {
             "  --table <1-4>    open a table directly instead of the menu\n"
             "  --fullscreen     start in fullscreen\n"
             "  --skip-intro     go straight to the table chooser\n"
+            "  --new-menu       the anthology menu, whichever games are installed (in the making)\n"
             "  --square-pixels  do not stretch the picture to the original 4:3 shape\n"
             "  --smooth         soften pixel edges, which steadies the picture while scrolling\n"
             "  --crt            CRT look: scanlines, shadow mask, glow (F9 switches it); remembered\n"
@@ -63,6 +64,7 @@ int main(int argc, char** argv) {
     else if (a == "--table") options.table = std::atoi(next());
     else if (a == "--fullscreen") options.fullscreen = true;
     else if (a == "--skip-intro") options.skipIntro = true;
+    else if (a == "--new-menu") options.newMenu = true;
     else if (a == "--square-pixels") options.squarePixels = true;
     else if (a == "--smooth") options.smoothEdges = true;
     else if (a == "--crt") options.crt = true;

@@ -28,6 +28,7 @@
 #include "game/Release.h"
 #include "platform/DataLocator.h"
 #include "data/Library.h"
+#include "gfx/Letters.h"
 #include "platform/ImageFile.h"
 #include "platform/SystemKeys.h"
 
@@ -92,59 +93,6 @@ AskFont loadAskFont(const std::filesystem::path& path) {
     font.index[i] = static_cast<u8>(slot);
   }
   return font;
-}
-
-/// One letter of the intro's font, whose cells are 18 x 14 and are shown twice as tall.
-/// It holds capitals, digits and five marks (the ? added for this version), and nothing else is drawn.
-void putChar(Framebuffer& fb, const AskFont& font, u8 chr, int x, int y, u8 bank) {
-  int idx = -1;
-  if (chr >= '0' && chr <= '9') idx = chr - '0';
-  else if (chr >= 'A' && chr <= 'Z') idx = chr - 'A' + 10;
-  else if (chr == '.') idx = 36;
-  else if (chr == ':') idx = 37;
-  else if (chr == '-') idx = 38;
-  else if (chr == '>') idx = 39;
-  else if (chr == '?') idx = 40;
-  if (idx < 0) return;
-  const int fx = idx % 20 * 32, fy = idx / 20 * 14;
-  for (int cy = 0; cy < 14; ++cy)
-    for (int cx = 0; cx < 18; ++cx) {
-      if (fx + cx >= font.width || fy + cy >= font.height) continue;
-      const u8 v = static_cast<u8>(font.index[static_cast<std::size_t>(fy + cy) * font.width + fx + cx] | bank);
-      fb.put(x + cx, y + cy * 2, v);
-      fb.put(x + cx, y + cy * 2 + 1, v);
-    }
-}
-
-constexpr int kLetterW = 18, kLetterH = 28;
-
-void putText(Framebuffer& fb, const AskFont& font, std::string_view text, int x, int y, u8 bank = 0x10) {
-  for (std::size_t i = 0; i < text.size(); ++i)
-    putChar(fb, font, static_cast<u8>(text[i]), x + static_cast<int>(i) * kLetterW, y, bank);
-}
-
-/// Middled in the frame, so a line reads the same whatever the window is doing.
-void putTextCentred(Framebuffer& fb, const AskFont& font, std::string_view text, int y, u8 bank = 0x10) {
-  putText(fb, font, text, (fb.width() - static_cast<int>(text.size()) * kLetterW) / 2, y, bank);
-}
-
-/// A small triangle, up or down: there is more of a list that way.
-void putMore(Framebuffer& fb, int x, int y, bool up, u8 index) {
-  constexpr int kHeight = 10, kWidth = 18;
-  for (int row = 0; row < kHeight; ++row) {
-    const int w = (up ? row + 1 : kHeight - row) * kWidth / kHeight;
-    fb.fillRect(Rect{x + (kWidth - w) / 2, y + row, w, 1}, index);
-  }
-}
-
-/// A solid arrow pointing at what is chosen, in one colour of its own: the font's own marks
-/// are as dark as the letters and go unseen on a dark screen.
-void putArrow(Framebuffer& fb, int x, int y, u8 index) {
-  constexpr int kHeight = 20, kWidth = 12;
-  for (int row = 0; row < kHeight; ++row) {
-    const int from = row < kHeight / 2 ? row : kHeight - 1 - row;  // narrowing to the point
-    fb.fillRect(Rect{x, y + row, kWidth * from * 2 / kHeight + 1, 1}, index);
-  }
 }
 
 std::filesystem::path executableDir() {
@@ -558,6 +506,11 @@ void App::showLooks() {
                      portableError_);
     intro_->music().setBalanced(balancedSound_);
   }
+  if (menu_) {
+    menu_->setLooks(config_.options.originalSound, config_.options.originalPictures, dotMatrix_, portable_, portableLock_,
+                    portableError_);
+    if (menuMusic_) menuMusic_->setBalanced(balancedSound_);
+  }
   if (table_) table_->music().setBalanced(balancedSound_);
 }
 
@@ -589,7 +542,33 @@ void App::loadDreams() {
   }
 }
 
+void App::openMenu(int returningFrom) {
+  audio_.setSource({});
+  closePauseMenu();
+  leavePending_ = false;
+  table_.reset();
+  intro_.reset();
+  replaying_ = fromReplay_ = false;
+  showLooks();  // (into the options the menu is made with)
+  portableLock_ = portableLock(!portable_, dataSize(saveDir_));
+  menu_ = std::make_unique<Menu>(library_, config_, returningFrom, portableLock_, portableError_);
+  // The tune is an installed game's: Pinball Fantasies' menu music for now (Pinball Dreams cannot start alone yet).
+  menuMusic_ = std::make_unique<MusicDriver>(48000);
+  const auto mod = library_.fantasies ? file::readAll(library_.fantasies->menuMusic) : std::nullopt;
+  if (mod && menuMusic_->load(*mod)) menuMusic_->start();
+  holdHd(false);
+  showLooks();
+  resizeFrame(Menu::kWidth, Menu::kHeight, 1.0);
+  audio_.setSource([m = menuMusic_.get()](float* out, int frames) { m->render(out, frames); });
+}
+
 void App::openIntro(int returningFrom) {
+  if (options_.newMenu) {
+    openMenu(returningFrom);
+    return;
+  }
+  menu_.reset();
+  menuMusic_.reset();
   audio_.setSource({});
   closePauseMenu();
   leavePending_ = false;
@@ -629,6 +608,8 @@ void App::holdHd(bool ignition) {
 void App::openTable(int index, const encore::Recording* recording) {
   audio_.setSource({});
   intro_.reset();
+  menu_.reset();
+  menuMusic_.reset();
   closePauseMenu();
   leavePending_ = false;
   table_.reset();
@@ -683,9 +664,9 @@ void App::importDropped(const std::filesystem::path& path) {
     return;
   }
   const ImportResult result = importGame(path, preferencesDir());
-  if (!result.changed && !(result.imported && intro_)) {
+  if (!result.changed && !(result.imported && (intro_ || menu_))) {
     reportNotice(result.message);
-  } else if (intro_) {
+  } else if (intro_ || menu_) {
     // From the menu, what was taken in is there at once (Pinball Dreams' page, say).
     loadDreams();
     openIntro(0);
@@ -936,10 +917,12 @@ void App::applyKey(Key k, bool down) {
   }
   if (table_ && down && table_->startsGame(k)) newGame();
   if (table_) table_->key(k, down);
+  else if (menu_) menu_->key(k, down);
   else if (intro_) intro_->key(k, down);
 }
 
 PadContext App::padContext() const {
+  if (menu_) return PadContext::Options;  // (up and down, A to take, B to go back)
   if (intro_) {
     switch (intro_->view()) {
       case encore::Front::View::Banners:
@@ -1164,11 +1147,59 @@ void App::shake() {
   if (const auto motors = rumble_.update(SDL_GetTicks())) pads_.rumble(motors->low, motors->high, motors->ms);
 }
 
+/// What the options page left, saved and carried out: `config_.options` is already what it said.
+void App::saveMenuOptions() {
+  const bool wantPortable = config_.options.portable;
+  Config::saveOptions(saveDir_, config_.options);
+  // and this version's own, as the page left them
+  if (config_.options.originalSound == balancedSound_) setBalancedSound(!config_.options.originalSound);
+  if (config_.options.originalPictures == renderer_.hdEnabled()) setHd(!config_.options.originalPictures);
+  if (config_.options.dotMatrix != dotMatrix_) setDotMatrix(config_.options.dotMatrix);
+  if (config_.options.classicPad != (padMap_.layout == PadLayout::Classic)) setPadLayout(config_.options.classicPad);
+  {
+    saveRumble();
+    saveButtonNames();
+    saveAmiga();
+  }
+  // (last: everything above is saved where the things are now, and goes with them)
+  if (wantPortable != portable_) movePortable(wantPortable);
+}
+
 void App::update(double dt) {
   clock_ += dt;
   while (clock_ >= kFrame) {
     clock_ -= kFrame;
-    if (intro_) {
+    if (menu_) {
+      using Kind = Menu::Action::Kind;
+      menu_->setPadText(padText_ ? pads_.style() : PadStyle::Keys);
+      const Menu::Action a = menu_->frame();
+      // (without a sound card nothing else moves the music on)
+      if (!sound_) menuMusic_->pass(1.0 / 60);
+      if (portableError_ && menu_->portableErrorShown()) portableError_ = false;
+      switch (a.kind) {
+        case Kind::OpenTable:
+          config_.options = menu_->options();
+          openTable(a.table);
+          return;
+        case Kind::SaveOptions: config_.options = menu_->options(); saveMenuOptions(); break;
+        case Kind::Quit: running_ = false; return;
+        case Kind::None: break;
+      }
+      if (a.importFiles) {
+        audio_.setSource({});
+        menu_.reset();
+        menuMusic_.reset();
+        bool changed = false;
+        if (!importScreen(false, changed)) {
+          running_ = false;
+          return;
+        }
+        loadDreams();
+        clock_ = 0;
+        openIntro(0);
+        return;
+      }
+    } else if (intro_) {
       using Kind = encore::Front::Action::Kind;
       intro_->setPadText(padText_ ? pads_.style() : PadStyle::Keys);
       const encore::Front::Action a = intro_->frame();
@@ -1180,24 +1211,7 @@ void App::update(double dt) {
           config_.options = intro_->options();
           openTable(a.table);
           break;
-        case Kind::SaveOptions: {
-          config_.options = intro_->options();
-          const bool wantPortable = config_.options.portable;
-          Config::saveOptions(saveDir_, config_.options);
-          // and this version's own, as the page left them
-          if (config_.options.originalSound == balancedSound_) setBalancedSound(!config_.options.originalSound);
-          if (config_.options.originalPictures == renderer_.hdEnabled()) setHd(!config_.options.originalPictures);
-          if (config_.options.dotMatrix != dotMatrix_) setDotMatrix(config_.options.dotMatrix);
-          if (config_.options.classicPad != (padMap_.layout == PadLayout::Classic)) setPadLayout(config_.options.classicPad);
-          {
-            saveRumble();
-            saveButtonNames();
-            saveAmiga();
-          }
-          // (last: everything above is saved where the things are now, and goes with them)
-          if (wantPortable != portable_) movePortable(wantPortable);
-          break;
-        }
+        case Kind::SaveOptions: config_.options = intro_->options(); saveMenuOptions(); break;
         case Kind::Quit: running_ = false; return;
         case Kind::None: break;
       }
@@ -1789,6 +1803,8 @@ void App::render() {
   // display faster than the game the screen is drawn again before another frame has run.
   if (table_)
     resizeTableFrame();
+  else if (menu_)
+    resizeFrame(Menu::kWidth, Menu::kHeight, 1.0);
   else if (intro_)
     resizeFrame(encore::Front::kWidth, intro_->height(), 1.0);
   if (table_) {
@@ -1800,7 +1816,12 @@ void App::render() {
     else renderer_.clearOverlay();
     if (table_->displaySideways) setBoards(colors);
   }
-  else if (intro_)
+  else if (menu_) {
+    askPalette();
+    menu_->draw(frame_, askFont_);
+    hd_.reset(Menu::kWidth, Menu::kHeight);  // (no redrawn pictures yet: nothing of the frame is replaced)
+    for (std::size_t i = 0; i < colors.size(); ++i) colors[i] = palette_[i];
+  } else if (intro_)
     intro_->draw(frame_.data(), colors.data(), hd);
   palette_.set(0, std::vector<Rgb>(colors.begin(), colors.end()));
   int w = 0, h = 0;
