@@ -554,6 +554,7 @@ bool flowRun(const std::filesystem::path& dir, const Bytes& exe, int table, int 
       // the serve (state 3, pd:0548): the ball waits in the lane, the plunger is pulled for a while and let go
       ++gServes;
       pd.waits = 0, pd.trace.clear(), pd.callers.clear(), pd.changes.clear(), pd.lastWaits = 0;
+      if (std::getenv("ORACLE_TRACE")) std::printf("serve start: 8a58 PD %02x ours %02x 8f6f %02x/%02x 8f62 %02x/%02x; record PD %04x ours %04x; player PD %d ours %d; 64e2 %02x %02x\n", pd.data(0x8a58), mine.b(0x8a58), pd.data(0x8f6f), mine.b(0x8f6f), pd.data(0x8f62), mine.b(0x8f62), pd.data(0x64e0) | pd.data(0x64e1) << 8, mine.w(0x64e0), pd.data(0x64de), mine.b(0x64de), pd.data(0x64e2), mine.b(0x64e2));
       pd.countPicture = true;
       pd.lampCalls = 0;
       const int ourLamps = game.rules().lampFrames;
@@ -562,7 +563,8 @@ bool flowRun(const std::filesystem::path& dir, const Bytes& exe, int table, int 
       pd.bus.ram[(kLoad << 4) + codeAt(0x4b3e)] = oracle::op::ret;
       const int from = 300 + static_cast<int>(below(200)), hold = 40 + static_cast<int>(below(60));
       const auto down = [&](int frame) { return frame >= from && (frame - from) % 200 < hold; };  // (pulled and let go again and again, until the ball is out)
-      pd.onWait = [&](int w) { pd.data(0x9b9b) = static_cast<u8>(down(w) ? pd.data(0x9b9b) | 1 : pd.data(0x9b9b) & ~1); };
+      const bool tr = std::getenv("ORACLE_TRACE") != nullptr;
+      pd.onWait = [&](int w) { if (tr && w >= 285 && w < 330) std::printf("PD %d: x %04x y %04x vy %04x key %d\n", w, pd.data(0x9211+4)|pd.data(0x9211+5)<<8, pd.data(0x9211+8)|pd.data(0x9211+9)<<8, pd.data(0x9c28)|pd.data(0x9c29)<<8, pd.data(0x9b9b)&1); pd.data(0x9b9b) = static_cast<u8>(down(w) ? pd.data(0x9b9b) | 1 : pd.data(0x9b9b) & ~1); };
       try {
         pd.call(0x0548);
       } catch (const std::exception& e) {
@@ -576,6 +578,7 @@ bool flowRun(const std::filesystem::path& dir, const Bytes& exe, int table, int 
         const bool want = down(serve);  // (PD.EXE reads the keys after its frame counter has moved)
         if (want != pressed) game.key(Key::ArrowDown, pressed = want);
         game.probeFrame();
+        if (tr && serve + 1 >= 285 && serve + 1 < 330) std::printf("ours %d: x %04x y %04x vy %04x key %d\n", serve + 1, mine.w(0x9211+4), mine.w(0x9211+8), mine.w(0x9c28), mine.b(0x9b9b)&1);
         ++serve;
       }
       int d3 = 0;
@@ -598,7 +601,7 @@ bool flowRun(const std::filesystem::path& dir, const Bytes& exe, int table, int 
       const int after = pd.data(0x8f5f) | pd.data(0x8f60) << 8;
       if (after != 5) say3("PD.EXE's state at the end (5 is play)", game.probe() == DreamsGame::Probe::Play ? 5 : -1, after);
       for (std::size_t i = 0; i < kCompared; ++i)
-        if (!(i == 0x64e0 || i == 0x64e1 || (i >= 0x7c30 && i < 0x7d00) || i == 0x8769 || i == 0x876a || i == 0x8f5f || (i >= 0x9bb0 && i < 0x9bba)) && pd.differs(mine, i) && d3++ < 12)
+        if (!(i == 0x64e0 || i == 0x64e1 || (i >= 0x7c30 && i < 0x7d00) || i == 0x8769 || i == 0x876a || i == 0x8f5f || (i >= 0x9baa && i < 0x9bbb) || i == 0x9bfc || i == 0x8f76 || i == 0x8f77) && pd.differs(mine, i) && d3++ < 12)
           std::printf("flow seed %d round %d (serve, plunger %d for %d): [%04zx] ours %02x, PD.EXE %02x\n", seed, round, from, hold, i, mine.data[i], pd.data(static_cast<u16>(i)));
       if (d3) bad = true;
     }

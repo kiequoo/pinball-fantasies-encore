@@ -453,11 +453,16 @@ void DreamsGame::pdFrame() {
     return;
   }
   switch (phase_) {
-    case Phase::Intro:  // (pd:0561 waits without the lamps, then pd:0588 shows the message and the lamps for 70 frames)
-      if (introFrames_++ >= 220) {
-        rules_->lampsFrame();
-        serveMessage();
+    case Phase::Intro:  // (pd:0fe0 moves the lamps five times; pd:0561 waits without the lamps, then pd:0588 shows the message and the lamps for 70 frames)
+      if (introFrames_ == 0 && keptBonus_) {  // (the serve's state begins with pd:0fe0 again: a held bonus, kept by the first, goes now)
+        for (u16 i = 0; i < 8; i += 2) memory_->w(static_cast<u16>(keptBonus_ + pd::bonus + i), 0);
+        keptBonus_ = 0;
       }
+      if (introFrames_ < 5 || introFrames_ >= 225) {
+        rules_->lampsFrame();
+        if (introFrames_ >= 225) serveMessage();
+      }
+      ++introFrames_;
       return;
     case Phase::Lost:
       if (rolled_ < kRolls) {  // the ball runs on for a moment before it is counted lost (pd:1639)
@@ -562,8 +567,9 @@ void DreamsGame::beginBall() {
   rules_->setPlayer(player_ - 1);
   const u16 next = m.w(pd::playerRecord);
   m.w(pd::playerRecord, last);
+  keptBonus_ = m.b(0x8f6f) != 0 && m.b(0x8f62) == 0 ? last : 0;
   rules_->resetBall();  // pd:0fe0
-  m.w(pd::playerRecord, next);
+  // (its five frames of lamps are the last player's still; the serve's own state takes the new record, pd:0554)
   ball_->mapCode(0xfd);  // the playfield's map and lists
   m.b(0x8f6d, 0);
   tilted_ = lost_ = held_ = releasing_ = false;
@@ -572,6 +578,7 @@ void DreamsGame::beginBall() {
   rolled_ = kRolls;
   phase_ = Phase::Intro;
   introFrames_ = 0;
+  after(5, [this, next] { memory_->w(pd::playerRecord, next); });
   song_ = data_.sounds().jingles[kPlungerJingle];
   after(45, [this] { memory_->b(kJingleRequest, kNewGameJingle); });
   after(130, [this] { memory_->b(kSoundRequest, kNewBallEffect); });
@@ -579,8 +586,8 @@ void DreamsGame::beginBall() {
   after(70, [] {});
   after(0, [this] {
     phase_ = Phase::Lane;
-    memory_->b(0x91b4, 0);
-    rollBall();  // (pd:0594: one more step of the ball before the loop)
+    for (int i = 0; i < 3; ++i) ball_->step();
+    rollBall();  // (pd:0594: one more frame of the ball before the loop)
   });
 }
 
