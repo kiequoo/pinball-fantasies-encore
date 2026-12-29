@@ -34,10 +34,6 @@ class DreamsData {
   const Sounds& sounds() const { return sounds_; }
   const Bytes& music() const { return music_; }
 
-  /// The flippers and what hides the ball, put into Party Land's memory before it starts.
-  void lay(Engine& engine) const;
-  /// The picture's colours, put in once it has started.
-  void colour(Engine& engine) const;
   /// Ignition's banner for the menu: Pinball Dreams' own, from the screen its tables are chosen on.
   MenuBanner banner() const;
   /// The table's lamps, for its redrawn pictures (TableScreen::DreamsLamps).

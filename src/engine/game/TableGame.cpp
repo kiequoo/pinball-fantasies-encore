@@ -1,5 +1,3 @@
-#include "engine/dreams/DreamsData.h"
-#include "engine/dreams/DreamsTable.h"
 #include "engine/game/TableGame.h"
 
 #include <algorithm>
@@ -109,46 +107,27 @@ bool same(const HighScores& a, const HighScores& b) {
 }  // namespace
 
 TableGame::TableGame(ByteView prg, ByteView module, int table, const Setup& setup)
-    : options_(setup.options), dreams_(setup.dreams != nullptr), music_(48000) {
-  if (setup.dreams)
-    engine_ = std::make_unique<DreamsTable>(prg, *setup.dreams);
-  else
-    engine_ = make(prg, table);
+    : options_(setup.options), music_(48000) {
+  engine_ = make(prg, table);
   if (setup.picture) {
     screen_ = std::make_unique<TableScreen>(Bytes(prg.begin(), prg.end()), table);
     screen_->keepTopRow = true;
     screen_->artBehindPlunger = true;
   }
-  if (setup.dreams) module = setup.dreams->music();
   if (!music_.load(module)) throw DataError("the table's music is not a module");
   music_.holdOnStop = true;
   link_ = std::make_unique<TableMusic>(*engine_, music_);
   music_.conductor = link_.get();
-  if (setup.dreams) {
-    link_->foreign = &static_cast<DreamsTable&>(*engine_).module();
-    music_.setClock(link_->foreign->clock);
-  }
   engine_->sound = link_.get();
   engine_->pollCallsMusic = false;
   engine_->refuseFewerPlayers = true;
   engine_->servesAlike = true;
   engine_->keysFirst = true;
   engine_->stepsTogether = true;
-  // (Pinball Dreams' ball is PD.EXE's own code, so its Amiga mode is DreamsTable's, not the engine's)
-  engine_->wholeGains = !options_.amiga || dreams_;  // (the Amiga's gains wrap as the PC's do)
-  engine_->amiga = options_.amiga && !dreams_;
-  if (setup.dreams) static_cast<DreamsTable&>(*engine_).playAmiga(options_.amiga);
+  engine_->wholeGains = !options_.amiga;  // (the Amiga's gains wrap as the PC's do)
+  engine_->amiga = options_.amiga;
   engine_->amended = true;
   engine_->seedChance(setup.seed);
-  if (setup.dreams) {
-    setup.dreams->lay(*engine_);
-    if (screen_) {
-      screen_->replacePlayfield(setup.dreams->picture());
-      screen_->setDreams(setup.dreams->lamps());
-      screen_->bats = setup.dreams->bats();
-      screen_->replaceBall(setup.dreams->ball());
-    }
-  }
   if (screen_) screen_->attach(*engine_);
 
   Engine::Options o;
@@ -164,7 +143,6 @@ TableGame::TableGame(ByteView prg, ByteView module, int table, const Setup& setu
   o.mono = options_.mono;
   const auto best = packed(setup.highScores);
   engine_->start(o, best);
-  if (setup.dreams) setup.dreams->colour(*engine_);
   if (options_.angle == Angle::Higher) engine_->setAngle(angles::higher);
   // what the table this one's game was started on had that the game would not be the same without
   const Recording::Carry& carry = setup.carry;
@@ -314,11 +292,6 @@ void TableGame::say(std::string_view text) {
 void TableGame::pausedKey(Key key) {
   switch (key) {
     case Key::A:
-      // (Pinball Dreams has no angle: its own physics have one pull down the table)
-      if (dreams_) {
-        engine_->write("NO ANGLE ON DREAMS");
-        break;
-      }
       engine_->setAngle(engine_->angle() == angles::high ? angles::higher : engine_->angle() == angles::higher ? angles::low : angles::high);
       engine_->write(engine_->angle() == angles::low ? "ANGLE LOW" : engine_->angle() == angles::higher ? "ANGLE HIGHER" : "ANGLE HIGH");
       break;

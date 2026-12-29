@@ -782,8 +782,7 @@ void App::newGame() {
   }
   setup.seed = static_cast<u64>(std::chrono::steady_clock::now().time_since_epoch().count());
   audio_.setSource({});
-  if (onDreams()) setup.dreams = &dreams_.at(static_cast<std::size_t>(index - encore::Front::kIgnition));
-  table_ = std::make_unique<encore::TableGame>(tablePrg_, tableMod_, onDreams() ? 0 : index, setup);
+  table_ = std::make_unique<encore::TableGame>(tablePrg_, tableMod_, index, setup);
   showLooks();
   audio_.setSource([t = table_.get()](float* out, int frames) { t->sound(out, frames); });
   recordingSaved_ = false;

@@ -26,7 +26,6 @@
 
 namespace encore {
 
-class DreamsData;
 
 class TableGame : public PlayableTable {
  public:
@@ -37,8 +36,6 @@ class TableGame : public PlayableTable {
     u64 seed = 0;
     Recording::Carry carry;
     bool picture = true;  ///< false for a table nobody will look at
-    /// A developer's trial: a Dreams table laid over this one (engine/dreams/DreamsData.h).
-    const DreamsData* dreams = nullptr;
   };
 
   /// `prg` and `module` are the bytes of TABLEn.PRG and TABLEn.MOD; `table` 0 to 3.
@@ -152,7 +149,6 @@ class TableGame : public PlayableTable {
   void syncMusic();
 
   Options options_;
-  bool dreams_ = false;       ///< a Pinball Dreams table, on its own physics (which have no angle)
   MusicDriver music_;
   std::unique_ptr<Engine> engine_;
   std::unique_ptr<TableMusic> link_;  ///< what the table knows of its music

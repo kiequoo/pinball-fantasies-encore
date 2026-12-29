@@ -146,3 +146,32 @@ TEST(dreamsgame_a_score_good_enough_asks_for_a_name_and_keeps_it) {
   CHECK(number(best[0].score) > 0);
   CHECK_EQ(static_cast<int>(best[0].name[0]), static_cast<int>('Z'));
 }
+
+// With the Amiga option a table plays as the Amiga's does: the ball still leaves its lane and goes
+// up the table, and the third press of the nudge key tilts it.
+TEST(dreamsgame_amiga_mode_plays_and_tilts_on_the_third_nudge) {
+  const char* dreams = std::getenv("ENCORE_DREAMS");
+  if (!dreams) return;
+  const DreamsData data = DreamsData::load(dreams, 0);
+  DreamsGame::Setup s = setup();
+  s.options.amiga = true;
+  DreamsGame game(data, s);
+  game.key(Key::F1, true);
+  game.key(Key::F1, false);
+  run(game, 600);
+  const auto ballY = [&] { return game.memory().w(0x9c29 + 1) >> 2; };
+  game.key(Key::ArrowDown, true);
+  run(game, 60);
+  game.key(Key::ArrowDown, false);
+  int highest = ballY();
+  for (int i = 0; i < 200; ++i) run(game, 1), highest = std::min(highest, ballY());
+  CHECK(highest < 250);
+  for (int n = 1; n <= 3; ++n) {
+    CHECK(game.memory().b(0x8e93) != 0xff);  // not before the third
+    game.key(Key::Space, true);
+    run(game, 3);
+    game.key(Key::Space, false);
+    run(game, 3);
+  }
+  CHECK_EQ(game.memory().b(0x8e93), 0xff);
+}
