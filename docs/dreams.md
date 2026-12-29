@@ -125,12 +125,13 @@ Two places where the rules are not PD.EXE's:
 
 In play, and between games, the matrix shows what PD.EXE would: its routines for the display
 (`pd:2c65`, `pd:2d49`, `pd:3962`) are in `PdRules`, which keeps the twenty characters the
-program has on its own display, and `DreamsScreen` draws them as 5 by 7 dots (the repo's own
-letters). PD.EXE's own are in its colours segment: `pd:2a9e` draws a letter, whose index is its
-character less 2fh, by painting sixteen groups of dots (`070c:1900`: a count, the bytes the group
-takes, and that many offsets into video memory, 80 bytes to a row, a letter four bytes across, all
-four planes) in the colour the letter's sixteen bytes give each group (`070c:1ab8`, 0ffh or 0feh).
-The groups did not come out as a clean sixteen-segment display when tried, so they are not used. So the messages scroll, flash and count up as they did, the hurry-up runs, and
+program has on its own display, and `DreamsScreen` draws them as 5 by 7 dots at the bottom or top: PD.EXE's own letters. `pd:2a9e` draws a letter, whose index is its character
+less 2fh, as sixteen segments: the groups of dots at `070c:1900` (a count, the bytes the group
+takes, and that many offsets into video memory, 80 bytes to a row; four sets, one for each plane of the
+card, so a byte's dot in plane p is the dot at 4 * byte + p), each lit or not by the letter's byte
+for it (`070c:1ab8`, 0ffh lit, 0feh not). A letter is 16 dots across and 22 down
+(`DreamsData::segments`). Turned on its side, the display is a grid of dots (the repo's 5 by 7
+letters) instead, which is what the app's own board reads. So the messages scroll, flash and count up as they did, the hurry-up runs, and
 after a while without score the table's own texts come round. The program's marks that the
 letters have no shape for are left blank.
 
