@@ -54,7 +54,11 @@ struct Original {
     for (std::size_t i = 0x894b; i < kCompared; ++i) data(static_cast<u16>(i)) = 0;
     // drawing only: a character's dots and two waits
     line.fill(' ');
-    for (u16 routine : {0x2a9e, 0x2a2c, 0x2a14}) bus.ram[(kLoad << 4) + routine] = oracle::op::ret;
+    for (u16 routine : {0x2a9e, 0x2a2c}) bus.ram[(kLoad << 4) + routine] = oracle::op::ret;
+    // (a wait ends with the zero flag set, which ends an object that counts inside its own turn,
+    // pd:34c8: push ax, xor ax,ax, pop ax, ret)
+    const u8 wait[] = {0x50, 0x31, 0xc0, 0x58, 0xc3};
+    for (std::size_t i = 0; i < sizeof wait; ++i) bus.ram[(kLoad << 4) + 0x2a14 + i] = wait[i];
   }
   u8& maps(u16 at) { return bus.ram[(static_cast<u32>(kLoad + kMaps) << 4) + at]; }
   u8& data(u16 at) { return bus.ram[(static_cast<u32>(kLoad + kData) << 4) + at]; }
