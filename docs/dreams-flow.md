@@ -172,4 +172,6 @@ Ignition and Water.
 
 Not compared: the sprites and draw requests, the record pointer, the state, the scroll, the clock and the sound
 asked for (the next state's own, or the picture's). Not yet covered by the referee: the serve (state 3), the
-name entry for a best score, a locked ball's return, the pause and the tilt's own states, the attract mode.
+name entry for a best score, a locked ball's return, the pause, the attract mode. The tilt's state (`pd:126d`) is ported from
+the listing, not yet checked: on a tilt the objects' flags and the bonus's upper part are cleared (`pd:1c48`), and the
+loop that runs until the ball drains does not run the rules, only the lanes' look-ups, the lamps and the objects' timers.

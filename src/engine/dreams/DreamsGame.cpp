@@ -487,7 +487,8 @@ void DreamsGame::pdFrame() {
     case Phase::Play:
       rollBall();
       if (phase_ != Phase::Play) return;
-      ruleFrame();
+      if (tilted_) rules_->tiltFrame();  // (pd:126d's loop: the rules are not run)
+      else ruleFrame();
       return;
   }
 }
@@ -508,6 +509,7 @@ void DreamsGame::rollBall(bool plunger) {
     m.w(kState, 0);
     if (!tilted_) {
       tilted_ = true;
+      rules_->tiltBegins();
       feel_.tilt = true;
     }
   }

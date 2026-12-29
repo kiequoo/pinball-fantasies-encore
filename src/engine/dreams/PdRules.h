@@ -118,6 +118,9 @@ class PdRules {
   void bestScoresText();
   /// What the game over's set-up does to the rest (pd:1931): the objects' flags, the ball number, the lamps' draw flags.
   void gameOverReset();
+  void clearObjectFlags();  ///< pd:1c48
+  void tiltBegins();        ///< what the tilt's state does first (pd:126d)
+  void tiltFrame();         ///< and a frame of its loop that is not the ball's
   void addBcdTo(u16 to, u16 from) { addBcd(to, from); }
   /// The millions' adder (pd:42b6): the same sum, but it leaves the idle texts' wait as it was.
   void addBcdQuietly(u16 to, u16 from) {

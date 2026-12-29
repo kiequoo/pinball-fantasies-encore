@@ -302,13 +302,46 @@ void PdRules::bestScoresText() {
   }
 }
 
-void PdRules::gameOverReset() {
+void PdRules::clearObjectFlags() {
   for (u16 list = m.w(0x8982); !negative(m.w(list)); list = static_cast<u16>(list + 2))
     for (u16 object = m.w(m.w(list));; object = m.w(static_cast<u16>(object + 6))) {
       m.b(object, m.b(object) & 0xfd);
       m.b(static_cast<u16>(object + 1), 0);
       if (m.w(static_cast<u16>(object + 6)) == 0) break;
     }
+}
+
+void PdRules::tiltBegins() {
+  m.b(0x876a, 6);
+  m.b(0x9c36, 0);
+  m.w(0x9bf0, 0);
+  m.b(0x8f95, 0xff);
+  m.b(0x8f6d, 0);
+  m.b(0x8e93, 0xff);
+  clearObjectFlags();
+  const u16 record = m.w(at::playerRecord);
+  for (u16 i : {0xc, 0xe, 0x10, 0x12}) m.w(static_cast<u16>(record + i), 0);
+}
+
+void PdRules::tiltFrame() {
+  for (const auto& [list, past] : {std::pair<u16, int>{at::lanesA, 2}, {at::lanesB, 6}}) {  // pd:3121, pd:3119: the lanes are looked at, nothing is scored
+    m.w(0x9bf7, 0);
+    m.w(0x9bf5, 0);
+    lanes(m.w(list), past);
+  }
+  lamps();
+  for (u16 rect = m.w(0x64f3);; rect = static_cast<u16>(rect + 10)) {  // pd:38e5: the objects' timers run down
+    const u16 first = m.w(static_cast<u16>(rect + 8));
+    if (negative(first)) break;
+    for (u16 object = m.w(first); object != 0; object = m.w(static_cast<u16>(object + 4))) {
+      if (m.b(object) != 7) break;
+      if (m.w(static_cast<u16>(object + 0xe)) != 0) m.w(static_cast<u16>(object + 0xe), static_cast<u16>(m.w(static_cast<u16>(object + 0xe)) - 1));
+    }
+  }
+}
+
+void PdRules::gameOverReset() {
+  clearObjectFlags();
   m.b(0x9be1, 0);
   m.b(0x8e8d, 0xff);
   m.w(0x9211, m.w(0x9211) & 0xfffe);
