@@ -126,7 +126,11 @@ Two places where the rules are not PD.EXE's:
 In play, and between games, the matrix shows what PD.EXE would: its routines for the display
 (`pd:2c65`, `pd:2d49`, `pd:3962`) are in `PdRules`, which keeps the twenty characters the
 program has on its own display, and `DreamsScreen` draws them as 5 by 7 dots (the repo's own
-letters: PD.EXE's own dot shapes are inside its data and were not decoded). So the messages scroll, flash and count up as they did, the hurry-up runs, and
+letters). PD.EXE's own are in its colours segment: `pd:2a9e` draws a letter, whose index is its
+character less 2fh, by painting sixteen groups of dots (`070c:1900`: a count, the bytes the group
+takes, and that many offsets into video memory, 80 bytes to a row, a letter four bytes across, all
+four planes) in the colour the letter's sixteen bytes give each group (`070c:1ab8`, 0ffh or 0feh).
+The groups did not come out as a clean sixteen-segment display when tried, so they are not used. So the messages scroll, flash and count up as they did, the hurry-up runs, and
 after a while without score the table's own texts come round. The program's marks that the
 letters have no shape for are left blank.
 
