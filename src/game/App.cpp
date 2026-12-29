@@ -1446,8 +1446,10 @@ bool App::importScreen(bool firstRun, bool& changed) {
     show();
   };
 
-  // One screen of what an import came to; the button leaves it. False if the window was closed.
-  const auto showResult = [&](const ImportResult& result) {
+  // One screen of what an import came to, with what to do next: carry on (when the game can start, or
+  // the menu be gone back to) or import more, which is how Pinball Fantasies and Pinball Dreams can be
+  // taken in one after the other. -1: the window was closed; 0: look for more; 1: carry on.
+  const auto showResult = [&](const ImportResult& result, bool canLeave) {
     std::vector<std::pair<std::string, u8>> lines;
     for (const ImportLine& l : result.lines) {
       lines.emplace_back(fitText(displayText(l.title), 33, false), 0x10);
@@ -1464,13 +1466,25 @@ bool App::importScreen(bool firstRun, bool& changed) {
         lines.emplace_back("WAS FOUND IN IT", 0x10);
       }
     }
+    // (Pinball Dreams alone cannot start the game: Fantasies is what it is built on)
+    if (result.imported && !canLeave) {
+      lines.emplace_back("", 0x10);
+      lines.emplace_back("PINBALL FANTASIES IS STILL NEEDED", 0x10);
+    }
+    std::vector<const char*> buttons;
+    if (canLeave) buttons = {"CONTINUE", "IMPORT MORE"};
+    else buttons = {result.imported ? "IMPORT MORE" : "TRY ANOTHER"};
+    std::size_t at = 0;
     for (;;) {
       SDL_Event event;
       while (SDL_PollEvent(&event)) {
-        if (event.type == SDL_EVENT_QUIT) return false;
+        if (event.type == SDL_EVENT_QUIT) return -1;
         if (windowEvent(event)) continue;
         const Choice c = choice(event);
-        if (c == Choice::Take || c == Choice::Back) return true;
+        if (c == Choice::Up || c == Choice::Down || c == Choice::PageUp || c == Choice::PageDown)
+          at = (at + 1) % buttons.size();
+        else if (c == Choice::Back) return canLeave ? 1 : 0;
+        else if (c == Choice::Take) return canLeave && at == 0 ? 1 : 0;
       }
       frame_.clear(0);
       askPalette();
@@ -1480,17 +1494,19 @@ bool App::importScreen(bool firstRun, bool& changed) {
         putTextCentred(frame_, askFont_, text, y, bank);
         y += kListStep;
       }
-      const char* button = result.imported ? "CONTINUE" : "TRY ANOTHER";
-      const int left = (frame_.width() - static_cast<int>(std::strlen(button)) * kLetterW) / 2;
-      putText(frame_, askFont_, button, left, 400, 0x20);
-      putArrow(frame_, left - kLetterW - 6, 400 + kLetterH / 2 - 10, 1);
+      for (std::size_t i = 0; i < buttons.size(); ++i) {
+        const int row = 370 + static_cast<int>(i) * kListStep;
+        const int left = (frame_.width() - 11 * kLetterW) / 2;  // (the widest, IMPORT MORE, sets the column)
+        putText(frame_, askFont_, buttons[i], left, row, i == at ? 0x20 : 0x10);
+        if (i == at) putArrow(frame_, left - kLetterW - 6, row + kLetterH / 2 - 10, 1);
+      }
       show();
       SDL_Delay(16);
     }
   };
 
   // Looks at `path` for games to take in, with the waiting screen up meanwhile. `leave` says whether
-  // the screen is to be left now (something was imported that there is no more to look for).
+  // the screen is to be left now (something was imported and the player is done).
   const auto takeIn = [&](const std::filesystem::path& path, bool& leave) {
     leave = false;
     std::error_code ec;
@@ -1515,14 +1531,15 @@ bool App::importScreen(bool firstRun, bool& changed) {
     }
     worker.join();
     std::fputs((result.message + "\n").c_str(), stdout);
-    if (closed || !showResult(result)) {
+    if (result.changed) changed = true;
+    // Fantasies is what the game cannot start without: imported alone, Pinball Dreams leaves that to find.
+    const bool canLeave = result.imported && (!firstRun || locateGameData(options_.dataDir));
+    const int next = closed ? -1 : showResult(result, canLeave);
+    if (next < 0) {
       closed = true;
       return;
     }
-    if (result.changed) changed = true;
-    if (!result.imported) return;
-    // Fantasies is what the game cannot start without: imported alone, Pinball Dreams leaves that to find.
-    if (!firstRun || locateGameData(options_.dataDir)) leave = true;
+    leave = next == 1;
   };
 
   for (;;) {
