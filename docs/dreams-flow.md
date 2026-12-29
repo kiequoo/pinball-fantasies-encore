@@ -41,7 +41,9 @@ flow (its scripts, the display, the players). That is what `DreamsGame` replaces
   have to be found by hand.
 
 So the referee can be pointed at the Deluxe program: its routines exist, at other addresses, and the
-data it works on is `PdDeluxe.inc`'s layout (`08bd` against 1993's `0a59`).
+data it works on is `PdDeluxe.inc`'s layout (`08bd` against 1993's `0a59`). It is, for the ball and the
+rules (docs/dreams.md, "The referee on Deluxe's `PD.EXE`"); the flow is not yet. Found by hand there:
+Deluxe's `1a45` (`1dba`), `1a68` (`1dda`), `4aa0` (the letter, `2a9e`) and `4a55` (the waits).
 
 ## The state machine
 

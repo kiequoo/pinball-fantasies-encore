@@ -91,6 +91,8 @@ class PdPhysics {
   void sprite(u16 frame, u16 object);                 // pd:4f79
 
   PdMemory& m;
+  bool deluxe() const { return m.deluxe; }
+  u16 fastest() const;
   std::array<u8, 0x10000> maps_{};
 };
 

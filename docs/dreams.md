@@ -186,7 +186,43 @@ the maps' segment must match after every frame.
 It does not yet cover: a ball lost, the bonus count and the next player (`pd:15f4`); and a new
 game's resets. `DreamsGame`'s flow is checked by its own tests (`test_dreams_game.cpp`: whole
 games on all four tables, name entry, tilt, the Amiga modes) and not yet by the referee. Extending
-the referee to the flow, and to Deluxe's `PD.EXE`, is still to do.
+the referee to the flow is still to do.
+
+### The referee on Deluxe's `PD.EXE`
+
+`encore-oracle-dreams <the DREAMS1 folder of the GOG disc>` runs Deluxe's own program (it knows it by
+its size). Deluxe's data segment is `08bd`, so every address the referee uses is 1993's turned into
+Deluxe's by the line-up (`deluxeDataAddress`, `deluxeCodeAddress` in `PdRules.cpp`); routines the
+line-up cannot tell apart are named by hand in `codeAt`; a word of ours that is an address is taken
+as equal to Deluxe's word if it is the same place. Deluxe has what 1993 hard-wires as settings: the
+keys (a word for each, `9a9a` to `9aa0`; and the array they index is at `96bc`) and a ball speed
+(`9a99`, which adds to gravity: 1 is normal). The referee sets both to what the keys and the normal
+speed were in 1993. Set `ORACLE_SETUP=1` to see what two programs have after a table's set-up, and
+`ORACLE_ALL=1` for every differing byte of the first frame that differs.
+
+It found what Deluxe plays differently from 1993, which `PdMemory::deluxe` now carries to the rules:
+
+| what | 1993 | Deluxe |
+| --- | --- | --- |
+| fastest the ball goes (`pd:26b5`) | 4000 | 3200 |
+| a flipper's speed up, a step; and its most | 8; -100 | 9; -115 |
+| gravity on the ramps (`pd:217a`) | 17 | 16 |
+| Beat Box: where the flippers are mirrored (`9c22`) | 127h | 128h |
+| Ignition: the column the booster count ends at (`8e8a`) | 10 | 11 |
+
+With them, Ignition plays 1480 frames on Deluxe before a difference shows (random keys, a ball let
+go anywhere; it was 9 before the keys were found), and the other three tables 109. What differs then
+is the same on all four: the ball's place across, in its fraction (`9c26`, and its copy at `9213`),
+by a few hundredths of a dot, with the speeds still the same. It is not explained, so Deluxe is not
+checked as 1993 is: the table above is what the referee has found, and the rest of the ball's
+physics against Deluxe is to do. The 1993 program agrees on all four tables but for one state of
+Nightmare (a handler, `pd:3d46`, that `PdRules` does not have, which a random push of an object
+reaches). Beat Box's prize wheel goes round for ever in PD.EXE if it is begun from a place not in its
+list; a random push can do that, so the referee ends such a seed, and `PdRules::roulette` ends the wheel
+instead of freezing.
+Two more things are seen and not used: Deluxe's frame timer is `17h` against 1993's `29h`
+(`pd:14aa`; the rate it plays at is not known), and Deluxe's waits after the serve are 105 and 180
+frames against 45 and 130.
 
 ## Pinball Dreams Deluxe (GOG): what a port would take (the spike, before it was done; see "How Deluxe plays" at the end)
 

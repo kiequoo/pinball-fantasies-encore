@@ -126,11 +126,35 @@ PdMemory PdMemory::load(const std::filesystem::path& exe) {
     const ByteView colours = mz.farBytes(kDeluxeColourSegment, 0);
     if (colours.size() < kColourLength) throw DataError("PD.EXE is too short");
     legacyData(mz, m.data.data());
+    m.deluxe = true;
     m.colours.assign(colours.begin(), colours.begin() + kColourLength);
   }
   // the program clears what it has not loaded before it starts (pd:000c)
   std::fill(m.data.begin() + 0x894b, m.data.begin() + 0x9f6b, u8{0});
   return m;
+}
+
+int deluxeDataAddress(u16 at) {
+  for (const auto& r : pdDx().runs)
+    if (at >= r.first && at < r.last) return at + r.shift;
+  return -1;
+}
+int deluxeCodeAddress(u16 at) {
+  for (const auto& c : pdDx().code)
+    if (at >= c.first && at <= c.last) return c.to + (at - c.first);
+  return -1;
+}
+int legacyDataAddress(u16 at) {
+  for (const auto& r : pdDx().runs) {
+    const int from = static_cast<int>(at) - r.shift;
+    if (from >= 0 && from >= static_cast<int>(r.first) && from < static_cast<int>(r.last)) return from;
+  }
+  return -1;
+}
+int legacyCodeAddress(u16 at) {
+  for (const auto& c : pdDx().code)
+    if (at >= c.to && at - c.to <= c.last - c.first) return c.first + (at - c.to);
+  return -1;
 }
 
 Bytes legacyPdExe(const std::filesystem::path& path) {
@@ -231,6 +255,10 @@ void PdRules::setup(int table) {
   else if (table == 1) put(kSteelWheel);
   else if (table == 2) put(kBeatBox);
   else put(kNightmare);
+  if (m.deluxe) {  // what Deluxe's own set-ups have otherwise (found by the referee against its PD.EXE)
+    if (table == 0) m.w(0x8e8a, 0x000b);
+    if (table == 2) m.w(0x9c22, 0x0128);
+  }
 
   // pd:0e08, the lamps: each record its number, and every colour its unlit one
   const u16 count = m.w(at::lampCount);
@@ -1176,10 +1204,15 @@ bool PdRules::roulette() {
     if (lamp != 0) m.b(static_cast<u16>(lamp + 1), m.b(static_cast<u16>(lamp + 1)) & static_cast<u8>(~bit()));
   }
   u16 di;
-  for (;;) {
+  for (int wraps = 0;;) {
     di = m.w(0x65e2);
     const u16 lamp = m.w(static_cast<u16>(di + 2));
     if (negative(lamp)) {
+      // (PD.EXE goes round for ever if the list has no first prize, which play cannot bring about: here the wheel ends)
+      if (++wraps > 2) {
+        m.b(0x65e1, 0);
+        return true;
+      }
       m.w(0x65e2, first);
       continue;
     }

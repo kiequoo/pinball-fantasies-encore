@@ -18,6 +18,7 @@ struct PdMemory {
   static constexpr std::size_t kSize = 0x10000;
   std::array<u8, kSize> data{};
   Bytes colours;  ///< segment 070c
+  bool deluxe = false;  ///< from Pinball Dreams Deluxe's PD.EXE: a few of its tables' words are not 1993's
 
   static PdMemory load(const std::filesystem::path& exe);
 
@@ -33,6 +34,14 @@ struct PdMemory {
 /// PD.EXE as the engine reads it: 1993's as it is; Pinball Dreams Deluxe's put in the same layout
 /// (re/genpd.py), by the places in the file the engine looks at.
 Bytes legacyPdExe(const std::filesystem::path& exe);
+
+/// Where 1993's data address, or code address, is in Pinball Dreams Deluxe's PD.EXE (the line-up the
+/// shim is made from); -1 where it has none. For the referee, which runs Deluxe's own program.
+int deluxeDataAddress(u16 at);
+int deluxeCodeAddress(u16 at);
+/// The other way round, for a word of Deluxe's memory that is an address: 1993's, or -1.
+int legacyDataAddress(u16 at);
+int legacyCodeAddress(u16 at);
 
 /// The places in the data segment that are named outside the rules.
 namespace at {
