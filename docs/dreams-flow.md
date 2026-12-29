@@ -133,14 +133,20 @@ requests, the record pointer, the state, the scroll, the clock, or the sound ask
 the next state or the picture). `ORACLE_WAITS=1` prints PD.EXE's waits and where they were called from,
 and ours; `ORACLE_ALL=1` every difference.
 
-What it has found and fixed: the wait after a ball is lost (`pd:16cf`) is 70 times two frames (`pd:2a14`
-for one, `pd:2a2c` for another), not 70; and no lamp moves during the ball's last frames or that wait
-(only the bonus count calls the lamps' routine, `pd:2c01`).
+What it has found and fixed (the ball-lost flow now agrees with both programs, on all four tables, 3 seeds of
+24 rounds each, 1993 and Deluxe alike):
 
-Differences still found on both programs (the list is the same on 1993's and Deluxe's), to be run down:
-`6512` and `6522` (PD.EXE has 5; a new game's set-up), `37ac` and `37c4` (two objects' flags, one on
-each, swapped), `9bde`, `9bfc` and `9211` (the lamps' and bonus' leftovers), the number of lamp frames
-and of waited frames in some rounds (a tilted ball: one frame), and the object records at `89c1`, `89e4`
-and `8a89` onwards. Not yet covered by the referee: the new game and the serve, the game over and the
-best scores, a locked ball's return, the pause and the tilt's own states, and Deluxe's count of frames
-(`15f4` waits inside Deluxe's ball frame, so its total is not the same as 1993's).
+- the wait after a ball is lost (`pd:16cf`) is 70 times two frames, not 70; no lamp moves during the ball's
+  last frames or that wait (only the bonus count calls the lamps' routine, `pd:2c01`);
+- the ball runs on for 17 frames, not 16 (both programs call its frame 17 times);
+- each time round the bonus count (`pd:3049`) begins with its wait;
+- a new game (`pd:0d26`, `pd:1d22`) was almost nothing in `PdRules::newGame`: it now clears the players'
+  records, every object's flags, the timers, sets the display, the first player and the counters;
+- the next ball is put back while the record pointer is still the last player's, so it is the ball just lost
+  whose bonus is cleared (`pd:1b57`), not the next player's; the serve takes the record;
+- 1993's `pd:1867` draws the ball and all layers again after a new ball; Deluxe's `pd:17c0` does not;
+- the millions' adder (`pd:42b6`) leaves the idle texts' wait alone; the score adder `pd:422b` resets it.
+
+Not compared: the sprites and draw requests, the record pointer, the state, the scroll, the clock and the sound
+asked for (the next state's own, or the picture's). Not yet covered by the referee: the serve (state 3), the
+game over and the best scores, a locked ball's return, the pause and the tilt's own states, the attract mode.

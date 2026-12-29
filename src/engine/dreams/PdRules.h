@@ -111,6 +111,12 @@ class PdRules {
   void showTextAt(u16 text) { showText(text); }
   void showNumberAt(u16 bcd, unsigned column, unsigned bytes) { showNumber(bcd, column, bytes); }
   void addBcdTo(u16 to, u16 from) { addBcd(to, from); }
+  /// The millions' adder (pd:42b6): the same sum, but it leaves the idle texts' wait as it was.
+  void addBcdQuietly(u16 to, u16 from) {
+    const u16 wait = m.w(0x654c);
+    addBcd(to, from);
+    m.w(0x654c, wait);
+  }
   void lampsFrame() { ++lampFrames; lamps(); }
   int lampFrames = 0;  ///< how often the lamps have been moved (for the referee)
   void lampsOut() { lampsOffPlayer(); }

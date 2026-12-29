@@ -334,7 +334,7 @@ bool DreamsGame::stepping() const {
   if (hidden_ && !held_) return false;
   switch (phase_) {
     case Phase::Lane: case Phase::Play: return true;
-    case Phase::Lost: return rolled_ < 16;
+    case Phase::Lost: return rolled_ < kRolls;
     default: return false;
   }
 }
@@ -396,6 +396,11 @@ void DreamsGame::probePlay(int player, int ballNumber, bool tilted) {
   lost_ = false;
   hidden_ = false;
   phase_ = Phase::Play;
+  // the frame that sees the ball drained (pd:0682) is over: the next state, the ball lost, begins
+  memory_->b(kDrained, 0xff);
+  lost_ = true;
+  feel_.drain = true;
+  startLost();
 }
 
 void DreamsGame::probeFrame() {
@@ -427,7 +432,7 @@ void DreamsGame::pdFrame() {
       rules_->lampsFrame();
       return;
     case Phase::Lost:
-      if (rolled_ < 16) {  // the ball runs on for a moment before it is counted lost (pd:1639)
+      if (rolled_ < kRolls) {  // the ball runs on for a moment before it is counted lost (pd:1639)
         if (!rules_->busy()) ball_->picture();
         ++rolled_;
       }
@@ -523,14 +528,20 @@ void DreamsGame::startGame(int players) {
 /// played, and then the ball waits in the lane for the plunger.
 void DreamsGame::beginBall() {
   dreams::PdMemory& m = *memory_;
+  // (pd:185f gives the next player's number and bit, but its record is the last player's still while the ball is
+  // put back, pd:0fe0: it is the last ball's bonus that pd:1b57 clears; the serve's own state takes the record)
+  const u16 last = m.w(pd::playerRecord);
   rules_->setPlayer(player_ - 1);
+  const u16 next = m.w(pd::playerRecord);
+  m.w(pd::playerRecord, last);
   rules_->resetBall();  // pd:0fe0
+  m.w(pd::playerRecord, next);
   ball_->mapCode(0xfd);  // the playfield's map and lists
   m.b(0x8f6d, 0);
   tilted_ = lost_ = held_ = releasing_ = false;
   hidden_ = false;
   lockFrames_ = 0;
-  rolled_ = 16;
+  rolled_ = kRolls;
   phase_ = Phase::Intro;
   song_ = data_.sounds().jingles[kPlungerJingle];
   after(45, [this] { memory_->b(kJingleRequest, kNewGameJingle); });
@@ -596,7 +607,7 @@ void DreamsGame::startLost() {
   rolled_ = 0;
   m.b(kJingleRequest, 0x80);
   m.b(0x8f95, 0xff);
-  until([this] { return rolled_ >= 16; });
+  until([this] { return rolled_ >= kRolls - 1; });  // (the last of them is this frame's own)
   after(0, [this] {
     const u16 record = memory_->w(pd::playerRecord);  // the bonus, kept for the count a held bonus makes twice
     for (u16 i = 0; i < 8; ++i) memory_->b(static_cast<u16>(0x8e82 + i), memory_->b(static_cast<u16>(record + 8 + i)));
@@ -617,7 +628,7 @@ void DreamsGame::afterLost() {
     held_ = releasing_ = true;
     hidden_ = true;
     lockFrames_ = 0;
-    rolled_ = 16;
+    rolled_ = kRolls;
     phase_ = Phase::Play;
     return;
   }
@@ -673,6 +684,7 @@ void DreamsGame::toCount() {
   dreams::PdMemory& m = *memory_;
   const u16 record = m.w(pd::playerRecord);
   for (u16 i = 0; i < 8; ++i) m.b(static_cast<u16>(0x8f82 + i), m.b(static_cast<u16>(record + 8 + i)));
+  after(1, [] {});  // (each time round pd:3049 begins with its wait, pd:2a2c)
   until([this] {
     rules_->lampsFrame();
     return rules_->countStep();
@@ -718,7 +730,7 @@ void DreamsGame::millions() {
       for (int digits = 0; digits < 2 && value != 0; ++digits, value >>= 4) mm.b(--at, static_cast<u8>('0' + (value & 0xf)));
       mm.b(--at, ' ');
       rules_->showTextAt(text);
-      rules_->addBcdTo(static_cast<u16>(mm.w(pd::playerRecord) + 4), 0x64ff);
+      rules_->addBcdQuietly(static_cast<u16>(mm.w(pd::playerRecord) + 4), 0x64ff);
       const int left = std::max(fromBcd(mm.w(0x64f9)) - fromBcd(mm.w(0x64fb)), 0);
       mm.w(0x64f9, static_cast<u16>((left / 1000 % 10) << 12 | (left / 100 % 10) << 8 | (left / 10 % 10) << 4 | (left % 10)));
       (*one)();
@@ -746,6 +758,10 @@ void DreamsGame::nextBall() {
   ballNumber_ = m.b(kBallIndex) + 1;
   if (ballNumber_ > 1 || player_ > 1) mayJoin_ = false;
   beginBall();
+  if (!m.deluxe) {  // (1993's pd:1867 draws the ball and all the layers again; Deluxe's pd:17c0 does not)
+    m.w(0x9211, m.w(0x9211) | 1);
+    m.b(0x7c4a, m.b(0x7c4a) | 3);
+  }
 }
 
 /// The game is over (pd:1926): each player's score, and the best scores' names.

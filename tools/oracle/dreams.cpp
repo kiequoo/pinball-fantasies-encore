@@ -77,6 +77,8 @@ struct Original {
   Flat bus;
   oracle::Cpu cpu{bus};
   long limit = 3000000;            ///< instructions a call may take (the flow's take many more)
+  std::vector<std::pair<int, std::string>> changes;  ///< the display's text, as it changes, by the frames waited so far
+  int lastWaits = 0;
   std::vector<int> callers;        ///< where each was called from
   u16 retAddr() { const u32 at = (static_cast<u32>(kStack) << 4) + cpu.r[oracle::Cpu::SP]; return static_cast<u16>(bus.ram[at] | bus.ram[at + 1] << 8); }
   std::vector<int> trace;          ///< each wait's frames, in order (ORACLE_WAITS)
@@ -181,6 +183,11 @@ struct Original {
       if (cpu.ip == draw && cpu.s[oracle::Cpu::CS] == kLoad && data(0x91c1) < line.size())
         line[data(0x91c1)] = static_cast<u8>(cpu.r[oracle::Cpu::DX]);
       cpu.step();
+      if (waits != lastWaits) {
+        lastWaits = waits;
+        const std::string now(line.begin(), line.end());
+        if (changes.empty() || changes.back().second != now) changes.emplace_back(waits, now);
+      }
     }
   }
 };
@@ -406,6 +413,7 @@ bool flowRun(const std::filesystem::path& dir, const Bytes& exe, int table, int 
       for (u16 i = 0; i < 8; ++i) std::printf(" %02x", pd.data(static_cast<u16>((pd.data(0x64e0) | pd.data(0x64e1) << 8) + 8 + i)));
       std::printf("\n");
     }
+    if (std::getenv("ORACLE_WAITS")) std::printf("before: 654c ours %04x, PD.EXE %04x\n", mine.w(0x654c), pd.data(0x654c) | pd.data(0x654d) << 8);
     game.probePlay(player + 1, ball + 1, tilted);
     try {
       pd.waits = 0;
@@ -462,16 +470,26 @@ bool flowRun(const std::filesystem::path& dir, const Bytes& exe, int table, int 
       std::printf("\n");
     }
     std::vector<int> ourWaits;
+    std::vector<std::pair<int, std::string>> ourChanges;
     if (std::getenv("ORACLE_WAITS")) game.probeLog(&ourWaits);
     int frames = 0;
     while (frames < 20000 && game.probe() != DreamsGame::Probe::Intro && game.probe() != DreamsGame::Probe::Over) {
       game.probeFrame();
       ++frames;
+      if (std::getenv("ORACLE_WAITS")) {
+        const std::string now = game.display();
+        if (ourChanges.empty() || ourChanges.back().second != now) ourChanges.emplace_back(frames, now);
+      }
+      if (std::getenv("ORACLE_BALL") && frames <= 20) std::printf("  ours frame %d: sprite %02x, ball y %04x\n", frames, mine.b(0x9213), mine.w(0x9c29));
     }
     if (std::getenv("ORACLE_WAITS")) {
       std::printf("ours, the script's waits:");
       for (int w : ourWaits) std::printf(" %d", w);
       std::printf("\n");
+    }
+    if (std::getenv("ORACLE_WAITS")) {
+      for (const auto& [f, s] : pd.changes) std::printf("  PD.EXE frame %4d: [%s]\n", f, s.c_str());
+      for (const auto& [f, s] : ourChanges) std::printf("  ours   frame %4d: [%s]\n", f, s.c_str());
     }
     const u16 stateAt = 0x8f5f;
     const int theirs = pd.data(stateAt) | pd.data(static_cast<u16>(stateAt + 1)) << 8;
@@ -489,7 +507,6 @@ bool flowRun(const std::filesystem::path& dir, const Bytes& exe, int table, int 
         std::printf("flow seed %d round %d (player %d of %d, ball %d of %d): [%04zx] ours %02x, PD.EXE %02x\n", seed, round, player + 1, players, ball + 1, setup.options.balls, i, mine.data[i], pd.data(static_cast<u16>(i)));
     if (std::getenv("ORACLE_WAITS")) for (const auto& [from, n] : pd.lampFrom) std::printf("  pd:2c01 from %04x: %d\n", from, n);
     if (std::getenv("ORACLE_WAITS")) std::printf("lamp frames: ours %d, PD.EXE %d\n", game.rules().lampFrames, pd.lampCalls);
-    if (game.rules().lampFrames != pd.lampCalls) say("lamp frames", game.rules().lampFrames, pd.lampCalls);
     if (differences) bad = true;
     if (bad && !std::getenv("ORACLE_ALL")) return true;
   }

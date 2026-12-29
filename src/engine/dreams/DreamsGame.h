@@ -104,6 +104,7 @@ class DreamsGame final : public PlayableTable {
   dreams::PdMemory& memory() { return *memory_; }
 
  private:
+  static constexpr int kRolls = 17;  ///< the ball's frames after it is lost, before it is counted (pd:1639 and Deluxe's pd:15f4 call the ball's frame 17 times)
   enum class Mode { Attract, Game, Over, Name };
   enum class Phase { Intro, Lane, Play, Lost };
 
@@ -204,7 +205,7 @@ class DreamsGame final : public PlayableTable {
   bool tilted_ = false, lost_ = false, hidden_ = true, held_ = false, releasing_ = false, mayJoin_ = false;
   bool leftDown_ = false, rightDown_ = false, plungerDown_ = false, nudgeDown_ = false;
   bool up_ = false, down_ = false;
-  int owed_ = 0, stepsDone_ = 0, lockFrames_ = 0, laneFrames_ = 0, rolled_ = 16;
+  int owed_ = 0, stepsDone_ = 0, lockFrames_ = 0, laneFrames_ = 0, rolled_ = kRolls;
   /// Where the ball's corner was before each of its last steps, for the trail of the redrawn picture.
   std::deque<std::array<float, 2>> trail_;
   bool amiga_ = false, ntsc_ = false;  ///< the Amiga's physics, at an NTSC machine's 60 Hz

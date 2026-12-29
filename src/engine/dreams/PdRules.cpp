@@ -277,7 +277,47 @@ void PdRules::setup(int table) {
 }
 
 void PdRules::newGame() {
+  // pd:1d22: the eight players' records past their score and bonus cleared (pd:2bf1), every object's
+  // lit flag and players' bits (pd:1c48), the objects' own flags and their lists' counts (pd:1ccc),
+  // and the timers (pd:2c4f)
+  for (u16 player = 0; player < 8; ++player)
+    for (u16 i = 0; i < 0x80; ++i) m.b(static_cast<u16>(at::players + player * at::playerSize + 0x18 + i), 0);
+  for (u16 list = m.w(0x8982); !negative(m.w(list)); list = static_cast<u16>(list + 2))
+    for (u16 object = m.w(m.w(list));; object = m.w(static_cast<u16>(object + 6))) {
+      m.b(object, m.b(object) & 0xfd);
+      m.b(static_cast<u16>(object + 1), 0);
+      if (m.w(static_cast<u16>(object + 6)) == 0) break;
+    }
+  for (u16 list = m.w(0x8992); !negative(m.w(list)); list = static_cast<u16>(list + 2)) {
+    const u16 object = m.w(list);
+    m.b(static_cast<u16>(object + 0x22), m.b(object) == 0x1f ? 0xff : 0);
+    if (m.b(static_cast<u16>(object + 0x23)) & 6) m.w(static_cast<u16>(object + 0x26), 0);
+  }
+  for (u16 list = m.w(0x8996); !negative(m.w(list)); list = static_cast<u16>(list + 2)) {
+    const u16 object = m.w(list);
+    if (m.b(object) != 0x2a)
+      for (u16 i = 2; i <= 8; i += 2) m.w(static_cast<u16>(object + i), 0);
+  }
+  stopTimers();
   if (m.b(at::tableNumber) == 3) m.b(0x3068 + 0x22, 0xff);  // pd:4338: Nightmare's own object, armed for all
+  // pd:0d26: the display's players' line blank, the four words kept at 6517 given to both of the first
+  // records' displays, every record's first words cleared, and the first player up
+  for (u16 i = 0; i < 8; ++i) m.b(static_cast<u16>(0x6612 + i), ' ');
+  for (u16 i = 0; i < 8; ++i) {
+    m.b(static_cast<u16>(0x650f + i), m.b(static_cast<u16>(0x6517 + i)));
+    m.b(static_cast<u16>(0x651f + i), m.b(static_cast<u16>(0x6517 + i)));
+  }
+  for (u16 player = 0; player < 8; ++player)
+    for (u16 i = 0; i < 0x18; ++i) m.b(static_cast<u16>(at::players + player * at::playerSize + i), 0);
+  m.b(at::playerBit, 1);
+  m.w(at::playerRecord, at::players);
+  m.b(at::playerIndex, 0);
+  m.b(0x9bdd, static_cast<u8>(m.w(at::clock)));
+  m.b(0x9bde, static_cast<u8>(~m.w(at::clock)));
+  m.b(0x9be0, 3);
+  m.b(0x8f6e, 0);
+  m.b(0x9be1, 0);
+  m.b(0x91b5, 0);
 }
 
 void PdRules::setLevel(bool upper) {
