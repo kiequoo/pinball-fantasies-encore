@@ -820,12 +820,22 @@ int main(int argc, char** argv) {
         // the sound requests are the driver's to take each frame: cleared, so that a frame which
         // asks again must ask in both
         for (u16 i : {0x8769, 0x876a}) pd.data(i) = 0xff, mine.data[i] = 0xff;
+        static const int tiltFrom = std::getenv("ORACLE_TILT") ? std::atoi(std::getenv("ORACLE_TILT")) : -1;
+        if (tiltFrom >= 0 && frame >= tiltFrom) {  // the tilt state's frame (pd:126d), not the rules'
+          if (frame == tiltFrom) setByte(0x8e93, 0xff);
+          rules.tiltFrame();
+          pd.call(0x3121);
+          pd.call(0x3119);
+          pd.call(0x2c01);
+          pd.call(0x38e5);
+        } else {
         rules.frame();
         for (int spin = 0; rules.busy(); ++spin) {
         if (spin > 100000) throw std::runtime_error("the rules were busy for ever");
         rules.frame();
       }
         pd.call(0x1476);
+        }
       } catch (const std::exception& e) {
         // (the program goes round for ever in some states a random push of an object makes, the prize wheel
         // with a place that is not in its list: ours does too, so the seed ends there, not as a failure)

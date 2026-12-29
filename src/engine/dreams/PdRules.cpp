@@ -325,8 +325,6 @@ void PdRules::tiltBegins() {
 
 void PdRules::tiltFrame() {
   for (const auto& [list, past] : {std::pair<u16, int>{at::lanesA, 2}, {at::lanesB, 6}}) {  // pd:3121, pd:3119: the lanes are looked at, nothing is scored
-    m.w(0x9bf7, 0);
-    m.w(0x9bf5, 0);
     lanes(m.w(list), past);
   }
   lamps();
