@@ -125,6 +125,19 @@ the larger features, then the build and release work.
     this after the Dreams recording item, which gives Dreams the same guard.
   - *Done when:* no screen or option code is written twice, with the recordings and the referee unchanged.
 
+- [ ] **Find out whether Amiga Dreams and Amiga Fantasies are the same engine**
+  - *Why:* the same small team made both, and one source says the sequel kept the first game's engine, yet
+    the PC versions are built differently (Dreams: one native `PD.EXE`; Fantasies: a bytecode interpreter
+    with a program per table). On the Amiga both games have one self-contained program per table, so
+    those may be closer. If they are, shared code between the two engines here (see the item on sharing
+    the shell) could go further than the screens, and Fantasies' physics options could apply to Dreams.
+  - *Plan:* compare Amiga Dreams' Ignition (`PDxA`, unpacked by `re/amiga/pdpp.py`) with Amiga Fantasies'
+    Party Land (`pa.c`, from `re/amiga/setup.sh`): the ball step, the bounce, the map lookup and their
+    constants first, then how objects and events are laid out. Write down what matches, what is
+    similar and what is different in `amiga-comparison.md`.
+  - *Done when:* a short verdict in `amiga-comparison.md`: same engine, related, or unrelated, with the
+    routines that show it.
+
 - [ ] **RetroAchievements**
   - *Why:* a goal list on each table gives the games something to chase; RetroAchievements is the
     community's usual way to do it.
