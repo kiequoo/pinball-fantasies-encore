@@ -128,12 +128,12 @@ the larger features, then the build and release work.
        already uses. The DOS 1994 loader is the reference; each other release is a loader plus
        offsets, checked by playing it beside the original (`tools/oracle`).
     4. **Import** copies the needed files into the game's folder in the layout the engine expects
-       (a screen and `--import <path>`, and drag-and-drop on the window, as `.RPL` files already
-       are), so later starts need no source.
+       (a screen, `--import <path>` and drag-and-drop on the window), so later starts need no source.
   - *Done so far:* steps 1, 2 and 4 for what is below ticked: the scanner (`src/data/Scanner.cpp`)
     and the table of releases (`Releases.cpp`) tell a release by content from a folder, a zip, a
-    disc image, GOG's Linux installer or the folder it installed; `--import` and dropping on the
-    window copy what plays. Step 3 (a loader for each other release) is what is left, starting with
+    disc image, GOG's Linux installer or the folder it installed; `--import`, dropping on the
+    window and an import screen (controller-friendly, at first run and under MORE OPTIONS › SYSTEM)
+    copy what plays. Step 3 (a loader for each other release) is what is left, starting with
     the GOG Deluxe builds. Fantasies Deluxe is done: its programs are the 1994 ones rebuilt, so it
     plays through a second map of addresses (`re/gendeluxe.py`, `re/genintro.py`). Dreams Deluxe is done too: its
     `PD.EXE` is a rebuild with another layout of the data, which `re/genpd.py` puts back in the 1993
@@ -169,8 +169,8 @@ the larger features, then the build and release work.
        and platform found (Fantasies, Dreams, later Illusions; DOS or Amiga), each with its
        tables. The import item above fills this library; the game reads from it.
     2. **The menu follows the library.** Show a page per game that is present and none for the
-       rest. With one game installed, go straight to its page. With none, show a first-run screen
-       that says what to drop on the window and which versions work, instead of an error and exit.
+       rest. With one game installed, go straight to its page. With none, a first-run import screen
+       is shown (done); what is left is saying which versions work.
     3. **Don't tie the engine to Fantasies' files.** Find what the engine takes from Fantasies'
        data that Dreams does not carry (the front end's pictures, fonts, intro music, `INTRO.PRG`
        and `MOD2.MOD`, the best-score pages) and give Dreams its own, or fall back to ones that
@@ -183,7 +183,8 @@ the larger features, then the build and release work.
   - *Depends on:* "Recognise and import the many versions", which does the finding and reading.
   - *Done when:* each of these starts and plays with nothing else installed, and the menu shows
     only what is there: Fantasies DOS only; Dreams DOS only; Fantasies Amiga only; Dreams Amiga
-    only; and no files at all gives a first-run screen, not a crash or an exit.
+    only; and no files at all gives a first-run screen, not a crash or an exit (the import screen
+    does this; "Dreams DOS only" is what still needs the menu to start on the Dreams page).
 
 - [ ] **Import the Amiga versions**
   - *Why:* the Amiga releases of the three games are common in collections, and the Amiga physics

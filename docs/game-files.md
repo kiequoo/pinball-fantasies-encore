@@ -29,8 +29,16 @@ to point the game at another folder,
 
 ## Importing a copy, and the releases that are known
 
-Rather than putting the files in place by hand, let the game do it: `--import <path>`, or drop
-the folder, zip, disc image or GOG installer on the window. The game looks inside whatever it is
+Rather than putting the files in place by hand, let the game do it. With no game files it opens an
+**import screen** in its own window (nothing to download first): the places to start from (the folder
+looked in last, home, downloads, GOG Games, mounted drives, the game's own folder), then a folder at a
+time, listing folders and the files that could be a source (`.sh`, `.exe`, `.zip`, `.iso`, `.bin`,
+`.img`, `.cue`, `.gog`). `IMPORT THIS FOLDER` takes the folder as it is. Up/down move, Enter or A takes,
+Escape or B goes back, left/right or L1/R1 page; it is all drawn by the game, so a controller does
+everything. A result page names each release found and what came of it. The same screen opens later
+from MORE OPTIONS › SYSTEM › IMPORT GAME FILES, and what was added (Pinball Dreams, say) is in the menu
+when it closes. `--import <path>` does the same without the screen, and so does dropping the folder,
+zip, disc image or GOG installer on the window. The game looks inside whatever it is
 given, as far as it goes (an installer holds a disc image holds the files), and tells releases
 apart by the SHA-256 of their files, never by their names. A folder it has already put a copy in
 is not overwritten. A copy that is not whole is named: which release it looks like, and which files

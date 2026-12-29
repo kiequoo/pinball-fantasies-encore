@@ -81,8 +81,12 @@ Every file is checked when the game starts, and other releases are refused.
 
 The game doesn't include these files and never downloads them: you supply your own copy.
 
-**Let the game copy them in.** Start it with `--import <path>`, or drop on its window, the folder,
-zip, disc image or GOG installer you have them in. It looks inside, tells the release by its
+**Let the game copy them in.** With no game files, the game opens an import screen: pick a place
+to look from (home, downloads, GOG Games, a drive), browse to the folder, zip, disc image or GOG
+installer, and choose it, or drop it on the window. It works with the keyboard or a controller.
+Later, MORE OPTIONS › SYSTEM › IMPORT GAME FILES opens the same screen, to add another game (a new
+Pinball Dreams page appears in the menu at once). Without a screen, start it with
+`--import <path>`. It looks inside, tells the release by its
 contents, and copies what it can play into the folders below, saying what it found. GOG's installer
 (`gog_*.sh`) works, and so does the folder it installed, so the installer can be deleted. GOG sells
 the games as the [Pinball Gold Pack](https://www.gog.com/en/game/pinball_gold_pack); its *Fantasies

@@ -7,6 +7,7 @@
 #include <cctype>
 #include <chrono>
 #include <cstdio>
+#include <cstring>
 #include <cmath>
 #include <ctime>
 #include <memory>
@@ -22,6 +23,7 @@
 #include "gfx/Layout.h"
 #include "core/Png.h"
 #include "game/Art.h"
+#include "game/FileBrowser.h"
 #include "game/Import.h"
 #include "game/Release.h"
 #include "platform/DataLocator.h"
@@ -123,6 +125,15 @@ void putText(Framebuffer& fb, const AskFont& font, std::string_view text, int x,
 /// Middled in the frame, so a line reads the same whatever the window is doing.
 void putTextCentred(Framebuffer& fb, const AskFont& font, std::string_view text, int y, u8 bank = 0x10) {
   putText(fb, font, text, (fb.width() - static_cast<int>(text.size()) * kLetterW) / 2, y, bank);
+}
+
+/// A small triangle, up or down: there is more of a list that way.
+void putMore(Framebuffer& fb, int x, int y, bool up, u8 index) {
+  constexpr int kHeight = 10, kWidth = 18;
+  for (int row = 0; row < kHeight; ++row) {
+    const int w = (up ? row + 1 : kHeight - row) * kWidth / kHeight;
+    fb.fillRect(Rect{x + (kWidth - w) / 2, y + row, w, 1}, index);
+  }
 }
 
 /// A solid arrow pointing at what is chosen, in one colour of its own: the font's own marks
@@ -289,7 +300,17 @@ bool App::init() {
     std::fputs((result.message + "\n").c_str(), stdout);
   }
   // The player's own copy of the original game: the game does not fetch it.
-  const auto dataDir = locateGameData(options_.dataDir);
+  auto dataDir = locateGameData(options_.dataDir);
+  if (!dataDir && !options_.dataDir && askFont_.width != 0) {
+    // Nothing to play yet: the player is shown where to take a copy in from, in the window.
+    log::info("the Pinball Fantasies data files were not found; offering to import them");
+    bool changed = false;
+    if (!importScreen(true, changed)) {
+      running_ = false;
+      return true;
+    }
+    dataDir = locateGameData(options_.dataDir);
+  }
   if (!dataDir) {
     log::error("the Pinball Fantasies data files were not found");
     reportMissingGameData();
@@ -347,18 +368,7 @@ bool App::init() {
   }
   sound_ = audio_.open(48000);
 
-  // Pinball Dreams, where its folder is beside this game's: a page of its own in the menu.
-  auto dreamsDir = options_.dreams;
-  if (!dreamsDir) dreamsDir = file::findCaseInsensitive(files_.directory.parent_path(), "DREAMS");
-  if (dreamsDir && (options_.dreams || file::findCaseInsensitive(*dreamsDir, "PD.EXE"))) {
-    try {
-      std::vector<encore::DreamsData> tables;
-      for (int table = 0; table < 4; ++table) tables.push_back(encore::DreamsData::load(*dreamsDir, table));
-      dreams_ = std::move(tables);
-    } catch (const std::exception& e) {
-      log::error(std::string("Pinball Dreams is left out: ") + e.what());
-    }
-  }
+  loadDreams();
   if (options_.dreams && !dreams_.empty()) {
     openTable(encore::Front::kIgnition + std::clamp(options_.dreamsTable, 0, 3));
   } else if (!options_.replays.empty() && openReplay(options_.replays[0])) {
@@ -557,6 +567,23 @@ void App::resizeFrame(int width, int height, double pixelAspect, int displayRows
   renderer_.setDisplay(displayRows, place);
 }
 
+/// Pinball Dreams, where its folder is beside this game's: a page of its own in the menu.
+void App::loadDreams() {
+  auto dreamsDir = options_.dreams;
+  if (!dreamsDir) dreamsDir = file::findCaseInsensitive(files_.directory.parent_path(), "DREAMS");
+  // (where an import puts it, if the original game is kept somewhere else with --data)
+  if (!dreamsDir) dreamsDir = file::findCaseInsensitive(preferencesDir(), "DREAMS");
+  if (dreamsDir && (options_.dreams || file::findCaseInsensitive(*dreamsDir, "PD.EXE"))) {
+    try {
+      std::vector<encore::DreamsData> tables;
+      for (int table = 0; table < 4; ++table) tables.push_back(encore::DreamsData::load(*dreamsDir, table));
+      dreams_ = std::move(tables);
+    } catch (const std::exception& e) {
+      log::error(std::string("Pinball Dreams is left out: ") + e.what());
+    }
+  }
+}
+
 void App::openIntro(int returningFrom) {
   audio_.setSource({});
   closePauseMenu();
@@ -651,8 +678,16 @@ void App::importDropped(const std::filesystem::path& path) {
     return;
   }
   const ImportResult result = importGame(path, preferencesDir());
-  if (result.changed) reportNotice(result.message + "\nStart the game again to see it.");
-  else reportNotice(result.message);
+  if (!result.changed && !(result.imported && intro_)) {
+    reportNotice(result.message);
+  } else if (intro_) {
+    // From the menu, what was taken in is there at once (Pinball Dreams' page, say).
+    loadDreams();
+    openIntro(0);
+    reportNotice(result.message);
+  } else {
+    reportNotice(result.message + "\nStart the game again to see it.");
+  }
 }
 
 bool App::openReplay(const std::filesystem::path& path) {
@@ -1161,6 +1196,21 @@ void App::update(double dt) {
         case Kind::Quit: running_ = false; return;
         case Kind::None: break;
       }
+      if (a.importFiles) {
+        // IMPORT GAME FILES, chosen on the options page: its own screen, then the menu again with
+        // whatever was taken in (Pinball Dreams, say).
+        audio_.setSource({});
+        intro_.reset();
+        bool changed = false;
+        if (!importScreen(false, changed)) {
+          running_ = false;
+          return;
+        }
+        loadDreams();  // (also when nothing new was written: it may have been there, unread)
+        clock_ = 0;
+        openIntro(0);
+        return;
+      }
     } else if (table_) {
       if (replaying_) {
         const auto& events = replay_->events;
@@ -1217,6 +1267,23 @@ void App::update(double dt) {
   }
 }
 
+void App::askPalette() {
+  palette_[0] = Rgb{0x10, 0x10, 0x18};
+  palette_[1] = Rgb{0xff, 0xc8, 0x50};  // the arrow
+  // Three banks of the font's own colours: as they are for the question, lifted towards
+  // white for what is chosen, sunk towards the background for what is not. The first
+  // colour is what fills a letter's cell, and it stays the screen's own: lifting it too
+  // would put a pale block behind the word instead of leaving letters on a dark screen.
+  for (std::size_t i = 0; i < askFont_.colors.size(); ++i) {
+    const Rgb c = askFont_.colors[i];
+    const auto lift = [](u8 v) { return static_cast<u8>(v + (0xff - v) * 3 / 5); };
+    const auto sink = [](u8 v) { return static_cast<u8>(v * 2 / 5); };
+    palette_[0x10 + i] = i == 0 ? palette_[0] : c;
+    palette_[0x20 + i] = i == 0 ? palette_[0] : Rgb{lift(c.r), lift(c.g), lift(c.b)};
+    palette_[0x30 + i] = i == 0 ? palette_[0] : Rgb{sink(c.r), sink(c.g), sink(c.b)};
+  }
+}
+
 /// A question in the intro's letters, a line or more of it, with YES and NO under it: the
 /// arrows or Tab move between them, Enter or Space takes the one chosen, Y and N answer at
 /// once, Escape (or closing the window) is no.
@@ -1245,20 +1312,7 @@ bool App::askYesNo(std::span<const std::string_view> lines) {
       }
     }
     frame_.clear(0);
-    palette_[0] = Rgb{0x10, 0x10, 0x18};
-    palette_[1] = Rgb{0xff, 0xc8, 0x50};  // the arrow
-    // Three banks of the font's own colours: as they are for the question, lifted towards
-    // white for what is chosen, sunk towards the background for what is not. The first
-    // colour is what fills a letter's cell, and it stays the screen's own: lifting it too
-    // would put a pale block behind the word instead of leaving letters on a dark screen.
-    for (std::size_t i = 0; i < askFont_.colors.size(); ++i) {
-      const Rgb c = askFont_.colors[i];
-      const auto lift = [](u8 v) { return static_cast<u8>(v + (0xff - v) * 3 / 5); };
-      const auto sink = [](u8 v) { return static_cast<u8>(v * 2 / 5); };
-      palette_[0x10 + i] = c;
-      palette_[0x20 + i] = i == 0 ? palette_[0] : Rgb{lift(c.r), lift(c.g), lift(c.b)};
-      palette_[0x30 + i] = i == 0 ? palette_[0] : Rgb{sink(c.r), sink(c.g), sink(c.b)};
-    }
+    askPalette();
     // A short question sits a little above the middle; a long one is centred, to fit.
     const int lineH = kLetterH + 6;
     const int top = lines.size() <= 3 ? frame_.height() / 2 - 3 * kLetterH
@@ -1308,6 +1362,260 @@ void App::drawWaiting(double seconds, std::string_view line, std::string_view de
   renderer_.setPalette(palette_);
   renderer_.draw(frame_, w, h);
   window_.swap();
+}
+
+/// What a choice on the import screen was.
+namespace {
+enum class Choice { None, Up, Down, PageUp, PageDown, Take, Back };
+constexpr int kListTop = 92, kListRows = 9, kListStep = kLetterH + 6;
+
+const char* outcomeWord(ImportOutcome o) {
+  switch (o) {
+    case ImportOutcome::Imported: return "IMPORTED";
+    case ImportOutcome::AlreadyThere: return "ALREADY THERE";
+    case ImportOutcome::FolderTaken: return "FOLDER IN USE";
+    case ImportOutcome::NotPlayable: return "NOT PLAYABLE YET";
+    case ImportOutcome::WriteFailed: return "COULD NOT WRITE";
+  }
+  return "";
+}
+}  // namespace
+
+bool App::importScreen(bool firstRun, bool& changed) {
+  std::string last;
+  if (const auto saved = file::readAll(saveDir_ / "importdir.txt")) last.assign(saved->begin(), saved->end());
+  const char* downloads = SDL_GetUserFolder(SDL_FOLDER_DOWNLOADS);
+  const std::vector<Place> places = importPlaces(last, downloads ? downloads : "", preferencesDir());
+  std::optional<FileBrowser> browser;
+  std::size_t placeAt = 0, placeFirst = 0;
+  bool closed = false;
+
+  resizeFrame(640, 480, 1.0);
+  frame_.clear(0);
+
+  // A key or a controller's button as what it asks; a controller's first press shows its prompts.
+  const auto choice = [&](const SDL_Event& event) {
+    for (const Gamepads::Press& p : pads_.handle(event)) {
+      if (!p.down) continue;
+      padText_ = true;
+      switch (p.button) {
+        case PadButton::A: case PadButton::Start: return Choice::Take;
+        case PadButton::B: case PadButton::Back: return Choice::Back;
+        case PadButton::Up: return Choice::Up;
+        case PadButton::Down: return Choice::Down;
+        case PadButton::Left: case PadButton::L1: return Choice::PageUp;
+        case PadButton::Right: case PadButton::R1: return Choice::PageDown;
+        default: break;
+      }
+    }
+    if (event.type != SDL_EVENT_KEY_DOWN) return Choice::None;
+    padText_ = false;
+    switch (event.key.key) {
+      case SDLK_UP: return Choice::Up;
+      case SDLK_DOWN: return Choice::Down;
+      case SDLK_LEFT: case SDLK_PAGEUP: return Choice::PageUp;
+      case SDLK_RIGHT: case SDLK_PAGEDOWN: return Choice::PageDown;
+      case SDLK_RETURN: case SDLK_KP_ENTER: case SDLK_SPACE: return Choice::Take;
+      case SDLK_ESCAPE: case SDLK_BACKSPACE: return Choice::Back;
+      default: return Choice::None;
+    }
+  };
+  const auto show = [&] {
+    int w = 0, h = 0;
+    window_.drawableSize(w, h);
+    renderer_.setPalette(palette_);
+    renderer_.draw(frame_, w, h);
+    window_.swap();
+  };
+  // Two lines of heading, a list of rows with the cursor on one, and what the buttons do.
+  const auto drawList = [&](const std::string& head, const std::string& hint, const std::vector<std::string>& rows,
+                            std::size_t at, std::size_t first) {
+    frame_.clear(0);
+    askPalette();
+    putTextCentred(frame_, askFont_, fitText(head, 35, true), 10);
+    putTextCentred(frame_, askFont_, fitText(hint, 35, false), 10 + kListStep, 0x30);
+    for (std::size_t i = first; i < rows.size() && i < first + kListRows; ++i) {
+      const int y = kListTop + static_cast<int>(i - first) * kListStep;
+      putText(frame_, askFont_, rows[i], 40, y, i == at ? 0x20 : 0x10);
+      if (i == at) putArrow(frame_, 14, y + kLetterH / 2 - 10, 1);
+    }
+    // more above, more below
+    if (first > 0) putMore(frame_, 612, kListTop - 6, true, 1);
+    if (first + kListRows < rows.size()) putMore(frame_, 612, kListTop + kListRows * kListStep, false, 1);
+    putText(frame_, askFont_, padText_ ? "A:OK  B:BACK  PAD:PAGE" : "ENTER:OK  ESC:BACK", 40, 448, 0x30);
+    show();
+  };
+
+  // One screen of what an import came to, with what to do next: carry on (when the game can start, or
+  // the menu be gone back to) or import more, which is how Pinball Fantasies and Pinball Dreams can be
+  // taken in one after the other. -1: the window was closed; 0: look for more; 1: carry on.
+  const auto showResult = [&](const ImportResult& result, bool canLeave) {
+    std::vector<std::pair<std::string, u8>> lines;
+    for (const ImportLine& l : result.lines) {
+      lines.emplace_back(fitText(displayText(l.title), 33, false), 0x10);
+      lines.emplace_back(std::string("  ") + outcomeWord(l.outcome), 0x20);
+    }
+    if (result.lines.empty()) {
+      if (!result.closest.empty()) {
+        lines.emplace_back("LOOKS LIKE", 0x10);
+        lines.emplace_back(fitText(displayText(result.closest), 33, false), 0x20);
+        lines.emplace_back("BUT SOME OF IT IS MISSING", 0x10);
+        lines.emplace_back("OR IS ANOTHER VERSION", 0x10);
+      } else {
+        lines.emplace_back("NO GAME THIS PROGRAM KNOWS", 0x10);
+        lines.emplace_back("WAS FOUND IN IT", 0x10);
+      }
+    }
+    // (Pinball Dreams alone cannot start the game: Fantasies is what it is built on)
+    if (result.imported && !canLeave) {
+      lines.emplace_back("", 0x10);
+      lines.emplace_back("PINBALL FANTASIES IS STILL NEEDED", 0x10);
+    }
+    std::vector<const char*> buttons;
+    if (canLeave) buttons = {"CONTINUE", "IMPORT MORE"};
+    else buttons = {result.imported ? "IMPORT MORE" : "TRY ANOTHER"};
+    std::size_t at = 0;
+    for (;;) {
+      SDL_Event event;
+      while (SDL_PollEvent(&event)) {
+        if (event.type == SDL_EVENT_QUIT) return -1;
+        if (windowEvent(event)) continue;
+        const Choice c = choice(event);
+        if (c == Choice::Up || c == Choice::Down || c == Choice::PageUp || c == Choice::PageDown)
+          at = (at + 1) % buttons.size();
+        else if (c == Choice::Back) return canLeave ? 1 : 0;
+        else if (c == Choice::Take) return canLeave && at == 0 ? 1 : 0;
+      }
+      frame_.clear(0);
+      askPalette();
+      putTextCentred(frame_, askFont_, result.imported ? "ALL DONE" : "NOTHING WAS IMPORTED", 10);
+      int y = 10 + 2 * kListStep;
+      for (const auto& [text, bank] : lines) {
+        putTextCentred(frame_, askFont_, text, y, bank);
+        y += kListStep;
+      }
+      for (std::size_t i = 0; i < buttons.size(); ++i) {
+        const int row = 370 + static_cast<int>(i) * kListStep;
+        const int left = (frame_.width() - 11 * kLetterW) / 2;  // (the widest, IMPORT MORE, sets the column)
+        putText(frame_, askFont_, buttons[i], left, row, i == at ? 0x20 : 0x10);
+        if (i == at) putArrow(frame_, left - kLetterW - 6, row + kLetterH / 2 - 10, 1);
+      }
+      show();
+      SDL_Delay(16);
+    }
+  };
+
+  // Looks at `path` for games to take in, with the waiting screen up meanwhile. `leave` says whether
+  // the screen is to be left now (something was imported and the player is done).
+  const auto takeIn = [&](const std::filesystem::path& path, bool& leave) {
+    leave = false;
+    std::error_code ec;
+    const std::filesystem::path where = std::filesystem::is_directory(path, ec) ? path : path.parent_path();
+    const std::string remembered = where.string();
+    file::writeAll(saveDir_ / "importdir.txt", ByteView(reinterpret_cast<const u8*>(remembered.data()), remembered.size()));
+    ImportResult result;
+    std::atomic<bool> finished{false};
+    std::thread worker([&] {
+      result = importGame(path, preferencesDir());
+      finished = true;
+    });
+    const auto began = std::chrono::steady_clock::now();
+    while (!finished) {
+      SDL_Event event;
+      while (SDL_PollEvent(&event)) {
+        if (event.type == SDL_EVENT_QUIT) closed = true;
+        windowEvent(event);
+      }
+      drawWaiting(std::chrono::duration<double>(std::chrono::steady_clock::now() - began).count(), "LOOKING AT YOUR FILES");
+      SDL_Delay(16);
+    }
+    worker.join();
+    std::fputs((result.message + "\n").c_str(), stdout);
+    if (result.changed) changed = true;
+    // Fantasies is what the game cannot start without: imported alone, Pinball Dreams leaves that to find.
+    const bool canLeave = result.imported && (!firstRun || locateGameData(options_.dataDir));
+    const int next = closed ? -1 : showResult(result, canLeave);
+    if (next < 0) {
+      closed = true;
+      return;
+    }
+    leave = next == 1;
+  };
+
+  for (;;) {
+    // what is shown
+    std::vector<std::string> rows;
+    std::string head, hint;
+    std::size_t browserFirst = 0;
+    if (browser) {
+      std::string where = browser->folder().string();
+      while (where.size() > 1 && (where.back() == '/' || where.back() == '\\')) where.pop_back();
+      head = displayText(where);
+      hint = browser->readable() ? "PICK A FILE OR A FOLDER" : "THIS FOLDER CANNOT BE READ";
+      for (const auto& row : browser->rows()) {
+        switch (row.kind) {
+          case FileBrowser::RowKind::ImportHere: rows.emplace_back("IMPORT THIS FOLDER"); break;
+          case FileBrowser::RowKind::Up: rows.emplace_back(".."); break;
+          case FileBrowser::RowKind::Folder: rows.push_back(fitText(displayText(row.name), 28, false) + " >"); break;
+          case FileBrowser::RowKind::File: rows.push_back(fitText(displayText(row.name), 32, true)); break;
+        }
+      }
+      browserFirst = browser->firstRow(kListRows);
+    } else {
+      head = firstRun ? "NO GAME FILES FOUND" : "IMPORT GAME FILES";
+      hint = "LOOK BELOW OR DROP YOUR COPY HERE";
+      for (const Place& p : places) rows.push_back(p.label);
+      rows.emplace_back(firstRun ? "QUIT" : "BACK");
+      placeAt = std::min(placeAt, rows.size() - 1);
+      if (placeAt < placeFirst) placeFirst = placeAt;
+      if (placeAt >= placeFirst + kListRows) placeFirst = placeAt + 1 - kListRows;
+    }
+    const std::size_t shownAt = browser ? browser->cursor() : placeAt;
+    const std::size_t shownFirst = browser ? browserFirst : placeFirst;
+    drawList(head, hint, rows, shownAt, shownFirst);
+    SDL_Delay(16);
+
+    // what is asked
+    SDL_Event event;
+    while (SDL_PollEvent(&event)) {
+      if (event.type == SDL_EVENT_QUIT) return false;
+      if (windowEvent(event)) continue;
+      bool leave = false;
+      if (event.type == SDL_EVENT_DROP_FILE && event.drop.data) {
+        takeIn(std::filesystem::path(event.drop.data), leave);
+        if (closed) return false;
+        if (leave) return true;
+        break;
+      }
+      const Choice c = choice(event);
+      if (c == Choice::None) continue;
+      if (browser) {
+        if (c == Choice::Up) browser->move(-1);
+        else if (c == Choice::Down) browser->move(1);
+        else if (c == Choice::PageUp) browser->page(-1, kListRows);
+        else if (c == Choice::PageDown) browser->page(1, kListRows);
+        else if (c == Choice::Back) {
+          if (!browser->back()) browser.reset();
+        } else {
+          const FileBrowser::Taken taken = browser->take();
+          if (taken.kind == FileBrowser::Taken::Kind::Import) {
+            takeIn(taken.path, leave);
+            if (closed) return false;
+            if (leave) return true;
+            break;
+          }
+        }
+      } else {
+        const std::size_t count = rows.size();
+        if (c == Choice::Up) placeAt = (placeAt + count - 1) % count;
+        else if (c == Choice::Down) placeAt = (placeAt + 1) % count;
+        else if (c == Choice::PageUp) placeAt = placeAt > kListRows ? placeAt - kListRows : 0;
+        else if (c == Choice::PageDown) placeAt = std::min(placeAt + kListRows, count - 1);
+        else if (c == Choice::Back || placeAt == places.size()) return !firstRun;
+        else browser.emplace(places[placeAt].path);
+      }
+    }
+  }
 }
 
 namespace {

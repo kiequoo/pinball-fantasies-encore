@@ -285,12 +285,14 @@ TEST(import_copies_a_playable_release_and_is_idempotent) {
   const ImportResult none = importGame(src, prefs, releases);
   CHECK(!none.imported && !none.changed);
   CHECK(none.message.find("Nothing in") != std::string::npos);
+  CHECK(none.lines.empty() && none.closest.empty());
   CHECK(!std::filesystem::exists(prefs / "TINY"));
 
   // a folder holding the release under other names (inside a disc image): imported under the table's
   CHECK(put(src / "d" / "image.bin", makeDisc(2352, 24, "X.BIN", a, "Y", "Z.BIN", b)));
   const ImportResult first = importGame(src, prefs, releases);
   CHECK(first.imported && first.changed);
+  CHECK(first.lines.size() == 1 && first.lines[0].outcome == ImportOutcome::Imported && first.lines[0].title == "Tiny Game");
   CHECK(file::readAll(prefs / "TINY" / "A.DAT") == std::optional<Bytes>(a));
   CHECK(file::readAll(prefs / "TINY" / "SUB" / "B.DAT") == std::optional<Bytes>(b));
 
@@ -298,6 +300,7 @@ TEST(import_copies_a_playable_release_and_is_idempotent) {
   const ImportResult again = importGame(src, prefs, releases);
   CHECK(again.imported && !again.changed);
   CHECK(again.message.find("already in place") != std::string::npos);
+  CHECK(again.lines.size() == 1 && again.lines[0].outcome == ImportOutcome::AlreadyThere);
 
   // the folder holds something else of the game: left alone, and said
   std::filesystem::remove_all(prefs);
@@ -306,6 +309,7 @@ TEST(import_copies_a_playable_release_and_is_idempotent) {
   CHECK(!blocked.imported && !blocked.changed);
   CHECK(file::readAll(prefs / "TINY" / "A.DAT") == std::optional<Bytes>(bytesOf("something else")));
   CHECK(blocked.message.find("already holds other files") != std::string::npos);
+  CHECK(blocked.lines.size() == 1 && blocked.lines[0].outcome == ImportOutcome::FolderTaken);
 
   std::filesystem::remove_all(src);
   std::filesystem::remove_all(prefs);
@@ -321,6 +325,7 @@ TEST(import_names_a_release_it_cannot_play_yet) {
   CHECK(!r.imported && !r.changed);
   CHECK(r.message.find("Later Game") != std::string::npos);
   CHECK(r.message.find("cannot be played yet") != std::string::npos);
+  CHECK(r.lines.size() == 1 && r.lines[0].outcome == ImportOutcome::NotPlayable);
   CHECK(std::filesystem::is_empty(prefs));
   std::filesystem::remove_all(src);
   std::filesystem::remove_all(prefs);

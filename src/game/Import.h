@@ -11,10 +11,20 @@
 
 namespace encore {
 
+/// What came of one release found in what was given, in a word for a screen.
+enum class ImportOutcome : unsigned char { Imported, AlreadyThere, FolderTaken, NotPlayable, WriteFailed };
+
+struct ImportLine {
+  std::string title;
+  ImportOutcome outcome = ImportOutcome::Imported;
+};
+
 struct ImportResult {
   bool imported = false;  ///< a playable release was written (or was there already, whole)
   bool changed = false;   ///< something new was written: the game's menu is to be made again
   std::string message;    ///< for the player, in plain words, several lines
+  std::vector<ImportLine> lines;  ///< one for each release found, short, for the import screen
+  std::string closest;    ///< when nothing was found whole: the release it looks like, if any
 };
 
 /// Imports what `source` holds into `prefs` (the game's own folder: FANTASY and DREAMS go in it).

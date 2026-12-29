@@ -45,6 +45,7 @@ ImportResult importGame(const std::filesystem::path& source, const std::filesyst
   const std::string name = source.filename().empty() ? source.generic_string() : source.filename().string();
 
   if (scan.found.empty()) {
+    out.closest = scan.closest;
     if (!scan.closest.empty()) {
       out.message = name + " looks like " + scan.closest + ", but not all of it is there or it is another version.\n";
       if (!scan.missing.empty()) out.message += "Missing or different: " + list(scan.missing) + ".\n";
@@ -62,16 +63,19 @@ ImportResult importGame(const std::filesystem::path& source, const std::filesyst
     const std::string title = r.title;
     if (r.status != Status::Playable) {
       out.message += title + ": recognised, but it cannot be played yet; nothing was copied.\n";
+      out.lines.push_back({title, ImportOutcome::NotPlayable});
       continue;
     }
     const std::filesystem::path dir = prefs / std::string(r.folder);
     if (holdsWhole(dir, r)) {
       out.imported = true;
       out.message += title + ": already in place (" + dir.string() + ").\n";
+      out.lines.push_back({title, ImportOutcome::AlreadyThere});
       continue;
     }
     if (holdsAny(dir, r)) {
       out.message += title + ": " + dir.string() + " already holds other files of this game, so nothing was copied. Move that folder away to import this one.\n";
+      out.lines.push_back({title, ImportOutcome::FolderTaken});
       continue;
     }
     bool ok = true;
@@ -87,10 +91,12 @@ ImportResult importGame(const std::filesystem::path& source, const std::filesyst
     if (ok && !holdsWhole(dir, r)) ok = false;
     if (!ok) {
       out.message += title + ": could not be written to " + dir.string() + ".\n";
+      out.lines.push_back({title, ImportOutcome::WriteFailed});
       continue;
     }
     out.imported = out.changed = true;
     out.message += title + ": imported into " + dir.string() + ".\n";
+    out.lines.push_back({title, ImportOutcome::Imported});
     log::info("imported " + title + " from " + source.generic_string());
   }
   for (const auto& n : scan.notes) out.message += n + "\n";

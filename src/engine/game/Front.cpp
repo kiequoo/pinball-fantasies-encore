@@ -186,6 +186,7 @@ constexpr u16 kYes = 0x49fc, kNo = 0x4a05, kReadOnly = 0x4a0e, kNoSpace = 0x4a17
               kError = 0x4a32;
 constexpr int kOptions = 18;     ///< the original's six, ARTWORK, AUDIO, DOT MATRIX, PAD, PORTABLE, BUTTONS, rumble's five, and the physics
 constexpr int kPortable = 10;
+constexpr int kImport = 19;      ///< (past kOptions, which saving is) a line on the SYSTEM page that is no option: it asks for the game's files to be imported
 
 /// Places in the card's memory as the menu lays it out: rows of 80 bytes (640 dots).
 constexpr u16 kLatchByte = 0x13;  ///< a byte left empty: read, it fills the latches with nothing to copy
@@ -316,9 +317,9 @@ Front::Front(ByteView prg, ByteView module, const Config& config, int returningF
   copy(firstPage, var::optionsSave, var::optionsTextEnd);
   // the others: a heading of twelve letters (the words stand a fixed way along each line), an
   // empty line, the items, an empty line, the line back, and saving
-  static const char* const kLabels[18] = {"", "", "", "", "", "", "  ARTWORK:", "  AUDIO:", "  DOT MATRIX:", "  PAD:",
+  static const char* const kLabels[20] = {"", "", "", "", "", "", "  ARTWORK:", "  AUDIO:", "  DOT MATRIX:", "  PAD:",
                                           "  PORTABLE:", "  BUTTONS:", "  RUMBLE:", "    BUMPERS:", "    FLIPPERS:", "    LAUNCH:",
-                                          "    NUDGE:", ""};
+                                          "    NUDGE:", "", "", "  IMPORT GAME FILES"};
   static const char* const kHeadings[5] = {"", "MORE OPTIONS", "  DISPLAY   ", "  CONTROLS  ", "   SYSTEM   "};
   static const char* const kGroups[5] = {"", "", "  DISPLAY", "  CONTROLS", "  SYSTEM"};
   for (std::size_t page = 1; page < 5; ++page) {
@@ -1116,6 +1117,7 @@ void Front::changeOption(int row) {
     case 15: options_.rumbleLaunch = !options_.rumbleLaunch; break;
     case 16: options_.rumbleNudge = !options_.rumbleNudge; break;
     case 17: options_.amiga = !options_.amiga; break;
+    case kImport: importAsked_ = optionsDone_ = true; break;
     default: optionsDone_ = true; break;
   }
   options_.balls = ds(var::balls) ? 5 : 3;
@@ -1307,6 +1309,10 @@ Front::Task Front::optionsMenu() {
       options_.portable != saved_.portable) {
     saved_ = options_;
     action_.kind = Action::Kind::SaveOptions;
+  }
+  if (importAsked_) {
+    importAsked_ = false;
+    action_.importFiles = true;
   }
   // (PORTABLE: ERROR was shown this once; the next time the real value is)
   if (portableError_) {
