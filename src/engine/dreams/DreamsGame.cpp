@@ -119,6 +119,19 @@ DreamsGame::DreamsGame(const DreamsData& data, const Setup& setup)
   song_ = data_.sounds().tunes[kDemoTune];
   tune(options_.noMusic ? quietPlace() : song_, 0, song_);
   music_.start();
+  // (a table with no best scores kept has the program's own, which a game has to beat as ever)
+  for (std::size_t i = 0; i < best_.size(); ++i) {
+    const bool empty = best_[i].score.isZero() && best_[i].name == std::array<u8, 3>{};
+    if (!empty) continue;
+    const u16 at = static_cast<u16>(0x86d5 + table_ * 0x24 + static_cast<int>(i) * 9);
+    for (u16 k = 0; k < 3; ++k) best_[i].name[k] = start_.b(static_cast<u16>(at + k));
+    for (u16 k = 0; k < 6; ++k) {
+      const u8 packed = start_.b(static_cast<u16>(at + 3 + k));
+      best_[i].score.digits[k * 2] = static_cast<u8>(packed >> 4);
+      best_[i].score.digits[k * 2 + 1] = static_cast<u8>(packed & 0xf);
+    }
+  }
+  putBest();
   savedBest_ = best_;
   saved_ = options();
 }
@@ -134,6 +147,18 @@ void DreamsGame::newMachine() {
   ball_ = std::make_unique<dreams::PdPhysics>(*memory_);
   ball_->load(data_.mapSegment(), data_.lowerMap(), data_.upperMap());
   ball_->setup(table_);
+  putBest();
+}
+
+void DreamsGame::putBest() {
+  std::array<std::array<u8, 3>, 4> names{};
+  std::array<std::array<u8, 12>, 4> digits{};
+  for (std::size_t i = 0; i < 4; ++i) {
+    names[i] = best_[i].name;
+    digits[i] = best_[i].score.digits;
+  }
+  rules_->setBestScores(table_, names, digits);
+  rules_->bestScoresText();
 }
 
 Options DreamsGame::options() const { return options_; }
@@ -815,6 +840,7 @@ void DreamsGame::startName(int player, int rank) {
       for (int i = static_cast<int>(best_.size()) - 1; i > rank; --i) best_[static_cast<std::size_t>(i)] = best_[static_cast<std::size_t>(i - 1)];
       best_[static_cast<std::size_t>(rank)].score = s;
       best_[static_cast<std::size_t>(rank)].name = entry_.letters;
+      putBest();
     }
     mode_ = Mode::Over;
     return true;

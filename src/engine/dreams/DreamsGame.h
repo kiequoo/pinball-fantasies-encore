@@ -122,6 +122,7 @@ class DreamsGame final : public PlayableTable {
   bool probing_ = false;  ///< the referee is running the flow: a frame ends where PD.EXE's state ends
   std::vector<Step>* nested_ = nullptr;  ///< what a step running adds goes in front of what is waiting
   void newMachine();
+  void putBest();  ///< the best scores into the program's table and the texts that show them (pd:0e45)
   void startName(int player, int rank);
   void afterBonus();
   void toCount();

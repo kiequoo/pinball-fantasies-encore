@@ -378,6 +378,28 @@ bool flowRun(const std::filesystem::path& dir, const Bytes& exe, int table, int 
         if (pd.differs(mine, i) && n++ < 40) std::printf("flow set-up [%04zx] ours %02x, PD.EXE %02x\n", i, mine.data[i], pd.data(static_cast<u16>(i)));
       std::printf("flow set-up: %d bytes differ\n", n);
     }
+    {  // the best scores' text (pd:0e45), from a table of random names and scores
+      std::array<std::array<u8, 3>, 4> names{};
+      std::array<std::array<u8, 12>, 4> digits{};
+      for (std::size_t i = 0; i < 4; ++i) {
+        for (auto& c : names[i]) c = static_cast<u8>('A' + below(26));
+        unsigned top = below(12);
+        for (std::size_t k = 0; k < 12; ++k) digits[i][k] = k < top ? u8{0} : static_cast<u8>(below(10));
+        if (below(5) == 0) digits[i][11] = 0;
+      }
+      mine.deluxe = mine.deluxe;  // (the table is the same in both)
+      PdRules(mine).setBestScores(table, names, digits);
+      for (std::size_t i = 0; i < 4; ++i)
+        for (u16 k = 0; k < 9; ++k) pd.data(static_cast<u16>(0x86d5 + table * 0x24 + static_cast<int>(i) * 9 + k)) = mine.b(static_cast<u16>(0x86d5 + table * 0x24 + static_cast<int>(i) * 9 + k));
+      PdRules(mine).bestScoresText();
+      pd.call(0x0e45);
+      for (u16 k = 0x66ef; k < 0x6743; ++k)
+        if (mine.b(k) != pd.data(k)) {
+          std::printf("flow seed %d round %d: best scores' text [%04x] ours %02x, PD.EXE %02x\n", seed, round, k, mine.b(k), pd.data(k));
+          bad = true;
+          break;
+        }
+    }
     // somewhere in the game
     const int player = static_cast<int>(below(static_cast<unsigned>(players))), ball = static_cast<int>(below(setup.options.balls));
     put(0x64de, static_cast<u8>(player));

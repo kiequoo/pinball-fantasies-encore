@@ -276,6 +276,32 @@ void PdRules::setup(int table) {
   setPlayer(0);
 }
 
+void PdRules::setBestScores(int table, const std::array<std::array<u8, 3>, 4>& names, const std::array<std::array<u8, 12>, 4>& digits) {
+  for (std::size_t i = 0; i < 4; ++i) {
+    const u16 at = static_cast<u16>(0x86d5 + table * 0x24 + static_cast<int>(i) * 9);
+    for (u16 k = 0; k < 3; ++k) m.b(static_cast<u16>(at + k), names[i][k]);
+    for (u16 k = 0; k < 6; ++k) m.b(static_cast<u16>(at + 3 + k), static_cast<u8>(digits[i][k * 2] << 4 | digits[i][k * 2 + 1]));
+  }
+}
+
+void PdRules::bestScoresText() {
+  u16 from = static_cast<u16>(0x86d5 + m.b(at::tableNumber) * 0x24);
+  for (const u16 to : {u16{0x66ef}, u16{0x6704}, u16{0x6719}, u16{0x672e}}) {
+    u16 di = to;
+    for (int i = 0; i < 3; ++i) m.b(di++, m.b(from++));
+    di = static_cast<u16>(di + 2);
+    u8 seen = 0;
+    for (int i = 0; i < 6; ++i, ++from) {
+      const u8 al = m.b(from);
+      seen = static_cast<u8>(seen | (al >> 4));
+      m.b(di++, seen ? static_cast<u8>((al >> 4) + '0') : u8{' '});
+      seen = static_cast<u8>(seen | (al & 0xf));
+      m.b(di++, seen ? static_cast<u8>((al & 0xf) + '0') : u8{' '});
+    }
+    if ((m.b(static_cast<u16>(from - 1)) & 0xf) == 0) m.b(static_cast<u16>(di - 1), '0');
+  }
+}
+
 void PdRules::newGame() {
   // pd:1d22: the eight players' records past their score and bonus cleared (pd:2bf1), every object's
   // lit flag and players' bits (pd:1c48), the objects' own flags and their lists' counts (pd:1ccc),

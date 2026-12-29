@@ -110,6 +110,11 @@ class PdRules {
   /// player out, and one step of a count on the display (true at its end).
   void showTextAt(u16 text) { showText(text); }
   void showNumberAt(u16 bcd, unsigned column, unsigned bytes) { showNumber(bcd, column, bytes); }
+  /// The table's four best scores, as the program keeps them (pd:86d5 + 24h * table: a name of three letters
+  /// and six bytes of digits, the first the highest, four times), set from these.
+  void setBestScores(int table, const std::array<std::array<u8, 3>, 4>& names, const std::array<std::array<u8, 12>, 4>& digits);
+  /// The lines of the best scores' text (pd:0e45): each name, and the score right-aligned.
+  void bestScoresText();
   void addBcdTo(u16 to, u16 from) { addBcd(to, from); }
   /// The millions' adder (pd:42b6): the same sum, but it leaves the idle texts' wait as it was.
   void addBcdQuietly(u16 to, u16 from) {
