@@ -11,12 +11,12 @@ constexpr int kScores = 100, kOptions = 101, kCredits = 102, kQuit = 103, kHeade
 // The options, by id.
 enum Option : int {
   oBalls, oAngle, oScroll, oMusic, oScreen, oColour, oArtwork, oAudio, oDots, oPad, oButtons, oRumble,
-  oBumpers, oFlippers, oLaunch, oNudge, oAmiga, oAmigaVideo, oPortable, oImport, oBack, oCount
+  oBumpers, oFlippers, oLaunch, oNudge, oAmiga, oPortable, oImport, oBack, oCount
 };
 constexpr const char* kOptionLabel[oCount] = {
     "BALLS",   "ANGLE",   "SCROLLING", "MUSIC",   "SCREEN",        "COLOUR",       "ARTWORK",
     "AUDIO",   "DOTS",    "PAD",       "BUTTONS", "RUMBLE",        "BUMPERS",      "FLIPPERS",
-    "LAUNCH",  "NUDGE",   "AMIGA PHYSICS", "AMIGA VIDEO", "PORTABLE", "IMPORT GAME FILES", "BACK"};
+    "LAUNCH",  "NUDGE",   "PHYSICS", "PORTABLE", "IMPORT GAME FILES", "BACK"};
 
 const char* kCredit[] = {"ORIGINAL GAMES BY", "DIGITAL ILLUSIONS", "PUBLISHED BY",   "21ST CENTURY ENTERTAINMENT",
                          "",                  "THIS ANTHOLOGY IS A FAN", "PROJECT, NOT AFFILIATED", "WITH THEM"};
@@ -88,8 +88,7 @@ std::string Menu::valueOf(int o) const {
     case oFlippers: return on(v.rumbleFlippers);
     case oLaunch: return on(v.rumbleLaunch);
     case oNudge: return on(v.rumbleNudge);
-    case oAmiga: return on(v.amiga);
-    case oAmigaVideo: return v.ntsc ? "NTSC 60 HZ" : "PAL 50 HZ";
+    case oAmiga: return !v.amiga ? "PC" : v.ntsc ? "AMIGA NTSC" : "AMIGA PAL";
     case oPortable:
       if (portableError_) return "ERROR";
       return portableLock_ != PortableLock::None ? "LOCKED" : on(v.portable);
@@ -121,8 +120,11 @@ void Menu::change(int o, int dir) {
     case oFlippers: v.rumbleFlippers = !v.rumbleFlippers; break;
     case oLaunch: v.rumbleLaunch = !v.rumbleLaunch; break;
     case oNudge: v.rumbleNudge = !v.rumbleNudge; break;
-    case oAmiga: v.amiga = !v.amiga; break;
-    case oAmigaVideo: v.ntsc = !v.ntsc; break;
+    case oAmiga:  // PC, then the Amiga's at PAL's 50 Hz, then at NTSC's 60
+      if (!v.amiga) v.amiga = true, v.ntsc = false;
+      else if (!v.ntsc) v.ntsc = true;
+      else v.amiga = v.ntsc = false;
+      break;
     case oPortable:
       // (not while it cannot be changed, or its last change is being shown to have failed)
       if (portableLock_ == PortableLock::None && !portableError_) v.portable = !v.portable;

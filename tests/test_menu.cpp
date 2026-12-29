@@ -95,7 +95,7 @@ TEST(menu_import_is_asked_for_after_saving) {
   Menu m(libraryOf(false, false), config, -1);
   while (m.rows()[static_cast<std::size_t>(m.cursor())].id != 101) m.input(Menu::Input::Down);
   m.input(Menu::Input::Take);
-  for (int i = 0; i < 19; ++i) m.input(Menu::Input::Down);  // IMPORT GAME FILES
+  for (int i = 0; i < 18; ++i) m.input(Menu::Input::Down);  // IMPORT GAME FILES
   m.input(Menu::Input::Take);
   const auto a = m.frame();
   CHECK(a.kind == Menu::Action::Kind::SaveOptions && a.importFiles);
