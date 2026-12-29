@@ -761,6 +761,12 @@ int main(int argc, char** argv) {
         if (list != pda::hitRects && list != 0x8978) continue;
         for (u16 t = mine.w(mine.w(r + 8)); t != 0; t = mine.w(t + 4)) boxes.push_back({mine.w(t + 6), mine.w(t + 8), mine.w(t + 10), mine.w(t + 12)});
       }
+    if (std::getenv("ORACLE_EVT")) {
+      const u16 e = mine.w(0x899a);
+      std::printf("899a %04x: %04x %04x %04x %04x; PD [84c4]: ", e, mine.w(e), mine.w(e + 2), mine.w(e + 4), mine.w(e + 6));
+      const u16 q = static_cast<u16>(pd.data(0x899a) | pd.data(0x899b) << 8);
+      std::printf("PD 899a(translated) %04x: %04x %04x %04x\n", q, pd.data(q) | pd.data(q + 1) << 8, pd.data(q + 2) | pd.data(q + 3) << 8, pd.data(q + 4) | pd.data(q + 5) << 8);
+    }
     std::vector<u8> events;
     for (u16 i = 1; mine.w(mine.w(pda::holes) + i * 2) != 0xffff && i < 64; ++i)
       if (mine.w(mine.w(pda::holes) + i * 2) != 0) events.push_back(static_cast<u8>(i));

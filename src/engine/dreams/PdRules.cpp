@@ -1,3 +1,4 @@
+#include <array>
 #include "engine/dreams/PdRules.h"
 
 #include <algorithm>
@@ -1215,7 +1216,8 @@ void PdRules::countObject(u16& di) {
   };
   if (di == m.w(0x8998)) {
     const u16 hits = m.w(field(0x16));
-    if (hits >= 9) {
+    static constexpr std::array<u16, 4> kDeluxeHits = {9, 4, 1, 1};  // (Deluxe's pd:34d4 compares with a number its table set-up leaves: [844c]; 1993's is 9 on all)
+    if (hits >= (m.deluxe ? kDeluxeHits[m.b(at::tableNumber) & 3] : u16{9})) {
       di = pushEvent(m.w(0x899a));  // the program's own register is left there
       m.w(field(0x14), 0);
       m.w(field(0x16), 0);
