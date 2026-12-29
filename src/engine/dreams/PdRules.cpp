@@ -297,7 +297,7 @@ void PdRules::resetBall() {
   m.w(at::releaseVx, 0);
   m.w(at::releaseVy, 0);
   m.w(0x9c0f, 0);
-  m.w(0x9c11, static_cast<u16>(m.deluxe ? 9 + 2 * (m.ballSpeed - 1) : 9));  // (Deluxe's pd:1038)
+  m.w(0x9c11, static_cast<u16>(9 + 2 * (m.ballSpeed - 1)));  // (Deluxe's pd:1038; offered with either release's rules)
   for (u16 flag : {0x8f93, 0x8f95, 0x8f94, 0x9c36, 0x8e93, 0x9bfd}) m.b(flag, 0);
   m.b(at::mapEvent, 0xff);
   m.w(0x9bf0, 0);

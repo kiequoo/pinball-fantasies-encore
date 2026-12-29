@@ -235,6 +235,12 @@ with settings 2 and 3 (`ORACLE_SPEED`) as with 1; the range the front end allows
 labels are pictures), so the row offers 1 to 3, NORMAL, FAST and FASTER. It has no effect on 1993's
 files or on the Amiga's physics.
 
+Which rules a game plays by is the options' DREAMS RULES row (FROM FILES, 1993 or DELUXE; the fourth
+character of `amiga.txt`), and BALL SPEED works with either, so any release's files can be played by
+either set of rules, at either physics. The tables' pictures and maps are the same in both releases;
+the table words that differ are set by the rules, not read from the files. The referee checks each
+program with its own rules; a release's files with the other's rules are not checked against anything.
+
 Two more things are seen and not used. The numbers `17h` against `29h` (`pd:14aa`, 1993's `pd:1429`)
 are not a frame timer, as first thought: they are the limit of the table's scroll (`9bb0`), and Deluxe
 has a second, shorter one for the screen mode its front end passes in `9aa2` (2). And Deluxe's waits

@@ -11,12 +11,12 @@ constexpr int kScores = 100, kOptions = 101, kCredits = 102, kQuit = 103, kHeade
 // The options, by id.
 enum Option : int {
   oBalls, oAngle, oScroll, oMusic, oScreen, oColour, oArtwork, oAudio, oDots, oPad, oButtons, oRumble,
-  oBumpers, oFlippers, oLaunch, oNudge, oAmiga, oSpeed, oPortable, oImport, oBack, oCount
+  oBumpers, oFlippers, oLaunch, oNudge, oAmiga, oSpeed, oRules, oPortable, oImport, oBack, oCount
 };
 constexpr const char* kOptionLabel[oCount] = {
     "BALLS",   "ANGLE",   "SCROLLING", "MUSIC",   "SCREEN",        "COLOUR",       "ARTWORK",
     "AUDIO",   "DOTS",    "PAD",       "BUTTONS", "RUMBLE",        "BUMPERS",      "FLIPPERS",
-    "LAUNCH",  "NUDGE",   "PHYSICS", "BALL SPEED", "PORTABLE", "IMPORT GAME FILES", "BACK"};
+    "LAUNCH",  "NUDGE",   "PHYSICS", "BALL SPEED", "DREAMS RULES", "PORTABLE", "IMPORT GAME FILES", "BACK"};
 
 const char* kCredit[] = {"ORIGINAL GAMES BY", "DIGITAL ILLUSIONS", "PUBLISHED BY",   "21ST CENTURY ENTERTAINMENT",
                          "",                  "THIS ANTHOLOGY IS A FAN", "PROJECT, NOT AFFILIATED", "WITH THEM"};
@@ -90,6 +90,7 @@ std::string Menu::valueOf(int o) const {
     case oNudge: return on(v.rumbleNudge);
     case oAmiga: return !v.amiga ? "PC" : v.ntsc ? "AMIGA NTSC" : "AMIGA PAL";
     case oSpeed: return v.ballSpeed == 1 ? "NORMAL" : v.ballSpeed == 2 ? "FAST" : "FASTER";
+    case oRules: return v.dreamsRules == 1 ? "1993" : v.dreamsRules == 2 ? "DELUXE" : "FROM FILES";
     case oPortable:
       if (portableError_) return "ERROR";
       return portableLock_ != PortableLock::None ? "LOCKED" : on(v.portable);
@@ -127,6 +128,7 @@ void Menu::change(int o, int dir) {
       else v.amiga = v.ntsc = false;
       break;
     case oSpeed: v.ballSpeed = static_cast<u8>(1 + step(v.ballSpeed - 1, 3)); break;
+    case oRules: v.dreamsRules = static_cast<u8>(step(v.dreamsRules, 3)); break;
     case oPortable:
       // (not while it cannot be changed, or its last change is being shown to have failed)
       if (portableLock_ == PortableLock::None && !portableError_) v.portable = !v.portable;

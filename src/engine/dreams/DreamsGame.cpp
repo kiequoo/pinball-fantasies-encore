@@ -127,6 +127,7 @@ DreamsGame::~DreamsGame() { music_.conductor = nullptr; }
 
 void DreamsGame::newMachine() {
   memory_ = std::make_unique<dreams::PdMemory>(start_);
+  if (options_.dreamsRules != 0) memory_->deluxe = options_.dreamsRules == 2;  // (else the rules of the file's own release)
   memory_->ballSpeed = static_cast<u8>(std::clamp<int>(options_.ballSpeed, 1, 3));
   rules_ = std::make_unique<dreams::PdRules>(*memory_);
   rules_->setup(table_);

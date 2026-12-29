@@ -306,6 +306,7 @@ bool App::init() {
     config_.options.amiga = (*saved)[0] == '1';
     config_.options.ntsc = saved->size() > 1 && (*saved)[1] == '1';
     if (saved->size() > 2 && (*saved)[2] >= '1' && (*saved)[2] <= '3') config_.options.ballSpeed = static_cast<u8>((*saved)[2] - '0');
+    if (saved->size() > 3 && (*saved)[3] >= '0' && (*saved)[3] <= '2') config_.options.dreamsRules = static_cast<u8>((*saved)[3] - '0');
   }
   if (const auto saved = file::readAll(saveDir_ / "buttons.txt"); saved && !saved->empty())
     if ((*saved)[0] >= '0' && (*saved)[0] <= '3') config_.options.buttonNames = static_cast<u8>((*saved)[0] - '0');
@@ -1072,9 +1073,9 @@ void App::saveRumble() {
 
 /// Whether games are played on the Amiga's physics, remembered for next time.
 void App::saveAmiga() {
-  const u8 c[3] = {static_cast<u8>(config_.options.amiga ? '1' : '0'), static_cast<u8>(config_.options.ntsc ? '1' : '0'),
-                   static_cast<u8>('0' + config_.options.ballSpeed)};
-  file::writeAll(saveDir_ / "amiga.txt", ByteView(c, 3));
+  const u8 c[4] = {static_cast<u8>(config_.options.amiga ? '1' : '0'), static_cast<u8>(config_.options.ntsc ? '1' : '0'),
+                   static_cast<u8>('0' + config_.options.ballSpeed), static_cast<u8>('0' + config_.options.dreamsRules)};
+  file::writeAll(saveDir_ / "amiga.txt", ByteView(c, 4));
 }
 
 void App::saveButtonNames() {
