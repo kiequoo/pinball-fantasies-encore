@@ -42,7 +42,56 @@ flow (its scripts, the display, the players). That is what `DreamsGame` replaces
 So the referee can be pointed at the Deluxe program: its routines exist, at other addresses, and the
 data it works on is `PdDeluxe.inc`'s layout (`08bd` against 1993's `0a59`).
 
+## The state machine
+
+`PD.EXE` is a loop: `ds:8f5f` is the state (0 to 15), and the loop at `pd:0055` calls
+`[801b + 2 * (state & 15)]` over and over (1993's table: `45c7 01b8 01d1 0548 04fb 0682 1639 1926 12dd 126d
+1ac9 5330 1ac2 1ac2 1ac2 1ac2`). A handler does its work, sets the next state and returns, but inside a
+state it may run its own loops that wait for the picture (`pd:2a14`, with a count of frames in AX) and
+draw (`pd:4b3e`). Written natively, each of those loops is a small state of its own with a frame counter.
+
+Addresses are 1993's; the second column is the same place in Deluxe where `re/align.py` finds it (a blank
+is a routine the line-up did not match, found by hand).
+
+| state | 1993 | Deluxe | what it is |
+| --- | --- | --- | --- |
+| 0 | `45c7` | | the program's menu or exit: not read yet |
+| 1 | `01b8` | | tables' set-up once (`06c3` loads the table's maps and picture, `0731` the lists, `0e08`, `1dba` flipper shapes, `106e`), then state 2 |
+| 2 | `01d1` | `00eb` | **attract**: a demo ball plays (ball, picture and scores shown), keys 1 to 8 choose the players' number, Esc asks to quit (`039d`); once a game is chosen: the table's lamp tour, then the new game (`0d26`) and first ball (`0fe0`), state 3 |
+| 3 | `0548` | `04eb` | **serve**: the ball set at the plunger, the "player n" jingle and message (`05ed`) while waiting, then the ball is playable (state 5) |
+| 4 | `04fb` | `041f` | a ball put back at its start (a locked ball released): it settles, then as 3 |
+| 5 | `0682` | `0653` | **play**, a frame: a tick (`9bb8`), `13b2`, ball (`1115`), nudge (`11d3`), plunger (`131e`), rules (`1476`), the draw; the ball drained (`8f94`) to state 6; Esc to the pause (state 2 after `2b96`, `5e86`) |
+| 6 | `1639` | `15f4` | **ball lost**: the ball's last frames (16 of `1115` and the draw), the player's bonus counted (`17d5`: bonus x multiplier counted down on the display, one jingle step each), then the next ball (`185f`: `0fe0`) or the next player, or after the last of the last player state 7 |
+| 7 | `1926` | | **game over**: each player's score shown in turn (`1a64`, `1964`), best-score check and name entry (`0e45`, `1c48`), then state 2 (or 0 on Esc) |
+| 8 | `12dd` | `1338` | **pause**: waits until a key is pressed, then back to 5 (Esc asks to quit and goes to 0) |
+| 9 | `126d` | `12cd` | **tilt**: the ball runs on with the flippers dead until it drains (`8f94`), then state 6 |
+| 10 | `1ac9` | | leaves the program |
+| 11 | `5330` | | not read |
+
+The routines that draw or wait (`2b96`, `2a14`, `2c01`, `4b3e`, `2eb3` which prints the message `di` points at,
+`5e86`) are video and timing, which the native engine replaces; the oracle makes them return at once.
+
+## Variables the flow uses (1993's data segment `0a59`; guessed from use, to be checked)
+
+| address | meaning |
+| --- | --- |
+| `8f5f` | the state |
+| `8f94` | the ball has drained (set by the ball, read by state 5 and 9) |
+| `8e93` | tilted (the ball is dead) |
+| `8f62`, `8f6d`, `8f6e`, `8f6f` | a ball locked away / held in a hole / extra ball owed / the ball restored (state 6 puts it back at `189b`) |
+| `64de` | the player now playing (from 0) |
+| `64df` | the last player's number (from 0): `ff` means no game is on; keys 1 to 8 set it (`0313`) |
+| `64e0`, `64e3` | pointer to the current player's record and the table of those pointers; a record holds the score at +8 on, the bonus at +10h |
+| `9be1`, `64fd` | the ball number (from 0) and the balls in a game |
+| `9b91` | the keys, a byte each; bit tests such as `0x200`, `0x807`... say which (Esc, the digits 1 to 8) |
+| `9bb8` | the frame counter; `9bf0`, `9bb4/9bb6` scroll of the screen |
+| `8769`, `876a` | the effect and the jingle asked for (`ff` none), as `DreamsTable` already reads them |
+| `7c4a`, `9211`, `7c30` | draw flags: which of the picture's layers to repaint |
+
 ## To do
 
-The flow's state machine (attract, new game, serve, play, drain, bonus, next player, game over, name entry,
-tilt, pause, quit) is yet to be written down here with Deluxe's addresses, and then ported.
+- Read the states marked blank (0, 1, 7 in Deluxe, 11), the new game (`0d26`) and the new ball (`0fe0`, which
+  `PdRules::resetBall` already covers in part), the best-score name entry (`0e45`, `1c48`), `13b2` and the
+  bonus count's sounds (`42b6`).
+- Find the Deluxe addresses of the routines the line-up did not match.
+- Write each state's frame-by-frame behaviour as the table for the native `DreamsGame`.
