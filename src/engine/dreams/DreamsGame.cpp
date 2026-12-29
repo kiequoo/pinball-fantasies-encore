@@ -453,8 +453,11 @@ void DreamsGame::pdFrame() {
     return;
   }
   switch (phase_) {
-    case Phase::Intro:
-      rules_->lampsFrame();
+    case Phase::Intro:  // (pd:0561 waits without the lamps, then pd:0588 shows the message and the lamps for 70 frames)
+      if (introFrames_++ >= 220) {
+        rules_->lampsFrame();
+        serveMessage();
+      }
       return;
     case Phase::Lost:
       if (rolled_ < kRolls) {  // the ball runs on for a moment before it is counted lost (pd:1639)
@@ -568,13 +571,16 @@ void DreamsGame::beginBall() {
   lockFrames_ = 0;
   rolled_ = kRolls;
   phase_ = Phase::Intro;
+  introFrames_ = 0;
   song_ = data_.sounds().jingles[kPlungerJingle];
   after(45, [this] { memory_->b(kJingleRequest, kNewGameJingle); });
   after(130, [this] { memory_->b(kSoundRequest, kNewBallEffect); });
   after(45, [this] { memory_->b(kJingleRequest, kPlungerJingle); });
+  after(70, [] {});
   after(0, [this] {
     phase_ = Phase::Lane;
     memory_->b(0x91b4, 0);
+    rollBall();  // (pd:0594: one more step of the ball before the loop)
   });
 }
 

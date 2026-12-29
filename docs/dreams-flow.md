@@ -156,6 +156,12 @@ scores; it now asks for them first (`pd:1a64`), shows the best scores' text (`pd
 starts a new game while the scores are shown (`pd:0313`). The best scores a table keeps, which the attract
 mode never showed, are put into the program's table and texts; one with none kept has the program's own.
 
+The serve (state 3, `pd:0548`; `ORACLE_SERVE=1`) is started in the referee but does not agree yet. What it found
+and ours now does: the 45, 130 and 45 frames of waits have no lamps; the lamps and the message come in the 70
+frames after (`pd:0588`); the ball takes one more step before the loop (`pd:0594`). A plunger pulled and let go
+leaves ours one or two frames from PD.EXE's in half the rounds, and the data differs after that (the ball's
+path from the lane): not found yet.
+
 Not compared: the sprites and draw requests, the record pointer, the state, the scroll, the clock and the sound
 asked for (the next state's own, or the picture's). Not yet covered by the referee: the serve (state 3), the
 name entry for a best score, a locked ball's return, the pause and the tilt's own states, the attract mode.

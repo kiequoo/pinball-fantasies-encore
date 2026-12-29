@@ -121,6 +121,7 @@ class DreamsGame final : public PlayableTable {
   void until(std::function<bool()> run);
   void runScript();
   std::vector<int>* waitLog_ = nullptr;
+  int introFrames_ = 1000;  ///< frames of the serve's intro so far (the lamps move in its last 70)
   bool overPending_ = false;
   bool probing_ = false;  ///< the referee is running the flow: a frame ends where PD.EXE's state ends
   std::vector<Step>* nested_ = nullptr;  ///< what a step running adds goes in front of what is waiting
