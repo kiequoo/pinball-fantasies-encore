@@ -80,6 +80,7 @@ struct Original {
   Flat bus;
   oracle::Cpu cpu{bus};
   std::function<void(int)> onWait;  ///< told the frames waited so far, as they move (to press keys)
+  int leadLamps = -1;              ///< the lamps' calls before the first wait of the serve
   bool countBalls = true;          ///< count each ball frame (pd:1115) as a frame (the ball lost's, which wait on nothing else)
   bool countDraws = false;         ///< count each call of the picture's drawing (pd:4b3e), which is stubbed, as a frame
   bool countPicture = false;       ///< count the picture's own wait (pd:1570) too
@@ -183,7 +184,7 @@ struct Original {
         // (1993's pd:2a14 waits as many frames as AX says, pd:2a2c one; Deluxe's one routine, pd:4a55, one, and a count of them is its pd:4a47)
         if (!gDeluxe && cpu.ip == waitAt) waits += cpu.r[oracle::Cpu::AX], trace.push_back(cpu.r[oracle::Cpu::AX]), callers.push_back(retAddr());
         else if (!gDeluxe && cpu.ip == waitOne && (countPicture || retAddr() != 0x1570)) ++waits, trace.push_back(1), callers.push_back(retAddr());  // (1570: the picture's own, counted with the ball's frame)
-        else if (gDeluxe && cpu.ip == waitAt && (!countDraws || retAddr() == 0x4a4f)) ++waits;  // (in the serve, not the ball's own wait for the retrace)
+        else if (gDeluxe && cpu.ip == waitAt && (!countDraws || retAddr() == 0x4a4f)) { if (countDraws && leadLamps < 0) leadLamps = lampCalls; ++waits; if (countDraws) trace.push_back(1), callers.push_back(0x4a4f); }  // (in the serve, not the ball's own wait for the retrace)
         if (cpu.ip == lampsAt) ++lampCalls, lampFrom[retAddr()]++;
         if (countDraws && cpu.ip == lampsAt) ++waits, trace.push_back(1), callers.push_back(0x2c01);  // (the lamps move once a frame in the serve, pd:0588 and pd:05a4)
         if (!gDeluxe && countBalls && cpu.ip == ballAt) ++waits, trace.push_back(1), callers.push_back(0x1115);  // (a frame of the ball, which paces itself on the picture)
@@ -564,7 +565,7 @@ bool flowRun(const std::filesystem::path& dir, const Bytes& exe, int table, int 
       const int from = 300 + static_cast<int>(below(200)), hold = 40 + static_cast<int>(below(60));
       const auto down = [&](int frame) { return frame >= from && (frame - from) % 200 < hold; };  // (pulled and let go again and again, until the ball is out)
       const bool tr = std::getenv("ORACLE_TRACE") != nullptr;
-      pd.onWait = [&](int w) { if (tr && w >= 285 && w < 700) std::printf("PD %d: x %04x y %04x vy %04x key %d\n", w, pd.data(0x9211+4)|pd.data(0x9211+5)<<8, pd.data(0x9211+8)|pd.data(0x9211+9)<<8, pd.data(0x9c28)|pd.data(0x9c29)<<8, pd.data(0x9b9b)&1); pd.data(0x9b9b) = static_cast<u8>(down(w) ? pd.data(0x9b9b) | 1 : pd.data(0x9b9b) & ~1); };
+      pd.onWait = [&](int w) { if (tr && w >= 400 && w < 620) std::printf("PD %d: x %04x y %04x vy %04x key %d rng %04x\n", w, pd.data(0x9211+4)|pd.data(0x9211+5)<<8, pd.data(0x9211+8)|pd.data(0x9211+9)<<8, pd.data(0x9c28)|pd.data(0x9c29)<<8, pd.data(0x9b9b)&1, pd.data(0x76)|pd.data(0x77)<<8); pd.data(0x9b9b) = static_cast<u8>(down(w) ? pd.data(0x9b9b) | 1 : pd.data(0x9b9b) & ~1); };
       try {
         pd.call(0x0548);
       } catch (const std::exception& e) {
@@ -577,8 +578,10 @@ bool flowRun(const std::filesystem::path& dir, const Bytes& exe, int table, int 
       while (serve < 40000 && game.probe() != DreamsGame::Probe::Play && game.probe() != DreamsGame::Probe::Attract) {
         const bool want = down(serve);  // (PD.EXE reads the keys after its frame counter has moved)
         if (want != pressed) game.key(Key::ArrowDown, pressed = want);
+        const bool wasLane = game.probe() == DreamsGame::Probe::Lane;
         game.probeFrame();
-        if (tr && serve + 1 >= 285 && serve + 1 < 700) std::printf("ours %d: x %04x y %04x vy %04x key %d\n", serve + 1, mine.w(0x9211+4), mine.w(0x9211+8), mine.w(0x9c28), mine.b(0x9b9b)&1);
+        if (tr && !wasLane && game.probe() == DreamsGame::Probe::Lane) std::printf("ours: the lane begins in frame %d (PD.EXE's first lane lamp is after %d)\n", serve, 5);
+        if (tr && serve + 1 >= 400 && serve + 1 < 620) std::printf("ours %d: x %04x y %04x vy %04x key %d rng %04x\n", serve + 1, mine.w(0x9211+4), mine.w(0x9211+8), mine.w(0x9c28), mine.b(0x9b9b)&1, mine.w(0x76));
         ++serve;
       }
       int d3 = 0;
@@ -586,6 +589,7 @@ bool flowRun(const std::filesystem::path& dir, const Bytes& exe, int table, int 
         if (d3++ < 12) std::printf("flow seed %d round %d (serve, plunger %d for %d): %s: ours %d, PD.EXE %d\n", seed, round, from, hold, what, a, b);
       };
       if (std::getenv("ORACLE_WAITS")) {
+        std::printf("serve: lead lamps PD.EXE %d, ours %d\n", pd.leadLamps, game.rules().resetLamps);
         std::printf("serve: lamp frames ours %d, PD.EXE %d\n", game.rules().lampFrames - ourLamps, pd.lampCalls);
         std::printf("serve: PD.EXE waits:");
         int run = 0, last = -1, lastFrom = 0;

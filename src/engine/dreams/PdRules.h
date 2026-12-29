@@ -99,6 +99,7 @@ class PdRules {
   /// standing again, the objects and their timers as they were, a lamp picked at random, and
   /// the player's own lamps lit. A ball served while another is locked wants newBall alone.
   void resetBall();
+  int resetLamps = 0;  ///< the lamps' frames pd:0fe0 moves them (one for each standing target it puts up)
   /// A locked ball given back, in place of the one that has drained (pd:189b). It stays held
   /// until ballHeld and lockPending are cleared.
   void releaseLocked();

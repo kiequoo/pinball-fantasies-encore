@@ -373,6 +373,7 @@ void PdRules::setPlayer(int player) {
 }
 
 void PdRules::resetBall() {
+  resetLamps = 0;
   m.w(at::releaseVx, 0);
   m.w(at::releaseVy, 0);
   m.w(0x9c0f, 0);
@@ -411,6 +412,7 @@ void PdRules::standTargetsUp(u16 rects) {
       const u8 type = m.b(target) & 0x7f;
       if (type != 1 && type != 8) break;
       lamps();
+      ++resetLamps;
       if (m.w(static_cast<u16>(target + 4)) == 0) break;
       target = m.w(static_cast<u16>(target + 4));
     }

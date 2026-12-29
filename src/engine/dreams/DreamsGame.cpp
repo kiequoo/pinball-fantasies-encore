@@ -458,7 +458,7 @@ void DreamsGame::pdFrame() {
         for (u16 i = 0; i < 8; i += 2) memory_->w(static_cast<u16>(keptBonus_ + pd::bonus + i), 0);
         keptBonus_ = 0;
       }
-      if (introFrames_ < (memory_->deluxe ? 4 : 5) || (introFrames_ >= introEnd_ && introFrames_ < introEnd_ + 70)) {
+      if (introFrames_ < lead_ || (introFrames_ >= introEnd_ && introFrames_ < introEnd_ + 70)) {
         rules_->lampsFrame();
         if (introFrames_ >= introEnd_) serveMessage();  // (only the 70 frames' own)
       }
@@ -578,14 +578,16 @@ void DreamsGame::beginBall() {
   rolled_ = kRolls;
   phase_ = Phase::Intro;
   introFrames_ = 0;
-  after(5, [this, next] { memory_->w(pd::playerRecord, next); });
+  after(lead_, [this, next] { memory_->w(pd::playerRecord, next); });
   song_ = data_.sounds().jingles[kPlungerJingle];
-  introEnd_ = m.deluxe ? 335 : 225;  // (Deluxe's pd:04e6 waits 105, 180 and 45 frames, 1993's pd:0548 45, 130 and 45)
+  lead_ = rules_->resetLamps;
+  introEnd_ = lead_ + (m.deluxe ? 330 : 220);  // (Deluxe has one more frame, without lamps)  // (Deluxe's pd:04e6 waits 105, 180 and 45 frames, 1993's pd:0548 45, 130 and 45)
   after(m.deluxe ? 105 : 45, [this] { memory_->b(kJingleRequest, kNewGameJingle); });
   after(m.deluxe ? 180 : 130, [this] { memory_->b(kSoundRequest, kNewBallEffect); });
   after(45, [this] { memory_->b(kJingleRequest, kPlungerJingle); });
   after(70, [] {});
-  if (m.deluxe) after(15, [this] {  // (the ball and the layers are drawn once the wait is over, pd:053a)
+  if (m.deluxe) after(16, [this] {  // (15 frames, the last of them the lane's first)
+      // (the ball and the layers are drawn once the wait is over, pd:053a)
     memory_->w(0x9211, memory_->w(0x9211) | 1);
     memory_->b(0x7c4a, memory_->b(0x7c4a) | 3);
   });
@@ -593,6 +595,8 @@ void DreamsGame::beginBall() {
     phase_ = Phase::Lane;
     for (int i = 0; i < 3; ++i) ball_->step();
     rollBall();  // (pd:0594: one more frame of the ball before the loop)
+    if (memory_->deluxe)  // (Deluxe's lane begins in a frame of the wait before it, which has not stepped the ball)
+      for (int i = 0; i < 3; ++i) ball_->step();
   });
 }
 

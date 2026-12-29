@@ -156,16 +156,19 @@ scores; it now asks for them first (`pd:1a64`), shows the best scores' text (`pd
 starts a new game while the scores are shown (`pd:0313`). The best scores a table keeps, which the attract
 mode never showed, are put into the program's table and texts; one with none kept has the program's own.
 
-The serve (state 3, `pd:0548`; `ORACLE_SERVE=1`) agrees on frames in every round on Ignition (1993 files), and on its
-data apart from a few switch flags at the frame the ball leaves the lane (3 rounds in 24). What it found and ours
-now does: `pd:0fe0` has five frames of lamps and runs again at the serve's start, with the last player's record
-(a held bonus the first call kept goes now); no lamps in the 45, 130 and 45 frames of waits, the lamps and the
-message in the 70 after; one more frame of the ball before the loop (`pd:0594`); the flashing counter `91b4` is
-not reset. Deluxe's serve (`pd:04e6`) is ported too: waits of 105, 180 and 45, four frames of lamps, the 70 of lamps and
-message, a wait of 15 and then the ball and layers drawn; on Ignition it agrees on frames, and on data apart from the
-flash counter `91b4` (one off). Still differing: Water, Nightmare and Beat Box on the 1993 files (the ball's state at the exit, `9215`,
-`9228`), and the same three on Deluxe's files: there the frames differ by one or two after the plunger's pull, from the first
-frames of the lane, so the ball's rest or the random numbers it draws differ; not found yet.
+The serve (state 3, `pd:0548`, Deluxe's `pd:04e6`; `ORACLE_SERVE=1`): the plunger is pulled and let go on a schedule in
+both programs and the state is compared when the ball is out of the lane. On the 1993 files tables 3 and 4 agree
+completely (65 serves each), and Ignition and Water apart from a few switch flags at the frame the ball leaves the lane.
+On Deluxe's files Ignition and Water agree on all but about one round in four, in frames, and the rest on flags; Beat Box
+and Nightmare on about one in six.
+
+What it found: `pd:0fe0` takes one frame of lamps for each standing target it puts up (a number per table: 5, 8, 0, 0 on
+Ignition, Water, Beat Box, Nightmare), then the waits (45, 130, 45 frames; Deluxe 105, 180, 45), the lamps and the
+message for 70 frames, and in Deluxe a wait of 15 before the ball is drawn. It runs a second time at the serve's start
+(a held bonus its first run kept goes then); the ball takes one frame before the loop, and in Deluxe, whose lane begins
+in a frame of the wait, the loop's first frame too; the flashing counter `91b4` is not reset.
+
+Not understood: the rounds in which Deluxe's ball leaves the lane 2 to 5 frames sooner in ours.
 
 Not compared: the sprites and draw requests, the record pointer, the state, the scroll, the clock and the sound
 asked for (the next state's own, or the picture's). Not yet covered by the referee: the serve (state 3), the
