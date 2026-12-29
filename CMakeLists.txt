@@ -240,9 +240,6 @@ add_executable(encore-oracle-dreams tools/oracle/dreams.cpp tools/oracle/Cpu.cpp
 target_include_directories(encore-oracle-dreams PRIVATE tools/oracle)
 target_link_libraries(encore-oracle-dreams PRIVATE encore_engine)
 
-add_executable(encore-front tools/front.cpp)
-target_link_libraries(encore-front PRIVATE encore_engine)
-
 add_executable(encore-extract tools/engine/extract.cpp)
 target_link_libraries(encore-extract PRIVATE encore_engine)
 

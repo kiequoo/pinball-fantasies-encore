@@ -10,7 +10,6 @@
 #include "Test.h"
 #include "core/File.h"
 #include "data/GameVersion.h"
-#include "engine/game/Front.h"
 #include "engine/game/TableGame.h"
 
 using namespace encore;
@@ -305,39 +304,6 @@ TEST(flipper_pictures_turn_about_the_artwork_hinge) {
     const HdSprite& s = hd.sprites[static_cast<std::size_t>(e.flipper)];
     CHECK(std::abs(s.pivotSpriteX - e.x) < 0.02f);
     CHECK(std::abs(s.pivotSpriteY - e.y) < 0.02f);
-  }
-}
-
-TEST(the_menu_starts_a_table) {
-  if (!haveMenu()) return;
-  Front front(read("INTRO.PRG"), read("MOD2.MOD"), Config::defaults(), 0);
-  bool opened = false;
-  for (int f = 0; f < 1200 && !opened; ++f) {
-    if (f == 600) front.key(Key::F3, true);
-    const Front::Action a = front.frame();
-    front.noSound();
-    opened = a.kind == Front::Action::Kind::OpenTable && a.table == 2;
-  }
-  CHECK(opened);
-}
-
-// With the whole table on one screen chosen, the menu is as tall as that screen and has all
-// four tables' banners on its first page: there is a picture in each quarter of it.
-TEST(the_tall_menu_shows_four_tables) {
-  if (!haveMenu()) return;
-  Config config = Config::defaults();
-  config.options.resolution = Resolution::Full;
-  Front front(read("INTRO.PRG"), read("MOD2.MOD"), config, 0);
-  CHECK(front.height() == 960);
-  for (int f = 0; f < 250; ++f) front.frame(), front.noSound();
-  std::vector<u8> pixels(static_cast<std::size_t>(Front::kWidth) * 960);
-  std::vector<Rgb> colours(256);
-  front.draw(pixels.data(), colours.data());
-  for (int quarter = 0; quarter < 4; ++quarter) {
-    int banner = 0;
-    for (int y = quarter * 240 + 60; y < quarter * 240 + 200; ++y)
-      for (int x = 200; x < 560; ++x) banner += pixels[static_cast<std::size_t>(y) * Front::kWidth + static_cast<std::size_t>(x)] >= 0x40 + quarter * 16;
-    CHECK(banner > 20000);
   }
 }
 

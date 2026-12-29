@@ -9,7 +9,6 @@
 #include "core/Types.h"
 #include "engine/dreams/PdPhysics.h"
 #include "engine/dreams/PdRules.h"
-#include "engine/game/Front.h"
 #include "engine/view/TableScreen.h"
 
 namespace encore {
@@ -34,8 +33,6 @@ class DreamsData {
   const Sounds& sounds() const { return sounds_; }
   const Bytes& music() const { return music_; }
 
-  /// Ignition's banner for the menu: Pinball Dreams' own, from the screen its tables are chosen on.
-  MenuBanner banner() const;
   /// The table's lamps, for its redrawn pictures (TableScreen::DreamsLamps).
   const TableScreen::DreamsLamps& lamps() const { return lamps_; }
   /// The picture in Party Land's size, 320 by 576.

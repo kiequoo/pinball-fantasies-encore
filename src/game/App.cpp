@@ -325,8 +325,8 @@ bool App::init() {
   sound_ = audio_.open(48000);
 
   loadDreams();
-  if (options_.dreams && !dreams_.empty()) {
-    openTable(encore::Front::kIgnition + std::clamp(options_.dreamsTable, 0, 3));
+  if (options_.dreamsTable >= 0 && !dreams_.empty()) {
+    openTable(kDreamsFirst + std::min(options_.dreamsTable, 3));
   } else if (!options_.replays.empty() && openReplay(options_.replays[0])) {
     nextReplay_ = 1;
   } else if (options_.table >= 1 && options_.table <= 4 && library_.fantasies) {
@@ -501,11 +501,6 @@ void App::showLooks() {
   config_.options.originalPictures = !renderer_.hdEnabled();
   config_.options.dotMatrix = dotMatrix_;
   config_.options.portable = portable_;
-  if (intro_) {
-    intro_->setLooks(config_.options.originalSound, config_.options.originalPictures, dotMatrix_, portable_, portableLock_,
-                     portableError_);
-    intro_->music().setBalanced(balancedSound_);
-  }
   if (menu_) {
     menu_->setLooks(config_.options.originalSound, config_.options.originalPictures, dotMatrix_, portable_, portableLock_,
                     portableError_);
@@ -548,7 +543,6 @@ void App::openMenu(int returningFrom) {
   closePauseMenu();
   leavePending_ = false;
   table_.reset();
-  intro_.reset();
   replaying_ = fromReplay_ = false;
   showLooks();  // (into the options the menu is made with)
   portableLock_ = portableLock(!portable_, dataSize(saveDir_));
@@ -566,37 +560,7 @@ void App::openMenu(int returningFrom) {
   audio_.setSource([m = menuMusic_.get()](float* out, int frames) { m->render(out, frames); });
 }
 
-void App::openIntro(int returningFrom) {
-  // (the slideshow and its menu are Pinball Fantasies' own: without that game there is only the anthology's)
-  if (options_.newMenu || !library_.fantasies) {
-    openMenu(returningFrom);
-    return;
-  }
-  menu_.reset();
-  menuMusic_.reset();
-  audio_.setSource({});
-  closePauseMenu();
-  leavePending_ = false;
-  table_.reset();
-  replaying_ = fromReplay_ = false;
-  // The slideshow plays to INTRO.MOD; coming back from a table the menu plays MOD2.MOD.
-  const auto prg = file::readAll(files_.intro);
-  const auto mod = file::readAll(returningFrom < 0 ? files_.introMusic : files_.menuMusic);
-  if (!prg || !mod) throw DataError("cannot read INTRO.PRG or its music");
-  showLooks();  // (into the options the menu is made with)
-  // (whether PORTABLE can be changed is looked into now, for the options page the menu has)
-  portableLock_ = portableLock(!portable_, dataSize(saveDir_));
-  std::vector<encore::MenuBanner> banners;
-  for (const encore::DreamsData& table : dreams_) banners.push_back(table.banner());
-  intro_ = std::make_unique<encore::Front>(*prg, *mod, config_, returningFrom, portableLock_, portableError_, std::move(banners));
-  holdHd(false);
-  showLooks();
-  intro_->setPanelStrip(panelStrip_[0], panelStrip_[1]);
-  intro_->showCursor(padCursor_);
-  if (returningFrom >= 0) intro_->setCursor(returningFrom);
-  resizeFrame(encore::Front::kWidth, intro_->height(), 1.0);
-  audio_.setSource([f = intro_.get()](float* out, int frames) { f->sound(out, frames); });
-}
+void App::openIntro(int returningFrom) { openMenu(returningFrom); }
 
 void App::holdHd(bool ignition) {
   if (ignition && !hdBeforeIgnition_) {
@@ -612,14 +576,13 @@ void App::holdHd(bool ignition) {
 /// plays it back.
 void App::openTable(int index, const encore::Recording* recording) {
   audio_.setSource({});
-  intro_.reset();
   menu_.reset();
   menuMusic_.reset();
   closePauseMenu();
   leavePending_ = false;
   table_.reset();
   // A Dreams table is played on its own (engine/dreams/DreamsGame); the others, on their own programs.
-  const bool theirs = index >= encore::Front::kIgnition;
+  const bool theirs = index >= kDreamsFirst;
   const int program = theirs ? 0 : index;
   tableIndex_ = index;
   if (theirs) {
@@ -627,8 +590,8 @@ void App::openTable(int index, const encore::Recording* recording) {
     setup.options = config_.options;
     setup.highScores = config_.highScores[static_cast<std::size_t>(index)];
     // (Pinball Dreams' table has the redrawn pictures only when it has a picture of its own)
-    holdHd(!renderer_.hasHdPicture(static_cast<HdPicture>(static_cast<int>(HdPicture::DreamPlayfield1Off) + index - encore::Front::kIgnition)));
-    table_ = std::make_unique<encore::DreamsGame>(dreams_.at(static_cast<std::size_t>(index - encore::Front::kIgnition)), setup);
+    holdHd(!renderer_.hasHdPicture(static_cast<HdPicture>(static_cast<int>(HdPicture::DreamPlayfield1Off) + index - kDreamsFirst)));
+    table_ = std::make_unique<encore::DreamsGame>(dreams_.at(static_cast<std::size_t>(index - kDreamsFirst)), setup);
   } else {
     const auto prg = file::readAll(files_.tables[static_cast<std::size_t>(program)]);
     const auto mod = file::readAll(files_.tableMusic[static_cast<std::size_t>(program)]);
@@ -660,7 +623,7 @@ void App::openTable(int index, const encore::Recording* recording) {
   replayFrame_ = 0;
   resizeTableFrame();
   audio_.setSource([t = table_.get()](float* out, int frames) { t->sound(out, frames); });
-  loadFlipperPictures(program, theirs ? index - encore::Front::kIgnition : -1);
+  loadFlipperPictures(program, theirs ? index - kDreamsFirst : -1);
   log::info(theirs ? std::string("opened a Pinball Dreams table") : "opened table " + std::to_string(index + 1));
 }
 
@@ -676,9 +639,9 @@ void App::importDropped(const std::filesystem::path& path) {
     return;
   }
   const ImportResult result = importGame(path, preferencesDir());
-  if (!result.changed && !(result.imported && (intro_ || menu_))) {
+  if (!result.changed && !(result.imported && menu_)) {
     reportNotice(result.message);
-  } else if (intro_ || menu_) {
+  } else if (menu_) {
     // From the menu, what was taken in is there at once (Pinball Dreams' page, say).
     loadDreams();
     openIntro(0);
@@ -908,7 +871,6 @@ void App::handleKey(const SDL_Event& e) {
   if (k == Key::None) return;
   const bool down = e.type == SDL_EVENT_KEY_DOWN;
   // the keyboard has the menu as it always was
-  if (down && intro_) intro_->showCursor(padCursor_ = false);
   if (down) padText_ = false;
   applyKey(k, down);
 }
@@ -929,20 +891,10 @@ void App::applyKey(Key k, bool down) {
   if (table_ && down && table_->startsGame(k)) newGame();
   if (table_) table_->key(k, down);
   else if (menu_) menu_->key(k, down);
-  else if (intro_) intro_->key(k, down);
 }
 
 PadContext App::padContext() const {
   if (menu_) return PadContext::Options;  // (up and down, A to take, B to go back)
-  if (intro_) {
-    switch (intro_->view()) {
-      case encore::Front::View::Banners:
-      case encore::Front::View::Dreams: return PadContext::Menu;  // (a banner to pick, and to play)
-      case encore::Front::View::Options: return PadContext::Options;
-      case encore::Front::View::Page: break;
-    }
-    return PadContext::MenuPage;
-  }
   if (!table_ || replaying_) return PadContext::Table;
   if (table_->askingQuit()) return PadContext::Question;
   if (table_->askingName()) return PadContext::Name;
@@ -980,23 +932,7 @@ void App::applyPad(const PadMap::Outputs& outputs) {
         break;
       case PadCommand::CursorPrevious:
       case PadCommand::CursorNext:
-      case PadCommand::Launch:
-        if (!intro_) break;
-        // (the first press only shows where the cursor is)
-        if (intro_->view() == encore::Front::View::Dreams) {
-          if (o.command == PadCommand::Launch) {
-            intro_->key(Key::Enter, true);  // (the one the cursor is on)
-          } else {
-            intro_->showCursor(padCursor_ = true);
-            intro_->moveCursor(o.command == PadCommand::CursorNext ? 1 : -1);
-          }
-          break;
-        }
-        if (!intro_->cursorShown()) intro_->showCursor(padCursor_ = true);
-        else if (o.command == PadCommand::Launch)
-          intro_->key(static_cast<Key>(static_cast<int>(Key::F1) + intro_->cursorTable()), true);
-        else intro_->moveCursor(o.command == PadCommand::CursorNext ? 1 : -1);
-        break;
+      case PadCommand::Launch: break;
       case PadCommand::QuitHeld: quitHeld_ = std::chrono::steady_clock::now(); break;
       case PadCommand::QuitReleased: quitHeld_.reset(); break;
       case PadCommand::Letter: break;  // (drawn from padMap_.letter())
@@ -1013,7 +949,7 @@ void App::applyPad(const PadMap::Outputs& outputs) {
 bool App::hdForTable() const {
   if (!renderer_.hasHdPictures()) return false;
   if (!onDreams()) return true;
-  return renderer_.hasHdPicture(static_cast<HdPicture>(static_cast<int>(HdPicture::DreamPlayfield1Off) + tableIndex_ - encore::Front::kIgnition));
+  return renderer_.hasHdPicture(static_cast<HdPicture>(static_cast<int>(HdPicture::DreamPlayfield1Off) + tableIndex_ - kDreamsFirst));
 }
 
 void App::openPauseMenu() {
@@ -1206,37 +1142,6 @@ void App::update(double dt) {
           return;
         }
         loadDreams();
-        clock_ = 0;
-        openIntro(0);
-        return;
-      }
-    } else if (intro_) {
-      using Kind = encore::Front::Action::Kind;
-      intro_->setPadText(padText_ ? pads_.style() : PadStyle::Keys);
-      const encore::Front::Action a = intro_->frame();
-      // (without a sound card nothing else moves the music on, and the pictures wait for it)
-      if (!sound_) intro_->noSound();
-      if (portableError_ && intro_->portableErrorShown()) portableError_ = false;
-      switch (a.kind) {
-        case Kind::OpenTable:
-          config_.options = intro_->options();
-          openTable(a.table);
-          break;
-        case Kind::SaveOptions: config_.options = intro_->options(); saveMenuOptions(); break;
-        case Kind::Quit: running_ = false; return;
-        case Kind::None: break;
-      }
-      if (a.importFiles) {
-        // IMPORT GAME FILES, chosen on the options page: its own screen, then the menu again with
-        // whatever was taken in (Pinball Dreams, say).
-        audio_.setSource({});
-        intro_.reset();
-        bool changed = false;
-        if (!importScreen(false, changed)) {
-          running_ = false;
-          return;
-        }
-        loadDreams();  // (also when nothing new was written: it may have been there, unread)
         clock_ = 0;
         openIntro(0);
         return;
@@ -1816,8 +1721,6 @@ void App::render() {
     resizeTableFrame();
   else if (menu_)
     resizeFrame(Menu::kWidth, Menu::kHeight, 1.0);
-  else if (intro_)
-    resizeFrame(encore::Front::kWidth, intro_->height(), 1.0);
   if (table_) {
     table_->ballTrail = ballTrail_;
     const bool blink = (SDL_GetTicks() / 300) % 2 == 0;
@@ -1832,8 +1735,7 @@ void App::render() {
     menu_->draw(frame_, askFont_);
     hd_.reset(Menu::kWidth, Menu::kHeight);  // (no redrawn pictures yet: nothing of the frame is replaced)
     for (std::size_t i = 0; i < colors.size(); ++i) colors[i] = palette_[i];
-  } else if (intro_)
-    intro_->draw(frame_.data(), colors.data(), hd);
+  }
   palette_.set(0, std::vector<Rgb>(colors.begin(), colors.end()));
   int w = 0, h = 0;
   window_.drawableSize(w, h);
@@ -1883,11 +1785,9 @@ int App::run() {
         if (e.type == SDL_EVENT_GAMEPAD_REMOVED && pads_.none()) padText_ = false;
       }
       applyPad(padMap_.setContext(padContext()));
-      if (quitHeld_ && intro_ && std::chrono::steady_clock::now() - *quitHeld_ >= std::chrono::seconds(1)) {
+      if (quitHeld_ && menu_ && std::chrono::steady_clock::now() - *quitHeld_ >= std::chrono::seconds(1)) {
         quitHeld_.reset();
-        // (escape leaves from the banners; on a slide or a page it only turns back to them)
-        if (intro_->view() == encore::Front::View::Banners) intro_->key(Key::Escape, true);
-        else running_ = false;
+        running_ = false;
       }
       const auto nowT = clock::now();
       // Filming, every drawn frame is one of the game's, however long it takes; and what comes

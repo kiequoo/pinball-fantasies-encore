@@ -25,7 +25,6 @@
 #include "engine/audio/MusicDriver.h"
 #include "gfx/Palette.h"
 #include "gfx/Renderer.h"
-#include "engine/game/Front.h"
 #include "platform/AudioDevice.h"
 #include "data/Library.h"
 #include "platform/Window.h"
@@ -46,11 +45,10 @@ struct AppOptions {
   /// folder rather than one beside the game's own, and opened at once (engine/dreams).
   std::optional<std::filesystem::path> dreams;
   /// Which Dreams table --dreams goes straight to: 0 Ignition, 1 Steel Wheel, 2 Beat Box.
-  int dreamsTable = 0;
+  int dreamsTable = -1;  ///< --dreams-table: a Pinball Dreams table to open at once, 0 to 3
   int table = 0;           ///< open a table directly (1..4), or 0 to start with the intro
   bool fullscreen = false;
   bool skipIntro = false;
-  bool newMenu = false;  ///< the anthology menu (game/Menu.h) in place of Pinball Fantasies' own
   bool squarePixels = false;  ///< show the picture unstretched instead of the original 4:3
   bool smoothEdges = false;   ///< soften the one pixel that straddles two source pixels
   std::optional<Resolution> resolution;  ///< overrides the saved screen mode
@@ -95,9 +93,9 @@ class App {
   bool offerArt();
   bool offerRelease();
   void openIntro(int returningFrom);
-  /// The anthology menu (game/Menu.h), where --new-menu asks for it.
+  /// The anthology menu (game/Menu.h).
   void openMenu(int returningFrom);
-  /// What the options page left, saved and carried out (both menus).
+  /// What the options page left, saved and carried out .
   void saveMenuOptions();
   void openTable(int index, const encore::Recording* recording = nullptr);
   bool openReplay(const std::filesystem::path& path);
@@ -186,7 +184,6 @@ class App {
   bool portable_ = false;      ///< the game's things are in the program's folder (Options::portable)
   PortableLock portableLock_ = PortableLock::None;  ///< why PORTABLE cannot be changed now, if it cannot
   bool portableError_ = false; ///< the last change of it failed, which the options are yet to show
-  std::unique_ptr<encore::Front> intro_;
   std::unique_ptr<Menu> menu_;                 ///< the anthology menu, when it is the one shown
   std::unique_ptr<MusicDriver> menuMusic_;     ///< and its tune
   std::unique_ptr<encore::PlayableTable> table_;
@@ -196,11 +193,11 @@ class App {
   bool leavePending_ = false; ///< LEAVE TABLE chosen, and not yet done
   int leaveWait_ = 0, leaveFrames_ = 0;
   std::vector<encore::DreamsData> dreams_;  ///< Pinball Dreams' tables, where its files are
-  int tableIndex_ = 0;  ///< which table is open: 0 to 3, or encore::Front::kIgnition or the next
+  int tableIndex_ = 0;  ///< which table is open: 0 to 3, or kDreamsFirst or the next
   std::optional<bool> hdBeforeIgnition_;  ///< the HD pictures' setting, held while Ignition is open
   /// The redrawn pictures are the four tables' own: off for Ignition, and back after it.
   void holdHd(bool ignition);
-  bool onDreams() const { return tableIndex_ >= encore::Front::kIgnition; }
+  bool onDreams() const { return tableIndex_ >= kDreamsFirst; }
   struct Stats {
     double update = 0, draw = 0, wait = 0, worst = 0, seconds = 0;
     int frames = 0;
