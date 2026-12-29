@@ -442,6 +442,7 @@ void DreamsGame::pdFrame() {
   const Phase phaseBefore = phase_;
   runScript();
   // (a state of PD.EXE's ends where the next begins: the serve's frames, or the game over's, are the next state's)
+  if (phaseBefore == Phase::Lost && phase_ == Phase::Play) return;  // (a locked ball is back: pd:1925 returns, and the next state's frames are the next ones)
   if (probing_ && ((modeBefore == Mode::Game && mode_ != modeBefore) || (mode_ == Mode::Game && phase_ == Phase::Intro && phaseBefore != Phase::Intro))) return;
   if (mode_ == Mode::Attract) {
     rules_->lampsFrame();

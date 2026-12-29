@@ -448,6 +448,14 @@ bool flowRun(const std::filesystem::path& dir, const Bytes& exe, int table, int 
     const bool tilted = below(6) == 0;
     put(0x8e93, tilted ? 0xff : 0);
     put(0x8f94, 0xff);                           // drained
+    if (!tilted && below(3) == 0) {  // a ball locked: it comes back in place of the one lost
+      std::vector<u16> locks;
+      for (u16 lock = mine.w(0x8990); !(mine.w(lock) & 0x8000); lock = static_cast<u16>(lock + 6)) locks.push_back(lock);
+      if (!locks.empty()) {
+        put(0x8f62, 0xff);
+        putWord(static_cast<u16>(locks[below(static_cast<unsigned>(locks.size()))] + 4), 0xffff);
+      }
+    }
     if (std::getenv("ORACLE_WAITS")) {
       std::printf("bonus:");
       for (u16 i = 0; i < 8; ++i) std::printf(" %02x", mine.b(static_cast<u16>(record + 8 + i)));
@@ -517,9 +525,12 @@ bool flowRun(const std::filesystem::path& dir, const Bytes& exe, int table, int 
     std::vector<std::pair<int, std::string>> ourChanges;
     if (std::getenv("ORACLE_WAITS")) game.probeLog(&ourWaits);
     int frames = 0;
-    while (frames < 20000 && game.probe() != DreamsGame::Probe::Intro && game.probe() != DreamsGame::Probe::Over) {
+    while (frames < 20000 && game.probe() != DreamsGame::Probe::Intro && game.probe() != DreamsGame::Probe::Over && game.probe() != DreamsGame::Probe::Play) {  // (Play: a locked ball is back)
+      static const char* ow = std::getenv("ORACLE_OURWATCH");
+      const u8 before = ow ? mine.b(static_cast<u16>(std::strtol(ow, nullptr, 16))) : 0;
       game.probeFrame();
       ++frames;
+      if (ow && mine.b(static_cast<u16>(std::strtol(ow, nullptr, 16))) != before) std::printf("ours: [%s] %02x -> %02x in frame %d\n", ow, before, mine.b(static_cast<u16>(std::strtol(ow, nullptr, 16))), frames);
       if (std::getenv("ORACLE_WAITS")) {
         const std::string now = game.display();
         if (ourChanges.empty() || ourChanges.back().second != now) ourChanges.emplace_back(frames, now);
@@ -537,6 +548,14 @@ bool flowRun(const std::filesystem::path& dir, const Bytes& exe, int table, int 
     }
     const u16 stateAt = 0x8f5f;
     const int theirs = pd.data(stateAt) | pd.data(static_cast<u16>(stateAt + 1)) << 8;
+    if (std::getenv("ORACLE_AFTER") && theirs == 5) {  // what the play state does on its first frames after a locked ball came back
+      for (int k = 0; k < 3; ++k) {
+        pd.countBalls = false;
+        try { pd.call(0x0682); } catch (const std::exception& e) { std::printf("after: %s\n", e.what()); break; }
+        std::printf("after the locked ball: frame %d state %d, drained %02x\n", k, pd.data(0x8f5f), pd.data(0x8f94));
+        if (pd.data(0x8f5f) != 5) break;
+      }
+    }
     const bool ended = game.probe() == DreamsGame::Probe::Over;
     int differences = 0;
     const auto say = [&](const char* what, int a, int b) {
@@ -547,7 +566,9 @@ bool flowRun(const std::filesystem::path& dir, const Bytes& exe, int table, int 
     if (frames != pd.waits) say("frames", frames, pd.waits);
     for (std::size_t i = 0; i < kCompared; ++i)
       // (not compared: the next state's own, or the picture's - the record pointer, the sprites and draw requests, the state, the scroll and the clock - and the sound asked for, which ours has taken)
-      if (!(i == 0x64e0 || i == 0x64e1 || (i >= 0x7c30 && i < 0x7d00) || i == 0x8769 || i == 0x876a || i == 0x8f5f || i == 0x9baa || i == 0x9bab || i == 0x9bb8 || i == 0x9bb9) && pd.differs(mine, i) && differences++ < 12)
+      // (1993's pd:189b leaves the ball drained when a locked ball comes back, so that its next frame loses it again: ours,
+      // as Deluxe does, gives it out as a ball in play; the drained flag is not compared then)
+      if (!(i == 0x64e0 || i == 0x64e1 || (i >= 0x7c30 && i < 0x7d00) || i == 0x8769 || i == 0x876a || i == 0x8f5f || i == 0x9baa || i == 0x9bab || i == 0x9bb8 || i == 0x9bb9 || (i == 0x8f94 && theirs == 5 && !gDeluxe)) && pd.differs(mine, i) && differences++ < 12)
         std::printf("flow seed %d round %d (player %d of %d, ball %d of %d): [%04zx] ours %02x, PD.EXE %02x\n", seed, round, player + 1, players, ball + 1, setup.options.balls, i, mine.data[i], pd.data(static_cast<u16>(i)));
     if (std::getenv("ORACLE_WAITS")) for (const auto& [from, n] : pd.lampFrom) std::printf("  pd:2c01 from %04x: %d\n", from, n);
     if (std::getenv("ORACLE_WAITS")) std::printf("lamp frames: ours %d, PD.EXE %d\n", game.rules().lampFrames, pd.lampCalls);

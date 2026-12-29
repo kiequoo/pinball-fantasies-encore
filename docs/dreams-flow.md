@@ -170,8 +170,13 @@ in a frame of the wait, the loop's first frame too; the flashing counter `91b4` 
 The pre-loop frame has no plunger (`pd:131e` is the loop's own). Not understood: the switch flags at the exit on
 Ignition and Water.
 
+A locked ball's return (`pd:189b`, with a ball locked in a random lock of the turn) agrees on all four tables with both
+programs. It ends the stage in the play state, with the rest of the frame left to the next one. The 1993 program
+leaves the ball drained there (`8f94`), so that its next frame loses the ball again; Deluxe clears it, and ours does
+as Deluxe, so that the flag is not compared on 1993's files.
+
 Not compared: the sprites and draw requests, the record pointer, the state, the scroll, the clock and the sound
 asked for (the next state's own, or the picture's). Not yet covered by the referee: the serve (state 3), the
-name entry for a best score, a locked ball's return, the pause, the attract mode. The tilt's state (`pd:126d`) is ported from
+name entry for a best score, the pause, the attract mode. The tilt's state (`pd:126d`) is ported from
 the listing, not yet checked: on a tilt the objects' flags and the bonus's upper part are cleared (`pd:1c48`), and the
 loop that runs until the ball drains does not run the rules, only the lanes' look-ups, the lamps and the objects' timers.
