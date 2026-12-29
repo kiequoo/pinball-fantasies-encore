@@ -1,9 +1,10 @@
 # Pinball Dreams' game flow, from the GOG release (notes for the native engine)
 
-The Dreams tables run today on Party Land's engine (`DreamsTable : PartyLand`), so they cannot start
-without Pinball Fantasies' files. The plan is a game flow of their own (`DreamsGame`), written from
-the GOG release's `PD.EXE` (Pinball Dreams Deluxe, `DREAMS1/`), with 1993's translated into its layout.
-This page keeps what was found on the way.
+
+The Dreams tables used to run on Party Land's engine, so they could not start without Pinball
+Fantasies' files. They now run on a game flow of their own (`DreamsGame`, `DreamsScreen`), written
+from the GOG release's `PD.EXE` (Pinball Dreams Deluxe, `DREAMS1/`) and the 1993 listing; the engine's data is still at
+1993's addresses, with Deluxe's translated into them. This page keeps what was found on the way.
 
 ## Why not a stand-in for TABLE1.PRG
 

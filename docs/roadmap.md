@@ -24,7 +24,7 @@ the larger features, then the build and release work.
     keyboard, and only a pad, without killing it.
 
 - [ ] **Show the high score table**
-  - *Why:* the menu has pages of best scores (`Front`'s `Showing::Scores`), but they are only
+  - *Why:* the menu has pages of best scores (`Menu`'s `View::Scores`), but they are only
     reached from the banners with the arrow keys, and it is not clear Pinball Dreams' tables show
     theirs the same way (check). They are easy to miss.
   - *Plan:* give the scores a visible place: an entry in the menu and in the pause menu, reachable
@@ -159,11 +159,10 @@ the larger features, then the build and release work.
     | Archives: zip | [x] |
 | Archives: 7z | [ ] |
 
-- [ ] **Play with only some of the games: only Dreams, only Fantasies, only Amiga**
-  - *Why:* the game must work with whatever the player owns. Today Fantasies' DOS files are
-    required and the game stops without them (`reportMissingGameData` in `DataLocator.cpp`),
-    while Dreams is optional and only looked for in a `DREAMS` folder beside `FANTASY`
-    (`App.cpp`). Someone with only Pinball Dreams, or only the Amiga disks, can't start it.
+- [ ] **Play with only some of the games: only Dreams, only Fantasies, only Amiga** (DOS: done; Amiga: open)
+  - *Why:* the game must work with whatever the player owns. **Done for DOS:** the game boots with
+    Fantasies only, Dreams only, or both (`Library`, `Menu`; Pinball Dreams' tables run on
+    `DreamsGame` and read nothing of Fantasies'). What is left is the Amiga data, and Illusions.
   - *Plan:*
     1. **A library of what is installed, not a fixed pair of folders.** On start, list each game
        and platform found (Fantasies, Dreams, later Illusions; DOS or Amiga), each with its
