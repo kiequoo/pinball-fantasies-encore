@@ -33,6 +33,15 @@ class DreamsData {
   const Sounds& sounds() const { return sounds_; }
   const Bytes& music() const { return music_; }
 
+  /// PD.EXE's display is sixteen segments to a letter (pd:2a9e), each a few dots of a cell 16 across
+  /// and 22 down, and each letter says for every segment whether it is lit (0ffh) or not (0feh).
+  /// A letter is indexed by its character less 2fh, a space being the first.
+  struct Segments {
+    struct Dot { u8 x, y; };
+    std::array<std::vector<Dot>, 16> dots;
+    std::vector<std::array<u8, 16>> letters;
+  };
+  const Segments& segments() const { return segments_; }
   /// The table's lamps, for its redrawn pictures (TableScreen::DreamsLamps).
   const TableScreen::DreamsLamps& lamps() const { return lamps_; }
   /// The picture in Party Land's size, 320 by 576.
@@ -71,6 +80,7 @@ class DreamsData {
   Bytes cover_;  ///< what of the picture hides a ball under it, empty without ramps
   std::vector<std::vector<TableScreen::Bat>> bats_;
   std::array<std::array<int, 2>, 2> axes_{};
+  Segments segments_;
 };
 
 }  // namespace encore

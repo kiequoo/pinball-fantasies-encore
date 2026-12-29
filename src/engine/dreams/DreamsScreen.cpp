@@ -169,6 +169,23 @@ void DreamsScreen::draw(const Scene& scene, u8* frame, const View& v) const {
         put(px, py, ball_.at(x, y));
       }
   }
+  if (v.segments) {
+    // the display as PD.EXE draws it: sixteen segments to a letter, in a cell 16 dots across
+    const DreamsData::Segments& seg = data_.segments();
+    for (int i = 0; i < kLetters; ++i) {
+      char c = scene.line[static_cast<std::size_t>(i)];
+      c = c == '\\' ? '<' : c == ']' ? '>' : c;  // (the engine's brackets, which PD.EXE has as it has its own)
+      const int index = c == ' ' ? 0 : c - 0x2f;
+      if (index < 0 || static_cast<std::size_t>(index) >= seg.letters.size()) continue;
+      for (std::size_t s = 0; s < 16; ++s) {
+        const u8 colour = seg.letters[static_cast<std::size_t>(index)][s] == 0xff ? lit_ : unlit_;
+        for (const DreamsData::Segments::Dot& dot : seg.dots[s]) {
+          const int y = view + kDisplayGap + dot.y;
+          if (y < height) frame[static_cast<std::size_t>(y) * kWidth + static_cast<std::size_t>(i * 16 + dot.x)] = colour;
+        }
+      }
+    }
+  } else {
   // the display: a grid of dots a dot wide with a dot between, as the original's matrix is, which stays even
   // at any size the picture is drawn; twenty letters of five dots by seven, each in a cell of eight dots
   // across, in the middle of the rows
@@ -182,6 +199,7 @@ void DreamsScreen::draw(const Scene& scene, u8* frame, const View& v) const {
       const int y = view + kDisplayGap + gy * kPitch, x = gx * kPitch;  // (on the even dots, which is where the app reads them)
       if (y < height) frame[static_cast<std::size_t>(y) * kWidth + static_cast<std::size_t>(x)] = on ? lit_ : unlit_;
     }
+  }
   // (a display above the table: its rows taken to the top, and its black rows under its dots)
   if (v.displayTop) {
     const auto row = [&](int y) { return frame + static_cast<std::size_t>(y) * kWidth; };

@@ -1042,6 +1042,7 @@ void DreamsGame::draw(u8* frame, Rgb* colours, HdFrame* hd) const {
   view.top = viewTop();
   view.lamps = lamps_;
   view.displayTop = dotMatrixTop;
+  view.segments = !displaySideways;
   screen_.draw(scene, frame, view);
   if (hd) {
     DreamsScreen::HdScene extra;

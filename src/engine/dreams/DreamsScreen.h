@@ -38,6 +38,7 @@ class DreamsScreen {
     int top = 0;        ///< the row of the table at the top of the screen
     int lamps = 0;
     bool displayTop = false;  ///< the display's rows above the table's instead of below
+    bool segments = true;     ///< the letters as PD.EXE draws them, in segments; else dots, for a display on its side
   };
   void draw(const Scene& scene, u8* frame, const View& view) const;
 

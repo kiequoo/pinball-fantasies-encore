@@ -144,6 +144,32 @@ DreamsData DreamsData::load(const std::filesystem::path& dir, int table) {
   s.table_ = table;
   s.picture_.assign(static_cast<std::size_t>(kWidth) * kRows, 0);
   std::copy(art.begin(), art.end(), s.picture_.begin() + static_cast<std::ptrdiff_t>(kTop) * kWidth);
+  {
+    // The segments and letters are in the colours' segment. A segment is a group of a count, the
+    // bytes it takes and that many offsets into video memory (80 bytes a row), or a lone 0 for none;
+    // there are four sets of sixteen, one for each plane of the card: a byte's dot in plane p is the
+    // dot at 4 * byte + p.
+    constexpr std::size_t kLists = 0x1900, kLetters = 0x1ab8, kLetterCount = 63;
+    const std::size_t base = kHeader + kPaletteSegment;
+    if (exe.size() < base + kLetters + kLetterCount * 16) throw DataError("PD.EXE is too short");
+    std::size_t at = base + kLists;
+    for (std::size_t plane = 0; plane < 4; ++plane)
+      for (auto& dots : s.segments_.dots) {
+        const u16 n = rd16le(exe, at);
+        at += 2;
+        if (n == 0) continue;
+        at += 2;
+        for (u16 i = 0; i < n && at + 2 <= base + kLetters; ++i, at += 2) {
+          const u16 offset = rd16le(exe, at);
+          dots.push_back({static_cast<u8>((offset % 80) * 4 + plane), static_cast<u8>(offset / 80)});
+        }
+      }
+    for (std::size_t i = 0; i < kLetterCount; ++i) {
+      std::array<u8, 16> letter{};
+      std::copy_n(exe.data() + base + kLetters + i * 16, 16, letter.begin());
+      s.segments_.letters.push_back(letter);
+    }
+  }
   // As PD.EXE loads it (pd:CODE:2959): the table's colours, black up to 128, and the first 64
   // twice more.
   const u8* from = exe.data() + kHeader + kPaletteSegment + layout.palette;
