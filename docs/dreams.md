@@ -37,6 +37,15 @@ profile) from the originals, and are published like the others (see "The art sit
 - The scripts are not in the repository: they live in the maker's own folder, and the artwork is
   the product.
 
+## The redrawn (HD) pictures
+
+`DreamsGame` draws the original's dots only. The redrawn pictures below were made for the old
+arrangement (a Dreams table on `TableScreen`) and are not used by the native screen yet: a Dreams
+table is shown in its original picture whatever the artwork setting. Porting them means giving
+`DreamsScreen` an `HdFrame`: the lit and unlit playfields blended by `DreamsData::lamps().areas`,
+the flippers cut from `DreamsData::bats()` and turned about `flipperAxis`, and the ball's position
+from the 24-bit place PD.EXE keeps (`9c26`/`9c29`) with the cover maps.
+
 ## The physics
 
 The Dreams tables' ball is Pinball Dreams' own (`PdPhysics`): the movement, the flippers, the

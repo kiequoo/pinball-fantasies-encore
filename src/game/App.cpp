@@ -589,8 +589,8 @@ void App::openTable(int index, const encore::Recording* recording) {
     encore::DreamsGame::Setup setup;
     setup.options = config_.options;
     setup.highScores = config_.highScores[static_cast<std::size_t>(index)];
-    // (Pinball Dreams' table has the redrawn pictures only when it has a picture of its own)
-    holdHd(!renderer_.hasHdPicture(static_cast<HdPicture>(static_cast<int>(HdPicture::DreamPlayfield1Off) + index - kDreamsFirst)));
+    // (DreamsGame draws the original's dots only: the redrawn pictures are not used for these tables yet)
+    holdHd(true);
     table_ = std::make_unique<encore::DreamsGame>(dreams_.at(static_cast<std::size_t>(index - kDreamsFirst)), setup);
   } else {
     const auto prg = file::readAll(files_.tables[static_cast<std::size_t>(program)]);
@@ -945,11 +945,10 @@ void App::applyPad(const PadMap::Outputs& outputs) {
   }
 }
 
-/// The table open has redrawn pictures to show: the four tables' own, and a Dreams table's when it has one.
+/// The table open has redrawn pictures to show: the four Fantasies tables' own.
 bool App::hdForTable() const {
-  if (!renderer_.hasHdPictures()) return false;
-  if (!onDreams()) return true;
-  return renderer_.hasHdPicture(static_cast<HdPicture>(static_cast<int>(HdPicture::DreamPlayfield1Off) + tableIndex_ - kDreamsFirst));
+  // (a Dreams table is drawn in the original's dots only, for now)
+  return renderer_.hasHdPictures() && !onDreams();
 }
 
 void App::openPauseMenu() {
