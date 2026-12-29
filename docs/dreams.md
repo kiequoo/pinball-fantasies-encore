@@ -235,9 +235,18 @@ with settings 2 and 3 (`ORACLE_SPEED`) as with 1; the range the front end allows
 labels are pictures), so the row offers 1 to 3, NORMAL, FAST and FASTER. It has no effect on 1993's
 files or on the Amiga's physics.
 
-Two more things are seen and not used: Deluxe's frame timer is `17h` against 1993's `29h`
-(`pd:14aa`; the rate it plays at is not known), and Deluxe's waits after the serve are 105 and 180
-frames against 45 and 130.
+Two more things are seen and not used. The numbers `17h` against `29h` (`pd:14aa`, 1993's `pd:1429`)
+are not a frame timer, as first thought: they are the limit of the table's scroll (`9bb0`), and Deluxe
+has a second, shorter one for the screen mode its front end passes in `9aa2` (2). And Deluxe's waits
+after the serve are 105 and 180 frames against 45 and 130.
+
+How fast Deluxe plays: its frame wait (`pd:4a55`) is either the screen's retrace, as 1993's, or a
+tick from the sound driver (`int 66h`, function 4), whose own set-up (`NOSOUND.SDR`, read by hand)
+calibrates the timer chip's divisor against the retrace, so that the tick is the screen's refresh.
+A frame is still three steps of the ball (`pd:1187`), so Deluxe plays at the refresh of mode 13h,
+70 Hz, 210 steps a second, as `DreamsGame` does. The front end's `TIMER.BIN` is a separate speed test
+(a count of a loop against the timer, sorted into five classes), whose class the game takes in its
+settings; nothing of the rules reads it in the code compared above. Read, not run.
 
 ## Pinball Dreams Deluxe (GOG): what a port would take (the spike, before it was done; see "How Deluxe plays" at the end)
 
