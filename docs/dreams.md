@@ -229,6 +229,12 @@ list, and in one Nightmare handler (`pd:3c7b`, `3d46`) that `PdRules` does not h
 reached in play. The rules run on Deluxe does not switch the level (Deluxe re-indexes the map, which
 that run has not loaded; the ball run does). The 1993 program agrees on all four tables, with the
 same two exceptions. The frame flow (ball lost, bonus count, next player) is still not covered.
+Deluxe's ball speed (`9a99`, set by its front end; the options' BALL SPEED row, kept as the third
+character of `amiga.txt`) adds to gravity at a game's start: 9 + 2 * (speed - 1). The referee agrees
+with settings 2 and 3 (`ORACLE_SPEED`) as with 1; the range the front end allows is not known (its
+labels are pictures), so the row offers 1 to 3, NORMAL, FAST and FASTER. It has no effect on 1993's
+files or on the Amiga's physics.
+
 Two more things are seen and not used: Deluxe's frame timer is `17h` against 1993's `29h`
 (`pd:14aa`; the rate it plays at is not known), and Deluxe's waits after the serve are 105 and 180
 frames against 45 and 130.

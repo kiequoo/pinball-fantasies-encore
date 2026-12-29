@@ -55,6 +55,9 @@ struct Options {
   /// ball a second, not PAL's 200); also kept in amiga.txt. The menu's one row, PHYSICS, is PC,
   /// AMIGA PAL or AMIGA NTSC.
   bool ntsc = false;
+  /// Pinball Dreams Deluxe's ball speed (its front end's setting, which adds to gravity: 1 is normal, 2 and 3 a
+  /// little and a lot more), kept in amiga.txt. Only Deluxe's files have it; the setting is Dreams' own.
+  u8 ballSpeed = 1;
 };
 
 /// Why PORTABLE cannot be changed in the options, if it cannot: the folder it would go to

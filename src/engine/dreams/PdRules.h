@@ -18,6 +18,7 @@ struct PdMemory {
   static constexpr std::size_t kSize = 0x10000;
   std::array<u8, kSize> data{};
   Bytes colours;  ///< segment 070c
+  u8 ballSpeed = 1;     ///< Deluxe's setting: gravity is 9 + 2 * (speed - 1) at a game's start (pd:1038)
   bool deluxe = false;  ///< from Pinball Dreams Deluxe's PD.EXE: a few of its tables' words are not 1993's
 
   static PdMemory load(const std::filesystem::path& exe);

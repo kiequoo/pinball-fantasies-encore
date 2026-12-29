@@ -22,6 +22,7 @@ using namespace encore::dreams;
 
 namespace {
 
+int gSpeed = 1;  ///< Deluxe's ball speed setting (ORACLE_SPEED)
 bool gDeluxe = false;  ///< the program is Pinball Dreams Deluxe's: its own addresses, translated from 1993's
 constexpr u16 kLoad = 0x0100, kMaps93 = 0x1450, kMapsDx = 0x12a6;
 u16 kData = 0x0a59, kMaps = kMaps93;
@@ -89,7 +90,7 @@ struct Original {
     for (std::size_t i = 0x894b; i < kCompared; ++i) data(static_cast<u16>(i)) = 0;
     cpu.coverageSegment = kLoad;
     // Deluxe adds its front end's ball speed to gravity (pd:1045: 9 + 2 * (speed - 1)); 1 is the normal
-    if (gDeluxe) bus.ram[(static_cast<u32>(kLoad + kData) << 4) + 0x9a99] = 1;
+    if (gDeluxe) bus.ram[(static_cast<u32>(kLoad + kData) << 4) + 0x9a99] = static_cast<u8>(gSpeed);
     // and the plunger's key is a word it reads, the key's place and its bit (1993 has it in the code: mov ax,10ah)
     if (gDeluxe) bus.ram[(static_cast<u32>(kLoad + kData) << 4) + 0x9aa0] = 0x0a, bus.ram[(static_cast<u32>(kLoad + kData) << 4) + 0x9aa1] = 0x01;
     // the flippers' keys are words like it: 1993's 9b96 bit 4 and 9b97 bit 40h
@@ -179,6 +180,7 @@ bool ballRun(const std::filesystem::path& dir, const Bytes& exe, int table, int 
   pd.cpu.coverage = &reached;
   pd.cpu.coverageSegment = kLoad;
   PdMemory mine = PdMemory::load(dir / "PD.EXE");
+  mine.ballSpeed = static_cast<u8>(gSpeed);
   PdRules rules(mine);
   PdPhysics ball(mine);
   const Bytes lower = mapFile(dir, "TBLDETLO", table), upper = table ? mapFile(dir, "TBLDETHI", table) : Bytes{};
@@ -320,6 +322,7 @@ int main(int argc, char** argv) {
   }
   gDeluxe = exe->size() < 200000;  // (Pinball Dreams Deluxe's PD.EXE is 77 KB, 1993's 507 KB)
   if (gDeluxe) kData = 0x08bd, kMaps = kMapsDx;
+  if (const char* s = std::getenv("ORACLE_SPEED")) gSpeed = std::atoi(s);
   const int seeds = argc > 2 ? std::atoi(argv[2]) : 20, frames = argc > 3 ? std::atoi(argv[3]) : 20000;
   const int table = argc > 4 ? std::atoi(argv[4]) - 1 : 0;
   std::set<u16> handlers;
@@ -333,6 +336,7 @@ int main(int argc, char** argv) {
     pd.cpu.coverage = &reached;
     pd.cpu.coverageSegment = kLoad;
     PdMemory mine = PdMemory::load(path);
+    mine.ballSpeed = static_cast<u8>(gSpeed);
     if (!gDeluxe) pd.bus.ram[(kLoad << 4) + 0x0cfd] = oracle::op::ret;  // the flippers' shapes are the ball's (Deluxe's are placed by its own set-up)
     PdRules rules(mine);
     rules.setup(table);
