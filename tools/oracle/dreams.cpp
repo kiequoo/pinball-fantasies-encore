@@ -578,6 +578,7 @@ bool flowRun(const std::filesystem::path& dir, const Bytes& exe, int table, int 
       ++gServes;
       pd.waits = 0, pd.trace.clear(), pd.callers.clear(), pd.changes.clear(), pd.lastWaits = 0;
       if (std::getenv("ORACLE_TRACE")) std::printf("serve start: 8a58 PD %02x ours %02x 8f6f %02x/%02x 8f62 %02x/%02x; record PD %04x ours %04x; player PD %d ours %d; 64e2 %02x %02x\n", pd.data(0x8a58), mine.b(0x8a58), pd.data(0x8f6f), mine.b(0x8f6f), pd.data(0x8f62), mine.b(0x8f62), pd.data(0x64e0) | pd.data(0x64e1) << 8, mine.w(0x64e0), pd.data(0x64de), mine.b(0x64de), pd.data(0x64e2), mine.b(0x64e2));
+      if (std::getenv("ORACLE_CLOCK")) std::printf("serve start clock ours %04x PD %04x\n", mine.w(0x9bb8), pd.data(0x9bb8) | pd.data(0x9bb9) << 8);
       pd.countPicture = true;
       pd.lampCalls = 0;
       const int ourLamps = game.rules().lampFrames;
@@ -587,7 +588,10 @@ bool flowRun(const std::filesystem::path& dir, const Bytes& exe, int table, int 
       const int from = 300 + static_cast<int>(below(200)), hold = 40 + static_cast<int>(below(60));
       const auto down = [&](int frame) { return frame >= from && (frame - from) % 200 < hold; };  // (pulled and let go again and again, until the ball is out)
       const bool tr = std::getenv("ORACLE_TRACE") != nullptr;
-      pd.onWait = [&](int w) { if (tr && w >= 400 && w < 700) std::printf("PD %d: x %04x y %04x vy %04x key %d rng %04x px %04x py %04x vx %04x vyy %04x pull %04x\n", w, pd.data(0x9211+4)|pd.data(0x9211+5)<<8, pd.data(0x9211+8)|pd.data(0x9211+9)<<8, pd.data(0x9c28)|pd.data(0x9c29)<<8, pd.data(0x9b9b)&1, pd.data(0x76)|pd.data(0x77)<<8, pd.data(0x9c26)|pd.data(0x9c27)<<8, pd.data(0x9c29)|pd.data(0x9c2a)<<8, pd.data(0x9c2e)|pd.data(0x9c2f)<<8, pd.data(0x9c30)|pd.data(0x9c31)<<8, pd.data(0x9c2c)|pd.data(0x9c2d)<<8); pd.data(0x9b9b) = static_cast<u8>(down(w) ? pd.data(0x9b9b) | 1 : pd.data(0x9b9b) & ~1); };
+      const bool watch = std::getenv("ORACLE_WATCH2") != nullptr;
+      std::vector<std::array<u8, 2>> theirsAt;
+      std::vector<u16> theirRecord;
+      pd.onWait = [&](int w) { if (watch) theirsAt.push_back({pd.data(0x89e4), pd.data(0x8bac)}), theirRecord.push_back(static_cast<u16>(pd.data(0x64e0) | pd.data(0x64e1) << 8)); if (tr && w >= 400 && w < 700) std::printf("PD %d: x %04x y %04x vy %04x key %d rng %04x px %04x py %04x vx %04x vyy %04x pull %04x\n", w, pd.data(0x9211+4)|pd.data(0x9211+5)<<8, pd.data(0x9211+8)|pd.data(0x9211+9)<<8, pd.data(0x9c28)|pd.data(0x9c29)<<8, pd.data(0x9b9b)&1, pd.data(0x76)|pd.data(0x77)<<8, pd.data(0x9c26)|pd.data(0x9c27)<<8, pd.data(0x9c29)|pd.data(0x9c2a)<<8, pd.data(0x9c2e)|pd.data(0x9c2f)<<8, pd.data(0x9c30)|pd.data(0x9c31)<<8, pd.data(0x9c2c)|pd.data(0x9c2d)<<8); pd.data(0x9b9b) = static_cast<u8>(down(w) ? pd.data(0x9b9b) | 1 : pd.data(0x9b9b) & ~1); };
       try {
         pd.call(0x0548);
       } catch (const std::exception& e) {
@@ -604,6 +608,10 @@ bool flowRun(const std::filesystem::path& dir, const Bytes& exe, int table, int 
         game.probeFrame();
         if (tr && !wasLane && game.probe() == DreamsGame::Probe::Lane) std::printf("ours: the lane begins in frame %d (PD.EXE's first lane lamp is after %d)\n", serve, 5);
         if (tr && serve + 1 >= 400 && serve + 1 < 700) std::printf("ours %d: x %04x y %04x vy %04x key %d rng %04x px %04x py %04x vx %04x vyy %04x pull %04x\n", serve + 1, mine.w(0x9211+4), mine.w(0x9211+8), mine.w(0x9c28), mine.b(0x9b9b)&1, mine.w(0x76), mine.w(0x9c26), mine.w(0x9c29), mine.w(0x9c2e), mine.w(0x9c30), mine.w(0x9c2c));
+        if (watch && round == 7 && serve < 14 && static_cast<std::size_t>(serve) < theirsAt.size())
+          std::printf("seq %d: record ours %04x PD %04x; 8bac ours %02x PD %02x\n", serve + 1, mine.w(0x64e0), theirRecord[serve], mine.b(0x8bac), theirsAt[serve][1]);
+        if (watch && static_cast<std::size_t>(serve) < theirsAt.size() && (theirsAt[serve][0] != mine.b(0x89e4) || theirsAt[serve][1] != mine.b(0x8bac)))
+          std::printf("round %d frame %d: 89e4 ours %02x PD %02x, 8bac ours %02x PD %02x, ball x %04x y %04x\n", round, serve + 1, mine.b(0x89e4), theirsAt[serve][0], mine.b(0x8bac), theirsAt[serve][1], mine.w(0x9211 + 4), mine.w(0x9211 + 8));
         ++serve;
       }
       int d3 = 0;
@@ -628,6 +636,16 @@ bool flowRun(const std::filesystem::path& dir, const Bytes& exe, int table, int 
         game.probeFrame();
         pd.call(0x0682);
       }
+      if (std::getenv("ORACLE_LAMP") && round == 7) {
+        const u16 rec = mine.w(0x64e0);
+        int idx = 0;
+        for (u16 list = mine.w(0x8982); mine.w(list) < 0x8000; list = static_cast<u16>(list + 2))
+          for (u16 lamp = mine.w(mine.w(list)); lamp != 0; lamp = mine.w(lamp + 6), ++idx)
+            if (rec + 0x18 + idx == 0x8bac || rec + 0x18 + idx == 0x89e4)
+              std::printf("lamp #%d at %04x (shown %04x): flags %02x +1 %02x +2 %02x +3 %02x +4 %04x ours shown %02x PD %02x; list %04x\n", idx, lamp, rec + 0x18 + idx, mine.b(lamp), mine.b(lamp + 1), mine.b(lamp + 2), mine.b(lamp + 3), mine.w(lamp + 4), mine.b(rec + 0x18 + idx), pd.data(static_cast<u16>(rec + 0x18 + idx)), list);
+        std::printf("record %04x\n", rec);
+      }
+      if (std::getenv("ORACLE_CLOCK")) std::printf("round %d clock ours %04x PD %04x\n", round, mine.w(0x9bb8), pd.data(0x9bb8) | pd.data(0x9bb9) << 8);
       if (serve != pd.waits) say3("frames", serve, pd.waits);
       const int after = pd.data(0x8f5f) | pd.data(0x8f60) << 8;
       if (after != 5) say3("PD.EXE's state at the end (5 is play)", game.probe() == DreamsGame::Probe::Play ? 5 : -1, after);

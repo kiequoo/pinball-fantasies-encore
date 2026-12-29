@@ -508,7 +508,8 @@ void DreamsGame::rollBall(bool plunger) {
   m.b(0x8e93, tilted_ ? 0xff : 0);
   giveKeys();
   if (rules_->busy()) return;
-  m.w(pd::clock, static_cast<u16>(m.w(pd::clock) + 1));
+  if (plunger && !firstLane_) m.w(pd::clock, static_cast<u16>(m.w(pd::clock) + 1));  // (the loop's own: the frame before it does not tick, pd:0594)
+  if (plunger) firstLane_ = false;
   if (hidden_ && !held_) return;
   ball_->picture();
   ball_->nudge();
@@ -588,11 +589,11 @@ void DreamsGame::beginBall() {
   rolled_ = kRolls;
   phase_ = Phase::Intro;
   introFrames_ = 0;
-  after(lead_, [this, next] { memory_->w(pd::playerRecord, next); });
   song_ = data_.sounds().jingles[kPlungerJingle];
   lead_ = rules_->resetLamps;
+  after(lead_ + 1, [this, next] { memory_->w(pd::playerRecord, next); });  // (after the lead frames' last, which the old record's lamps still see: pd:0559)
   introEnd_ = lead_ + (m.deluxe ? 330 : 220);  // (Deluxe has one more frame, without lamps)  // (Deluxe's pd:04e6 waits 105, 180 and 45 frames, 1993's pd:0548 45, 130 and 45)
-  after(m.deluxe ? 105 : 45, [this] { memory_->b(kJingleRequest, kNewGameJingle); });
+  after(m.deluxe ? 104 : 44, [this] { memory_->b(kJingleRequest, kNewGameJingle); });
   after(m.deluxe ? 180 : 130, [this] { memory_->b(kSoundRequest, kNewBallEffect); });
   after(45, [this] { memory_->b(kJingleRequest, kPlungerJingle); });
   after(70, [] {});
@@ -603,6 +604,7 @@ void DreamsGame::beginBall() {
   });
   after(0, [this] {
     phase_ = Phase::Lane;
+    firstLane_ = true;  // (this frame is the frame before the loop and the loop's first together: one tick fewer)
     for (int i = 0; i < 3; ++i) ball_->step();
     rollBall(false);  // (pd:0594: one more frame of the ball before the loop: the plunger is the loop's own, pd:131e)
     if (memory_->deluxe)  // (Deluxe's lane begins in a frame of the wait before it, which has not stepped the ball)

@@ -189,7 +189,7 @@ agree on all four tables of 1993's PD.EXE and of Deluxe's (the harness first run
 pd:1c48 / Deluxe pd:294e, as `attractBegin` does it). The tilt state's frame (`ORACLE_TILT=<frame>`) agrees on all
 tables, both programs.
 
-Serve stage, Ignition and Water, 1993 and Deluxe: in about 2 of 40 rounds one switch flag byte (`89e4`, `8bac`) is
-set on one side and not the other at the frame the ball leaves the lane. It stays so one play frame later (checked
-with a temporary extra frame on each side); everything else, the ball included, agrees. Cause not found; tables 3
-and 4 agree in every round.
+The serve's switch flags (found and fixed): the lamps' shown bytes of the previous player's record (`89e4`, `8bac`)
+differed in a few rounds. Two causes. The frame counter `9bb8` is not ticked by the frame before the loop
+(pd:0594); ours ticked it twice too many, which put the lamps' blinking out of phase (the referee had masked it).
+And the player's record is switched (pd:0559) after the lead frames' last lamp frame, not before it.
