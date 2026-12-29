@@ -48,6 +48,7 @@ PORTABLE option moves everything between the two (`src/core/DataMove.h`).
 | Option | Effect |
 | --- | --- |
 | `--data <dir>` | folder with the game files |
+| `--import <path>` | copy a game in from where you have it, then start: a folder, a zip, a disc image, GOG's Linux installer (`.sh`), or the folder GOG installed. Also by dropping it on the window, or naming it on the command line. See [game-files.md](game-files.md) |
 | `--table <1-4>` | open a table directly |
 | `--skip-intro` | go straight to the table menu |
 | `--res normal\|high\|full\|tall` | screen mode: 320x240, 320x350, or the whole table at once, with 320x350's pixels (full) or square ones for a screen turned on its side (tall) |

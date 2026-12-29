@@ -6,6 +6,7 @@
 #endif
 
 #include <algorithm>
+#include <cctype>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -23,6 +24,8 @@ void usage() {
             "  --data <dir>     folder with the original game files (INTRO.PRG, TABLE1.PRG, ...)\n"
             "  --dreams <dir>  Pinball Dreams' folder, and straight to one of its tables\n"
             "  --dreams-table <n>    with --dreams: 1 Ignition (the default), 2 Steel Wheel, 3 Beat Box, 4 Nightmare\n"
+            "  --import <path>  copy a game in from where you have it: a folder, a zip, a disc image, GOG's\n"
+            "                   installer (.sh) or the folder GOG installed. Also by dropping it on the window\n"
             "  --table <1-4>    open a table directly instead of the menu\n"
             "  --fullscreen     start in fullscreen\n"
             "  --skip-intro     go straight to the table chooser\n"
@@ -55,6 +58,7 @@ int main(int argc, char** argv) {
     auto next = [&]() -> const char* { return i + 1 < argc ? argv[++i] : ""; };
     if (a == "--data") options.dataDir = next();
     else if (a == "--dreams") options.dreams = next();
+    else if (a == "--import") options.imports.push_back(next());
     else if (a == "--dreams-table") options.dreamsTable = std::atoi(next()) - 1;
     else if (a == "--table") options.table = std::atoi(next());
     else if (a == "--fullscreen") options.fullscreen = true;
@@ -85,7 +89,13 @@ int main(int argc, char** argv) {
     else if (a == "--video") options.video = next();
     else if (a == "--video-from") options.videoFrom = std::max(0, std::atoi(next()));
     else if (a == "--video-seconds") options.videoSeconds = std::max(1, std::atoi(next()));
-    else if (std::error_code ec; a[0] != '-' && std::filesystem::is_regular_file(a, ec)) options.replays.push_back(a);
+    else if (std::error_code ec; a[0] != '-' && std::filesystem::is_directory(a, ec)) options.imports.push_back(a);
+    else if (std::error_code ec; a[0] != '-' && std::filesystem::is_regular_file(a, ec)) {
+      // A recording is played; a zip, an installer or a disc image is a game to take in.
+      std::string ext = std::filesystem::path(a).extension().string();
+      for (char& c : ext) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+      (ext == ".rpl" ? options.replays : options.imports).push_back(a);
+    }
     else { usage(); return 2; }
   }
   return encore::App(std::move(options)).run();

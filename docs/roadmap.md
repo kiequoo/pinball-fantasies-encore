@@ -92,7 +92,7 @@ the larger features, then the build and release work.
 - [x] **Remove the code that downloads the game files**: gone; the only network use left is the
   remastered pictures and the release check.
 
-- [ ] **Recognise and import the many versions of each game, PC and Amiga**
+- [ ] **Recognise and import the many versions of each game (PC; the Amiga ones are their own item below)**
   - *Why:* today the game accepts exactly one release of each (Fantasies' 1994 DOS files, checked by
     SHA-256 in `game-files.md`; Dreams' 1993 DOS files) and refuses everything else with little
     explanation. People own other copies, in other shapes: archives, installers, disk images.
@@ -103,9 +103,7 @@ the larger features, then the build and release work.
       sound drivers, `PF.EXE`) and the Fantasies Deluxe 1996 installer (`PFD/FANTASY`, a different
       `INTRO.PRG` from the 1994 one). These are different builds, so the data sits at other
       addresses and may need their own tables of offsets, not only a longer checksum list.
-    - **Amiga disk images**: Fantasies (OCS and AGA, Europe and USA, four disks each), Dreams
-      (Europe, two disks), Illusions (AGA, four disks), as ADF or IPF, plus a CD32 rip of Fantasies.
-      The Amiga data is in the disks' own filesystem or custom format, not DOS `PRG` files.
+    - **Amiga disk images** are a separate item below ("Import the Amiga versions").
     - **Containers**: `.zip`, `.7z`, the old DOS installer (`INSTALL.COM`), and GOG's own installers (a Windows `.exe` and a Linux `.sh`, which hold the files in an archive that has to be opened).
     - **GOG's [Pinball Gold Pack](https://www.gog.com/en/game/pinball_gold_pack)** (the one most
       people will own, so the one to support first). From its store page: DRM-free, 20 tables, run
@@ -132,6 +130,14 @@ the larger features, then the build and release work.
     4. **Import** copies the needed files into the game's folder in the layout the engine expects
        (a screen and `--import <path>`, and drag-and-drop on the window, as `.RPL` files already
        are), so later starts need no source.
+  - *Done so far:* steps 1, 2 and 4 for what is below ticked: the scanner (`src/data/Scanner.cpp`)
+    and the table of releases (`Releases.cpp`) tell a release by content from a folder, a zip, a
+    disc image, GOG's Linux installer or the folder it installed; `--import` and dropping on the
+    window copy what plays. Step 3 (a loader for each other release) is what is left, starting with
+    the GOG Deluxe builds. Fantasies Deluxe is done: its programs are the 1994 ones rebuilt, so it
+    plays through a second map of addresses (`re/gendeluxe.py`, `re/genintro.py`). Dreams Deluxe is done too: its
+    `PD.EXE` is a rebuild with another layout of the data, which `re/genpd.py` puts back in the 1993
+    one when it is loaded (`PdDeluxe.inc`), so the Dreams engine plays it unchanged.
   - *Needs deciding:* which releases are worth supporting. Suggested order: the GOG pack's
     Dreams and Fantasies Deluxe, then other DOS builds of the games already supported (cheap, same engine), then the Amiga versions (they are also what
     the Amiga physics mode copies, `amiga-comparison.md`), then Illusions. Do not promise AGA and
@@ -145,15 +151,13 @@ the larger features, then the build and release work.
     | Fantasies, DOS 1994 | [x] supported |
     | Dreams, DOS 1993 | [x] supported |
     | Fantasies, DOS 1992 | [ ] |
-    | Fantasies Deluxe, DOS 1996 | [ ] |
-    | GOG Pinball Gold Pack (installer or its installed folder) | [ ] |
-    | Fantasies, Amiga ECS/OCS | [ ] |
-    | Fantasies, Amiga AGA (Europe, USA) | [ ] |
-    | Fantasies, CD32 | [ ] |
-    | Dreams, Amiga | [ ] |
-    | Illusions, Amiga AGA | [ ] |
+    | Fantasies Deluxe, DOS 1996 | [x] supported (GOG copy; the intro's first slide is left out) |
+    | Dreams Deluxe, DOS 1996 | [x] supported (GOG copy; the tunes and the effects' pitch are 1993's, see docs/dreams.md) |
+    | GOG Pinball Gold Pack (installer or its installed folder) | [~] Linux installer and installed folder are read and told apart; Windows installer (`.exe`) not yet; Fantasies Deluxe and Dreams Deluxe play |
+| Dreams 2, GOG (in Dreams Deluxe) | [ ] recognised; see "Support for Pinball Dreams 2" |
     | Illusions, DOS | [ ] |
-    | Archives (zip, 7z) | [ ] |
+    | Archives: zip | [x] |
+| Archives: 7z | [ ] |
 
 - [ ] **Play with only some of the games: only Dreams, only Fantasies, only Amiga**
   - *Why:* the game must work with whatever the player owns. Today Fantasies' DOS files are
@@ -180,6 +184,40 @@ the larger features, then the build and release work.
   - *Done when:* each of these starts and plays with nothing else installed, and the menu shows
     only what is there: Fantasies DOS only; Dreams DOS only; Fantasies Amiga only; Dreams Amiga
     only; and no files at all gives a first-run screen, not a crash or an exit.
+
+- [ ] **Import the Amiga versions**
+  - *Why:* the Amiga releases of the three games are common in collections, and the Amiga physics
+    mode already copies their rules (`amiga-comparison.md`). Split from the item above because none
+    of its work carries over: it is a different kind of container, a different data format and a
+    different set of loaders.
+  - *The shapes seen so far:* Fantasies (OCS and AGA, Europe and USA, four disks each), Dreams
+    (Europe, two disks), Illusions (AGA, four disks), as ADF or IPF, plus a CD32 rip of Fantasies.
+    The data is in the disks' own filesystem or a custom format, not DOS `PRG` files.
+  - *Plan:* an ADF reader (a disk's filesystem, or its custom format), then IPF (capsimg or a
+    reimplementation; the repo's notes already use it), then a loader per family: OCS/ECS, AGA and
+    CD32 are each their own, and are not promised together. Decide whether Amiga data always plays
+    with Amiga physics or can be mixed, and keep scores and recordings apart per version.
+  - *Depends on:* the scanner and release table from the item above (`src/data/Scanner.cpp`,
+    `Releases.cpp`), which it adds releases to.
+  - *Done when, per release:* dropping its disks on the game imports it and it plays, with its
+    checksums in `game-files.md`. Rows, each ticked when done: Fantasies Amiga ECS/OCS;
+    Fantasies Amiga AGA (Europe, USA); Fantasies CD32; Dreams Amiga; Illusions Amiga AGA.
+
+- [ ] **Support for Pinball Dreams 2**
+  - *Why:* it comes with Pinball Dreams in GOG's Pinball Dreams Deluxe (`DREAMS2/` on the same
+    disc image), so anyone with the GOG pack already owns it.
+  - *The tables:* Neptune, Safari, Revenge of the Robots and Stall Turn (their attract animations
+    are `DELUXE/NEPTUNE.FLI`, `SAFARI.FLI`, `REVENGE.FLI`, `STALLTRN.FLI`).
+  - *What is there:* `PD2.EXE` (76 KB), four tables (`TABLE2M.MNG`, `.SFR`, `.STT`, `.UND`; which is
+    which is to be checked), with `TBLDETHI/LO` details, `LEVEL1..4.MOD` and `FLIPPERS.SPR`. The
+    layout is the Deluxe `DREAMS1/` one, so it should share Dreams Deluxe's loader.
+  - *Plan:* once Pinball Dreams Deluxe plays, line `PD2.EXE` up with Deluxe `PD.EXE`, as
+    `re/align.py` does for Fantasies' tables, to see how much of the engine is shared. Then port the
+    tables one at a time as `dreams-porting.md` did: picture and ball first, then rules, display and
+    sound. It gets a page of its own in the menu, shown when its files are there.
+  - *Depends on:* Pinball Dreams Deluxe playing.
+  - *Done when:* its four tables play with their rules and music, checked against the original with
+    `tools/oracle`, each ticked in a new `dreams2.md`.
 
 ### Build and release
 

@@ -26,12 +26,12 @@ Gameshow::Gameshow(ByteView prg) : Flow(prg, kTableIndex) {
     for (u16 i = 0; i < 0x10; ++i) b(static_cast<u16>(text::matchWinners + i)) = 0x20;
   });
   bindNative(routines::tableAttractMusic, [this] {  // the music while nobody plays
-    music(tunes::attract);
+    musicC(tunes::attract);
     b(var::musicAfter) = b(tunes::attract + tuneRec::priority);
     b(var::musicNext) = songAt::afterAttract;
   });
   bindNative(routines::tableGameMusic, [this] {  // the music a game opens with
-    music(tunes::gameStart);
+    musicC(tunes::gameStart);
     b(var::musicAfter) = b(tunes::gameStart + tuneRec::priority);
     b(var::musicNext) = songAt::plunger;
   });
@@ -43,12 +43,12 @@ Gameshow::Gameshow(ByteView prg) : Flow(prg, kTableIndex) {
     b(var::flippersLive) = 0;
     b(var::modeRunning) = 0;
     b(var::musicPriority) = 0;
-    award(awards::drained);
+    awardC(awards::drained);
     b(var::musicNext) = songAt::silence;
-    addTimer(timers::drainSfx.routine);
+    addTimerC(timers::drainSfx.routine);
   });
   bindNative(timers::drainSfx.routine, [this] {
-    if (!countTo(timers::drainSfx.counter, 5)) return;
+    if (!countToC(timers::drainSfx.counter, 5)) return;
     sfx(sounds::ballDrained);
     endTimer();
   });
@@ -58,13 +58,13 @@ Gameshow::Gameshow(ByteView prg) : Flow(prg, kTableIndex) {
   });
   bindNative(routines::tableTilt, [this] {  // tilt
     b(var::flippersLive) = 0;
-    music(tunes::tilt);
+    musicC(tunes::tilt);
     b(var::musicNext) = songAt::silence;
-    startScript(scripts::tilt);
+    startScriptC(scripts::tilt);
     stopBlinks();
     lightsDark();
   });
-  bindNative(routines::tableTiltWarning, [this] { music(tunes::warnTilt); });
+  bindNative(routines::tableTiltWarning, [this] { musicC(tunes::warnTilt); });
   bindNative(routines::tableFlipperPressed, [this] {  // a flipper pressed
     if (b(var::flipperPressed) == kSet) b(var::flipperPressed) = 0;
   });
@@ -73,7 +73,7 @@ Gameshow::Gameshow(ByteView prg) : Flow(prg, kTableIndex) {
     modeCountHit();
     w(var::idleFrames) = 0;
     if (w(var::idleShowing) == kSet) {
-      startScript(scripts::showScore);
+      startScriptC(scripts::showScore);
       w(var::idleShowing) = 0;
     }
   });
@@ -82,7 +82,7 @@ Gameshow::Gameshow(ByteView prg) : Flow(prg, kTableIndex) {
     for (u16 mode : {var::modeScoring, var::clearedWithModeScoring})  // (nothing in these rules sets the second)
       if (b(mode) == kSet) {
         b(var::musicRepeats) = 1;
-        music(tunes::modeEnd);
+        musicC(tunes::modeEnd);
         b(var::musicNext) = songAt::afterMode;
       }
     b(var::clearedWithModeScoring) = 0;
@@ -96,7 +96,7 @@ Gameshow::Gameshow(ByteView prg) : Flow(prg, kTableIndex) {
 void Gameshow::target(int which, bool down) {
   static constexpr TargetShape kPieces[] = {targetShapes::dropCenter0, targetShapes::dropCenter1, targetShapes::dropLeft0, targetShapes::dropLeft1};
   const TargetShape& p = kPieces[which];
-  copyShape(kMask, p.at, down ? p.down : p.up, p.width, 0x10, p.width);
+  copyShape(ns(0x2aef), p.at, nd(down ? p.down : p.up, 2), p.width, 0x10, p.width);
 }
 
 void Gameshow::clearBall() {
@@ -152,18 +152,18 @@ void Gameshow::sameBallAgain() {
   w(var::idleFrames) = 0;
   for (u16 i = 0; i < 12; ++i) b(static_cast<u16>(var::scoreDrawn + i)) = kScoreUndrawn;
   w(var::scoreDrawnGroups) = 0;
-  bx = scripts::shootAgain;
+  bx = nd(scripts::shootAgain, 2);
   call(nativeW(bx));
 }
 
 void Gameshow::modeCountHit() {
   if (b(var::modeRunning) != kSet || b(var::modeScoring) != kSet || b(var::modeRamp) == kSet) return;
-  addScore(var::modeScore, points::wheel500000);
+  addScoreC(var::modeScore, points::wheel500000);
 }
 
 void Gameshow::modeCountRamp() {
   if (b(var::modeRunning) != kSet || b(var::modeScoring) != kSet || b(var::modeRamp) == 0) return;
-  addScore(var::modeScore, points::wheel1000000);
+  addScoreC(var::modeScore, points::wheel1000000);
 }
 
 void Gameshow::threeDigits(u16 value, u16 at) {
@@ -191,7 +191,7 @@ void Gameshow::maniaAt() {
 
 void Gameshow::litPrize(u16 flag, u16 record, u8 light, bool outOfStepLight, u16 other1, u16 other2) {
   b(flag) = prize::lit;
-  award(record);
+  awardC(record);
   blink(light, outOfStepLight ? outOfStep() : inStep(), 0x0a);
   if (b(other1) == 0 || b(other2) == 0) return;
   blink(lights::collectPrize, outOfStep(), 0x0a);
@@ -202,17 +202,17 @@ void Gameshow::litPrize(u16 flag, u16 record, u8 light, bool outOfStepLight, u16
 /// cs:10be: into the vault with the billion lit: it is collected.
 void Gameshow::billion() {
   b(var::billionLit) = 0;
-  award(awards::billion);
+  awardC(awards::billion);
   stopBlink(lights::billion);
   blink(lights::billion, 0, 4);
-  addTimer(timers::billionRelease.routine);
+  addTimerC(timers::billionRelease.routine);
   hold(spots::vault);
 }
 
 /// cs:11a0: into the vault in a mode, or tilted: the ball is only let out again.
 void Gameshow::vaultSkip() {
   hold(spots::vault);
-  addTimer(timers::vaultEject.routine);
+  addTimerC(timers::vaultEject.routine);
 }
 
 /// cs:1342: the prize wheel moves on one, slower each time, until its list of waits ends.
@@ -220,8 +220,8 @@ void Gameshow::wheelTick() {
   w(var::wheelWait) += 2;
   const u16 wait = nativeW(w(var::wheelWait));
   if (wait == kNone) {
-    startScript(scripts::spinWheelBlink);
-    addTimer(lightState(lights::collectPrize) == kMarked ? timers::givePrize : timers::spinWheelEnd.routine);
+    startScriptC(scripts::spinWheelBlink);
+    addTimerC(lightState(lights::collectPrize) == kMarked ? timers::givePrize : timers::spinWheelEnd.routine);
     return;
   }
   w(var::timeoutWheelTick) = wait;
@@ -229,7 +229,7 @@ void Gameshow::wheelTick() {
   b(var::wheelPos) = static_cast<u8>((b(var::wheelPos) + 1) & 7);
   setLight(static_cast<u8>(lights::wheel + b(var::wheelPos)));
   w(scripts::spinWheelScoreValue) = static_cast<u16>(12 * b(var::wheelPos) + points::wheel);
-  startScript(scripts::spinWheelScore);
+  startScriptC(scripts::spinWheelScore);
 }
 
 /// cs:1517: into the cashpot with both rows of prizes taken: the billion is lit, and the ball
@@ -237,7 +237,7 @@ void Gameshow::wheelTick() {
 void Gameshow::cashpotLock() {
   setLight(lights::cashpot);
   blink(lights::billion, inStep(), 0x0a);
-  award(awards::cashpotLock);
+  awardC(awards::cashpotLock);
   b(var::musicNext) = songAt::plunger;
   placeBall(spots::plungerLane);
   w(var::ballVx) = 0x0a;
@@ -263,15 +263,15 @@ void Gameshow::multiBonus() {
     if (w(var::timeoutCar) == 0) return;
     ++b(var::raisingMillions + 5);  // a million more,
     ++b(awards::raisingMillions + 7);  // and in the award's own score
-    award(awards::raisingMillions);
+    awardC(awards::raisingMillions);
     return;
   }
   if (b(var::multiBonusStep) == 6) return;
   ++b(var::multiBonusStep);
   const u16 step = static_cast<u16>(b(var::multiBonusStep) - 1);
   if (b(var::musicPriority) <= b(tunes::multiBonus + tuneRec::priority) && b(var::modeRunning) != kSet) {
-    startScript(nativeW(static_cast<u16>(var::multiBonusScripts + step * 2)));
-    music(tunes::multiBonus);
+    startScript(nativeW(static_cast<u16>(nd(var::multiBonusScripts) + step * 2)));
+    musicC(tunes::multiBonus);
   }
   u8 times = b(static_cast<u16>(var::multiBonusTimes + step));
   b(var::bonusMultiplier) = times;
@@ -287,30 +287,30 @@ void Gameshow::multiBonus() {
 /// cs:1beb: a trip up the skills ramp is counted, with something at every sixth.
 void Gameshow::countSkills() {
   do {
-    addScore(var::skillsDigits, points::k1);
+    addScoreC(var::skillsDigits, points::k1);
     ++w(var::skills);
   } while (w(var::skills) == 1);
   const u8 sixes = static_cast<u8>(w(var::skills) / 6), over = static_cast<u8>(w(var::skills) % 6);
   if (over != 0) {
     if (sixes == 1) {
-      award(awards::skillsToExtraBall);
+      awardC(awards::skillsToExtraBall);
       return;
     }
     if (sixes > 1) {
       const u16 next = static_cast<u16>((sixes + 1) * 6);
       threeDigits(next, next >= 0x64 ? text::maniaAt + 1 : text::maniaAt);
     }
-    award(awards::skillsToMoneyMania);
+    awardC(awards::skillsToMoneyMania);
     return;
   }
   if (sixes == 2) {
-    music(tunes::extraBallLit);
+    musicC(tunes::extraBallLit);
     blink(lights::orbitExtraBall, outOfStep(), 0x0a);
     lightState(lights::orbitExtraBall) = kMarked;
     return;
   }
   const bool second = sixes != 1 && (sixes & 1);
-  award(second ? awards::modeRamp : awards::modeHit);
+  awardC(second ? awards::modeRamp : awards::modeHit);
   b(var::modeScoring) = kSet;
   b(var::modeRunning) = kSet;
   b(var::modeRamp) = second ? kSet : 0;
@@ -352,7 +352,7 @@ void Gameshow::everyFrame() {
 void Gameshow::bindRules() {
   auto after = [this](u16 at, u16 counter, u16 limit, std::function<void()> then) {
     bindNative(at, [this, counter, limit, then] {
-      if (countTo(counter, limit)) then();
+      if (countToC(counter, limit)) then();
     });
   };
 
@@ -369,11 +369,11 @@ void Gameshow::bindRules() {
     bindNative(d.hit, [this, d] {
       modeCountHit();
       if (b(d.flag) == 0) return;
-      award(d.record);
+      awardC(d.record);
       sfx(sounds::hitTarget);
       target(d.piece, true);
       clearLight(d.light);
-      if (b(d.other) == 0) addTimer(d.timer);
+      if (b(d.other) == 0) addTimerC(d.timer);
     });
   }
   after(timers::resetDropCenter.routine, timers::resetDropCenter.counter, 0x3c, [this] {
@@ -397,9 +397,9 @@ void Gameshow::bindRules() {
   auto both = [this] {
     blink(lights::dollar, 0, 2);
     blink(lights::dollar + 1, 0, 2);
-    if (!(amended && bothShown_)) addTimer(timers::unblinkDollarAll.routine);
+    if (!(amended && bothShown_)) addTimerC(timers::unblinkDollarAll.routine);
     bothShown_ = true;
-    award(awards::dollarBoth);
+    awardC(awards::dollarBoth);
     stopBlink(lights::spinWheel);
     blink(lights::spinWheel, outOfStep(), 0x0a);
     lightState(lights::spinWheel) = kSet;
@@ -413,8 +413,8 @@ void Gameshow::bindRules() {
     if (lightState(lights::dollar + 1) == kSet || (amended && bothShown_)) return both();
     blink(lights::dollar, 0, 6);
     lightState(lights::dollar) = kSet;
-    addTimer(timers::unblinkDollar0.routine);
-    award(awards::dollar);
+    addTimerC(timers::unblinkDollar0.routine);
+    awardC(awards::dollar);
   });
   bindNative(routines::dollar1, [=, this] {
     modeCountHit();
@@ -422,8 +422,8 @@ void Gameshow::bindRules() {
     if (lightState(lights::dollar) == kSet || (amended && bothShown_)) return both();
     blink(lights::dollar + 1, 0, 6);
     lightState(lights::dollar + 1) = kSet;
-    addTimer(timers::unblinkDollar1.routine);
-    award(awards::dollar);
+    addTimerC(timers::unblinkDollar1.routine);
+    awardC(awards::dollar);
   });
   after(timers::unblinkDollar0.routine, timers::unblinkDollar0.counter, 0x19, [this] {
     stopBlink(lights::dollar);
@@ -445,12 +445,12 @@ void Gameshow::bindRules() {
   });
 
   bindNative(routines::enter, [this] {  // the ball leaves the plunger lane for the table
-    if (w(var::lastTrigger) != routines::plungerGo) return;  // (only up from the plunger lane)
+    if (w(var::lastTrigger) != nf(routines::plungerGo)) return;  // (only up from the plunger lane)
     plungerGate(false);
     b(var::playersMayJoin) = 0;
-    music(tunes::main);
+    musicC(tunes::main);
     b(var::musicNext) = songAt::main;
-    startScript(scripts::main);
+    startScriptC(scripts::main);
     b(var::ballUntouched) = 0;
     b(var::specialPlungerEvent) = 0;
   });
@@ -483,10 +483,10 @@ void Gameshow::bindRules() {
     b(var::ballHidden) = kSet;
     if (lightState(lights::collectPrize) == 0) vaultEntry(false);
     placeBall(spots::vault);
-    music(tunes::spinWheel);
-    w(var::wheelWait) = high() ? var::wheelWaitsHigh : var::wheelWaits;
+    musicC(tunes::spinWheel);
+    w(var::wheelWait) = nd(high() ? var::wheelWaitsHigh : var::wheelWaits);
     w(var::timeoutWheelTick) = nativeW(w(var::wheelWait));
-    startScript(scripts::spinWheelClearHalt);
+    startScriptC(scripts::spinWheelClearHalt);
     clearLight(static_cast<u8>(lights::wheel + b(var::wheelPos)));
     u8 start = static_cast<u8>(w(var::loopCounter));
     if (drawsChance() && lightState(lights::collectPrize) != kMarked) {
@@ -512,8 +512,8 @@ void Gameshow::bindRules() {
     w(var::lookAtSoft) = kNone;
     // (the wheel's first value has blanks in it, for the display: a plain 25000 is added)
     if (w(scripts::spinWheelScoreValue) == points::wheel) w(scripts::spinWheelScoreValue) = points::k25000;
-    addScore(var::score, w(scripts::spinWheelScoreValue));
-    startScript(scripts::spinWheelClear);
+    addScoreC(var::score, w(scripts::spinWheelScoreValue));
+    startScriptC(scripts::spinWheelClear);
     b(var::ballHidden) = 0;
     w(var::ballVy) = 0xf49c;
     stopBlink(lights::spinWheel);
@@ -530,7 +530,7 @@ void Gameshow::bindRules() {
       }
       b(flag) = prize::taken;
       b(var::musicPriority) = 0;
-      award(record);
+      awardC(record);
     };
     if (b(var::prizeSet1) != kSet) {
       if (b(var::prizeTv) != prize::taken) collect(var::prizeTv, lights::prizeTv, awards::prizeTv);
@@ -560,25 +560,25 @@ void Gameshow::bindRules() {
     if (b(var::modeRunning) == kSet) {
       b(var::ballHidden) = kSet;
       setLight(lights::cashpot);
-      addTimer(timers::cashpotEjectInMode.routine);
+      addTimerC(timers::cashpotEjectInMode.routine);
       return;
     }
     if (b(var::prizeSet2) == kSet) return cashpotLock();
     incJackpot();
     if (w(var::timeoutCashpotX5) == 0) {
-      award(awards::cashpot);
+      awardC(awards::cashpot);
     } else {
       w(var::timeoutCashpotX5) = 0x0a;
-      for (int i = 0; i < 5; ++i) addScore(var::cashpotX5, var::cashpot);
-      award(awards::cashpotX5);
+      for (int i = 0; i < 5; ++i) addScoreC(var::cashpotX5, var::cashpot);
+      awardC(awards::cashpotX5);
     }
-    addTimer(timers::cashpot.routine);
+    addTimerC(timers::cashpot.routine);
   });
   bindNative(timers::cashpot.routine, [this] {
     hold(spots::cashpot);
-    if (!countTo(timers::cashpot.counter, 0xa0)) return;
+    if (!countToC(timers::cashpot.counter, 0xa0)) return;
     setLight(lights::cashpot);
-    addTimer(timers::cashpotEject.routine);
+    addTimerC(timers::cashpotEject.routine);
     zero12(var::cashpotX5);
     endTimer();
   });
@@ -588,7 +588,7 @@ void Gameshow::bindRules() {
   });
   bindNative(timers::cashpotEjectInMode.routine, [this] {
     placeBall(spots::cashpot);
-    if (!countTo(timers::cashpotEjectInMode.counter, 0x1e)) return;
+    if (!countToC(timers::cashpotEjectInMode.counter, 0x1e)) return;
     cashpotEject();
     endTimer();
   });
@@ -596,16 +596,16 @@ void Gameshow::bindRules() {
   bindNative(routines::rampRight, [this] {  // the right ramp
     incCashpot();
     modeCountRamp();
-    award(awards::rampRight);
+    awardC(awards::rampRight);
     w(var::timeoutCar) = 0xf0;
     rampRightGate(true);
     if (w(var::timeoutJackpot) != 0) {
       w(var::timeoutJackpot) = 1;
-      award(awards::jackpot);
+      awardC(awards::jackpot);
       resetJackpot();
       w(var::timeoutSuperJackpot) = 0x12c;
       blink(lights::superJackpot, 0, 0x0a);
-      music(tunes::jackpot);
+      musicC(tunes::jackpot);
     }
     w(var::timeoutTv) = 0xf0;
   });
@@ -613,9 +613,9 @@ void Gameshow::bindRules() {
     incCashpot();
     incJackpot();
     modeCountRamp();
-    award(awards::rampLoop);
+    awardC(awards::rampLoop);
     if (w(var::timeoutSuperJackpot) != 0) {
-      award(awards::superJackpot);
+      awardC(awards::superJackpot);
       w(var::timeoutSuperJackpot) = 1;
     }
     w(var::timeoutCashpotX5) = 0x294;
@@ -629,7 +629,7 @@ void Gameshow::bindRules() {
       w(var::timeoutCar) = 0;
       if (b(var::prizeSet2) != kSet) {
         if (b(var::prizePlane) != 0) return;
-        if (b(var::modeRunning) != kSet) startScript(scripts::hintLoopLeft);
+        if (b(var::modeRunning) != kSet) startScriptC(scripts::hintLoopLeft);
         w(var::timeoutPlane) = 0x258;
         return;
       }
@@ -637,8 +637,8 @@ void Gameshow::bindRules() {
     multiBonus();
   });
   bindNative(routines::orbitLeft, [this] {  // the left orbit
-    award(awards::orbitLeft);
-    if (w(var::lastTrigger) != routines::orbitRight) return;  // (in from the right one)
+    awardC(awards::orbitLeft);
+    if (w(var::lastTrigger) != nf(routines::orbitRight)) return;  // (in from the right one)
     if (w(var::timeoutBoat) != 0 && b(var::prizeBoat) == 0) {
       w(var::timeoutBoat) = 0;
       return litPrize(var::prizeBoat, awards::litBoat, lights::prizeBoat, false, var::prizeHouse, var::prizePlane);
@@ -648,10 +648,10 @@ void Gameshow::bindRules() {
   });
   bindNative(routines::orbitRight, [this] {  // the right orbit
     modeCountRamp();
-    award(awards::orbitRight);
-    if (w(var::lastTrigger) != routines::orbitLeft) return;  // (in from the left one)
+    awardC(awards::orbitRight);
+    if (w(var::lastTrigger) != nf(routines::orbitLeft)) return;  // (in from the left one)
     if (lightState(lights::orbitExtraBall) != 0) {  // the ball more that was lit
-      award(awards::extraBall);
+      awardC(awards::extraBall);
       stopBlink(lights::orbitExtraBall);
       clearLight(lights::orbitExtraBall);
       setLight(lights::extraBall);
@@ -666,8 +666,8 @@ void Gameshow::bindRules() {
   });
   bindNative(routines::rampSkillMark, [] {});  // the skills ramp's mark
   bindNative(routines::rampSkill, [this] {  // the skills ramp
-    award(awards::rampSkills);
-    if (w(var::lastTrigger) != routines::rampSkillMark) return;  // (only straight after its mark)
+    awardC(awards::rampSkills);
+    if (w(var::lastTrigger) != nf(routines::rampSkillMark)) return;  // (only straight after its mark)
     incJackpot();
     incCashpot();
     modeCountRamp();
@@ -676,7 +676,7 @@ void Gameshow::bindRules() {
       if (b(var::prizeSet2) == kSet) return;
       if (b(var::prizeSet1) == kSet) {
         if (b(var::prizeBoat) != 0) return;
-        if (b(var::modeRunning) != kSet) startScript(scripts::hintLoopRight);
+        if (b(var::modeRunning) != kSet) startScriptC(scripts::hintLoopRight);
         w(var::timeoutBoat) = 0x258;
         return;
       }
@@ -688,7 +688,7 @@ void Gameshow::bindRules() {
     if (w(var::timeoutTrip) == 0 || b(var::prizeSet2) == kSet) return;
     if (b(var::prizeSet1) == kSet) {
       if (b(var::prizeHouse) != 0) return;
-      if (b(var::modeRunning) != kSet) startScript(scripts::hintLoopRight);
+      if (b(var::modeRunning) != kSet) startScriptC(scripts::hintLoopRight);
       w(var::timeoutHouse) = 0x258;
       return;
     }
@@ -699,29 +699,29 @@ void Gameshow::bindRules() {
 
   for (u16 at : {routines::laneOuterOther, routines::laneOuter})  // the outlanes
     bindNative(at, [this] {
-      award(awards::laneOuter);
+      awardC(awards::laneOuter);
       sfx(sounds::rollover, 0x20);
     });
   for (u16 at : {routines::laneInnerOther, routines::laneInner})  // the inlanes
     bindNative(at, [this] {
-      award(awards::laneInner);
+      awardC(awards::laneInner);
       sfx(sounds::inlane);
     });
-  bindNative(routines::rampTopEntry, [this] { award(awards::topEntry); });
-  bindNative(routines::rampSkillEntry, [this] { award(awards::skillsEntry); });
-  bindNative(routines::rampLoopEntry, [this] { award(awards::loopEntry); });
+  bindNative(routines::rampTopEntry, [this] { awardC(awards::topEntry); });
+  bindNative(routines::rampSkillEntry, [this] { awardC(awards::skillsEntry); });
+  bindNative(routines::rampLoopEntry, [this] { awardC(awards::loopEntry); });
   bindNative(routines::rampTopSecondary, [this] { incJackpot(); });
   bindNative(routines::rampTop, [this] {  // the top ramp
     incCashpot();
-    award(awards::rampTop);
+    awardC(awards::rampTop);
     const bool already = w(var::timeoutTopLoop) != 0;
     w(var::timeoutTopLoop) = 0x258;
-    if (already) award(awards::rampTopTwice);
-    if (lightState(lights::collectPrize) == 1) music(tunes::prizeIncoming);
+    if (already) awardC(awards::rampTopTwice);
+    if (lightState(lights::collectPrize) == 1) musicC(tunes::prizeIncoming);
     stopBlink(lights::topLoop);
     blink(lights::topLoop, inStep(), 0x0a);
   });
-  bindNative(routines::incCashpotOther, [this] { addScore(var::cashpot, points::k227830); });
+  bindNative(routines::incCashpotOther, [this] { addScoreC(var::cashpot, points::k227830); });
 }
 
 /// The steps the Gameshow adds to the display's scripts.
@@ -730,7 +730,7 @@ void Gameshow::bindSteps() {
   bindNative(routines::spinWheelEndStep, [this] {  // the wheel stops
     wait1();
     const u16 step = bx;
-    addTimer(timers::spinWheelEnd.routine);
+    addTimerC(timers::spinWheelEnd.routine);
     bx = step;
     nextStep(4);
   });
@@ -748,13 +748,13 @@ void Gameshow::bindSteps() {
     nextStep(4);
   });
   bindNative(routines::match, [this] {  // the match begins
-    w(var::task) = code::matchTask;
+    w(var::task) = nf(code::matchTask);
     w(var::taskState) = 1;
     b(var::player) = 1;
     nextStep(4);
     if (amended) {  // in this frame, not the next, as on the other tables
       si = 1;
-      call(code::matchTask);
+      call(nf(code::matchTask));
       w(var::taskState) = si;
     }
   });
@@ -772,7 +772,7 @@ void Gameshow::bindSteps() {
   bindNative(routines::setSpecialPlungerEvent, [this] {
     b(var::specialPlungerEvent) = kSet;
     w(var::taskState) = 1;
-    w(var::task) = code::nothingTask;
+    w(var::task) = nf(code::nothingTask);
     nextStep(4);
   });
   bindNative(routines::noop, [this] {
@@ -780,7 +780,7 @@ void Gameshow::bindSteps() {
     nextStep(4);
   });
   bindNative(routines::waitWhileGameStarting, [this] {
-    w(var::task) = code::gameStartingTask;
+    w(var::task) = nf(code::gameStartingTask);
     w(var::taskState) = 0x2c;
     nextStep(4);
   });
@@ -800,7 +800,7 @@ void Gameshow::bindSteps() {
   bindNative(routines::dummy0, [] {});
   bindNative(routines::multiplyBonus, [this] {  // the bonus times its multiplier
     copy12(var::bonusOnce, var::bonus);
-    for (u8 n = static_cast<u8>(b(var::bonusMultiplier) - 1); n > 0; --n) addScore(var::bonus, var::bonusOnce);
+    for (u8 n = static_cast<u8>(b(var::bonusMultiplier) - 1); n > 0; --n) addScoreC(var::bonus, var::bonusOnce);
     b(text::bonusX) = 0x37 + 1;
     b(text::bonusX + 1) = 0x37;
     if (const u8 digit = static_cast<u8>(b(var::bonusMultiplier) + 0x37); digit < 0x41) {
@@ -817,7 +817,7 @@ void Gameshow::bindSteps() {
   });
   bindNative(routines::accBonusModeHit, [this] {  // the mode's score into the bonus
     wait1();
-    addScore(var::bonus, var::modeScore);
+    addScoreC(var::bonus, var::modeScore);
     nextStep(2);
   });
   bindNative(routines::jump, [=, this] { goTo(arg(2)); });
@@ -828,8 +828,8 @@ void Gameshow::bindSteps() {
     wait1();
     u32 times = w(var::skills);
     if (times == 0) times = 0x10000;  // as the original's loop does with a count of nought
-    for (u32 i = 0; i < times; ++i) addScore(var::skillsBonus, points::k100000);
-    addScore(var::bonus, var::skillsBonus);
+    for (u32 i = 0; i < times; ++i) addScoreC(var::skillsBonus, points::k100000);
+    addScoreC(var::bonus, var::skillsBonus);
     nextStep(2);
   });
   bindNative(routines::extraBall, [this] {  // a ball more

@@ -22,12 +22,12 @@ StonesNBones::StonesNBones(ByteView prg) : Flow(prg, kTableIndex) {
     for (u16 i = 0; i < 0x10; ++i) b(static_cast<u16>(text::matchWinners + i)) = 0x20;
   });
   bindNative(routines::tableAttractMusic, [this] {  // the music while nobody plays
-    music(tunes::attract);
+    musicC(tunes::attract);
     b(var::musicAfter) = b(tunes::attract + tuneRec::priority);
     b(var::musicNext) = songAt::afterAttract;
   });
   bindNative(routines::tableGameMusic, [this] {  // the music a game opens with
-    music(tunes::gameStart);
+    musicC(tunes::gameStart);
     b(var::musicAfter) = b(tunes::gameStart + tuneRec::priority);
     b(var::musicNext) = songAt::plunger;
   });
@@ -37,14 +37,14 @@ StonesNBones::StonesNBones(ByteView prg) : Flow(prg, kTableIndex) {
     placeBall(spots::drained);
     b(var::ballHidden) = kSet;
     b(var::flippersLive) = 0;
-    addTimer(timers::drainSfx.routine);
+    addTimerC(timers::drainSfx.routine);
     b(var::modeRunning) = 0;
     out(lights::grimReaper);
     b(var::musicPriority) = 0;
-    award(awards::drained);
+    awardC(awards::drained);
   });
   bindNative(timers::drainSfx.routine, [this] {
-    if (!countTo(timers::drainSfx.counter, 5)) return;
+    if (!countToC(timers::drainSfx.counter, 5)) return;
     sfx(sounds::ballDrained);
     endTimer();
   });
@@ -54,13 +54,13 @@ StonesNBones::StonesNBones(ByteView prg) : Flow(prg, kTableIndex) {
   });
   bindNative(routines::tableTilt, [this] {  // tilt
     b(var::flippersLive) = 0;
-    music(tunes::tilt);
+    musicC(tunes::tilt);
     b(var::musicNext) = songAt::silence;
-    startScript(scripts::tilt);
+    startScriptC(scripts::tilt);
     stopBlinks();
     lightsDark();
   });
-  bindNative(routines::tableTiltWarning, [this] { music(tunes::warnTilt); });
+  bindNative(routines::tableTiltWarning, [this] { musicC(tunes::warnTilt); });
   bindNative(routines::tableFlipperPressed, [this] {  // a flipper pressed: the KEY and the RIP lights each move along one
     if (b(var::flipperPressed) != kSet) return;
     b(var::flipperPressed) = 0;
@@ -83,7 +83,7 @@ StonesNBones::StonesNBones(ByteView prg) : Flow(prg, kTableIndex) {
     modeCountHit();
     w(var::idleFrames) = 0;
     if (w(var::idleShowing) == kSet) {
-      startScript(scripts::showScore);
+      startScriptC(scripts::showScore);
       w(var::idleShowing) = 0;
     }
   });
@@ -92,7 +92,7 @@ StonesNBones::StonesNBones(ByteView prg) : Flow(prg, kTableIndex) {
     for (u16 mode : {var::modeRamp, var::modeHit})
       if (b(mode) == kSet) {
         b(var::musicRepeats) = 1;
-        music(tunes::modeEnd);
+        musicC(tunes::modeEnd);
         b(var::musicNext) = songAt::afterMode;
       }
     b(var::modeHit) = 0;
@@ -114,18 +114,18 @@ void StonesNBones::stonesAndBones(void (StonesNBones::*what)(u8)) {
 }
 
 void StonesNBones::scored(u16 amount) {
-  addScore(var::score, amount);
+  addScoreC(var::score, amount);
   b(var::scoredThisBall) = kSet;
   w(var::idleFrames) = 0;
   if (w(var::idleShowing) == kSet) {
-    startScript(scripts::showScore);
+    startScriptC(scripts::showScore);
     w(var::idleShowing) = 0;
   }
 }
 
 void StonesNBones::addBonus(u16 amount) {
   u16 times = w(var::bonusTimes);
-  do addScore(var::bonus, amount);
+  do addScoreC(var::bonus, amount);
   while (times-- > 1);
 }
 
@@ -140,7 +140,7 @@ void StonesNBones::row(u16 flags, u8 firstLight) {
 
 void StonesNBones::shape(u16 segment, u16 record, bool second) {
   const u16 width = w(static_cast<u16>(record + gateRec::width));
-  copyShape(static_cast<u16>(segment + kLoadSegment), w(static_cast<u16>(record + gateRec::at)),
+  copyShape(ns(segment), w(static_cast<u16>(record + gateRec::at)),
             static_cast<u16>(w(static_cast<u16>(record + (second ? gateRec::dropped : gateRec::raised))) + width), width, w(static_cast<u16>(record + gateRec::rows)), static_cast<u16>(width * 3));
 }
 
@@ -153,13 +153,13 @@ void StonesNBones::lightTower() {
 
 void StonesNBones::modeCountRamp() {
   if (b(var::modeRamp) != kSet) return;
-  addScore(var::modeRampScore, points::k5000000);
+  addScoreC(var::modeRampScore, points::k5000000);
   b(var::modeScored) = kSet;
 }
 
 void StonesNBones::modeCountHit() {
   if (b(var::modeHit) != kSet) return;
-  addScore(var::modeHitScore, points::k1000000);
+  addScoreC(var::modeHitScore, points::k1000000);
   b(var::modeScored) = kSet;
 }
 
@@ -285,7 +285,7 @@ void StonesNBones::sameBallAgain() {
   w(var::idleFrames) = 0;
   for (u16 i = 0; i < 12; ++i) b(static_cast<u16>(var::scoreDrawn + i)) = kScoreUndrawn;
   w(var::scoreDrawnGroups) = 0;
-  bx = scripts::shootAgain;
+  bx = nd(scripts::shootAgain, 2);
   call(nativeW(bx));
 }
 
@@ -299,9 +299,9 @@ void StonesNBones::bindMatch() {
   };
   bindNative(routines::matchBegin, [=, this] {
     b(var::musicRepeats) = 1;
-    music(tunes::match);
+    musicC(tunes::match);
     b(var::musicNext) = songAt::silence;
-    w(var::task) = code::matchTask;
+    w(var::task) = nf(code::matchTask);
     for (u16 player = 0; player < b(var::players); ++player) {
       // the tens of each player's score (the units are always nought)
       const u16 digit = static_cast<u16>(0x2000 | static_cast<u8>(b(static_cast<u16>(kept(rec::score) + 0x0a + player * rec::size)) + 0x37));
@@ -309,7 +309,7 @@ void StonesNBones::bindMatch() {
       w(static_cast<u16>(text::matchWinners + player * 2)) = digit;
     }
     plain();
-    drawText(text::matchPlayers, dmAt::matchPlayers);
+    drawText(nd(text::matchPlayers), dmAt::matchPlayers);
     w(var::matchNumber) = chance(10, static_cast<u16>(w(var::loopCounter) % 10));
     nativeCW(cvar::matchWaits) = high() ? var::matchWaitsHigh : var::matchWaitsLow;
     si = 0x24;
@@ -319,7 +319,7 @@ void StonesNBones::bindMatch() {
   bindNative(code::matchTask, [=, this] {
     u16 left = si;
     plain();
-    drawText(text::matchBlank, static_cast<u16>(dmAt::matchDigits + (w(var::matchNumber) << 3)));  // the last digit rubbed out
+    drawText(nd(text::matchBlank), static_cast<u16>(dmAt::matchDigits + (w(var::matchNumber) << 3)));  // the last digit rubbed out
     if (--nativeCW(cvar::matchFrames) == 0) {
       nativeCW(cvar::matchFrames) = nativeW(nativeCW(cvar::matchWaits));
       nativeCW(cvar::matchWaits) += 2;
@@ -329,7 +329,7 @@ void StonesNBones::bindMatch() {
     const u16 digit = w(var::matchNumber);
     b(text::matchDigit) = static_cast<u8>(digit + 0x37);
     plain();
-    w(var::drawSource) = text::matchDigit;
+    w(var::drawSource) = nd(text::matchDigit, 2);
     w(var::drawAt) = static_cast<u16>(dmAt::matchDigits + (digit << 3));
     w(var::drawRoutine) = F(at::drawText);
     si = left;
@@ -346,9 +346,9 @@ void StonesNBones::bindMatch() {
     w(var::flashPhase) = kSet;
     b(var::flashing) = kSet;
     plain();
-    drawText(text::matchWinners, dmAt::matchPlayers);
+    drawText(nd(text::matchWinners), dmAt::matchPlayers);
     b(var::musicPriority) = 0;
-    music(tunes::matchWon);
+    musicC(tunes::matchWon);
     b(var::musicRepeats) = 1;
     b(var::musicPriority) = 0;
     b(var::musicNext) = songAt::silence;
@@ -376,9 +376,9 @@ void StonesNBones::stonesBonesAll() {
   for (u16 i = 0; i < 11; ++i) b(static_cast<u16>(var::boneBlinking + i)) = 0;
   stonesAndBones(&StonesNBones::stop);
   if (b(var::ghostActive) != kSet) award(w(ghostRecord(b(var::ghost), ghosts::lit)));
-  else award(awards::stonesBonesAllRedundant);
+  else awardC(awards::stonesBonesAllRedundant);
   lightGhost();
-  addTimer(timers::stonesBonesBlink.routine);
+  addTimerC(timers::stonesBonesBlink.routine);
 }
 
 void StonesNBones::lightGhost() {
@@ -392,9 +392,9 @@ void StonesNBones::lightGhost() {
 void StonesNBones::millionPlus() {
   raise(gates::rampTower);
   if (b(var::millionPlus) != kSet) return;
-  addScore(var::millionPlusValue, points::k1000000);
-  addScore(var::score, var::millionPlusValue);
-  award(awards::millionPlus);
+  addScoreC(var::millionPlusValue, points::k1000000);
+  addScoreC(var::score, var::millionPlusValue);
+  awardC(awards::millionPlus);
   out(lights::millionPlus);
   b(var::millionPlus) = 0;
 }
@@ -419,9 +419,9 @@ void StonesNBones::keyAll() {
   else if (times == 2) prize(var::towerDoubleBonus, lights::towerDoubleBonus);
   else prize(var::towerHoldBonus, lights::towerHoldBonus);
   ++w(var::keyTowerCycle);
-  addTimer(timers::unblinkKeyAll.routine);
+  addTimerC(timers::unblinkKeyAll.routine);
   if (b(var::towerOpen) != kSet) {
-    award(awards::towerOpen);
+    awardC(awards::towerOpen);
     b(var::towerOpen) = kSet;
     stopBlink(lights::tower);
     blink(lights::tower, 0, 0x14);
@@ -470,7 +470,7 @@ void StonesNBones::tower() {
   b(var::awardsShown) = 0;
   if (b(var::towerHunt) == kSet && b(var::towerHuntStep) >= 1 && b(var::towerHuntStep) <= 3) {
     const u8 step = b(var::towerHuntStep);
-    const bool script = award(step == 1 ? awards::towerHunt1 : step == 2 ? awards::towerHunt2 : awards::towerHunt3);
+    const bool script = awardC(step == 1 ? awards::towerHunt1 : step == 2 ? awards::towerHunt2 : awards::towerHunt3);
     if (b(var::musicNext) != songAt::towerHuntLast) ++b(var::musicNext);
     shown(script);
     b(var::awardQuiet) = kSet;
@@ -481,14 +481,14 @@ void StonesNBones::tower() {
   if (b(var::towerSuperJackpot) == kSet) {
     b(var::towerSuperJackpot) = 0;
     out(lights::towerSuperJackpot);
-    shown(awardAlways(awards::towerSuperJackpot));
+    shown(awardAlwaysC(awards::towerSuperJackpot));
     b(var::awardQuiet) = kSet;
   }
   if (b(var::towerJackpot) == kSet) {
     b(var::towerJackpot) = 0;
     out(lights::towerJackpot);
-    shown(awardAlways(awards::towerJackpot));
-    addScore(var::score, var::jackpot);
+    shown(awardAlwaysC(awards::towerJackpot));
+    addScoreC(var::score, var::jackpot);
     copy12(var::jackpot, var::jackpotStart);
     blink(lights::towerSuperJackpot, b(var::lightPhaseTower), 0x12);
     b(var::towerSuperJackpot) = kSet;
@@ -498,44 +498,44 @@ void StonesNBones::tower() {
       blink(lights::tower, 0, 0x14);
     }
     drop(gates::towerEntry);
-    addTimer(timers::resetSuperJackpot.routine);
+    addTimerC(timers::resetSuperJackpot.routine);
     b(var::awardQuiet) = kSet;
   }
   if (b(var::towerExtraBall) == kSet) {
     b(var::towerExtraBall) = 0;
     out(lights::towerExtraBall);
-    shown(award(awards::towerExtraBall));
+    shown(awardC(awards::towerExtraBall));
     ++b(var::extraBalls);
     b(var::awardQuiet) = kSet;
   }
   if (b(var::towerDoubleBonus) == kSet) {
     b(var::towerDoubleBonus) = 0;
     out(lights::towerDoubleBonus);
-    shown(award(awards::towerDoubleBonus));
-    addScore(var::bonus, var::bonus);  // the bonus doubled
+    shown(awardC(awards::towerDoubleBonus));
+    addScoreC(var::bonus, var::bonus);  // the bonus doubled
     b(var::awardQuiet) = kSet;
   }
   if (b(var::towerHoldBonus) == kSet) {
     b(var::towerHoldBonus) = 0;
     out(lights::towerHoldBonus);
-    shown(award(awards::towerHoldBonus));
+    shown(awardC(awards::towerHoldBonus));
     b(var::holdBonus) = kSet;
     b(var::awardQuiet) = kSet;
   }
   if (b(var::tower5M) == kSet) {
     b(var::tower5M) = 0;
     out(lights::tower5M);
-    shown(award(awards::tower5M));
+    shown(awardC(awards::tower5M));
     b(var::awardQuiet) = kSet;
   }
   if (b(var::towerMillion) == kSet) {
     b(var::towerMillion) = 0;
     out(lights::towerMillion);
-    shown(award(awards::towerMillion));
+    shown(awardC(awards::towerMillion));
     b(var::awardQuiet) = kSet;
   } else {
-    shown(award(awards::towerBonus));
-    addScore(var::score, var::towerBonus);
+    shown(awardC(awards::towerBonus));
+    addScoreC(var::score, var::towerBonus);
     copy12(var::towerBonus, var::towerBonusStart);
     if (b(var::towerHunt) == kSet) {
       drop(gates::towerEntry);
@@ -544,7 +544,7 @@ void StonesNBones::tower() {
       b(var::towerOpen) = kSet;
     }
   }
-  if (b(var::awardsShown) == 0) addTimer(timers::towerEject.routine);
+  if (b(var::awardsShown) == 0) addTimerC(timers::towerEject.routine);
   b(var::awardQuiet) = 0;
 }
 
@@ -552,7 +552,7 @@ void StonesNBones::tower() {
 void StonesNBones::well() {
   if (isLit(lights::wellLock)) {  // a ball is locked there already
     b(var::ballHidden) = kSet;
-    addTimer(timers::wellEject.routine);
+    addTimerC(timers::wellEject.routine);
     return;
   }
   b(var::ballHidden) = kSet;
@@ -561,11 +561,11 @@ void StonesNBones::well() {
   modeCountRamp();
   incJackpot();
   b(var::awardsShown) = 0;
-  addScore(var::score, var::well);
+  addScoreC(var::score, var::well);
   if (b(var::lockWellReady) == kSet) {  // locked: a new ball in the plunger lane
     b(var::ballLocked) = kSet;
     b(var::musicPriority) = 0;
-    const bool script = award(awards::lock);
+    const bool script = awardC(awards::lock);
     b(var::awardQuiet) = kSet;
     shown(script);
     placeBall(spots::plungerLane);
@@ -578,7 +578,7 @@ void StonesNBones::well() {
     stopBlink(lights::wellLock);
     setLight(lights::wellLock);
   }
-  shown(award(awards::well));
+  shown(awardC(awards::well));
   if (b(var::wellMultiBonus) != 0) {
     b(var::wellMultiBonus) = 0;
     out(lights::wellMultiBonus);
@@ -586,11 +586,11 @@ void StonesNBones::well() {
       if (b(var::bonusMultiplier) == 1) ++b(var::bonusMultiplier);
       else b(var::bonusMultiplier) += 2;
       setLight(b(var::nextBonusLight));
-      shown(award(static_cast<u16>(awards::wellMultiBonus + awards::wellMultiBonusSize * static_cast<u8>(b(var::nextBonusLight) - lights::bonusX2))));
+      shown(awardC(static_cast<u16>(awards::wellMultiBonus + awards::wellMultiBonusSize * static_cast<u8>(b(var::nextBonusLight) - lights::bonusX2))));
       ++b(var::nextBonusLight);
     }
   }
-  if (b(var::awardsShown) == 0) addTimer(timers::wellEject.routine);
+  if (b(var::awardsShown) == 0) addTimerC(timers::wellEject.routine);
   b(var::awardQuiet) = 0;
   b(text::multiplier) = static_cast<u8>(b(var::bonusMultiplier) + 0x37);
 }
@@ -605,7 +605,7 @@ void StonesNBones::vault() {
   b(var::ballHidden) = kSet;
   placeBall(spots::vault);
   if (b(var::tilted) == kSet || lightState(lights::vaultLock) != 0) {
-    addTimer(timers::vaultEject.routine);
+    addTimerC(timers::vaultEject.routine);
     return;
   }
   b(var::inVault) = kSet;
@@ -613,7 +613,7 @@ void StonesNBones::vault() {
   if (b(var::lockVaultReady) == kSet) {  // locked: a new ball in the plunger lane
     b(var::ballLocked) = kSet;
     b(var::musicPriority) = 0;
-    const bool script = award(awards::lock);
+    const bool script = awardC(awards::lock);
     b(var::awardQuiet) = kSet;
     shown(script);
     b(var::ballHidden) = 0;
@@ -634,11 +634,11 @@ void StonesNBones::vault() {
     stopBlink(light);
     setLight(light);
     const u16 its = w(ghostRecord(ghost, ghosts::collected));
-    if (b(var::modeRunning) == kSet && its == awards::grimReaper) {
-      addTimer(timers::grimReaper);
-    } else if (b(var::modeRunning) == kSet && its == awards::ghostHunter) {
+    if (b(var::modeRunning) == kSet && its == nd(awards::grimReaper, 2)) {
+      addTimerC(timers::grimReaper);
+    } else if (b(var::modeRunning) == kSet && its == nd(awards::ghostHunter, 2)) {
       b(var::vaultHold) = kSet;
-      addTimer(timers::ghostHunter);
+      addTimerC(timers::ghostHunter);
     } else {
       shown(award(its));
     }
@@ -650,16 +650,16 @@ void StonesNBones::vault() {
       all({lights::ghosts, lights::ghosts + 1, lights::ghosts + 2, lights::ghosts + 3, lights::ghosts + 4, lights::ghosts + 5,
            lights::ghosts + 6, lights::ghosts + 7},
           &StonesNBones::flash);
-      addTimer(timers::unblinkGhosts.routine);
+      addTimerC(timers::unblinkGhosts.routine);
     }
   }
   modeCountRamp();
-  addScore(var::score, var::vault);
+  addScoreC(var::score, var::vault);
   if (b(var::awardsShown) != 0) b(var::awardQuiet) = kSet;
-  const bool script = award(awards::vault);
+  const bool script = awardC(awards::vault);
   b(var::awardQuiet) = 0;
   shown(script);
-  if (b(var::awardsShown) == 0) addTimer(timers::vaultEject.routine);
+  if (b(var::awardsShown) == 0) addTimerC(timers::vaultEject.routine);
 }
 
 /// cs:2a9c: all three RIP lights: the kickback.
@@ -668,13 +668,13 @@ void StonesNBones::ripAll() {
   b(var::flipperLockRip) = kSet;
   all({lights::rip, lights::rip + 1, lights::rip + 2}, &StonesNBones::stop);
   all({lights::rip, lights::rip + 1, lights::rip + 2}, &StonesNBones::flash);
-  addTimer(timers::unblinkRipAll.routine);
+  addTimerC(timers::unblinkRipAll.routine);
   if (b(var::kickback) != kSet) {
     b(var::kickback) = kSet;
     blink(lights::kickback, 0, 0x12);
     drop(gates::kickback);
   }
-  award(awards::kickback);
+  awardC(awards::kickback);
 }
 
 void StonesNBones::digits(u16 value, u16 at) {
@@ -694,7 +694,7 @@ void StonesNBones::screamsLightExtraBall() {
   b(var::towerOpen) = kSet;
   stopBlink(lights::tower);
   blink(lights::tower, 0, 0x14);
-  award(awards::screamsExtraBall);
+  awardC(awards::screamsExtraBall);
 }
 
 void StonesNBones::screamsLight5M() {
@@ -705,7 +705,7 @@ void StonesNBones::screamsLight5M() {
   b(var::towerOpen) = kSet;
   stopBlink(lights::tower);
   blink(lights::tower, 0, 0x14);
-  award(awards::towerOpen);
+  awardC(awards::towerOpen);
 }
 
 /// cs:2d9e: a trip up the SCREAMS ramp.
@@ -718,9 +718,9 @@ void StonesNBones::rampScreams() {
     w(var::timeoutLock) = 1;
     b(var::screamDemon) = 0;
     const u16 both = static_cast<u16>(lightState(lights::vaultLock) + lightState(lights::wellLock));
-    if (both == 0) award(awards::demon5M);
-    else if (both == kSet) award(awards::demon10M);
-    else if (both == 2 * kSet) award(awards::demon20M);
+    if (both == 0) awardC(awards::demon5M);
+    else if (both == kSet) awardC(awards::demon10M);
+    else if (both == 2 * kSet) awardC(awards::demon20M);
     clearLight(lights::vaultLock);
     clearLight(lights::wellLock);
     b(var::awardQuiet) = kSet;
@@ -732,18 +732,18 @@ void StonesNBones::rampScreams() {
   incWell();
   do {
     ++w(var::screams);
-    addScore(var::screamsDigits, points::k1);
+    addScoreC(var::screamsDigits, points::k1);
     if (b(var::screamX2) != 0) {
       b(var::screamX2) = 0;
       out(lights::screamX2);
-      addTimer(timers::screamExtra.routine);
+      addTimerC(timers::screamExtra.routine);
     }
   } while (w(var::screams) == 1);
   if (w(var::screamsTarget) != w(var::screams)) {
     const bool many = w(var::screams) > 0x0a;
     digits(w(var::screamsTarget), many ? text::screamsTo5M : text::screamsToExtraBall);
     digits(w(var::screams), text::screams);
-    award(many ? awards::screamsTo5M : awards::screamsToExtraBall);
+    awardC(many ? awards::screamsTo5M : awards::screamsToExtraBall);
     b(var::awardQuiet) = 0;
     return;
   }
@@ -752,7 +752,7 @@ void StonesNBones::rampScreams() {
   } else {
     screamsLight5M();
     digits(w(var::screams), text::screams);
-    award(awards::screamsTo5M);
+    awardC(awards::screamsTo5M);
   }
   w(var::screamsTarget) += 0x0a;
   b(var::awardQuiet) = 0;
@@ -805,7 +805,7 @@ void StonesNBones::everyFrame() {
   if (w(var::timeoutTowerHunt) != 0 && --w(var::timeoutTowerHunt) == 0) {
     b(var::towerHunt) = 0;
     b(var::towerHuntStep) = 0;
-    music(tunes::towerHuntEnd);
+    musicC(tunes::towerHuntEnd);
     b(var::musicNext) = b(tunes::main);
   }
 }
@@ -813,7 +813,7 @@ void StonesNBones::everyFrame() {
 void StonesNBones::bindRules() {
   auto after = [this](Timer timer, u16 limit, std::function<void()> then) {
     bindNative(timer.routine, [this, counter = timer.counter, limit, then] {
-      if (countTo(counter, limit)) then();
+      if (countToC(counter, limit)) then();
     });
   };
 
@@ -838,7 +838,7 @@ void StonesNBones::bindRules() {
       for (u8 light : {lights::bone, u8{lights::bone + 1}, u8{lights::bone + 2}, u8{lights::bone + 3}, lights::stone, u8{lights::stone + 1},
                        u8{lights::stone + 2}, u8{lights::stone + 3}, u8{lights::stone + 4}})
         if (!isLit(light)) {
-          addTimer(t.timer);
+          addTimerC(t.timer);
           blink(t.light, 0, 2);
           return;
         }
@@ -846,7 +846,7 @@ void StonesNBones::bindRules() {
     });
     bindNative(t.timer, [this, t] {  // unblinks the target's light
       if (b(var::stonesBonesBlinking) != kSet) {
-        if (!countTo(t.counter, 0x0a)) return;
+        if (!countToC(t.counter, 0x0a)) return;
         stopBlink(t.light);
         setLight(t.light);
       } else {
@@ -858,7 +858,7 @@ void StonesNBones::bindRules() {
   }
   after(timers::stonesBonesBlink, 2, [this] {
     stonesAndBones(&StonesNBones::flash);
-    addTimer(timers::unblinkStonesBones.routine);
+    addTimerC(timers::unblinkStonesBones.routine);
     endTimer();
   });
   after(timers::unblinkStonesBones, 0x46, [this] {
@@ -869,20 +869,20 @@ void StonesNBones::bindRules() {
   });
 
   bindNative(routines::enter, [this] {  // the ball leaves the plunger lane for the table
-    startScript(scripts::main);
+    startScriptC(scripts::main);
     b(var::layer) = layers::playfield;
     b(var::specialPlungerEvent) = 0;
     b(var::playersMayJoin) = 0;
     b(var::musicPriority) = 0;
-    music(tunes::main);
+    musicC(tunes::main);
     b(var::musicNext) = songAt::main;
     b(var::ballUntouched) = 0;
   });
   bindNative(routines::keyEntry, [this] {  // up the ramp to the KEY lanes
     millionPlus();
     b(var::ballLocked) = 0;
-    addScore(var::score, points::k10000);
-    addScore(var::bonus, points::k1000);
+    addScoreC(var::score, points::k10000);
+    addScoreC(var::bonus, points::k1000);
   });
   bindNative(routines::dummy0, [] {});
   bindNative(routines::rampTower, [this] {  // on the ramp to the tower
@@ -903,9 +903,9 @@ void StonesNBones::bindRules() {
       lightState(l.light) = kSet;
       if (b(var::keySkillShot) == l.light) {  // the one that was blinking: the skill shot
         stopBlink(l.light);
-        addScore(var::skillShot, points::k1000000);
-        addScore(var::score, var::skillShot);
-        award(awards::skillShot);
+        addScoreC(var::skillShot, points::k1000000);
+        addScoreC(var::score, var::skillShot);
+        awardC(awards::skillShot);
         incVault();
         incTowerBonus();
         incJackpot();
@@ -920,13 +920,13 @@ void StonesNBones::bindRules() {
       }
       b(var::keySkillShot) = 0;
       if (isLit(lights::key) && isLit(lights::key + 1) && isLit(lights::key + 2)) return keyAll();
-      addTimer(l.timer);
+      addTimerC(l.timer);
       blink(l.light, 0, 2);
       b(var::flipperLockKey) = kSet;
     });
     bindNative(l.timer, [this, l] {  // unblinks the lane's light
       if (b(var::keyBlinking) != kSet) {
-        if (!countTo(l.counter, 0x0a)) return;
+        if (!countToC(l.counter, 0x0a)) return;
         stopBlink(l.light);
         setLight(l.light);
         b(var::flipperLockKey) = 0;
@@ -955,7 +955,7 @@ void StonesNBones::bindRules() {
   bindNative(routines::towerTilt, [this] {  // into the tower, tilted
     place(spots::tower, layers::ramps);
     b(var::ballHidden) = kSet;
-    addTimer(timers::towerEject.routine);
+    addTimerC(timers::towerEject.routine);
   });
   after(timers::towerEject, 0x0a, [this] {
     b(var::countdownHeld) = 0;
@@ -967,7 +967,7 @@ void StonesNBones::bindRules() {
       } else {
         b(var::modeRamp) = kSet;
       }
-      startScript(script);
+      startScriptC(script);
     }
     towerEject();
     endTimer();
@@ -988,7 +988,7 @@ void StonesNBones::bindRules() {
   });
   bindNative(routines::wellTilt, [this] {  // into the well, tilted
     b(var::inWell) = 0;
-    addTimer(timers::wellEject.routine);
+    addTimerC(timers::wellEject.routine);
   });
   bindNative(routines::dummy1, [] {});
   for (u16 at : {routines::laneInnerLeft, routines::laneInnerRight})  // the inlanes
@@ -1073,7 +1073,7 @@ void StonesNBones::bindRules() {
     w(var::ballVy) = 0xf4c0;
     w(var::ballVx) = 0;
     b(var::inVault) = 0;
-    addTimer(timers::raiseKickback.routine);
+    addTimerC(timers::raiseKickback.routine);
     endTimer();
   });
   after(timers::raiseKickback, 0x1e, [this] {
@@ -1087,12 +1087,12 @@ void StonesNBones::bindRules() {
   bindNative(routines::rampTop, [this] {  // the top of the top ramp
     modeCountRamp();
     incVault();
-    if (w(var::timeoutLoopCombo) != 0 && b(var::loopCombo) == 2) award(awards::loopCombo);
+    if (w(var::timeoutLoopCombo) != 0 && b(var::loopCombo) == 2) awardC(awards::loopCombo);
     b(var::loopCombo) = 0;
     const bool again = w(var::timeoutTopLoop) != 0;
     w(var::timeoutTopLoop) = 0x12c;
     if (again) {
-      award(awards::topMillion);
+      awardC(awards::topMillion);
       return;
     }
     sfx(sounds::rollover);
@@ -1117,13 +1117,13 @@ void StonesNBones::bindRules() {
       addBonus(points::k1080);
       lightState(l.light) = kSet;
       if (isLit(lights::rip) && isLit(lights::rip + 1) && isLit(lights::rip + 2)) return ripAll();
-      addTimer(l.timer);
+      addTimerC(l.timer);
       blink(l.light, 0, 2);
       b(var::flipperLockRip) = kSet;
     });
     bindNative(l.timer, [this, l] {  // unblinks the lane's light
       if (b(var::ripBlinking) != kSet) {
-        if (!countTo(l.counter, 0x14)) return;
+        if (!countToC(l.counter, 0x14)) return;
         stopBlink(l.light);
         setLight(l.light);
       } else {
@@ -1184,7 +1184,7 @@ void StonesNBones::bindRules() {
       if (b(var::modeRunning) == kSet) return;
       if (b(var::betweenBalls) != kSet) {
         b(var::vaultHold) = kSet;
-        award(at == timers::grimReaper ? awards::grimReaper : awards::ghostHunter);
+        awardC(at == timers::grimReaper ? awards::grimReaper : awards::ghostHunter);
       }
       endTimer();
     });
@@ -1192,7 +1192,7 @@ void StonesNBones::bindRules() {
 
 /// cs:36c0: sixteen rows of a tall picture (a bit a dot, every other bit) on the display.
 void StonesNBones::scrollPicture(u16 row) {
-  const u16 picture = tallPicture + kLoadSegment;
+  const u16 picture = ns(tallPicture);
   const u8 on = lit(), off = unlit();
   for (int plane = 0; plane < 2; ++plane) {
     const u8 first = plane == 0 ? 0x80 : 0x20, second = plane == 0 ? 0x08 : 0x02;
@@ -1242,14 +1242,14 @@ void StonesNBones::bindSteps() {
   });
   bindNative(routines::towerEjectStep, [this] {  // the ball out of the tower
     const u16 step = bx;
-    addTimer(timers::towerEject.routine);
+    addTimerC(timers::towerEject.routine);
     wait1();
     bx = step;
     nextStep(4);
   });
   bindNative(routines::wellEjectStep, [this] {  // out of the well
     const u16 step = bx;
-    addTimer(timers::wellEject.routine);
+    addTimerC(timers::wellEject.routine);
     wait1();
     bx = step;
     nextStep(4);
@@ -1257,7 +1257,7 @@ void StonesNBones::bindSteps() {
   simple(routines::endGrimReaper, [this] { out(lights::grimReaper); });
   bindNative(routines::vaultEjectStep, [this] {  // out of the vault, unless a mode holds it there
     const u16 step = bx;
-    if (b(var::vaultHold) != kSet) addTimer(timers::vaultEject.routine);
+    if (b(var::vaultHold) != kSet) addTimerC(timers::vaultEject.routine);
     b(var::vaultHold) = 0;
     wait1();
     bx = step;
@@ -1265,14 +1265,14 @@ void StonesNBones::bindSteps() {
   });
   bindNative(routines::tiltEject, [this] {  // the ball is let go from wherever it is held
     const u16 step = bx;
-    if (b(var::inVault) == kSet) addTimer(timers::vaultEject.routine);
-    else if (b(var::inTower) == kSet) addTimer(timers::towerEjectNow);
+    if (b(var::inVault) == kSet) addTimerC(timers::vaultEject.routine);
+    else if (b(var::inTower) == kSet) addTimerC(timers::towerEjectNow);
     wait1();
     bx = step;
     nextStep(4);
   });
   bindNative(routines::waitWhileGameStarting, [this] {
-    w(var::task) = code::gameStartingTask;
+    w(var::task) = nf(code::gameStartingTask);
     w(var::taskState) = 0x2c;
     nextStep(4);
   });
@@ -1297,7 +1297,7 @@ void StonesNBones::bindSteps() {
   bindNative(routines::jump, [=, this] { goTo(arg(2)); });
   bindNative(routines::accBonusModeHit, [this] {
     wait1();
-    addScore(var::bonus, var::modeHitScore);
+    addScoreC(var::bonus, var::modeHitScore);
     nextStep(2);
   });
   bindNative(routines::accBonusCyclones, [this] {  // the screams into the bonus
@@ -1305,8 +1305,8 @@ void StonesNBones::bindSteps() {
     wait1();
     u32 times = w(var::screams);
     if (times == 0) times = 0x10000;  // as the original's loop does with a count of nought
-    for (u32 i = 0; i < times; ++i) addScore(var::screamsBonus, points::k100000);
-    addScore(var::bonus, var::screamsBonus);
+    for (u32 i = 0; i < times; ++i) addScoreC(var::screamsBonus, points::k100000);
+    addScoreC(var::bonus, var::screamsBonus);
     nextStep(2);
   });
   simple(routines::setupPartyOn, [this] { b(text::playerDigit1) = static_cast<u8>(b(var::player) + 0x37); });
@@ -1315,13 +1315,13 @@ void StonesNBones::bindSteps() {
   bindNative(routines::setSpecialPlungerEvent, [this] {
     b(var::specialPlungerEvent) = kSet;
     w(var::taskState) = 1;
-    w(var::task) = code::nothingTask;
+    w(var::task) = nf(code::nothingTask);
     nextStep(4);
   });
   simple(routines::noop, [] {});
   bindNative(routines::multiplyBonus, [this] {  // the bonus times its multiplier
     copy12(var::bonusOnce, var::bonus);
-    for (u8 n = static_cast<u8>(b(var::bonusMultiplier) - 1); n > 0; --n) addScore(var::bonus, var::bonusOnce);
+    for (u8 n = static_cast<u8>(b(var::bonusMultiplier) - 1); n > 0; --n) addScoreC(var::bonus, var::bonusOnce);
     b(text::bonusTimes) = 0x37 + 1;  // "10"
     b(text::bonusTimes + 1) = 0x37;
     if (const u8 digit = static_cast<u8>(b(var::bonusMultiplier) + 0x37); digit < 0x41) {
@@ -1333,13 +1333,13 @@ void StonesNBones::bindSteps() {
   });
   bindNative(routines::accBonusModeRamp, [this] {
     wait1();
-    addScore(var::bonus, var::modeRampScore);
+    addScoreC(var::bonus, var::modeRampScore);
     nextStep(2);
   });
   bindNative(routines::dmTowerHunt, [=, this] {  // a tall picture rolls down the display to a row of it
     nativeCW(cvar::scrollTo) = arg(2);
     nativeCW(cvar::scrollRow) = 0x98;
-    w(var::task) = code::scrollTask;
+    w(var::task) = nf(code::scrollTask);
     nextStep(4);
   });
   bindNative(code::scrollTask, [this] {

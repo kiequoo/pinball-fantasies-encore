@@ -1,5 +1,6 @@
 // A game's comings and goings: starting one, the ball's beginning, scores.
 #include <cstdio>
+#include <cstdio>
 
 #include "engine/table/Engine.h"
 
@@ -23,7 +24,8 @@ void Engine::newGame() {
   // and only then lets players be added and the high scores stand.
   u8 sum = 0;
   for (u16 a = F(at::checkedFrom); a != F(at::checkedTo); ++a) sum = static_cast<u8>(sum + cs_[a]);
-  if (static_cast<u8>(sum - 2) == cs_[static_cast<u16>(F(at::checkedSum) + 2)]) {
+  // (Fantasies Deluxe has no jump after the comparison: whatever the sum, the code counts as unchanged)
+  if (build() == Build::Gog || static_cast<u8>(sum - 2) == cs_[static_cast<u16>(F(at::checkedSum) + 2)]) {
     B(at::playersMayJoin) = kSet;
     B(at::codeChanged) = 0;
     B(at::scriptEnded) = kSet;

@@ -55,6 +55,7 @@ struct AppOptions {
   int windowScale = 3;
   bool stats = false;                    ///< log how long each frame takes
   std::optional<std::filesystem::path> screenshot;  ///< render one frame, save it, quit
+  std::vector<std::filesystem::path> imports;  ///< copies of the games to take in first (--import, or a folder or installer on the command line)
   std::vector<std::filesystem::path> replays;  ///< recordings to play one after another, as dropped on the program
   /// Film the recordings instead, a clip of each, into this folder (ffmpeg makes the files).
   std::optional<std::filesystem::path> video;
@@ -89,6 +90,8 @@ class App {
   void openIntro(int returningFrom);
   void openTable(int index, const encore::Recording* recording = nullptr);
   bool openReplay(const std::filesystem::path& path);
+  /// Takes a dropped folder, installer or disc image in as a game (game/Import.h) and says what came of it.
+  void importDropped(const std::filesystem::path& path);
   bool recordingOver();
   void captureFrame(int width, int height);
   void endClip();

@@ -186,3 +186,62 @@ the maps' segment must match after every frame.
 
 It does not yet cover: a ball lost, the bonus count and the next player (`pd:15f4`); and a new
 game's resets.
+
+## Pinball Dreams Deluxe (GOG): what a port would take (the spike, before it was done; see "How Deluxe plays" at the end)
+
+A look, with nothing ported yet. GOG's *Pinball Dreams Deluxe* disc holds `DREAMS1/` (Pinball
+Dreams), `DREAMS2/` (Pinball Dreams 2) and `DELUXE/` (the front end: `DDPCMAIN.EXE`, `DDPCINTR.EXE`,
+the `.FLI` animations, the `.SDR` sound drivers).
+
+**What is the same as 1993.** `FLIPPERS.SPR`, all of `TABLE2M.*` and all of `TBLDET*` are the same
+bytes. `LEVEL1.MOD` to `LEVEL4.MOD` differ slightly (two of them are the same length). The
+colours' segment of `PD.EXE` (13520 bytes, 1993's `070c`) is in the Deluxe program whole.
+
+**What is not.** `PD.EXE` is 77 KB against 519 KB: most of the 1993 image is buffers that start
+as nought (a 196 KB one, four of 64 KB, the maps' 28 KB), which Deluxe sets aside at run time, and
+the rest has been rebuilt. It has one code segment (22 KB) where 1993 has two (29 KB and 14 KB).
+The sound drivers, the jingles and the front end are separate files now, so the 1993 sound
+segment (`1c0d`, which `DreamsData` reads the effect, jingle and tune lists from) has no
+counterpart in it that could be found by its contents, and neither does the ball's picture
+(`0x12724` of the 1993 image).
+
+**How far the programs line up.** `re/align.py` lines up 5810 of the 11384 instructions of
+1993's main code segment with Deluxe's: the table-playing code is in both, the front end and the
+drivers 1993 carried are not. The data segments (1993 `0a59`, 40816 bytes; Deluxe `08bd`, 39600)
+share 31752 bytes in 496 stretches; the rest are mostly words that hold addresses of the data and
+of routines, which the rebuild moved. That matters, because `PdRules` and `PdPhysics` read that
+data as the program's memory and know its routines by their 1993 addresses.
+
+**A try at moving the data back to 1993's layout** (as `IntroDeluxe.inc` does for Fantasies'
+menu): laying the shared stretches where 1993 has them and mending every word the line-up of the
+code explains puts back all but 4697 bytes of the 40816 (about 1000 stretches, many of them one
+byte: the half of a word). So the data does not move as a few blocks; each pointer in it has to
+be placed.
+
+**The way to do it**, as for Fantasies Deluxe: a map of every address `PdRules`, `PdPhysics` and
+`DreamsData` use (about 540 constants), made from the line-up of the code and checked with
+`tools/oracle/dreams.cpp`, with the leaks of untranslated addresses found by running the same
+recorded game on both builds side by side (`kept_recordings_play_again_exactly` has the method).
+The sound lists and the ball would be found in the Deluxe program by structure, not by contents.
+It is a job of the size of the Fantasies one; the first piece worth doing is the tracer for
+Dreams, since there are no recordings of Dreams games kept yet to compare with.
+
+### How Deluxe plays
+
+Done: see "How Dreams Deluxe plays" in `game-files.md`. `re/genpd.py` takes the variables the code
+line-up (`re/align.py`) says moved as marks, keeps the ones that stay in order, lines up the bytes
+between two marks at the shifts the marks allow (what looks alike matches a record off otherwise),
+and reads the words that hold addresses as 1993's. It writes `PdDeluxe.inc`; `legacyPdExe` and
+`PdMemory::load` (`PdRules.cpp`) lay Deluxe's data out as 1993's. With it the four tables serve,
+play and end games, and the games score as 1993's do on the same seeds. What is Deluxe's own and
+not read: its text strings, the launcher's paths and the front end's tables.
+
+Not found in Deluxe: the list of the demo's and the high-score table's tunes, and the period the
+effects are played at (1993's are used). Comparing Deluxe's `LEVEL1..4.MOD` with 1993's shows why
+that is safe. The song lists are the same but for position 0, which Deluxe gives to a new pattern
+(the old first song moves to the end of the list); no kept tune number is 0, so every one still
+names the same song. All 31 samples of each file are byte-identical, and the only difference in
+their headers is a loop length of 1 against 0 (both mean no loop), so the period that pitches an
+effect for 1993's sample pitches Deluxe's the same. This is a comparison of the data, not a run of
+Deluxe's own program (`tools/oracle` stops at the launcher's new services), so what Deluxe really
+plays is still unchecked.

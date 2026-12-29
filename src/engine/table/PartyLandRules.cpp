@@ -9,7 +9,7 @@ using namespace party;
 
 void PartyLand::addBonus(u16 amount) {
   u16 times = W(var::bonusTimes);
-  do addScore(var::bonus, amount);
+  do addScoreC(var::bonus, amount);
   while (times-- > 1);
 }
 
@@ -17,7 +17,7 @@ void PartyLand::scored() {
   B(var::scoredThisBall) = kSet;
   W(var::idleFrames) = 0;
   if (W(var::idleShowing) == kSet) {
-    startScript(scripts::main);
+    startScriptC(scripts::main);
     W(var::idleShowing) = 0;
   }
 }
@@ -27,16 +27,16 @@ void PartyLand::scored() {
 /// there, and until then the screen would set off after the ball. Amended: it is held where
 /// it is from this moment, and goes up from this frame's turn of the timers on.
 void PartyLand::startDropZoneScroll() {
-  if (!amended) return addTimer(timers::dropZoneScrollStart);
+  if (!amended) return addTimerC(timers::dropZoneScrollStart);
   W(var::dropZoneScroll) = W(var::screenTop);
   W(var::lookAt) = W(var::screenTop);
-  addTimer(timers::dropZoneScroll);
+  addTimerC(timers::dropZoneScroll);
 }
 
 void PartyLand::startDropZone() {
   hole();
   startDropZoneScroll();
-  addTimer(timers::dropZoneWait);
+  addTimerC(timers::dropZoneWait);
   W(var::dropZoneScroll) = W(var::screenTop);
 }
 
@@ -55,7 +55,7 @@ void PartyLand::checkPartyAll() {
 }
 
 void PartyLand::happyHour() {
-  award(awards::happyHour);
+  awardC(awards::happyHour);
   B(var::musicNext) = songAt::happyHour;
   for (u8 light = lights::partyP; light <= lights::partyY; ++light) clearLight(light);
   if (B(var::demonJackpot) != kSet && B(var::demonJackpotTimed) != kSet) blink(lights::demonJackpot, B(var::lightPhaseDemon), 0x0e);
@@ -76,7 +76,7 @@ void PartyLand::checkCrazyAll(bool carry) {
 }
 
 void PartyLand::megaLaugh() {
-  award(awards::megaLaugh);
+  awardC(awards::megaLaugh);
   B(var::musicNext) = songAt::megaLaugh;
   if (B(var::demonJackpot) != kSet && B(var::demonJackpotTimed) != kSet) blink(lights::demonJackpot, B(var::lightPhaseDemon), 0x0e);
   B(var::demonJackpotTimed) = kSet;
@@ -88,7 +88,7 @@ void PartyLand::megaLaugh() {
 
 void PartyLand::duckScore() {
   effect(sounds::hitDuck);
-  addScore(var::score, points::k7510);
+  addScoreC(var::score, points::k7510);
   modeCountHit();
   addBonus(points::k750);
   B(var::scoredThisBall) = kSet;
@@ -97,12 +97,12 @@ void PartyLand::duckScore() {
 /// cs:156d: true when all three drop targets are down.
 bool PartyLand::duckAll() {
   if (lightState(lights::duckDrop0) != 0 || lightState(lights::duckDrop1) != 0 || lightState(lights::duckDrop2) != 0) return false;
-  award(awards::duckAll);
+  awardC(awards::duckAll);
   B(var::duckHit) = kSet;
   B(var::duckHit + 1) = kSet;
   for (u8 light : {lights::duck0, lights::duck1, lights::duck2}) stopBlink(light);
   for (u8 light : {lights::duck0, lights::duck1, lights::duck2}) blink(light, 0, 2);
-  addTimer(timers::duckAllUnblink);
+  addTimerC(timers::duckAllUnblink);
   if (B(var::snackLit, B(var::snack)) != kSet) {
     if (B(var::snack) == 1) {
       u8 start = static_cast<u8>(B(var::lightPhaseSnack) + 8);
@@ -123,8 +123,8 @@ bool PartyLand::duckAll() {
 
 bool PartyLand::crazyLetter() {
   incJackpot();
-  B(var::crazyShown) = award(B(var::crazyFromArcade) == kSet ? awards::arcadeCrazy : awards::orbitCrazy) ? 1 : 0;
-  if (!nextOfRow(var::crazyRow)) return false;
+  B(var::crazyShown) = awardC(B(var::crazyFromArcade) == kSet ? awards::arcadeCrazy : awards::orbitCrazy) ? 1 : 0;
+  if (!nextOfRow(nd(var::crazyRow))) return false;
   for (u8 light : {lights::crazy4, lights::crazy3, lights::crazy2, lights::crazy1, lights::crazy0}) clearLight(light);
   return true;
 }
@@ -137,7 +137,7 @@ void PartyLand::cycloneX5End() {
 
 void PartyLand::partyP() {
   if (lightState(lights::partyP) == kSet) return;
-  award(awards::partyP);
+  awardC(awards::partyP);
   setLight(lights::partyP);
   checkPartyAll();
 }
@@ -149,7 +149,7 @@ void PartyLand::arcadePickReward() {
   if (!amended) return addTimer(W(var::arcadePrizes, B(var::arcadeList, static_cast<u16>(B(var::frames) >> 1))));
   static constexpr u16 kPrizes[6] = {code::arcadeSideExtraBall, code::arcadeCrazy, code::arcade1M, code::arcade5M, code::arcade500k, code::arcadeNoScore};
   const u16 running = W(var::timerSlot);
-  addTimer(kPrizes[chance(6, 0)]);
+  addTimerC(kPrizes[chance(6, 0)]);
   W(var::timerSlot) = bx;
   call(nativeW(bx));  // (each of them ends itself)
   W(var::timerSlot) = running;
@@ -157,13 +157,13 @@ void PartyLand::arcadePickReward() {
 
 void PartyLand::arcadeNotShown() {
   W(var::dropZoneDelay) = 0x0a;
-  addTimer(timers::dropZoneStart);
+  addTimerC(timers::dropZoneStart);
   endTimer();
 }
 
 bool PartyLand::demon5M() {
   if (B(var::demon5M) != kSet) return false;
-  award(awards::demon5M);
+  awardC(awards::demon5M);
   stopBlink(lights::demon5M);
   lightOff(lights::demon5M);
   B(var::demon5M) = 0;
@@ -177,7 +177,7 @@ bool PartyLand::demonExtraBall() {
   lightOff(lights::demonExtraBall);
   setLight(lights::extraBall);
   ++B(var::extraBalls);
-  award(awards::demonExtraBall);
+  awardC(awards::demonExtraBall);
   B(var::demonExtraBall) = 0;
   W(var::demonTimeout) = B(var::modeRunning) == kSet ? 0x0f : 0x140;
   return true;
@@ -189,9 +189,9 @@ bool PartyLand::demonJackpot() {
   B(var::demonJackpotTimed) = 0;
   stopBlink(lights::demonJackpot);
   lightOff(lights::demonJackpot);
-  music(tunes::jackpot);
-  startScript(B(var::modeRunning) != kSet ? scripts::jackpot : B(var::modeHit) != kSet ? scripts::jackpotModeRamp : scripts::jackpotModeHit);
-  addScore(var::score, var::jackpot);
+  musicC(tunes::jackpot);
+  startScriptC(B(var::modeRunning) != kSet ? scripts::jackpot : B(var::modeHit) != kSet ? scripts::jackpotModeRamp : scripts::jackpotModeHit);
+  addScoreC(var::score, var::jackpot);
   for (u16 i = 0; i < 12; ++i) B(var::jackpot, i) = B(var::jackpotStart, i);
   W(var::demonTimeout) = 0x19a;
   return true;
@@ -200,12 +200,12 @@ bool PartyLand::demonJackpot() {
 void PartyLand::partyT() {
   if (lightState(lights::partyT) == kSet) return;
   setLight(lights::partyT);
-  award(awards::partyT);
+  awardC(awards::partyT);
   checkPartyAll();
 }
 
 bool PartyLand::pukeScore() {
-  addScore(var::score, points::k20070);
+  addScoreC(var::score, points::k20070);
   scored();
   addBonus(points::k1000);
   incJackpot();
@@ -220,7 +220,7 @@ void PartyLand::pukeAll() {
   blink(lights::puke2, B(var::lightPhasePuke), 2);
   blink(lights::puke3, later(B(var::lightPhasePuke), 2), 2);
   blink(lights::puke1, later(B(var::lightPhasePuke), 2), 2);
-  addTimer(timers::pukeUnblinkAll);
+  addTimerC(timers::pukeUnblinkAll);
   ++W(var::demonReward);
   if (W(var::demonReward) == 1) {
     if (B(var::demon5M) != kSet) {
@@ -238,7 +238,7 @@ void PartyLand::pukeAll() {
   }
   if (lightState(lights::partyY) != kSet) {
     setLight(lights::partyY);
-    award(awards::partyY);
+    awardC(awards::partyY);
     checkPartyAll();
   }
 }
@@ -246,7 +246,7 @@ void PartyLand::pukeAll() {
 void PartyLand::partyR() {
   if (lightState(lights::partyR) != kSet) {
     setLight(lights::partyR);
-    award(awards::partyR);
+    awardC(awards::partyR);
     checkPartyAll();
   }
   cycloneX5End();
@@ -254,23 +254,23 @@ void PartyLand::partyR() {
 
 void PartyLand::modeCountHit() {
   if (B(var::modeHit) != kSet) return;
-  addScore(var::modeHitScore, points::k1000000);
+  addScoreC(var::modeHitScore, points::k1000000);
   B(var::modeScored) = kSet;
 }
 
 void PartyLand::modeCountRamp() {
   if (B(var::modeRamp) != kSet) return;
-  addScore(var::modeRampScore, points::k5000000);
+  addScoreC(var::modeRampScore, points::k5000000);
   B(var::modeScored) = kSet;
 }
 
 void PartyLand::sideExtraBall() {
   clearLight(lights::sideExtraBall);
-  award(awards::sideExtraBall);
+  awardC(awards::sideExtraBall);
   setLight(lights::extraBall);
   ++B(var::extraBalls);
   B(var::blockDrain) = kSet;
-  addTimer(timers::sideExtraBallFinish);
+  addTimerC(timers::sideExtraBallFinish);
 }
 
 void PartyLand::modeCheck() {
@@ -294,7 +294,7 @@ void PartyLand::modeCheck() {
   const u8 light = first ? lights::happyHour : lights::megaLaugh;
   stopBlink(light);
   lightOff(light);
-  award(first ? awards::happyHourEnd : awards::megaLaughEnd);
+  awardC(first ? awards::happyHourEnd : awards::megaLaughEnd);
   B(var::musicNext) = songAt::main;
   stopBlink(lights::demonJackpot);
   lightOff(lights::demonJackpot);
@@ -303,11 +303,11 @@ void PartyLand::modeCheck() {
   if (first) {
     if (B(var::pendingModeRamp) == kSet) {
       B(var::pendingModeRamp) = 0;
-      addTimer(timers::megaLaugh);
+      addTimerC(timers::megaLaugh);
     }
   } else if (B(var::pendingModeHit) == kSet) {
     B(var::pendingModeHit) = 0;
-    addTimer(timers::happyHour);
+    addTimerC(timers::happyHour);
   }
 }
 
@@ -315,20 +315,20 @@ void PartyLand::bindRules() {
   // a timer that waits `limit` frames and then does something once
   auto after = [this](u16 at, u16 counter, u16 limit, std::function<void()> then) {
     bind(at, [this, counter, limit, then] {
-      if (countTo(counter, limit)) then();
+      if (countToC(counter, limit)) then();
     });
   };
   bind(routines::tableModeSecond, [this] { modeCheck(); });
 
   bind(timers::dropZoneStart, [this] {
-    if (B(var::modeRunning) != kSet && !countTo(counters::dropZoneStart, W(var::dropZoneDelay))) return;
+    if (B(var::modeRunning) != kSet && !countToC(counters::dropZoneStart, W(var::dropZoneDelay))) return;
     startDropZone();
     endTimer();
   });
   after(timers::dropZoneWait, counters::dropZoneWait, 0x1e, [this] {
     blink(lights::dropZone0, 0, 7);
     blink(lights::dropZone1, 0, 7);
-    addTimer(timers::dropZoneRelease);
+    addTimerC(timers::dropZoneRelease);
     endTimer();
   });
   after(timers::dropZoneRelease, counters::dropZoneRelease, 0x1b, [this] {  // out of the hole, upwards on the ramps' side
@@ -343,7 +343,7 @@ void PartyLand::bindRules() {
     endTimer();
   });
   bind(timers::dropZoneScrollStart, [this] {
-    addTimer(timers::dropZoneScroll);
+    addTimerC(timers::dropZoneScroll);
     W(var::dropZoneScroll) = W(var::screenTop);
     endTimer();
   });
@@ -360,7 +360,7 @@ void PartyLand::bindRules() {
     if (B(var::arcadeButtonHit) == kSet) return;
     effect(sounds::arcadeButton);
     B(var::arcadeButtonHit) = kSet;
-    addTimer(timers::resetArcadeButton);
+    addTimerC(timers::resetArcadeButton);
     if (B(var::arcadeOpen) == kSet) return;
     B(var::arcadeOpen) = kSet;
     blink(lights::arcade0, 0, 0x0c);
@@ -386,10 +386,10 @@ void PartyLand::bindRules() {
       if (B(t.lit) != kSet || B(t.down) == kSet) return;
       B(t.down) = kSet;
       clearLight(static_cast<u8>(t.light));
-      addTimer(t.fall);
+      addTimerC(t.fall);
       duckScore();
       if (duckAll()) return;
-      addTimer(t.flashTimer);
+      addTimerC(t.flashTimer);
       blink(static_cast<u8>(t.flash), 0, 3);
       CB(t.flashCount) = 0;
     });
@@ -402,7 +402,7 @@ void PartyLand::bindRules() {
       ++CB(t.flashCount);
     });
     after(t.fall, t.counter, 0x14, [this, t] {  // it goes down: no longer in the ball's way
-      patchMask(at::wallsGround, t.at, t.shape, t.width, 0x0f);
+      patchMask(at::wallsGround, t.at, nd(t.shape, 2), t.width, 0x0f);
       endTimer();
     });
   }
@@ -425,7 +425,7 @@ void PartyLand::bindRules() {
   });
 
   bind(routines::orbitTopLeft, [this] {  // the top of the left orbit: the right orbit made
-    if (W(var::lastTrigger) != routines::orbitTopRight) return;
+    if (W(var::lastTrigger) != nf(routines::orbitTopRight)) return;
     if (W(var::timeoutSpringLoop) != 0) {
       W(var::timeoutSpringLoop) = 0;
       return;
@@ -441,20 +441,20 @@ void PartyLand::bindRules() {
       stopBlink(lights::orbit250k);
       lightOn(lights::orbit250k);
       blink(lights::orbit500k, 0, 9);
-      award(awards::orbit250k);
+      awardC(awards::orbit250k);
     } else if (B(var::orbitRightCycle) == 2) {
       stopBlink(lights::orbit500k);
       lightOn(lights::orbit500k);
       blink(lights::orbit750k, 0, 9);
-      award(awards::orbit500k);
+      awardC(awards::orbit500k);
     } else {
       B(var::orbitRightCycle) = 0;
       stopBlink(lights::orbit750k);
       blink(lights::orbit750k, 0, 2);
       blink(lights::orbit500k, 0, 2);
       blink(lights::orbit250k, 0, 2);
-      award(awards::orbit750k);
-      addTimer(timers::orbitRightUnblink);
+      awardC(awards::orbit750k);
+      addTimerC(timers::orbitRightUnblink);
       B(var::orbitRightBlinking) = kSet;
     }
     if (B(var::rightOrbitMultiBonus) == kSet) {
@@ -468,7 +468,7 @@ void PartyLand::bindRules() {
                            {var::lightStates + lights::bonusX8, lights::bonusX8, awards::orbitMb8, 8}}) {
         if (B(s.lit) == kSet) continue;
         setLight(s.light);
-        award(s.prize);
+        awardC(s.prize);
         W(var::bonusTimes) = s.times;
         B(var::bonusMultiplier) += 2;
         if (B(var::bonusMultiplier) == 3) --B(var::bonusMultiplier);
@@ -480,15 +480,15 @@ void PartyLand::bindRules() {
       B(var::rightOrbitHoldBonus) = 0;
       stopBlink(lights::rightOrbitHoldBonus);
       lightOff(lights::rightOrbitHoldBonus);
-      award(awards::orbitHoldBonus);
+      awardC(awards::orbitHoldBonus);
       B(var::holdBonus) = kSet;
     }
     if (B(var::rightOrbitDoubleBonus) == kSet) {
       B(var::rightOrbitDoubleBonus) = 0;
       stopBlink(lights::rightOrbitDoubleBonus);
       lightOff(lights::rightOrbitDoubleBonus);
-      award(awards::orbitDoubleBonus);
-      addScore(var::bonus, var::bonus);
+      awardC(awards::orbitDoubleBonus);
+      addScoreC(var::bonus, var::bonus);
     }
   });
   after(timers::orbitRightUnblink, counters::orbitRightUnblink, 0x78, [this] {
@@ -498,28 +498,28 @@ void PartyLand::bindRules() {
     endTimer();
   });
   bind(routines::orbitTopRight, [this] {  // the top of the right orbit: the left orbit made
-    if (W(var::lastTrigger) != routines::orbitTopLeft || B(var::madBlinking) == kSet) return;
+    if (W(var::lastTrigger) != nf(routines::orbitTopLeft) || B(var::madBlinking) == kSet) return;
     incJackpot();
     modeCountRamp();
     if (W(var::timeoutPartyT) != 0) partyT();
     W(var::timeoutPartyT) = 0x258;
     if (lightState(lights::mad0) != kSet) {
-      award(awards::orbitMad0);
+      awardC(awards::orbitMad0);
       blink(lights::mad0, 0, 2);
-      addTimer(timers::madUnblink0);
+      addTimerC(timers::madUnblink0);
     } else if (lightState(lights::mad1) != kSet) {
-      award(awards::orbitMad1);
+      awardC(awards::orbitMad1);
       blink(lights::mad1, 0, 2);
-      addTimer(timers::madUnblink1);
+      addTimerC(timers::madUnblink1);
     } else {
       lightState(lights::mad0) = 0;
       lightState(lights::mad1) = 0;
       blink(lights::mad0, 0, 2);
       blink(lights::mad1, 0, 2);
       blink(lights::mad2, 0, 2);
-      addTimer(timers::madAllUnblink);
+      addTimerC(timers::madAllUnblink);
       B(var::madBlinking) = kSet;
-      award(awards::orbitMad2);
+      awardC(awards::orbitMad2);
       B(var::crazyFromArcade) = 0;
       checkCrazyAll(crazyLetter());
     }
@@ -542,11 +542,11 @@ void PartyLand::bindRules() {
 
   bind(routines::secret, [this] {  // the secret
     B(var::scriptDone) = 0;
-    award(awards::secret);
+    awardC(awards::secret);
     incJackpot();
     blink(lights::cycloneX5, 0, 6);
     B(var::cycloneX5) = kSet;
-    addTimer(timers::secretDrop);
+    addTimerC(timers::secretDrop);
     hole();
   });
   bind(routines::secretTilt, [this] {  // the same, tilted
@@ -556,7 +556,7 @@ void PartyLand::bindRules() {
   });
   bind(timers::secretDrop, [this] {
     if (B(var::scriptDone) != kSet) return;
-    addTimer(timers::cycloneX5Blink);
+    addTimerC(timers::cycloneX5Blink);
     startDropZone();
     endTimer();
   });
@@ -564,7 +564,7 @@ void PartyLand::bindRules() {
     stopBlink(lights::cycloneX5);
     if (B(var::cycloneX5) != 0) {
       blink(lights::cycloneX5, 0, 2);
-      addTimer(timers::cycloneX5End);
+      addTimerC(timers::cycloneX5End);
     } else {
       lightOff(lights::cycloneX5);
     }
@@ -580,25 +580,25 @@ void PartyLand::bindRules() {
     if (W(var::timeoutSkillShot) != 0) {
       incJackpot();
       W(var::timeoutSkillShot) = 0;
-      addScore(var::tunnelSkillShot, points::k1000000);
-      addScore(var::score, var::tunnelSkillShot);
-      award(awards::tunnelSkillShot);
+      addScoreC(var::tunnelSkillShot, points::k1000000);
+      addScoreC(var::score, var::tunnelSkillShot);
+      awardC(awards::tunnelSkillShot);
       B(var::awardQuiet) = kSet;
       partyP();
     } else if (W(var::timeoutPartyPr) != 0) {
       partyP();
     }
     if (lightState(lights::tunnel3M) == kSet) {
-      award(awards::tunnel5M);
+      awardC(awards::tunnel5M);
       W(var::timeoutTunnel) = 0x5a0;
     } else if (lightState(lights::tunnel1M) == kSet) {
-      award(awards::tunnel3M);
+      awardC(awards::tunnel3M);
       W(var::timeoutTunnel) = 0x5a0;
       stopBlink(lights::tunnel3M);
       setLight(lights::tunnel3M);
       blink(lights::tunnel5M, 0, 8);
     } else {
-      award(awards::tunnel1M);
+      awardC(awards::tunnel1M);
       W(var::timeoutTunnel) = 0x2d0;
       stopBlink(lights::tunnel1M);
       setLight(lights::tunnel1M);
@@ -606,12 +606,12 @@ void PartyLand::bindRules() {
     }
     W(var::tunnelDelay) = 0x82;
     startDropZoneScroll();
-    addTimer(timers::tunnelDropZoneStart);
-    if (B(var::modeRunning) != kSet) addTimer(timers::tunnelFreeze);
+    addTimerC(timers::tunnelDropZoneStart);
+    if (B(var::modeRunning) != kSet) addTimerC(timers::tunnelFreeze);
     B(var::awardQuiet) = 0;
   });
   bind(timers::tunnelDropZoneStart, [this] {
-    if (B(var::modeRunning) != kSet && !countTo(counters::tunnelDropZoneStart, W(var::tunnelDelay))) return;
+    if (B(var::modeRunning) != kSet && !countToC(counters::tunnelDropZoneStart, W(var::tunnelDelay))) return;
     W(var::lookAt) = kNone;
     startDropZone();
     endTimer();
@@ -639,7 +639,7 @@ void PartyLand::bindRules() {
     B(var::musicKept) = B(var::musicNext);
     B(var::arcadeReady) = 0;
     W(var::jingleTimeout) = 0x19;
-    if (!award(awards::arcade)) {
+    if (!awardC(awards::arcade)) {
       B(var::arcadeReady) = kSet;
       arcadePickReward();
       B(var::musicKept) = B(var::musicNext);
@@ -649,7 +649,7 @@ void PartyLand::bindRules() {
       if (!amended) B(var::musicPriority) = priorities::arcade;
       B(var::jingleEndedRules) = 0;
       B(var::jingleEnded) = 0;
-      addTimer(timers::arcadePickReward);
+      addTimerC(timers::arcadePickReward);
     }
     startDropZoneScroll();
     hole();
@@ -678,22 +678,22 @@ void PartyLand::bindRules() {
   });
   // what the arcade gives, one of these by chance (the table at ds:0634)
   auto prize = [this](u16 record, u16 show, u16 hold) {
-    if (!award(record)) return arcadeNotShown();
+    if (!awardC(record)) return arcadeNotShown();
     B(var::musicNext) = B(var::musicKept);
     if (!amended) B(var::musicPriority) = 0;  // (amended: a prize's jingle keeps its priority)
     W(var::arcadeTimeoutSoft) = show;
     W(var::arcadeTimeoutHard) = hold;
     B(var::arcadeJingleDone) = 0;
-    addTimer(timers::arcadeDropZoneStart);
+    addTimerC(timers::arcadeDropZoneStart);
     endTimer();
   };
   bind(code::arcadeSideExtraBall, [this] {
     setLight(lights::sideExtraBall);
-    if (!award(awards::arcadeSideExtraBall)) return arcadeNotShown();
+    if (!awardC(awards::arcadeSideExtraBall)) return arcadeNotShown();
     B(var::musicNext) = B(var::musicKept);
     if (!amended) B(var::musicPriority) = 0;  // (amended: a prize's jingle keeps its priority)
     W(var::dropZoneDelay) = 0xa0;
-    addTimer(timers::dropZoneStart);
+    addTimerC(timers::dropZoneStart);
     endTimer();
   });
   bind(code::arcadeCrazy, [this] {
@@ -705,19 +705,19 @@ void PartyLand::bindRules() {
     W(var::arcadeTimeoutSoft) = 0x8c;
     W(var::arcadeTimeoutHard) = 0xb4;
     B(var::arcadeJingleDone) = 0;
-    addTimer(timers::arcadeDropZoneStart);
+    addTimerC(timers::arcadeDropZoneStart);
     endTimer();
   });
   bind(code::arcade1M, [=] { prize(awards::arcade1M, 0x78, 0x96); });
   bind(code::arcade5M, [=] { prize(awards::arcade5M, 0x6e, 0x8c); });
   bind(code::arcade500k, [=] { prize(awards::arcade500k, 0x2d, 0x46); });
   bind(code::arcadeNoScore, [this] {
-    if (award(awards::arcadeNoScore)) {
+    if (awardC(awards::arcadeNoScore)) {
       B(var::musicNext) = B(var::musicKept);
       if (!amended) B(var::musicPriority) = 0;
     }
     W(var::dropZoneDelay) = 0x2d;
-    addTimer(timers::dropZoneStart);
+    addTimerC(timers::dropZoneStart);
     endTimer();
   });
   bind(timers::arcadeDropZoneStart, [this] {
@@ -753,22 +753,22 @@ void PartyLand::bindRules() {
   bind(routines::rampSnack, [this] {  // the snack ramp
     if (B(var::inSnack) == kSet) return;
     B(var::inSnack) = kSet;
-    addScore(var::score, points::k50000);
+    addScoreC(var::score, points::k50000);
     scored();
     addBonus(points::k5000);
     modeCountRamp();
     if (B(var::snackLit + 2) == kSet) {
-      award(awards::snack2);
+      awardC(awards::snack2);
       incJackpot();
       ++B(var::popcorns);
     } else if (B(var::snackLit + 1) == kSet) {
-      award(awards::snack1);
+      awardC(awards::snack1);
       incJackpot();
     } else if (B(var::snackLit) == kSet) {
-      award(awards::snack0);
+      awardC(awards::snack0);
       incJackpot();
     } else {
-      award(awards::snackNope);
+      awardC(awards::snackNope);
     }
     for (u8 light : {lights::snack0, lights::snack1, lights::snack2}) {
       stopBlink(light);
@@ -777,7 +777,7 @@ void PartyLand::bindRules() {
     if (B(var::snackLit + 2) == kSet) {
       if (lightState(lights::partyA) != kSet) {
         setLight(lights::partyA);
-        award(awards::partyA);
+        awardC(awards::partyA);
         checkPartyAll();
       }
       if (B(var::popcorns) <= 1) {
@@ -789,20 +789,20 @@ void PartyLand::bindRules() {
         }
       } else if (B(var::rightOrbitDoubleBonus) != kSet) {
         B(var::rightOrbitDoubleBonus) = kSet;
-        addTimer(timers::doubleBonusBlink);
+        addTimerC(timers::doubleBonusBlink);
         blink(lights::rightOrbitDoubleBonus, B(var::lightPhaseOrbit), 0x0c);
       }
     }
     B(var::snackLit) = 0;
     B(var::snackLit + 1) = 0;
     B(var::snackLit + 2) = 0;
-    addTimer(timers::snacksWait);
+    addTimerC(timers::snacksWait);
   });
   after(timers::doubleBonusBlink, counters::doubleBonusBlink, 0x1e0, [this] {
     if (B(var::rightOrbitDoubleBonus) == kSet) {
       stopBlink(lights::rightOrbitDoubleBonus);
       blink(lights::rightOrbitDoubleBonus, 0, 2);
-      addTimer(timers::doubleBonusEnd);
+      addTimerC(timers::doubleBonusEnd);
     }
     endTimer();
   });
@@ -820,18 +820,18 @@ void PartyLand::bindRules() {
   };
   bind(timers::snacksWait, [=, this] {
     held();
-    if (!countTo(counters::snacksWait, 0x28)) return;
-    addTimerNow(timers::snacksRelease);
+    if (!countToC(counters::snacksWait, 0x28)) return;
+    addTimerNow(nf(timers::snacksRelease));
     endTimer();
   });
   bind(timers::snacksRelease, [=, this] {
     held();
-    if (B(var::modeRunning) != kSet && !countTo(counters::snacksRelease, 0x5a)) return;
+    if (B(var::modeRunning) != kSet && !countToC(counters::snacksRelease, 0x5a)) return;
     effect(sounds::snacksRelease);
     held();
     B(var::ballHidden) = 0;
     W(var::ballVy) = 0xf63c;
-    addTimer(timers::snacksFinish);
+    addTimerC(timers::snacksFinish);
     endTimer();
   });
   after(timers::snacksFinish, counters::snacksFinish, 0x3c, [this] {
@@ -840,11 +840,11 @@ void PartyLand::bindRules() {
   });
   bind(routines::orbitEntryRight, [this] { W(var::timeoutSpringLoop) = 0; });  // the way into the right orbit
   bind(routines::enter, [this] {  // the ball came back down the lane: it is given again
-    if (W(var::lastTrigger) != routines::plungerGo) return;
+    if (W(var::lastTrigger) != nf(routines::plungerGo)) return;
     B(var::playersMayJoin) = 0;
-    music(tunes::main);
+    musicC(tunes::main);
     B(var::musicNext) = songAt::main;
-    startScript(scripts::enter);
+    startScriptC(scripts::enter);
     B(var::ballUntouched) = 0;
     B(var::specialPlungerEvent) = 0;
     B(var::partyOn) = 0;
@@ -860,15 +860,15 @@ void PartyLand::bindRules() {
     if (demonExtraBall()) ++CB(cvar::demonPrizes);
     if (demonJackpot()) ++CB(cvar::demonPrizes);
     if (CB(cvar::demonPrizes) == 0) {
-      award(awards::demon250k);
+      awardC(awards::demon250k);
       W(var::demonTimeout) = 0x55;
     }
-    addTimer(timers::demonBlink);
+    addTimerC(timers::demonBlink);
   });
   bind(timers::demonBlink, [this] {
-    if (!countTo(counters::demonBlink, W(var::demonTimeout))) return;
+    if (!countToC(counters::demonBlink, W(var::demonTimeout))) return;
     blink(lights::demonHead, 0, 7);
-    addTimer(timers::demonRelease);
+    addTimerC(timers::demonRelease);
     endTimer();
   });
   after(timers::demonRelease, counters::demonRelease, 0x1b, [this] {
@@ -883,14 +883,14 @@ void PartyLand::bindRules() {
   });
   for (u16 at : {routines::laneInnerOther, routines::laneInner})  // the inlanes
     bind(at, [this] {
-      award(awards::rollInner);
+      awardC(awards::rollInner);
       effect(sounds::inlane);
     });
   for (u16 at : {routines::laneOuterOther, routines::laneOuter})  // the outlanes
     bind(at, [this] {
       if (lightState(lights::sideExtraBall) == kSet) return sideExtraBall();
       effect(sounds::rollover);
-      addScore(var::score, points::k50030);
+      addScoreC(var::score, points::k50030);
       scored();
     });
   after(timers::sideExtraBallFinish, counters::sideExtraBallFinish, 0x258, [this] {
@@ -904,29 +904,29 @@ void PartyLand::bindRules() {
   });
   bind(routines::plungerBottom, [this] { B(var::ballOnPlunger) = kSet; });
   bind(routines::skyrideTop, [this] {  // the top of the skyride
-    if (W(var::lastTrigger) != routines::skyrideRamp) return;
+    if (W(var::lastTrigger) != nf(routines::skyrideRamp)) return;
     modeCountRamp();
     raise(gates::skyride);
     if (W(var::timeoutPartyT) != 0) partyT();
     W(var::timeoutPartyT) = 0x258;
     ++W(var::skyride);
     if (W(var::skyride) >= 3) {
-      award(awards::skyride2);
+      awardC(awards::skyride2);
       blink(lights::skyride0, 0, 2);
       blink(lights::skyride1, 0, 2);
       blink(lights::skyride2, 0, 2);
-      addTimer(timers::skyrideUnblink);
+      addTimerC(timers::skyrideUnblink);
       W(var::skyride) = 0;
       if (B(var::rightOrbitMultiBonus) != kSet && lightState(lights::bonusX8) != kSet) {
         B(var::rightOrbitMultiBonus) = kSet;
         blink(lights::rightOrbitMultiBonus, B(var::lightPhaseOrbit), 0x0c);
-        award(awards::skyrideLitMb);
+        awardC(awards::skyrideLitMb);
       }
     } else if (W(var::skyride) == 1) {
       lightOn(lights::skyride0);
-      award(awards::skyride0);
+      awardC(awards::skyride0);
     } else {
-      award(awards::skyride1);
+      awardC(awards::skyride1);
       lightOn(lights::skyride1);
     }
   });
@@ -949,7 +949,7 @@ void PartyLand::bindRules() {
       if (pukeScore()) return pukeAll();
       B(var::flipperLockPuke) = kSet;
       blink(l.light, 0, 2);
-      addTimer(l.timer);
+      addTimerC(l.timer);
     });
     after(l.timer, l.counter, 0x0d, [this, l] {
       stopBlink(l.light);
@@ -969,10 +969,10 @@ void PartyLand::bindRules() {
     if (W(var::timeoutSkillShot) != 0) {
       incJackpot();
       incJackpot();
-      if (!amended) award(awards::cycloneSkillShot);  // (the original gives the skill shot's award twice; amended: once)
-      addScore(var::cycloneSkillShot, points::k1000000);
-      addScore(var::score, var::cycloneSkillShot);
-      award(awards::cycloneSkillShot);
+      if (!amended) awardC(awards::cycloneSkillShot);  // (the original gives the skill shot's award twice; amended: once)
+      addScoreC(var::cycloneSkillShot, points::k1000000);
+      addScoreC(var::score, var::cycloneSkillShot);
+      awardC(awards::cycloneSkillShot);
       B(var::awardQuiet) = kSet;
       partyR();
     } else if (W(var::timeoutPartyPr) != 0) {
@@ -980,18 +980,18 @@ void PartyLand::bindRules() {
     }
     if (B(var::cycloneX5) == kSet) {
       W(var::cyclones) += 5;
-      addScore(var::cyclonesDigits, points::k5);
-      addScore(var::cycloneBonus, points::k500000);
-      award(awards::cycloneX5);
+      addScoreC(var::cyclonesDigits, points::k5);
+      addScoreC(var::cycloneBonus, points::k500000);
+      awardC(awards::cycloneX5);
       cycloneX5End();
       cycloneX5End();
     } else {
       do {
         ++W(var::cyclones);
-        addScore(var::cyclonesDigits, points::k1);
-        addScore(var::cycloneBonus, points::k100000);
+        addScoreC(var::cyclonesDigits, points::k1);
+        addScoreC(var::cycloneBonus, points::k100000);
       } while (W(var::cyclones) == 1);
-      award(awards::cyclone);
+      awardC(awards::cyclone);
       cycloneX5End();
     }
     B(var::awardQuiet) = 0;
@@ -1011,7 +1011,7 @@ void PartyLand::bindSteps() {
   auto arg = [this](u16 n) { return nativeW(static_cast<u16>(bx + n)); };
   auto wait1 = [this] {
     W(var::taskState) = 1;
-    W(var::task) = code::waitTask;
+    W(var::task) = nf(code::waitTask);
   };
   bind(routines::setupPartyOn, [=, this] {  // PARTY ON: the ball is served again
     B(var::specialPlungerEvent) = kSet;
@@ -1028,7 +1028,7 @@ void PartyLand::bindSteps() {
   bind(routines::setSpecialPlungerEvent, [=, this] {
     B(var::specialPlungerEvent) = kSet;
     W(var::taskState) = 1;
-    W(var::task) = code::haltTask;
+    W(var::task) = nf(code::haltTask);
     nextStep(4);
   });
   bind(routines::noop, [=, this] {
@@ -1041,7 +1041,7 @@ void PartyLand::bindSteps() {
     nextStep(4);
   });
   bind(routines::waitWhileGameStarting, [=, this] {  // wait while the game is starting
-    W(var::task) = code::gameStartingTask;
+    W(var::task) = nf(code::gameStartingTask);
     W(var::taskState) = 0x2c;
     nextStep(4);
   });
@@ -1070,19 +1070,19 @@ void PartyLand::bindSteps() {
   });
   bind(routines::multiplyBonus, [=, this] {  // the bonus times its multiplier
     for (u16 i = 0; i < 12; ++i) B(var::bonusOnce, i) = B(var::bonus, i);
-    for (u8 n = static_cast<u8>(B(var::bonusMultiplier) - 1); n > 0; --n) addScore(var::bonus, var::bonusOnce);
+    for (u8 n = static_cast<u8>(B(var::bonusMultiplier) - 1); n > 0; --n) addScoreC(var::bonus, var::bonusOnce);
     B(text::bonusX) = static_cast<u8>(B(var::bonusMultiplier) + 0x37);
     wait1();
     nextStep(4);
   });
   bind(routines::accBonusModeRamp, [=, this] {  // MEGA LAUGH's score into the bonus
     wait1();
-    addScore(var::bonus, var::modeRampScore);
+    addScoreC(var::bonus, var::modeRampScore);
     nextStep(2);
   });
   bind(routines::accBonusModeHit, [=, this] {  // HAPPY HOUR's
     wait1();
-    addScore(var::bonus, var::modeHitScore);
+    addScoreC(var::bonus, var::modeHitScore);
     nextStep(2);
   });
   bind(routines::accBonusCyclones, [=, this] {  // the cyclones'
@@ -1090,8 +1090,8 @@ void PartyLand::bindSteps() {
     wait1();
     u32 times = W(var::cyclones);
     if (times == 0) times = 0x10000;  // as the original's loop does with a count of nought
-    for (u32 i = 0; i < times; ++i) addScore(var::cycloneBonus, points::k100000);
-    addScore(var::bonus, var::cycloneBonus);
+    for (u32 i = 0; i < times; ++i) addScoreC(var::cycloneBonus, points::k100000);
+    addScoreC(var::bonus, var::cycloneBonus);
     nextStep(2);
   });
   bind(routines::secretDropStep, [=, this] {  // the secret's script lets the ball go on

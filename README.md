@@ -79,7 +79,18 @@ It needs exactly the 1994 disk release, since it reads data from fixed places in
 Every file is checked when the game starts, and other releases are refused.
 [docs/game-files.md](docs/game-files.md) lists the files and their checksums.
 
-The game doesn't include these files and never downloads them: you supply your own copy. Put
+The game doesn't include these files and never downloads them: you supply your own copy.
+
+**Let the game copy them in.** Start it with `--import <path>`, or drop on its window, the folder,
+zip, disc image or GOG installer you have them in. It looks inside, tells the release by its
+contents, and copies what it can play into the folders below, saying what it found. GOG's installer
+(`gog_*.sh`) works, and so does the folder it installed, so the installer can be deleted. GOG sells
+the games as the [Pinball Gold Pack](https://www.gog.com/en/game/pinball_gold_pack); its *Fantasies
+Deluxe* and *Dreams Deluxe* both play (GOG's builds are the reference; see
+[the game files](docs/game-files.md) and the [roadmap](docs/roadmap.md)). The Pinball Dreams 2 in
+the same pack is recognised, not played yet.
+
+**Or by hand.** Put
 `INTRO.PRG`, `TABLE1.PRG` to `TABLE4.PRG`, `MOD2.MOD`, `TABLE1.MOD` to `TABLE4.MOD` and `INTRO.MOD`
 in a folder named `FANTASY`, here:
 

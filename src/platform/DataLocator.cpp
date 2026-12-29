@@ -145,10 +145,16 @@ void reportMissingGameData() {
       "music and tables from your own copy of the 1994 MS-DOS release (other releases are\n"
       "refused). Put INTRO.PRG, TABLE1..4.PRG, MOD2.MOD, TABLE1..4.MOD and INTRO.MOD in:\n\n" +
       gameDataDir().string() +
-      "\n\nor start the game with:  --data /path/to/FANTASY\n\n"
+      "\n\nor let the game copy them from where you have them:  --import /path/to/the/folder\n"
+      "(a folder, a zip, a disc image, or GOG's installer or the folder it installed), or drop\n"
+      "it on the window; or start the game with:  --data /path/to/FANTASY\n\n"
       "Pinball Dreams is optional: put the 1993 MS-DOS release (PD.EXE and its files) in a\n"
       "DREAMS folder beside FANTASY, or use  --dreams /path/to/DREAMS.";
   SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Pinball Mirage Anthology", msg.c_str(), nullptr);
+}
+
+void reportNotice(const std::string& message) {
+  SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_INFORMATION, "Pinball Mirage Anthology", message.c_str(), nullptr);
 }
 
 void reportError(const std::string& message) {

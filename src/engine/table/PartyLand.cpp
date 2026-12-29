@@ -20,21 +20,21 @@ PartyLand::PartyLand(ByteView prg) : Flow(prg, kTableIndex) {
   traps_.push_back({182, 12, 190, 17, 128});
   bind(routines::tableNewGame, [this] { newGameTable(); });
   bind(routines::tableGameMusic, [this] {  // the music a game opens with
-    music(tunes::gameStart);
+    musicC(tunes::gameStart);
     B(var::musicAfter) = B(tunes::plunger + tuneRec::priority);  // (the plunger's tune's, not the game start's)
     B(var::musicNext) = songAt::plunger;
   });
   bindRules();
   bindSteps();
   bind(routines::tableStart, [this] {  // at start-up: the top of the left ramp's mask is kept, for putting back
-    u16 to = gates::skyride.raised;
+    u16 to = nd(gates::skyride.raised, 2);
     for (u16 row = 0; row < gates::skyride.rows; ++row)
-      for (u16 b = 0; b < gates::skyride.width; ++b) B(to++) = farB(S(at::wallsRamps), static_cast<u16>(gates::skyride.at + row * 0x28 + b));
+      for (u16 b = 0; b < gates::skyride.width; ++b) nativeB(to++) = farB(S(at::wallsRamps), static_cast<u16>(gates::skyride.at + row * 0x28 + b));
     lightsOut();
   });
   bind(routines::tableAttractMusic, [this] {  // the music while nobody plays
     if (B(var::sadJingle) != kSet && B(var::gotHighScore) != kSet) {
-      music(tunes::attract);
+      musicC(tunes::attract);
       B(var::musicAfter) = B(tunes::attract + tuneRec::priority);
       B(var::musicNext) = songAt::afterAttract;
       B(var::musicRepeats) = 1;
@@ -43,21 +43,21 @@ PartyLand::PartyLand(ByteView prg) : Flow(prg, kTableIndex) {
   });
   bind(routines::tableTilt, [this] {  // tilt
     B(var::flippersLive) = 0;
-    music(tunes::tilt);
+    musicC(tunes::tilt);
     B(var::musicNext) = songAt::silence;
-    startScript(scripts::tilt);
+    startScriptC(scripts::tilt);
     stopBlinks();
     lightsDark();
     B(var::scriptDone) = kSet;
   });
-  bind(routines::tableTiltWarning, [this] { music(tunes::warnTilt); });  // the warning before it
+  bind(routines::tableTiltWarning, [this] { musicC(tunes::warnTilt); });  // the warning before it
   bind(timers::partyOn, [this] {
-    if (!countTo(counters::partyOn, 0x1e)) return;
+    if (!countToC(counters::partyOn, 0x1e)) return;
     B(var::specialPlungerEvent) = kSet;
     serve();
   });
   bind(timers::drainSfx, [this] {
-    if (!countTo(counters::drainSfx, 5)) return;
+    if (!countToC(counters::drainSfx, 5)) return;
     effect(sounds::ballDrained);
     endTimer();
   });
@@ -89,7 +89,7 @@ PartyLand::PartyLand(ByteView prg) : Flow(prg, kTableIndex) {
     modeCountHit();
     W(var::idleFrames) = 0;
     if (W(var::idleShowing) == kSet) {
-      startScript(scripts::main);
+      startScriptC(scripts::main);
       W(var::idleShowing) = 0;
     }
   });
@@ -153,22 +153,22 @@ void PartyLand::clearBall() {
   blink(lights::orbit250k, 0, 9);
   flushColours();
   // the three drop targets stand
-  patchMask(gates::duck0.segment, gates::duck0.at, gates::duck0.raised, gates::duck0.width, gates::duck0.rows);
-  patchMask(gates::duck1.segment, gates::duck1.at, gates::duck1.raised, gates::duck1.width, gates::duck1.rows);
-  patchMask(gates::duck2.segment, gates::duck2.at, gates::duck2.raised, gates::duck2.width, gates::duck2.rows);
+  patchMask(gates::duck0.segment, gates::duck0.at, nd(gates::duck0.raised, 2), gates::duck0.width, gates::duck0.rows);
+  patchMask(gates::duck1.segment, gates::duck1.at, nd(gates::duck1.raised, 2), gates::duck1.width, gates::duck1.rows);
+  patchMask(gates::duck2.segment, gates::duck2.at, nd(gates::duck2.raised, 2), gates::duck2.width, gates::duck2.rows);
   B(var::bonusMultiplier) = 1;
 }
 
 void PartyLand::savePlayer(u16 player) {
   u16 i = 0;
-  for (u8 light : kKeptLights) nativeB(static_cast<u16>(player + var::players + rec::lights + i++)) = B(var::lightStates, light) == kSet ? kSet : 0;
+  for (u8 light : kKeptLights) nativeB(static_cast<u16>(player + nd(var::players) + rec::lights + i++)) = B(var::lightStates, light) == kSet ? kSet : 0;
   flushColours();
-  nativeW(static_cast<u16>(player + var::players + rec::cyclones)) = W(var::cyclones);
-  nativeB(static_cast<u16>(player + var::players + rec::crazyRow)) = B(var::crazyRow);
-  struct Kept { u16 at, from; };
-  for (const Kept k : {Kept{var::players + rec::score, var::score}, {var::players + rec::bonus, var::bonus},
-                       {var::players + rec::tunnelSkillShot, var::tunnelSkillShot}, {var::players + rec::cycloneSkillShot, var::cycloneSkillShot},
-                       {var::players + rec::cyclonesDigits, var::cyclonesDigits}, {var::players + rec::cycloneBonus, var::cycloneBonus}})
+  nativeW(static_cast<u16>(player + nd(var::players) + rec::cyclones)) = W(var::cyclones);
+  nativeB(static_cast<u16>(player + nd(var::players) + rec::crazyRow)) = B(var::crazyRow);
+  struct Kept { int at; u16 from; };
+  for (const Kept k : {Kept{nd(var::players) + rec::score, var::score}, {nd(var::players) + rec::bonus, var::bonus},
+                       {nd(var::players) + rec::tunnelSkillShot, var::tunnelSkillShot}, {nd(var::players) + rec::cycloneSkillShot, var::cycloneSkillShot},
+                       {nd(var::players) + rec::cyclonesDigits, var::cyclonesDigits}, {nd(var::players) + rec::cycloneBonus, var::cycloneBonus}})
     for (u16 b = 0; b < 12; ++b) nativeB(static_cast<u16>(player + k.at + b)) = B(k.from, b);
 }
 
@@ -176,16 +176,16 @@ void PartyLand::restorePlayer() {
   const u16 player = static_cast<u16>((B(var::player) - 1) * rec::size);
   u16 i = 0;
   for (u8 light : kKeptLights) {
-    if (nativeB(static_cast<u16>(player + var::players + rec::lights + i++)) == kSet) setLight(light);
+    if (nativeB(static_cast<u16>(player + nd(var::players) + rec::lights + i++)) == kSet) setLight(light);
     else clearLight(light);
   }
   flushColours();
-  W(var::cyclones) = nativeW(static_cast<u16>(player + var::players + rec::cyclones));
-  B(var::crazyRow) = nativeB(static_cast<u16>(player + var::players + rec::crazyRow));
-  struct Kept { u16 at, to; };
-  for (const Kept k : {Kept{var::players + rec::score, var::score}, {var::players + rec::bonus, var::bonus},
-                       {var::players + rec::tunnelSkillShot, var::tunnelSkillShot}, {var::players + rec::cycloneSkillShot, var::cycloneSkillShot},
-                       {var::players + rec::cyclonesDigits, var::cyclonesDigits}, {var::players + rec::cycloneBonus, var::cycloneBonus}})
+  W(var::cyclones) = nativeW(static_cast<u16>(player + nd(var::players) + rec::cyclones));
+  B(var::crazyRow) = nativeB(static_cast<u16>(player + nd(var::players) + rec::crazyRow));
+  struct Kept { int at; u16 to; };
+  for (const Kept k : {Kept{nd(var::players) + rec::score, var::score}, {nd(var::players) + rec::bonus, var::bonus},
+                       {nd(var::players) + rec::tunnelSkillShot, var::tunnelSkillShot}, {nd(var::players) + rec::cycloneSkillShot, var::cycloneSkillShot},
+                       {nd(var::players) + rec::cyclonesDigits, var::cyclonesDigits}, {nd(var::players) + rec::cycloneBonus, var::cycloneBonus}})
     for (u16 b = 0; b < 12; ++b) B(k.to, b) = nativeB(static_cast<u16>(player + k.at + b));
 }
 
@@ -224,17 +224,17 @@ void PartyLand::drained() {
   B(var::betweenBalls) = kSet;
   B(var::musicPriority) = 0;
   if (B(var::scoredThisBall) == 0) {  // nothing was scored: the ball is given again
-    startScript(scripts::partyOn);
-    music(tunes::plunger);
+    startScriptC(scripts::partyOn);
+    musicC(tunes::plunger);
     B(var::partyOn) = kSet;
-    addTimer(timers::partyOn);
+    addTimerC(timers::partyOn);
     return;
   }
-  award(awards::drained);
+  awardC(awards::drained);
   // (amended: the lost ball's jingle keeps its priority while it plays, so nothing cuts into it)
   if (!amended) B(var::musicPriority) = 0;
   B(var::musicNext) = songAt::silence;
-  addTimer(timers::drainSfx);
+  addTimerC(timers::drainSfx);
 }
 
 }  // namespace encore

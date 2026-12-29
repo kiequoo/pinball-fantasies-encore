@@ -6,6 +6,7 @@
 #include "core/Error.h"
 #include "core/File.h"
 #include "core/Log.h"
+#include "engine/table/Program.h"
 
 namespace encore {
 namespace {
@@ -37,9 +38,27 @@ TableData TableData::parse(Bytes bytes, const std::string& file, int index) {
   // Block roles are recognised by position for the first four blocks and by size for the
   // rest, because the order of the sprite bank differs between tables (TABLE3 stores it
   // after the flipper stacks).
-  auto view = [&](std::size_t k) { return mz.image().subspan(segs[k].offset, segs[k].length); };
+  // The 1994 release puts the code, the second code segment, the frame table and the data first,
+  // and then the art; Pinball Fantasies Deluxe, rebuilt, puts them elsewhere (Program.h). The
+  // blocks are taken in the 1994 order, whichever their places, and the art follows as it comes.
+  std::vector<std::size_t> order;
+  {
+    u16 code = 0, shared = 0, frame = 0, data = 0;
+    if (Program::gogSegments(index, mz.entryCs(), code, shared, frame, data)) {
+      for (const u16 want : {code, shared, frame, data}) {
+        const auto it = std::find_if(segs.begin(), segs.end(), [&](const MzImage::Segment& s) { return s.value == want; });
+        if (it == segs.end()) throw DataError(prg.string() + ": the program's blocks are not where this build has them");
+        order.push_back(static_cast<std::size_t>(it - segs.begin()));
+      }
+      for (std::size_t k = 0; k < segs.size(); ++k)
+        if (std::find(order.begin(), order.end(), k) == order.end()) order.push_back(k);
+    } else {
+      for (std::size_t k = 0; k < segs.size(); ++k) order.push_back(k);
+    }
+  }
+  auto view = [&](std::size_t k) { return mz.image().subspan(segs[order[k]].offset, segs[order[k]].length); };
   auto isForm = [&](std::size_t k) {
-    return segs[k].length > 12u && std::memcmp(mz.image().data() + segs[k].offset, "FORM", 4u) == 0;
+    return segs[order[k]].length > 12u && std::memcmp(mz.image().data() + segs[order[k]].offset, "FORM", 4u) == 0;
   };
   std::size_t i = 0;
   t.code = view(i++);
@@ -47,12 +66,12 @@ TableData TableData::parse(Bytes bytes, const std::string& file, int index) {
   t.frameTable = view(i++);
   t.dataSegment = view(i++);
   auto takeMask = [&](std::size_t k) {
-    if (segs[k].length < kMaskBytes) throw DataError(prg.string() + ": collision mask block too short");
+    if (segs[order[k]].length < kMaskBytes) throw DataError(prg.string() + ": collision mask block too short");
     return Mask::fromPacked(view(k), kWidth, kHeight, kWidth / 8);
   };
   int collisionMasks = 0;
   for (; i < segs.size() && !isForm(i); ++i) {
-    const std::size_t len = segs[i].length;
+    const std::size_t len = segs[order[i]].length;
     if (len == kMaskBytes) {
       Mask m = takeMask(i);
       if (collisionMasks == 0) t.walls = std::move(m);
@@ -63,7 +82,7 @@ TableData TableData::parse(Bytes bytes, const std::string& file, int index) {
       t.ballGraphics = view(i);
       // The two occlusion maps live at fixed offsets from the start of this block and run
       // past its end into the next one, so they are read straight from the load image.
-      const ByteView spill = mz.image().subspan(segs[i].offset);
+      const ByteView spill = mz.image().subspan(segs[order[i]].offset);
       if (spill.size() >= kOcclusionOverhead + kMaskBytes) {
         t.occlusionGround = Mask::fromPacked(spill.subspan(kOcclusionGround), kWidth, kHeight, kWidth / 8);
         t.occlusionOverhead = Mask::fromPacked(spill.subspan(kOcclusionOverhead), kWidth, kHeight, kWidth / 8);
@@ -99,7 +118,7 @@ TableData TableData::parse(Bytes bytes, const std::string& file, int index) {
   // The trailing blocks: the plunger is exactly 10 x 23 chunky pixels, the other is the
   // four-pixel dictionary the table's animations index into.
   for (; i < segs.size(); ++i) {
-    if (segs[i].length == kPlungerWidth * kPlungerHeight) t.plungerImage = view(i);
+    if (segs[order[i]].length == kPlungerWidth * kPlungerHeight) t.plungerImage = view(i);
     else if (t.smallImageA.empty()) t.smallImageA = view(i);
   }
   return t;

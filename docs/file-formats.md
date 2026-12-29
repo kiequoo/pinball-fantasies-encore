@@ -82,3 +82,20 @@ little-endian; scores are twelve bytes, one decimal digit each, most significant
 | 4, then each | events: frames since the one before (seven bits a byte, low first, the top bit set on all but the last), kind (0 key down, 1 key up, 2 music), and a key (1 byte) or the music's state (4 bytes) |
 | 4, then each | games: last frame (4), quit before the end (1), number of players (1), their scores, initials (3) |
 
+## GOG's installers (`gog_*.sh`) and the folder they install
+
+What the importer opens (`src/core/Zip.cpp`, `src/core/CdImage.cpp`, `src/data/Scanner.cpp`); nothing in it
+is run.
+
+- **The installer** is a shell script with a zip appended. The zip's offsets count from where it
+  begins, not from the start of the file, so a reader finds the start from where the directory ends.
+  Inside: `data/noarch/data/game.gog` (the game), `game.ins` (a cue sheet), `MUSIC/TrackNN.ogg` (the
+  disc's audio tracks, as Ogg Vorbis), and DOSBox with its start script, which are not used.
+- **`game.gog`** is a CD image: raw sectors of 2352 bytes (mode 2, form 1: 16 bytes of sync and
+  header, 8 of subheader, then 2048 bytes of data), holding an ISO 9660 disc. A plain `.iso` has
+  2048-byte sectors. The volume descriptor is in sector 16; its root folder record is at byte 156.
+  The importer reads the files, not the audio.
+- **The installed folder** (`~/GOG Games/<game>/` on Linux) keeps the same `game.gog` next to the
+  start script, so the installer is not needed once the game is installed.
+- What the discs hold, by release, is in [game-files.md](game-files.md).
+

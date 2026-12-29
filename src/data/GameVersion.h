@@ -1,7 +1,7 @@
 #pragma once
-// The engine reads the game's data at fixed addresses, so it needs exactly the file
-// version it was written from: the 1994 disk release. Other releases (for
-// example cracked re-releases) are laid out differently and are refused up front.
+// The engine reads the game's data at fixed addresses, so it needs exactly a release it knows:
+// GOG's Pinball Fantasies Deluxe, or the 1994 disk release. Other releases (for example cracked
+// re-releases) are laid out differently and are refused up front.
 #include <filesystem>
 #include <string>
 #include <vector>

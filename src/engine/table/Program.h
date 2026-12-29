@@ -28,6 +28,7 @@ namespace at {
 
 /// A DOS program's header (an .EXE's, which TABLEn.PRG is): where its fields are, in bytes.
 namespace mz {
+constexpr std::size_t entrySegment = 0x16;  ///< word: the segment the program starts in (cs)
 constexpr std::size_t relocations = 6;  ///< word: how many segment values DOS is to adjust
 constexpr std::size_t headerParagraphs = 8;  ///< word: the header's size
 constexpr std::size_t relocationTable = 0x18;  ///< word: where their places are listed,
@@ -42,6 +43,15 @@ constexpr u8 regAh = 0x20;  ///< in its ModR/M byte, AH as the register (AL with
 constexpr u8 atBx = 0x07, atBxDisp8 = 0x47, atBxDisp16 = 0x87;  ///< [bx], [bx+d8], [bx+d16]
 constexpr u8 modDisp8 = 1;  ///< a ModR/M byte's mode for an offset of one byte
 }  // namespace x86
+
+/// Which build of the table programs is loaded. The engine's own addresses are the 1994
+/// release's (Maps.inc); another build says where they went (MapsDeluxe.inc, made by
+/// re/gendeluxe.py), so that it plays the same. Pinball Fantasies Deluxe, from GOG, is the one a
+/// player is most likely to have, and is preferred when both are there (data/Releases.h).
+enum class Build : u8 {
+  Dos1994,  ///< the 1994 MS-DOS release
+  Gog,      ///< Pinball Fantasies Deluxe, GOG's: the same programs rebuilt
+};
 
 class Program {
  public:
@@ -71,6 +81,19 @@ class Program {
   virtual ~Program() = default;
 
   int table() const { return table_; }
+  Build build() const { return build_; }
+  /// The segments the four blocks that the 1994 release puts first (code, second code, frame
+  /// table, data) are in the program that starts in `entryCs`: false if it is the 1994 one (whose
+  /// are first, in that order) or no build this game knows.
+  static bool gogSegments(int table, u16 entryCs, u16& code, u16& shared, u16& frame, u16& data);
+
+  /// A fixed address of this table's in the 1994 release (an address a table's rules are written
+  /// against: the *Native accessors take them), as this build has it: `nd` for a variable, `nc` for one
+  /// among the code and `nf` for a routine. The same number in the 1994 build. A pointer read
+  /// from the program's memory is already this build's own, and is not run through these.
+  u16 nd(u16 native1994, u8 kind = 1) const;  ///< kind: 1 a variable, 2 a field or a table's address, 4 a number
+  u16 nc(u16 native1994) const;
+  u16 nf(u16 native1994) const;
 
   // --- variables, by Party Land's address (plus an index, for tables of them)
   u8& B(u16 a, u16 index = 0) { return ds_[static_cast<u16>(data(a) + index)]; }
@@ -84,8 +107,8 @@ class Program {
   Word nativeW(u16 a) { return Word(&ds_[a]); }
 
   /// And the variables among the code, by this table's own address.
-  u8& nativeCB(u16 a) { return cs_[a]; }
-  Word nativeCW(u16 a) { return Word(&cs_[a]); }
+  u8& nativeCB(u16 a) { return cs_[nc(a)]; }
+  Word nativeCW(u16 a) { return Word(&cs_[nc(a)]); }
 
   /// The program's other segments (pictures of the display's animations, the score's digits),
   /// by this table's own segment value: the byte at an offset in one.
@@ -104,6 +127,8 @@ class Program {
   /// One of Party Land's segment values (as its listing has them), as this table has it in
   /// memory.
   u16 S(u16 segment) const;
+  /// A segment of this table, as its own listing (the 1994 one) has it, as it is in memory in this build.
+  u16 ns(u16 native1994) const;
 
   /// A number an instruction of Party Land's carries, as this table's own instruction has it:
   /// the byte or word `offset` bytes into the instruction at Party Land's address. The engine
@@ -132,7 +157,7 @@ class Program {
   std::vector<u16> neverCalled() const;
   /// Says which function is the routine at Party Land's address `a`, in every table.
   void bind(u16 a, std::function<void()> fn);
-  void bindNative(u16 native, std::function<void()> fn) { routines_[native] = std::move(fn); }
+  void bindNative(u16 native1994, std::function<void()> fn) { routines_[nf(native1994)] = std::move(fn); names_[nf(native1994)] = native1994; }
 
   /// The whole data segment, for the tools that compare it with the original's.
   const std::vector<u8>& memory() const { return ds_; }
@@ -159,14 +184,21 @@ class Program {
  protected:
   u16 data(u16 a) const;
   u16 codeData(u16 a) const;
+  /// The same as the 1994 release has them, before this build's own.
+  u16 data94(u16 a, u8& kind) const;
+  u16 codeData94(u16 a) const;
+  u16 code94(u16 a) const;
 
   int table_;
+  Build build_ = Build::Dos1994;
+  u16 codeSegment_ = 0x0010;  ///< where the program's code is, as the build has it
   std::vector<u8> ds_, cs_;
   std::vector<u8> image_;  ///< the whole program as loaded, for its other segments
   u16 dataSegment_ = 0;
 
  private:
   std::unordered_map<u16, std::function<void()>> routines_;
+  std::unordered_map<u16, u16> names_;  // (for the trace: the address each was bound by)
   std::unordered_set<u16> called_;
 };
 

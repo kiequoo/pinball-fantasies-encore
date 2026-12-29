@@ -43,6 +43,9 @@ PortableLock portableLock(bool turningOn, std::uintmax_t bytes);
 /// Tells the player what is missing.
 void reportMissingGameData();
 
+/// Tells the player something that is not an error: what an import did.
+void reportNotice(const std::string& message);
+
 /// Says what went wrong, for a failure that would otherwise end the program in silence.
 void reportError(const std::string& message);
 

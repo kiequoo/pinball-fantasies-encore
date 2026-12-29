@@ -429,8 +429,8 @@ class Gameshow : public Flow {
   explicit Gameshow(ByteView prg);
 
  private:
-  u8& b(u16 a) { return nativeB(a); }
-  Word w(u16 a) { return nativeW(a); }
+  u8& b(u16 a) { return nativeB(nd(a)); }
+  Word w(u16 a) { return nativeW(nd(a)); }
   void sfx(u16 record, u8 how = 0) { sound->effect(b(static_cast<u16>(record + soundRec::sample)), b(static_cast<u16>(record + soundRec::note)), how, static_cast<u8>(b(static_cast<u16>(record + soundRec::channel)) + 1)); }
   /// Where in the blinks' common period (cs:1e15: twenty frames) a light begins: in step with
   /// the others, or half a period out.
@@ -441,7 +441,7 @@ class Gameshow : public Flow {
   }
   void wait1() {
     w(show::var::taskState) = 1;
-    w(show::var::task) = show::code::waitTask;
+    w(show::var::task) = nf(show::code::waitTask);
   }
   void copy12(u16 to, u16 from) {
     for (u16 i = 0; i < 12; ++i) b(static_cast<u16>(to + i)) = b(static_cast<u16>(from + i));
@@ -472,7 +472,7 @@ class Gameshow : public Flow {
     rampRightGate(false);
     vaultExit(false);
   }
-  void serveMusic() override { music(show::tunes::plunger); }
+  void serveMusic() override { musicC(show::tunes::plunger); }
   void sameBallAgain() override;
 
   // --- the pieces of the collision masks that come and go (cs:0d0f to cs:0dea):
@@ -480,22 +480,22 @@ class Gameshow : public Flow {
   static constexpr u16 kMask = 0x2aef + kLoadSegment, kUpperMask = 0x362f + kLoadSegment;  ///< the playfield's, and the ramps'
   /// The door into the vault.
   void vaultEntry(bool open) {
-    copyShape(kUpperMask, show::shapes::vaultEntry.at, open ? show::shapes::vaultEntry.open : show::shapes::vaultEntry.shut, show::shapes::vaultEntry.width,
+    copyShape(ns(0x362f), show::shapes::vaultEntry.at, nd(open ? show::shapes::vaultEntry.open : show::shapes::vaultEntry.shut, 2), show::shapes::vaultEntry.width,
               show::shapes::vaultEntry.rows, show::shapes::vaultEntry.step);
   }
   void plungerGate(bool open) {
-    copyShape(kMask, show::shapes::plungerGate.at, open ? show::shapes::plungerGate.open : show::shapes::plungerGate.shut, show::shapes::plungerGate.width,
+    copyShape(ns(0x2aef), show::shapes::plungerGate.at, nd(open ? show::shapes::plungerGate.open : show::shapes::plungerGate.shut, 2), show::shapes::plungerGate.width,
               show::shapes::plungerGate.rows, show::shapes::plungerGate.step);
   }
   /// The four targets that drop: 0 and 1 the centre pair, 2 and 3 the left.
   void target(int which, bool down);
   void rampRightGate(bool open) {
-    copyShape(kUpperMask, show::shapes::rampRightGate.at,
-              static_cast<u16>((open ? show::shapes::rampRightGate.open : show::shapes::rampRightGate.shut) + show::shapes::rampRightGate.width),  // the middle of each three rows
+    copyShape(ns(0x362f), show::shapes::rampRightGate.at,
+              nd(static_cast<u16>((open ? show::shapes::rampRightGate.open : show::shapes::rampRightGate.shut) + show::shapes::rampRightGate.width), 2),  // the middle of each three rows
               show::shapes::rampRightGate.width, show::shapes::rampRightGate.rows, show::shapes::rampRightGate.step);
   }
   void vaultExit(bool open) {
-    copyShape(kMask, show::shapes::vaultExit.at, static_cast<u16>((open ? show::shapes::vaultExit.open : show::shapes::vaultExit.shut) + show::shapes::vaultExit.width),
+    copyShape(ns(0x2aef), show::shapes::vaultExit.at, nd(static_cast<u16>((open ? show::shapes::vaultExit.open : show::shapes::vaultExit.shut) + show::shapes::vaultExit.width), 2),
               show::shapes::vaultExit.width, show::shapes::vaultExit.rows, show::shapes::vaultExit.step);
   }
 
@@ -509,9 +509,9 @@ class Gameshow : public Flow {
   void cashpotEject();   // cs:16b9
   void multiBonus();     // cs:1848
   void countSkills();    // cs:1beb
-  void incJackpot() { addScore(show::var::jackpot, show::points::wheel100000); }  // cs:1f63
+  void incJackpot() { addScoreC(show::var::jackpot, show::points::wheel100000); }  // cs:1f63
   void resetJackpot() { copy12(show::var::jackpot, show::var::jackpotStart); }   // cs:1f6d
-  void incCashpot() { addScore(show::var::cashpot, show::points::k7130); }        // cs:1f7b
+  void incCashpot() { addScoreC(show::var::cashpot, show::points::k7130); }        // cs:1f7b
   void modeCountHit();   // cs:1f8f
   void modeCountRamp();  // cs:1fb8
   /// One of the six prizes is lit to be collected (cs:17d0 and its like): its light blinks,

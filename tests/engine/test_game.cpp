@@ -109,6 +109,12 @@ TEST(recorded_games_play_again_exactly) {
 // the online board: each still plays again to the game it was, score, last frame and every
 // event. The score checking is built from the newest code, and checks games sent by released
 // versions: a change that plays any of these differently is one it must not have.
+//
+// The games that ended in a best score were made while the game asked, after the initials, whether
+// to send the game online: the table stood still for the question and its answer key was kept.
+// When that question was removed, those recordings were converted (the standing-still frames cut
+// out, the answer's keys and every frame number after them taken back with them), and each plays
+// again to the very same scores, initials and events the player had.
 TEST(kept_recordings_play_again_exactly) {
   if (!haveData()) return;
   const auto dir = std::filesystem::path(ENCORE_SOURCE_DIR) / "tests" / "recordings";

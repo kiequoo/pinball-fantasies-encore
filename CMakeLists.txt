@@ -50,6 +50,7 @@ add_library(encore_core STATIC
   src/core/Png.cpp
   src/core/Inflate.cpp
   src/core/Zip.cpp
+  src/core/CdImage.cpp
   src/data/IffImage.cpp
   src/data/GameFiles.cpp
   src/core/Sha256.cpp
@@ -57,6 +58,9 @@ add_library(encore_core STATIC
   src/game/PauseMenu.cpp
   src/core/Rumble.cpp
   src/data/GameVersion.cpp
+  src/data/Releases.cpp
+  src/data/Scanner.cpp
+  src/game/Import.cpp
   src/game/Config.cpp
   src/gfx/Framebuffer.cpp
   src/gfx/Palette.cpp
@@ -196,6 +200,7 @@ enable_testing()
 add_executable(encore-tests
   tests/main.cpp
   tests/test_core.cpp
+  tests/test_import.cpp
   tests/test_pad.cpp
   tests/test_pause_menu.cpp
 )

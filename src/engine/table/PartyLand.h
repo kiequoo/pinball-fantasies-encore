@@ -564,8 +564,8 @@ class PartyLand : public Flow {
 
  private:
   u8& lightState(u8 light) { return B(static_cast<u16>(party::var::lightStates + light)); }
-  void raise(party::Gate gate) { patchMask(gate.segment, gate.at, gate.raised, gate.width, gate.rows); }
-  void drop(party::Gate gate) { patchMask(gate.segment, gate.at, gate.dropped, gate.width, gate.rows); }
+  void raise(party::Gate gate) { patchMask(gate.segment, gate.at, nd(gate.raised, 2), gate.width, gate.rows); }
+  void drop(party::Gate gate) { patchMask(gate.segment, gate.at, nd(gate.dropped, 2), gate.width, gate.rows); }
 
   void clearScores();     // cs:0054
   void savePlayer(u16 player) override;   // cs:0e83
@@ -592,7 +592,7 @@ class PartyLand : public Flow {
   bool demon5M();         // cs:232a
   bool demonExtraBall();  // cs:2364
   bool demonJackpot();    // cs:23a7
-  void incJackpot() { addScore(party::var::jackpot, party::var::jackpotStep); }  // cs:2420
+  void incJackpot() { addScoreC(party::var::jackpot, party::var::jackpotStep); }  // cs:2420
   void partyT();          // cs:26b0
   bool pukeScore();       // cs:2842
   void pukeAll();         // cs:28f5

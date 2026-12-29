@@ -1,11 +1,15 @@
 #include "engine/dreams/PdRules.h"
 
 #include <algorithm>
+#include <map>
+#include <vector>
 #include <cstdio>
+#include <cstdlib>
 #include <string>
 #include <utility>
 
 #include "core/Error.h"
+#include "core/File.h"
 #include "engine/data/MzImage.h"
 
 namespace encore::dreams {
@@ -45,16 +49,127 @@ u8 bcdSubtract(unsigned a, unsigned b, unsigned& borrow) {
 
 }  // namespace
 
+namespace {
+
+/// Pinball Dreams Deluxe's PD.EXE, as far as its data goes: where 1993's data segment is in its own
+/// (re/genpd.py's line-up), and the words of it that hold other addresses than 1993's.
+constexpr u16 kDeluxeDataSegment = 0x08bd, kDeluxeColourSegment = 0x0570;
+struct PdDx {
+  struct Run { u32 first, last; int shift; };
+  struct Sound { u16 jingles, effects; u8 tune0, tune1, mainTune; u16 period; };
+  struct Code { u16 first, last, to; };
+  std::vector<Run> runs;
+  std::vector<Code> code;
+  std::vector<std::pair<u16, u16>> fixes;
+  Sound sounds[4]{};
+  std::size_t ball = 0;
+};
+const PdDx& pdDx() {
+  static const PdDx dx = [] {
+    PdDx m;
+#define PD_DX_RUN(f, l, s) m.runs.push_back({f, l, s});
+#define PD_DX_FIX(a, v) m.fixes.push_back({a, v});
+#define PD_DX_JINGLES(t, p) m.sounds[t].jingles = p;
+#define PD_DX_EFFECTS(t, p) m.sounds[t].effects = p;
+#define PD_DX_KEPT(t, a, b, per, main) m.sounds[t].tune0 = a, m.sounds[t].tune1 = b, m.sounds[t].period = per, m.sounds[t].mainTune = main;
+#define PD_DX_BALL(p) m.ball = p;
+#define PD_DX_CODE(f, l, t) m.code.push_back({f, l, t});
+#include "engine/dreams/PdDeluxe.inc"
+#undef PD_DX_RUN
+#undef PD_DX_FIX
+#undef PD_DX_JINGLES
+#undef PD_DX_EFFECTS
+#undef PD_DX_KEPT
+#undef PD_DX_BALL
+#undef PD_DX_CODE
+    return m;
+  }();
+  return dx;
+}
+
+}  // namespace
+
+namespace {
+
+bool isDeluxe(const MzImage& mz) {
+  return std::any_of(mz.segments().begin(), mz.segments().end(), [](const auto& g) { return g.value == kDeluxeDataSegment; });
+}
+
+/// Deluxe's data segment as 1993 laid it out (what the rules were written from).
+void legacyData(const MzImage& mz, u8* out /* kDataLength bytes */) {
+  const ByteView data = mz.segment(kDeluxeDataSegment);
+  const PdDx& dx = pdDx();
+  auto from = [&](const PdDx::Run& r) {
+    for (u32 a = r.first; a < r.last && a < kDataLength; ++a) {
+      const long j = static_cast<long>(a) + r.shift;
+      if (j >= 0 && static_cast<std::size_t>(j) < data.size()) out[a] = data[static_cast<std::size_t>(j)];
+    }
+  };
+  for (const auto& r : dx.runs) from(r);
+  for (const auto& f : dx.fixes) {  // the words that are addresses, as 1993 has them
+    out[f.first] = static_cast<u8>(f.second);
+    out[f.first + 1] = static_cast<u8>(f.second >> 8);
+  }
+}
+
+}  // namespace
+
 PdMemory PdMemory::load(const std::filesystem::path& exe) {
   const MzImage mz = MzImage::load(exe);
-  const ByteView data = mz.farBytes(kDataSegment, 0), colours = mz.farBytes(kColourSegment, 0);
-  if (data.size() < kDataLength || colours.size() < kColourLength) throw DataError("PD.EXE is too short");
   PdMemory m;
-  std::copy_n(data.begin(), kDataLength, m.data.begin());
+  if (!isDeluxe(mz)) {
+    const ByteView data = mz.farBytes(kDataSegment, 0), colours = mz.farBytes(kColourSegment, 0);
+    if (data.size() < kDataLength || colours.size() < kColourLength) throw DataError("PD.EXE is too short");
+    std::copy_n(data.begin(), kDataLength, m.data.begin());
+    m.colours.assign(colours.begin(), colours.begin() + kColourLength);
+  } else {
+    const ByteView colours = mz.farBytes(kDeluxeColourSegment, 0);
+    if (colours.size() < kColourLength) throw DataError("PD.EXE is too short");
+    legacyData(mz, m.data.data());
+    m.colours.assign(colours.begin(), colours.begin() + kColourLength);
+  }
   // the program clears what it has not loaded before it starts (pd:000c)
   std::fill(m.data.begin() + 0x894b, m.data.begin() + 0x9f6b, u8{0});
-  m.colours.assign(colours.begin(), colours.begin() + kColourLength);
   return m;
+}
+
+Bytes legacyPdExe(const std::filesystem::path& path) {
+  auto file = file::readAll(path);
+  if (!file) throw DataError("PD.EXE is missing");
+  const MzImage mz = MzImage::parse(*file, path.string());
+  if (!isDeluxe(mz)) return *std::move(file);
+  // Deluxe's, with what the engine reads from it where 1993's has it: the colours, the rules' data,
+  // the ball's picture and the lists of the sounds
+  constexpr std::size_t kHeader = 1024, kColours = 0x70c, kData = 0x0a59, kBall = 0x12724, kSound = 0x1c0d, kSoundLength = 0x4c10;
+  Bytes out(kHeader + std::size_t{0x7e55} * 16 + 724, 0);
+  const ByteView colours = mz.farBytes(kDeluxeColourSegment, 0);
+  if (colours.size() < kColourLength) throw DataError("PD.EXE is too short");
+  std::copy_n(colours.begin(), kColourLength, out.begin() + kHeader + kColours * 16);
+  legacyData(mz, &out[kHeader + kData * 16]);
+  const PdDx& dx = pdDx();
+  if (dx.ball + 512 > mz.image().size()) throw DataError("PD.EXE is too short");
+  std::copy_n(mz.image().begin() + static_cast<std::ptrdiff_t>(dx.ball), 512, out.begin() + kBall);
+  // the lists: a word for each table pointing at its list, as 1993 keeps them (DreamsData.cpp)
+  const ByteView lists = mz.segment(0x1268);
+  u8* sound = &out[kHeader + kSound * 16];
+  const auto put16 = [&](std::size_t at, u16 v) { sound[at] = static_cast<u8>(v); sound[at + 1] = static_cast<u8>(v >> 8); };
+  constexpr std::size_t kJingleList = 0x3ae, kEffectList = 0x4ba7, kTuneList = 0x3a2 + 4, kMainTune = 0x3ba, kEffectPeriod = 0x4baf,
+                        kJingleRoom = 0x400, kEffectRoom = 0x4bb7, kTuneRoom = 0x4b9b;
+  if (kSoundLength > 0x4c10) throw DataError("PD.EXE is too short");
+  for (std::size_t t = 0; t < 4; ++t) {
+    const auto& d = dx.sounds[t];
+    if (d.jingles + 18u > lists.size() || d.effects + 4u * 19 > lists.size()) throw DataError("PD.EXE is too short");
+    put16(kJingleList + 2 * t, static_cast<u16>(kJingleRoom + 18 * t));
+    for (std::size_t i = 0; i < 18; ++i) sound[kJingleRoom + 18 * t + i] = lists[d.jingles + i];
+    put16(kEffectList + 2 * t, static_cast<u16>(kEffectRoom + 19 * t));
+    for (std::size_t i = 0; i < 19; ++i) sound[kEffectRoom + 19 * t + i] = lists[d.effects + 4 * i + 2];
+    put16(kTuneList + 2 * t, static_cast<u16>(kTuneRoom + 2 * t));
+    sound[kTuneRoom + 2 * t] = d.tune0;
+    sound[kTuneRoom + 2 * t + 1] = d.tune1;
+    sound[kMainTune + t] = d.mainTune;
+    put16(kEffectPeriod + 2 * t, d.period);
+  }
+  return out;
 }
 
 void PdRules::setup(int table) {

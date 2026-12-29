@@ -326,6 +326,7 @@ class Front {
   }
 
   Bytes image_;                    ///< the program as loaded
+  bool noLogo0_ = false;           ///< the first slide is not in it (Pinball Fantasies Deluxe has another)
   MusicDriver music_;
   Options options_, saved_;
   int returningFrom_;
