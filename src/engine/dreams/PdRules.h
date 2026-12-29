@@ -115,6 +115,8 @@ class PdRules {
   void setBestScores(int table, const std::array<std::array<u8, 3>, 4>& names, const std::array<std::array<u8, 12>, 4>& digits);
   /// The lines of the best scores' text (pd:0e45): each name, and the score right-aligned.
   void bestScoresText();
+  /// What the game over's set-up does to the rest (pd:1931): the objects' flags, the ball number, the lamps' draw flags.
+  void gameOverReset();
   void addBcdTo(u16 to, u16 from) { addBcd(to, from); }
   /// The millions' adder (pd:42b6): the same sum, but it leaves the idle texts' wait as it was.
   void addBcdQuietly(u16 to, u16 from) {

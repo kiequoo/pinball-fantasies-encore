@@ -25,6 +25,7 @@ namespace pda = encore::dreams::at;
 
 namespace {
 
+int gOvers = 0;  ///< game overs compared by the flow run
 int gSpeed = 1;  ///< Deluxe's ball speed setting (ORACLE_SPEED)
 bool gDeluxe = false;  ///< the program is Pinball Dreams Deluxe's: its own addresses, translated from 1993's
 constexpr u16 kLoad = 0x0100, kMaps93 = 0x1450, kMapsDx = 0x12a6;
@@ -41,7 +42,7 @@ u16 codeAt(u16 a) {
   // (the routines the line-up cannot tell from their neighbours: found by hand, docs/dreams-flow.md)
   static const std::map<u16, u16> kByHand = {{0x07a9, 0x0788}, {0x0901, 0x08ec}, {0x0a59, 0x0a50}, {0x0bb7, 0x0bba}, {0x1115, 0x1164},
                                               {0x11d3, 0x1233}, {0x131e, 0x1387}, {0x1476, 0x14f9}, {0x0fe0, 0x0ff2},
-                                              {0x2276, 0x1f02}, {0x1b57, 0x2864}, {0x1dba, 0x1a45}, {0x1dda, 0x1a68}, {0x2a9e, 0x4aa0}, {0x2a2c, 0x4a55}, {0x2a14, 0x4a55}};  // (Deluxe's waits are one routine, 4a55)
+                                              {0x2276, 0x1f02}, {0x1b57, 0x2864}, {0x1dba, 0x1a45}, {0x1dda, 0x1a68}, {0x2a9e, 0x4aa0}, {0x2a2c, 0x4a55}, {0x2a14, 0x4a55}, {0x1926, 0x1883}};  // (Deluxe's waits are one routine, 4a55)
   if (const auto it = kByHand.find(a); it != kByHand.end()) return it->second;
   const int to = deluxeCodeAddress(a);
   if (to < 0) throw std::runtime_error("no such routine in Deluxe's PD.EXE: " + std::to_string(a));
@@ -76,6 +77,7 @@ struct Flat : oracle::Bus {
 struct Original {
   Flat bus;
   oracle::Cpu cpu{bus};
+  bool countPicture = false;       ///< count the picture's own wait (pd:1570) too
   long limit = 3000000;            ///< instructions a call may take (the flow's take many more)
   std::vector<std::pair<int, std::string>> changes;  ///< the display's text, as it changes, by the frames waited so far
   int lastWaits = 0;
@@ -175,7 +177,7 @@ struct Original {
       if (cpu.s[oracle::Cpu::CS] == kLoad) {
         // (1993's pd:2a14 waits as many frames as AX says, pd:2a2c one; Deluxe's one routine, pd:4a55, one, and a count of them is its pd:4a47)
         if (!gDeluxe && cpu.ip == waitAt) waits += cpu.r[oracle::Cpu::AX], trace.push_back(cpu.r[oracle::Cpu::AX]), callers.push_back(retAddr());
-        else if (!gDeluxe && cpu.ip == waitOne && retAddr() != 0x1570) ++waits, trace.push_back(1), callers.push_back(retAddr());  // (1570: the picture's own, counted with the ball's frame)
+        else if (!gDeluxe && cpu.ip == waitOne && (countPicture || retAddr() != 0x1570)) ++waits, trace.push_back(1), callers.push_back(retAddr());  // (1570: the picture's own, counted with the ball's frame)
         else if (gDeluxe && cpu.ip == waitAt) ++waits;
         if (cpu.ip == lampsAt) ++lampCalls, lampFrom[retAddr()]++;
         if (!gDeluxe && cpu.ip == ballAt) ++waits, trace.push_back(1), callers.push_back(0x1115);  // (a frame of the ball, which paces itself on the picture)
@@ -345,6 +347,7 @@ bool flowRun(const std::filesystem::path& dir, const Bytes& exe, int table, int 
   for (int round = 0; round < rounds; ++round) {
     DreamsGame::Setup setup;
     setup.options.balls = below(2) ? 3 : 5;
+    for (auto& best : setup.highScores) best.score.digits.fill(9), best.name = {'A', 'A', 'A'};  // (none to beat: no name is asked for)
     DreamsGame game(data, setup);
     const int players = 1 + static_cast<int>(below(4));
     game.probeStart(players);
@@ -399,6 +402,17 @@ bool flowRun(const std::filesystem::path& dir, const Bytes& exe, int table, int 
           bad = true;
           break;
         }
+    }
+    {  // (a table no score can beat, so that no name is asked for)
+      std::array<std::array<u8, 3>, 4> names{};
+      std::array<std::array<u8, 12>, 4> digits{};
+      for (auto& n : names) n = {'A', 'A', 'A'};
+      for (auto& d : digits) d.fill(9);
+      PdRules(mine).setBestScores(table, names, digits);
+      for (std::size_t i = 0; i < 4; ++i)
+        for (u16 k = 0; k < 9; ++k) pd.data(static_cast<u16>(0x86d5 + table * 0x24 + static_cast<int>(i) * 9 + k)) = mine.b(static_cast<u16>(0x86d5 + table * 0x24 + static_cast<int>(i) * 9 + k));
+      PdRules(mine).bestScoresText();
+      pd.call(0x0e45);
     }
     // somewhere in the game
     const int player = static_cast<int>(below(static_cast<unsigned>(players))), ball = static_cast<int>(below(setup.options.balls));
@@ -529,6 +543,42 @@ bool flowRun(const std::filesystem::path& dir, const Bytes& exe, int table, int 
         std::printf("flow seed %d round %d (player %d of %d, ball %d of %d): [%04zx] ours %02x, PD.EXE %02x\n", seed, round, player + 1, players, ball + 1, setup.options.balls, i, mine.data[i], pd.data(static_cast<u16>(i)));
     if (std::getenv("ORACLE_WAITS")) for (const auto& [from, n] : pd.lampFrom) std::printf("  pd:2c01 from %04x: %d\n", from, n);
     if (std::getenv("ORACLE_WAITS")) std::printf("lamp frames: ours %d, PD.EXE %d\n", game.rules().lampFrames, pd.lampCalls);
+    if (ended && theirs == 7 && !differences && std::getenv("ORACLE_OVER")) {
+      // the game over (pd:1926): each player's score shown in turn, until the attract mode
+      ++gOvers;
+      pd.waits = 0, pd.trace.clear(), pd.callers.clear(), pd.changes.clear(), pd.lastWaits = 0;
+      pd.countPicture = true;
+      pd.lampCalls = 0;
+      const int ourLamps = game.rules().lampFrames;
+      game.probeOver();
+      try {
+        pd.call(0x1926);
+      } catch (const std::exception& e) {
+        std::printf("flow seed %d round %d: PD.EXE game over: %s\n", seed, round, e.what());
+        return true;
+      }
+      int over = 0;
+      while (over < 40000 && game.probe() != DreamsGame::Probe::Attract) {
+        game.probeFrame();
+        ++over;
+      }
+      int d2 = 0;
+      const auto say2 = [&](const char* what, int a, int b) {
+        if (d2++ < 12) std::printf("flow seed %d round %d (%d players, game over): %s: ours %d, PD.EXE %d\n", seed, round, players, what, a, b);
+      };
+      if (over != pd.waits) say2("frames", over, pd.waits);
+      if (std::getenv("ORACLE_WAITS")) std::printf("game over: lamp frames ours %d, PD.EXE %d\n", game.rules().lampFrames - ourLamps, pd.lampCalls);
+      const int after = pd.data(0x8f5f) | pd.data(0x8f60) << 8;
+      if (after != 2) say2("PD.EXE's state at the end (2 is the attract mode)", game.probe() == DreamsGame::Probe::Attract ? 2 : -1, after);
+      for (std::size_t i = 0; i < kCompared; ++i)
+        // (as above; and the program's own scratch: the name entry's registers and its text, the loops' counters, the
+        // column, the idle timer, and each player's record past its score, which a new game clears)
+        if (!(i == 0x64e0 || i == 0x64e1 || (i >= 0x7c30 && i < 0x7d00) || i == 0x8769 || i == 0x876a || i == 0x8f5f || i == 0x9baa || i == 0x9bab || i == 0x9bb8 || i == 0x9bb9 ||
+              (i >= 0x8e78 && i < 0x8e94) || (i >= 0x8f5a && i < 0x8f60) || i == 0x8f76 || i == 0x8f77 || i == 0x91c1 || i == 0x6690 || i == 0x662e || i == 0x654c || i == 0x654d || (i >= 0x9bb0 && i < 0x9bb8) ||
+              (i >= 0x89b8 && i < 0x89b8 + 8 * 0x98 && (i - 0x89b8) % 0x98 >= 0x18)) && pd.differs(mine, i) && d2++ < 12)
+          std::printf("flow seed %d round %d (%d players, game over): [%04zx] ours %02x, PD.EXE %02x\n", seed, round, players, i, mine.data[i], pd.data(static_cast<u16>(i)));
+      if (d2) bad = true;
+    }
     if (differences) bad = true;
     if (bad && !std::getenv("ORACLE_ALL")) return true;
   }
@@ -720,7 +770,7 @@ int main(int argc, char** argv) {
   if (std::getenv("ORACLE_FLOW")) {
     int flows = 0;
     for (int seed = 1; seed <= seeds; ++seed) flows += flowRun(argv[1], *exe, table, seed, frames) ? 1 : 0;
-    std::printf("%d of %d seeds differ in the flow\n", flows, seeds);
+    std::printf("%d of %d seeds differ in the flow (%d game overs compared)\n", flows, seeds, gOvers);
     return flows ? 1 : 0;
   }
   for (int seed = 1; seed <= seeds; ++seed) balls += ballRun(argv[1], *exe, table, seed, frames, ran) ? 1 : 0;

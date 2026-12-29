@@ -87,6 +87,8 @@ class DreamsGame final : public PlayableTable {
   void probePlay(int player, int ballNumber, bool tilted);
   /// One of PD.EXE's frames: the ball's three steps and the flow's own.
   void probeFrame();
+  /// The game over's own state, after the ball lost's: names, then each player's score in turn.
+  void probeOver();
   /// Every wait the script is given, in order (an `until` as -1).
   void probeLog(std::vector<int>* waits) { waitLog_ = waits; }
   const dreams::PdPhysics& probeBall() const { return *ball_; }
@@ -119,6 +121,7 @@ class DreamsGame final : public PlayableTable {
   void until(std::function<bool()> run);
   void runScript();
   std::vector<int>* waitLog_ = nullptr;
+  bool overPending_ = false;
   bool probing_ = false;  ///< the referee is running the flow: a frame ends where PD.EXE's state ends
   std::vector<Step>* nested_ = nullptr;  ///< what a step running adds goes in front of what is waiting
   void newMachine();
@@ -127,7 +130,9 @@ class DreamsGame final : public PlayableTable {
   void afterBonus();
   void toCount();
   void multiplierStep(int left, u8 digit);
-  void overStep(int player);
+  void overNames(int player);
+  void overBegin();
+  void overShow(int rounds, int player);
   bool wholeTable() const { return options_.resolution == Resolution::Full || options_.resolution == Resolution::Tall; }
   int viewTop() const;
   void pause(bool on);

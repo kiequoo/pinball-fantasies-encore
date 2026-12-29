@@ -302,6 +302,19 @@ void PdRules::bestScoresText() {
   }
 }
 
+void PdRules::gameOverReset() {
+  for (u16 list = m.w(0x8982); !negative(m.w(list)); list = static_cast<u16>(list + 2))
+    for (u16 object = m.w(m.w(list));; object = m.w(static_cast<u16>(object + 6))) {
+      m.b(object, m.b(object) & 0xfd);
+      m.b(static_cast<u16>(object + 1), 0);
+      if (m.w(static_cast<u16>(object + 6)) == 0) break;
+    }
+  m.b(0x9be1, 0);
+  m.b(0x8e8d, 0xff);
+  m.w(0x9211, m.w(0x9211) & 0xfffe);
+  m.b(0x7c4a, static_cast<u8>((m.b(0x7c4a) & 0xfe) | 2));
+}
+
 void PdRules::newGame() {
   // pd:1d22: the eight players' records past their score and bonus cleared (pd:2bf1), every object's
   // lit flag and players' bits (pd:1c48), the objects' own flags and their lists' counts (pd:1ccc),

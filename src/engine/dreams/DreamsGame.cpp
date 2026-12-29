@@ -241,7 +241,7 @@ void DreamsGame::key(Key key, bool down) {
   if (starts) {
     const int asked = key == Key::Enter ? 1 : key >= Key::Digit1 && key <= Key::Digit8 ? static_cast<int>(key) - static_cast<int>(Key::Digit1) + 1
                                                                                          : static_cast<int>(key) - static_cast<int>(Key::F1) + 1;
-    if (mode_ == Mode::Attract) {
+    if (mode_ == Mode::Attract || mode_ == Mode::Over) {  // (also while the scores are shown after a game: pd:0313)
       startGame(asked);
       return;
     }
@@ -442,7 +442,7 @@ void DreamsGame::pdFrame() {
   const Phase phaseBefore = phase_;
   runScript();
   // (a state of PD.EXE's ends where the next begins: the serve's frames, or the game over's, are the next state's)
-  if (probing_ && (mode_ != modeBefore || (phase_ == Phase::Intro && phaseBefore != Phase::Intro))) return;
+  if (probing_ && ((modeBefore == Mode::Game && mode_ != modeBefore) || (mode_ == Mode::Game && phase_ == Phase::Intro && phaseBefore != Phase::Intro))) return;
   if (mode_ == Mode::Attract) {
     rules_->lampsFrame();
     rules_->display();  // no game: the table's texts, as the program has them after a while
@@ -789,30 +789,63 @@ void DreamsGame::nextBall() {
   }
 }
 
-/// The game is over (pd:1926): each player's score, and the best scores' names.
+/// The game is over (pd:1926): the names of those who beat a best score are asked for, one after the other
+/// (pd:1a64), and then each player's score is shown, the last player first, for 70 frames and the next text
+/// for 17, four times round, before the attract mode.
 void DreamsGame::gameOver() {
   mode_ = Mode::Over;
   mayJoin_ = false;
   hidden_ = true;
   memory_->b(kJingleRequest, kGameOverJingle);
-  after(20, [this] { overStep(0); });
+  if (probing_) {  // (the referee runs PD.EXE's next state, the game over, as a step of its own)
+    overPending_ = true;
+    return;
+  }
+  overNames(0);
 }
 
-void DreamsGame::overStep(int player) {
+void DreamsGame::probeOver() {
+  if (!std::exchange(overPending_, false)) return;
+  overNames(0);
+  runScript();  // (the last frame of the ball lost's own, where this state would have begun)
+}
+
+void DreamsGame::overNames(int player) {
+  if (player >= players_) return overBegin();
+  int rank = 0;
+  if (qualifies(score(player), rank)) startName(player, rank);
+  after(0, [this, player] { overNames(player + 1); });
+}
+
+void DreamsGame::overBegin() {
+  dreams::PdMemory& m = *memory_;
+  putBest();  // (pd:0e45)
+  rules_->gameOverReset();
+  m.b(0x8f5e, static_cast<u8>(players_ - 1));
+  m.b(pd::playerCount, 0xff);  // no game is on
+  m.w(0x8f5a, 4);
+  mode_ = Mode::Over;
+  overShow(4, players_ - 1);
+}
+
+void DreamsGame::overShow(int rounds, int player) {
   dreams::PdMemory& m = *memory_;
   const u16 record = static_cast<u16>(pd::players + player * pd::playerSize);
   m.w(pd::playerRecord, record);
   m.b(0x6645 + 7, static_cast<u8>('1' + player));
   rules_->showTextAt(0x6645);
   rules_->showNumberAt(record, 8, 6);
-  after(105, [this, player] {
-    int rank = 0;
-    const Bcd s = score(player);
-    if (qualifies(s, rank)) startName(player, rank);
-  });
-  after(0, [this, player] {
-    if (player + 1 < players_) overStep(player + 1);
-    else after(35, [this] { finish(); });
+  const auto frames = [this](int n) {  // (each time round pd:1998's loop begins with the picture's wait)
+    after(1, [] {});
+    until([n]() mutable { return --n <= 0; });  // (the lamps move each frame of this mode as it is)
+  };
+  frames(0x46);
+  after(0, [this] { rules_->showTextAt(memory_->w(0x89ae)); });
+  frames(0x11);
+  after(0, [this, rounds, player] {
+    if (player > 0) return overShow(rounds, player - 1);
+    if (rounds > 1) return overShow(rounds - 1, players_ - 1);
+    finish();
   });
 }
 
@@ -863,7 +896,7 @@ void DreamsGame::finish() {
 }
 
 void DreamsGame::endGame() {
-  newMachine();
+  if (!probing_) newMachine();  // (the referee looks at what the game leaves)
   mode_ = Mode::Attract;
   phase_ = Phase::Intro;
   hidden_ = true;

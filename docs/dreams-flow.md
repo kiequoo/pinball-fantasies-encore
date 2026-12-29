@@ -147,6 +147,15 @@ What it has found and fixed (the ball-lost flow now agrees with both programs, o
 - 1993's `pd:1867` draws the ball and all layers again after a new ball; Deluxe's `pd:17c0` does not;
 - the millions' adder (`pd:42b6`) leaves the idle texts' wait alone; the score adder `pd:422b` resets it.
 
+The game over (state 7, `pd:1926`, Deluxe's `1883`; with `ORACLE_OVER=1`) agrees on all four tables with both
+programs, for 1 to 4 players, as to its frames (4 rounds of each player, last first, 70 frames the score and
+17 the next text, 87 a time), the state it ends in (the attract mode) and the data (not the program's scratch:
+the name entry's registers, the loop counters, the scroll, the idle timer and each record's tail, which a new
+game clears). Ours had one round of 105 frames each, first player first, and asked for names after the
+scores; it now asks for them first (`pd:1a64`), shows the best scores' text (`pd:0e45`), and a key from 1 to 8
+starts a new game while the scores are shown (`pd:0313`). The best scores a table keeps, which the attract
+mode never showed, are put into the program's table and texts; one with none kept has the program's own.
+
 Not compared: the sprites and draw requests, the record pointer, the state, the scroll, the clock and the sound
 asked for (the next state's own, or the picture's). Not yet covered by the referee: the serve (state 3), the
-game over and the best scores, a locked ball's return, the pause and the tilt's own states, the attract mode.
+name entry for a best score, a locked ball's return, the pause and the tilt's own states, the attract mode.
