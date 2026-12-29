@@ -159,8 +159,7 @@ mode never showed, are put into the program's table and texts; one with none kep
 The serve (state 3, `pd:0548`, Deluxe's `pd:04e6`; `ORACLE_SERVE=1`): the plunger is pulled and let go on a schedule in
 both programs and the state is compared when the ball is out of the lane. On the 1993 files tables 3 and 4 agree
 completely (65 serves each), and Ignition and Water apart from a few switch flags at the frame the ball leaves the lane.
-On Deluxe's files Ignition and Water agree on all but about one round in four, in frames, and the rest on flags; Beat Box
-and Nightmare on about one in six.
+Deluxe's files give the same result as the 1993 files, table by table.
 
 What it found: `pd:0fe0` takes one frame of lamps for each standing target it puts up (a number per table: 5, 8, 0, 0 on
 Ignition, Water, Beat Box, Nightmare), then the waits (45, 130, 45 frames; Deluxe 105, 180, 45), the lamps and the
@@ -168,7 +167,8 @@ message for 70 frames, and in Deluxe a wait of 15 before the ball is drawn. It r
 (a held bonus its first run kept goes then); the ball takes one frame before the loop, and in Deluxe, whose lane begins
 in a frame of the wait, the loop's first frame too; the flashing counter `91b4` is not reset.
 
-Not understood: the rounds in which Deluxe's ball leaves the lane 2 to 5 frames sooner in ours.
+The pre-loop frame has no plunger (`pd:131e` is the loop's own). Not understood: the switch flags at the exit on
+Ignition and Water.
 
 Not compared: the sprites and draw requests, the record pointer, the state, the scroll, the clock and the sound
 asked for (the next state's own, or the picture's). Not yet covered by the referee: the serve (state 3), the

@@ -493,7 +493,7 @@ void DreamsGame::pdFrame() {
 }
 
 /// The ball, the nudge and the plunger (pd:1115, pd:11d3, pd:131e), and what they bring: the tilt, the drain.
-void DreamsGame::rollBall() {
+void DreamsGame::rollBall(bool plunger) {
   dreams::PdMemory& m = *memory_;
   rules_->setPlayer(player_ - 1);
   m.b(0x8e93, tilted_ ? 0xff : 0);
@@ -503,7 +503,7 @@ void DreamsGame::rollBall() {
   if (hidden_ && !held_) return;
   ball_->picture();
   ball_->nudge();
-  ball_->plunger();
+  if (plunger) ball_->plunger();
   if (m.w(kState) == kTiltState) {
     m.w(kState, 0);
     if (!tilted_) {
@@ -594,7 +594,7 @@ void DreamsGame::beginBall() {
   after(0, [this] {
     phase_ = Phase::Lane;
     for (int i = 0; i < 3; ++i) ball_->step();
-    rollBall();  // (pd:0594: one more frame of the ball before the loop)
+    rollBall(false);  // (pd:0594: one more frame of the ball before the loop: the plunger is the loop's own, pd:131e)
     if (memory_->deluxe)  // (Deluxe's lane begins in a frame of the wait before it, which has not stepped the ball)
       for (int i = 0; i < 3; ++i) ball_->step();
   });

@@ -145,7 +145,7 @@ class DreamsGame final : public PlayableTable {
   // the 60 Hz frame, and PD.EXE's
   void advance();
   void pdFrame();
-  void rollBall();
+  void rollBall(bool plunger = true);
   void ruleFrame();
   void giveKeys();
   void camera();

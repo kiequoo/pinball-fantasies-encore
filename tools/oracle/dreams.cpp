@@ -565,7 +565,7 @@ bool flowRun(const std::filesystem::path& dir, const Bytes& exe, int table, int 
       const int from = 300 + static_cast<int>(below(200)), hold = 40 + static_cast<int>(below(60));
       const auto down = [&](int frame) { return frame >= from && (frame - from) % 200 < hold; };  // (pulled and let go again and again, until the ball is out)
       const bool tr = std::getenv("ORACLE_TRACE") != nullptr;
-      pd.onWait = [&](int w) { if (tr && w >= 400 && w < 620) std::printf("PD %d: x %04x y %04x vy %04x key %d rng %04x\n", w, pd.data(0x9211+4)|pd.data(0x9211+5)<<8, pd.data(0x9211+8)|pd.data(0x9211+9)<<8, pd.data(0x9c28)|pd.data(0x9c29)<<8, pd.data(0x9b9b)&1, pd.data(0x76)|pd.data(0x77)<<8); pd.data(0x9b9b) = static_cast<u8>(down(w) ? pd.data(0x9b9b) | 1 : pd.data(0x9b9b) & ~1); };
+      pd.onWait = [&](int w) { if (tr && w >= 400 && w < 700) std::printf("PD %d: x %04x y %04x vy %04x key %d rng %04x px %04x py %04x vx %04x vyy %04x pull %04x\n", w, pd.data(0x9211+4)|pd.data(0x9211+5)<<8, pd.data(0x9211+8)|pd.data(0x9211+9)<<8, pd.data(0x9c28)|pd.data(0x9c29)<<8, pd.data(0x9b9b)&1, pd.data(0x76)|pd.data(0x77)<<8, pd.data(0x9c26)|pd.data(0x9c27)<<8, pd.data(0x9c29)|pd.data(0x9c2a)<<8, pd.data(0x9c2e)|pd.data(0x9c2f)<<8, pd.data(0x9c30)|pd.data(0x9c31)<<8, pd.data(0x9c2c)|pd.data(0x9c2d)<<8); pd.data(0x9b9b) = static_cast<u8>(down(w) ? pd.data(0x9b9b) | 1 : pd.data(0x9b9b) & ~1); };
       try {
         pd.call(0x0548);
       } catch (const std::exception& e) {
@@ -581,7 +581,7 @@ bool flowRun(const std::filesystem::path& dir, const Bytes& exe, int table, int 
         const bool wasLane = game.probe() == DreamsGame::Probe::Lane;
         game.probeFrame();
         if (tr && !wasLane && game.probe() == DreamsGame::Probe::Lane) std::printf("ours: the lane begins in frame %d (PD.EXE's first lane lamp is after %d)\n", serve, 5);
-        if (tr && serve + 1 >= 400 && serve + 1 < 620) std::printf("ours %d: x %04x y %04x vy %04x key %d rng %04x\n", serve + 1, mine.w(0x9211+4), mine.w(0x9211+8), mine.w(0x9c28), mine.b(0x9b9b)&1, mine.w(0x76));
+        if (tr && serve + 1 >= 400 && serve + 1 < 700) std::printf("ours %d: x %04x y %04x vy %04x key %d rng %04x px %04x py %04x vx %04x vyy %04x pull %04x\n", serve + 1, mine.w(0x9211+4), mine.w(0x9211+8), mine.w(0x9c28), mine.b(0x9b9b)&1, mine.w(0x76), mine.w(0x9c26), mine.w(0x9c29), mine.w(0x9c2e), mine.w(0x9c30), mine.w(0x9c2c));
         ++serve;
       }
       int d3 = 0;
