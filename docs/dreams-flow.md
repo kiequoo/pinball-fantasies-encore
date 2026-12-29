@@ -50,23 +50,44 @@ data it works on is `PdDeluxe.inc`'s layout (`08bd` against 1993's `0a59`).
 state it may run its own loops that wait for the picture (`pd:2a14`, with a count of frames in AX) and
 draw (`pd:4b3e`). Written natively, each of those loops is a small state of its own with a frame counter.
 
-Addresses are 1993's; the second column is the same place in Deluxe where `re/align.py` finds it (a blank
-is a routine the line-up did not match, found by hand).
+Addresses are 1993's, and Deluxe's in the second column: read from Deluxe's own jump table (`ds:8188` in its
+data segment `08bd`; **its state variable is `ds:8a8a`**, not `8f5f`). Deluxe's table is
+`4f39 009f 00eb 04e6 041f 0653 15f4 1883 1338 12cd 1a34 1a2d 4c91 1a2d 1a2d 1a2d`.
 
 | state | 1993 | Deluxe | what it is |
 | --- | --- | --- | --- |
-| 0 | `45c7` | | the program's menu or exit: not read yet |
-| 1 | `01b8` | | tables' set-up once (`06c3` loads the table's maps and picture, `0731` the lists, `0e08`, `1dba` flipper shapes, `106e`), then state 2 |
-| 2 | `01d1` | `00eb` | **attract**: a demo ball plays (ball, picture and scores shown), keys 1 to 8 choose the players' number, Esc asks to quit (`039d`); once a game is chosen: the table's lamp tour, then the new game (`0d26`) and first ball (`0fe0`), state 3 |
-| 3 | `0548` | `04eb` | **serve**: the ball set at the plunger, the "player n" jingle and message (`05ed`) while waiting, then the ball is playable (state 5) |
+| 0 | `45c7` | `4f39` | 1993: the program's own **table chooser** (keys 1 to 4 set the table, `9bdf`). Deluxe: only sets the state to 10 (leave): the front end (`DDPCMAIN`) chooses. Not needed natively |
+| 1 | `01b8` | `009f` | tables' set-up once (`06c3` loads the table's maps and picture, `0731` the lists, `0e08`, `1dba` flipper shapes, `106e`), then state 2 |
+| 2 | `01d1` | `00eb` | **attract**: a demo ball plays (ball, picture and scores shown), keys 1 to 8 choose the players' number (`0313`), Esc asks to quit (`039d`); once a game is chosen: the table's lamp tour, then the new game (`0d26`) and first ball (`0fe0`), state 3 |
+| 3 | `0548` | `04e6` | **serve**: the ball set at the plunger, the "player n" jingle and message (`05ed`) while waiting, then the ball is playable (state 5) |
 | 4 | `04fb` | `041f` | a ball put back at its start (a locked ball released): it settles, then as 3 |
-| 5 | `0682` | `0653` | **play**, a frame: a tick (`9bb8`), `13b2`, ball (`1115`), nudge (`11d3`), plunger (`131e`), rules (`1476`), the draw; the ball drained (`8f94`) to state 6; Esc to the pause (state 2 after `2b96`, `5e86`) |
+| 5 | `0682` | `0653` | **play**, a frame: a tick (`9bb8`), `13b2`, ball (`1115`), nudge (`11d3`), plunger (`131e`), rules (`1476`), the draw; the ball drained (`8f94`) to state 6; Esc to the pause |
 | 6 | `1639` | `15f4` | **ball lost**: the ball's last frames (16 of `1115` and the draw), the player's bonus counted (`17d5`: bonus x multiplier counted down on the display, one jingle step each), then the next ball (`185f`: `0fe0`) or the next player, or after the last of the last player state 7 |
-| 7 | `1926` | | **game over**: each player's score shown in turn (`1a64`, `1964`), best-score check and name entry (`0e45`, `1c48`), then state 2 (or 0 on Esc) |
-| 8 | `12dd` | `1338` | **pause**: waits until a key is pressed, then back to 5 (Esc asks to quit and goes to 0) |
+| 7 | `1926` | `1883` | **game over**: each player's score shown in turn (`1a64`, `1964`), best-score check and name entry (`0e45`, `1c48`), then state 2 (or 0 on Esc) |
+| 8 | `12dd` | `1338` | **pause**: waits until a key is pressed, then back to 5 (Esc asks to quit) |
 | 9 | `126d` | `12cd` | **tilt**: the ball runs on with the flippers dead until it drains (`8f94`), then state 6 |
-| 10 | `1ac9` | | leaves the program |
-| 11 | `5330` | | not read |
+| 10 | `1ac9` | `1a34` | leaves the program |
+| 11 | `5330` | `1a2d` | 1993: the **presents / title screen** (`538a`, `53b4`, `55b3`, until a key). Deluxe: only goes to state 1. Not needed natively |
+| 12 | `1ac2` | `4c91` | 1993: goes to state 1. Deluxe: shows a message then state 11 (a start-up screen). Not needed natively |
+
+So the native flow is states 1 to 9. In 1993 the program also carried its own front end (0, 11, 12); in Deluxe
+that is gone, which is the shape the native engine takes too (the anthology menu chooses the table).
+
+Smaller routines read:
+
+- **New game** (`0d26`, Deluxe `0d41`): clears the best-score display lines at `6612`, copies four words from `6517`
+  to the two players' display records, zeroes each of the eight players' records (`89b8` + n * `98h`, 24 bytes: score,
+  bonus, and the like, `0dcc`), then the current record is the first (`64e0` = `89b8`, `64de` = 0), `9be0` = 3,
+  `9be1` = 0 (ball number), `8f6e` and `91b5` = 0.
+- **New ball** (`0fe0`, Deluxe `0ff2`): the ball put at the table's start (`91b6`, `91ba`, the dot places shifted
+  right by 3 into `9c26`, `9c29`), speed 0, the flags cleared (`8f93`, `8f94`, `8f95`, `9c36`, `9bf0`, `8e93` not
+  tilted, `9bfd`), then the table's own resets: `1ad9`, `1b23` (ball to start), `1c1b`, `1c6c` (objects' flags),
+  `3336`, `42fb`, `2c4f`, `1d67`. `PdRules::resetBall` covers the rules' share of this.
+- **Object flags** (`1c48`): runs the lists at `8982` and clears each object's bit 1 and its byte +1 (the table's
+  event objects reset between games).
+- **Best scores** (`0e45`): the table's four best at `86d5 + table * 24h`, each a three-letter name and six bytes of
+  packed digits, laid out as text on the best-scores screen (the display strings at `66ef`, `6704`, `6719`, `672e`).
+- **Player keys** (`0313`): in the attract mode and the game-over screens the keys 1 to 8 set `64df` to n - 1.
 
 The routines that draw or wait (`2b96`, `2a14`, `2c01`, `4b3e`, `2eb3` which prints the message `di` points at,
 `5e86`) are video and timing, which the native engine replaces; the oracle makes them return at once.
@@ -90,8 +111,9 @@ The routines that draw or wait (`2b96`, `2a14`, `2c01`, `4b3e`, `2eb3` which pri
 
 ## To do
 
-- Read the states marked blank (0, 1, 7 in Deluxe, 11), the new game (`0d26`) and the new ball (`0fe0`, which
-  `PdRules::resetBall` already covers in part), the best-score name entry (`0e45`, `1c48`), `13b2` and the
-  bonus count's sounds (`42b6`).
-- Find the Deluxe addresses of the routines the line-up did not match.
-- Write each state's frame-by-frame behaviour as the table for the native `DreamsGame`.
+- Read `13b2` (called each play frame), `13fa` (the demo's scroll), `1ad9`, `1c1b`, `1d67`, `3336`, `42fb`, `2c4f`
+  (the new ball's resets), the bonus count's sounds (`42b6`), the quit question (`039d`) and the name entry (the
+  part of `1926` after `19ae`, and `4363`).
+- Find where the pieces of Deluxe's flow that are not lined up are (set-up `106e`, the ball's resets).
+- Write each state's frame-by-frame behaviour as the table for the native `DreamsGame`, with Deluxe's addresses
+  (data `08bd`, state at `8a8a`).
