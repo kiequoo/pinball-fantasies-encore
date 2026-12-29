@@ -161,9 +161,11 @@ data apart from a few switch flags at the frame the ball leaves the lane (3 roun
 now does: `pd:0fe0` has five frames of lamps and runs again at the serve's start, with the last player's record
 (a held bonus the first call kept goes now); no lamps in the 45, 130 and 45 frames of waits, the lamps and the
 message in the 70 after; one more frame of the ball before the loop (`pd:0594`); the flashing counter `91b4` is
-not reset. Still differing: Water, Nightmare and Beat Box on the 1993 files (the ball's state at the exit, `9215`,
-`9228`), and all four tables on Deluxe's files (its serve, `pd:04e6`, has other steps: `8ac0`, a wait of 15,
-`7d00` flags).
+not reset. Deluxe's serve (`pd:04e6`) is ported too: waits of 105, 180 and 45, four frames of lamps, the 70 of lamps and
+message, a wait of 15 and then the ball and layers drawn; on Ignition it agrees on frames, and on data apart from the
+flash counter `91b4` (one off). Still differing: Water, Nightmare and Beat Box on the 1993 files (the ball's state at the exit, `9215`,
+`9228`), and the same three on Deluxe's files: there the frames differ by one or two after the plunger's pull, from the first
+frames of the lane, so the ball's rest or the random numbers it draws differ; not found yet.
 
 Not compared: the sprites and draw requests, the record pointer, the state, the scroll, the clock and the sound
 asked for (the next state's own, or the picture's). Not yet covered by the referee: the serve (state 3), the

@@ -458,9 +458,9 @@ void DreamsGame::pdFrame() {
         for (u16 i = 0; i < 8; i += 2) memory_->w(static_cast<u16>(keptBonus_ + pd::bonus + i), 0);
         keptBonus_ = 0;
       }
-      if (introFrames_ < 5 || introFrames_ >= 225) {
+      if (introFrames_ < (memory_->deluxe ? 4 : 5) || (introFrames_ >= introEnd_ && introFrames_ < introEnd_ + 70)) {
         rules_->lampsFrame();
-        if (introFrames_ >= 225) serveMessage();
+        if (introFrames_ >= introEnd_) serveMessage();  // (only the 70 frames' own)
       }
       ++introFrames_;
       return;
@@ -580,10 +580,15 @@ void DreamsGame::beginBall() {
   introFrames_ = 0;
   after(5, [this, next] { memory_->w(pd::playerRecord, next); });
   song_ = data_.sounds().jingles[kPlungerJingle];
-  after(45, [this] { memory_->b(kJingleRequest, kNewGameJingle); });
-  after(130, [this] { memory_->b(kSoundRequest, kNewBallEffect); });
+  introEnd_ = m.deluxe ? 335 : 225;  // (Deluxe's pd:04e6 waits 105, 180 and 45 frames, 1993's pd:0548 45, 130 and 45)
+  after(m.deluxe ? 105 : 45, [this] { memory_->b(kJingleRequest, kNewGameJingle); });
+  after(m.deluxe ? 180 : 130, [this] { memory_->b(kSoundRequest, kNewBallEffect); });
   after(45, [this] { memory_->b(kJingleRequest, kPlungerJingle); });
   after(70, [] {});
+  if (m.deluxe) after(15, [this] {  // (the ball and the layers are drawn once the wait is over, pd:053a)
+    memory_->w(0x9211, memory_->w(0x9211) | 1);
+    memory_->b(0x7c4a, memory_->b(0x7c4a) | 3);
+  });
   after(0, [this] {
     phase_ = Phase::Lane;
     for (int i = 0; i < 3; ++i) ball_->step();
