@@ -200,26 +200,35 @@ keys (a word for each, `9a9a` to `9aa0`; and the array they index is at `96bc`) 
 speed were in 1993. Set `ORACLE_SETUP=1` to see what two programs have after a table's set-up, and
 `ORACLE_ALL=1` for every differing byte of the first frame that differs.
 
-It found what Deluxe plays differently from 1993, which `PdMemory::deluxe` now carries to the rules:
+It found what Deluxe plays differently from 1993, which `PdMemory::deluxe` now carries to the rules
+and the ball (each is behind that flag; 1993's own behaviour is as it was, checked against 1993's
+program):
 
 | what | 1993 | Deluxe |
 | --- | --- | --- |
 | fastest the ball goes (`pd:26b5`) | 4000 | 3200 |
 | a flipper's speed up, a step; and its most | 8; -100 | 9; -115 |
 | gravity on the ramps (`pd:217a`) | 17 | 16 |
+| ramps' sprite flag (`pd:21a6`) | c0h | ffh |
 | Beat Box: where the flippers are mirrored (`9c22`) | 127h | 128h |
 | Ignition: the column the booster count ends at (`8e8a`) | 10 | 11 |
+| a one-way line (`pd:2138`) | shut by the way the ball moves | by the angle of the line last hit (`pd:1dc1`) |
+| the diagonal's second dot (`pd:23bf`) | always added (the error is zeroed just before, so its test never holds) | by the direction it has just made (`pd:204d`) |
+| a map row's right half (`pd:1f28`) | starts at least one on | starts where the count says |
+| the step's leftovers `9bf4`, `9bf5`, `9bf7` | kept | cleared at each frame (`pd:1176`) |
+| a target's sound (`pd:30b5`) | when the ball is in its rectangle | when a target is hit |
+| a new ball (`pd:2894`) | keeps the ball's things while a ball is locked | clears them |
+| a locked ball given out (`pd:185a`) | held, pending | free, and the drained flag and second sound cleared |
 
-With them, Ignition plays 1480 frames on Deluxe before a difference shows (random keys, a ball let
-go anywhere; it was 9 before the keys were found), and the other three tables 109. What differs then
-is the same on all four: the ball's place across, in its fraction (`9c26`, and its copy at `9213`),
-by a few hundredths of a dot, with the speeds still the same. It is not explained, so Deluxe is not
-checked as 1993 is: the table above is what the referee has found, and the rest of the ball's
-physics against Deluxe is to do. The 1993 program agrees on all four tables but for one state of
-Nightmare (a handler, `pd:3d46`, that `PdRules` does not have, which a random push of an object
-reaches). Beat Box's prize wheel goes round for ever in PD.EXE if it is begun from a place not in its
-list; a random push can do that, so the referee ends such a seed, and `PdRules::roulette` ends the wheel
-instead of freezing.
+With them the referee, run on Deluxe's `PD.EXE`, agrees on all four tables for 3 seeds of 5000
+frames, both in its ball run (the ball, the nudge, the plunger and the rules, random keys, a ball
+let go anywhere) and in its rules run (objects pushed at random, players changed, balls lost and
+locked balls given back). The seeds that end early do so in Beat Box's prize wheel, which goes round
+for ever in PD.EXE (and, in ours, ends: `PdRules::roulette`) if it is begun from a place not in its
+list, and in one Nightmare handler (`pd:3c7b`, `3d46`) that `PdRules` does not have; neither is
+reached in play. The rules run on Deluxe does not switch the level (Deluxe re-indexes the map, which
+that run has not loaded; the ball run does). The 1993 program agrees on all four tables, with the
+same two exceptions. The frame flow (ball lost, bonus count, next player) is still not covered.
 Two more things are seen and not used: Deluxe's frame timer is `17h` against 1993's `29h`
 (`pd:14aa`; the rate it plays at is not known), and Deluxe's waits after the serve are 105 and 180
 frames against 45 and 130.

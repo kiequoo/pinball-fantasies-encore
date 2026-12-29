@@ -29,7 +29,7 @@ class PdPhysics {
   void load(ByteView segment, ByteView lower, ByteView upper);
   /// What the table's set-up says of its flippers (pd:07a9 or 0901, and pd:0cfd), and the
   /// playfield's map in play (pd:01fe). The table is PD.EXE's number.
-  void setup(int table);
+  void setup(int table, bool indexMaps = true);
   /// A frame of the ball: three steps, and where its picture goes (pd:1115).
   void frame();
   /// One of the three, and the picture after the third.

@@ -415,8 +415,13 @@ void PdRules::releaseLocked() {
   }
   m.b(at::ballLocked, another);
   m.b(0x8f95, 0);
-  m.b(at::ballHeld, 0xff);
-  m.b(at::lockPending, 0xff);
+  // (Deluxe's pd:185a gives the ball out as free, not held, and clears the drained flag and the second sound)
+  m.b(at::ballHeld, m.deluxe ? 0 : 0xff);
+  m.b(at::lockPending, m.deluxe ? 0 : 0xff);
+  if (m.deluxe) {
+    m.b(0x8f94, 0);
+    m.b(0x876a, 0);
+  }
   m.w(0x9211, m.w(0x9211) | 1);
   m.b(0x7c4a, m.b(0x7c4a) | 3);
   m.w(0x8f5f, 5);
@@ -432,7 +437,7 @@ void PdRules::newBall() {
   m.b(at::ballHeld, 0);
   m.b(0x8f64, 0);
   m.b(0x8f61, 0);
-  if (m.b(0x8f62) == 0) {  // no ball is locked: the ball's own things go
+  if (m.b(0x8f62) == 0 || m.deluxe) {  // no ball is locked: the ball's own things go (Deluxe's pd:2894 clears them anyway)
     for (u16 lock = m.w(0x8990); !negative(m.w(lock)); lock = static_cast<u16>(lock + 6)) {  // pd:1bfb
       m.w(static_cast<u16>(lock + 4), 0);
       if (const u16 lamp = m.w(static_cast<u16>(lock + 2))) m.b(lamp, m.b(lamp) & 0xeb);
@@ -758,8 +763,11 @@ void PdRules::hitRects() {
     const u16 group = m.w(static_cast<u16>(rect + 8));
     m.w(0x9bf5, group);
     const u16 sounds = m.w(static_cast<u16>(group + 2));
-    if ((sounds >> 8) != 0xff) m.b(0x8769, static_cast<u8>(sounds >> 8));
-    if ((sounds & 0xff) != 0xff) m.b(0x876a, static_cast<u8>(sounds));
+    const auto sound = [&] {
+      if ((sounds >> 8) != 0xff) m.b(0x8769, static_cast<u8>(sounds >> 8));
+      if ((sounds & 0xff) != 0xff) m.b(0x876a, static_cast<u8>(sounds));
+    };
+    if (!m.deluxe) sound();  // (1993's sound is for the rectangle; Deluxe's, pd:30b5, only when a target is hit)
     for (u16 target = m.w(group);;) {
       if (inside(static_cast<u16>(target + 6))) {
         if (m.b(static_cast<u16>(target + 1)) & bit()) break;
@@ -768,6 +776,7 @@ void PdRules::hitRects() {
           m.w(0x9bf5, 0);
           m.w(0x9bf7, 0);
         }
+        if (m.deluxe) sound();
         return;
       }
       target = m.w(static_cast<u16>(target + 4));
