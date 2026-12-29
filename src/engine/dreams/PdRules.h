@@ -118,6 +118,7 @@ class PdRules {
   void bestScoresText();
   /// What the game over's set-up does to the rest (pd:1931): the objects' flags, the ball number, the lamps' draw flags.
   void gameOverReset();
+  void clearLocks();
   void clearObjectFlags();  ///< pd:1c48
   void tiltBegins();        ///< what the tilt's state does first (pd:126d)
   void tiltFrame();         ///< and a frame of its loop that is not the ball's

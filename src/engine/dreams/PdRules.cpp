@@ -541,6 +541,13 @@ void PdRules::releaseLocked() {
   m.w(0x8f5f, 5);
 }
 
+void PdRules::clearLocks() {  // pd:1bfb
+  for (u16 lock = m.w(0x8990); !negative(m.w(lock)); lock = static_cast<u16>(lock + 6)) {
+    m.w(static_cast<u16>(lock + 4), 0);
+    if (const u16 lamp = m.w(static_cast<u16>(lock + 2))) m.b(lamp, m.b(lamp) & 0xeb);
+  }
+}
+
 void PdRules::newBall() {
   counting_ = 0;
   m.w(0x91c2, 0);
@@ -552,10 +559,7 @@ void PdRules::newBall() {
   m.b(0x8f64, 0);
   m.b(0x8f61, 0);
   if (m.b(0x8f62) == 0 || m.deluxe) {  // no ball is locked: the ball's own things go (Deluxe's pd:2894 clears them anyway)
-    for (u16 lock = m.w(0x8990); !negative(m.w(lock)); lock = static_cast<u16>(lock + 6)) {  // pd:1bfb
-      m.w(static_cast<u16>(lock + 4), 0);
-      if (const u16 lamp = m.w(static_cast<u16>(lock + 2))) m.b(lamp, m.b(lamp) & 0xeb);
-    }
+    clearLocks();
     if (m.b(0x8f6f) == 0)  // the bonus, unless it is held
       for (u16 i = 0; i < 8; i += 2) m.w(static_cast<u16>(m.w(at::playerRecord) + at::bonus + i), 0);
     for (u16 flag : {0x8f73, 0x8f70, 0x8f6f, 0x8f63, 0x8f62}) m.b(flag, 0);
@@ -1248,6 +1252,35 @@ bool PdRules::handle(u16 handler, u16 di) {
     case 0x3d38:
       addBcd(player, 0x652f);
       return false;
+    case 0x3c7b: {  // the locked balls' jackpot: for each ball held, once more, and the locks are let go
+      words(0x650f, 0x651f);
+      u8 count = 1;
+      addBcd(player, 0x650f);
+      u16 lock = m.w(0x8990);
+      for (int i = 0; i < 2; ++i, lock = static_cast<u16>(lock + 6))
+        if (m.b(static_cast<u16>(lock - 0x63ed)) != 0) {
+          ++count;
+          addBcd(player, 0x650f);
+        }
+      m.b(static_cast<u16>(m.w(0x89a8) + 8), static_cast<u8>(count + '0'));
+      words(0x6517, 0x650f);
+      clearLocks();
+      m.b(0x8f63, 0);
+      m.b(0x8f62, 0);
+      return false;
+    }
+    case 0x3d46: {  // the player's score is added to the highest of the others' (as the program compares the words)
+      for (u16 i = 0; i < 8; ++i) m.b(static_cast<u16>(0x919b + i), m.b(static_cast<u16>(player + i)));
+      u16 pick = at::players, other = at::players;
+      for (int left = m.b(0x64df); --left >= 0;) {
+        other = static_cast<u16>(other + 0x98);
+        bool skip = false;
+        for (u16 i = 0; i < 8 && !skip; i += 2) skip = m.w(static_cast<u16>(0x919b + i)) > m.w(static_cast<u16>(other + i));
+        if (!skip) pick = other;
+      }
+      addBcd(pick, player);
+      return false;
+    }
     case 0x3da4:
       m.b(0x876a, 0x11);
       lit(0x3068 + 0x22, bit());
