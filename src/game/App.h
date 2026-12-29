@@ -85,6 +85,17 @@ class App {
   bool askYesNo(std::span<const std::string_view> lines);
   bool askYesNo(std::initializer_list<std::string_view> lines) { return askYesNo(std::span(lines.begin(), lines.size())); }
   void drawWaiting(double seconds, std::string_view line, std::string_view detail = {});
+  /// The colours the screens before the game are drawn with (palette_): the letters' own, lifted for
+  /// what is chosen and sunk for what is not.
+  void askPalette();
+  /// The screen to take a copy of a game in from: places to look in, then a folder at a time to find
+  /// it among, or a file dropped on the window (game/FileBrowser.h, game/Import.h). Done with the
+  /// keyboard or a controller, in the game's own letters. `firstRun`: there are no game files yet, and
+  /// it is left once Pinball Fantasies is found (true) or given up (false, and the game ends).
+  /// `changed` is set when something was put in the game's folders. False: the game is to end.
+  bool importScreen(bool firstRun, bool& changed);
+  /// Pinball Dreams, where its folder is, for the page of its own in the menu.
+  void loadDreams();
   bool offerArt();
   bool offerRelease();
   void openIntro(int returningFrom);

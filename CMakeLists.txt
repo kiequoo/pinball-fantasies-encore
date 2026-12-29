@@ -61,6 +61,7 @@ add_library(encore_core STATIC
   src/data/Releases.cpp
   src/data/Scanner.cpp
   src/game/Import.cpp
+  src/game/FileBrowser.cpp
   src/game/Config.cpp
   src/gfx/Framebuffer.cpp
   src/gfx/Palette.cpp
@@ -201,6 +202,7 @@ add_executable(encore-tests
   tests/main.cpp
   tests/test_core.cpp
   tests/test_import.cpp
+  tests/test_browser.cpp
   tests/test_pad.cpp
   tests/test_pause_menu.cpp
 )

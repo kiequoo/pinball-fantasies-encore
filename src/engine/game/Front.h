@@ -186,6 +186,8 @@ class Front {
   struct Action {
     enum class Kind { None, OpenTable, SaveOptions, Quit } kind = Kind::None;
     int table = 0;  ///< 0 to 3, or kIgnition or the next
+    /// IMPORT GAME FILES was chosen on the options page, which has been left: it comes after any saving
+    bool importFiles = false;
   };
   /// One frame, a sixtieth of a second.
   Action frame();
@@ -407,7 +409,7 @@ class Front {
       {3, {-2, -3, -4}, 0},                   // MORE OPTIONS: the groups
       {3, {6, 7, 8}, 1},                      // DISPLAY: artwork, audio, dot matrix
       {7, {9, 11, 12, 13, 14, 15, 16}, 1},    // CONTROLS: pad, buttons, the rumble's five
-      {1, {10}, 1},                           // SYSTEM: portable
+      {2, {10, 19}, 1},                       // SYSTEM: portable, and importing game files (not an option: it leaves the page)
   };
   static constexpr int kFirstWord = 0x1e;  ///< where the first option's word is in a page of them
   u8* optionWord(int row) {
@@ -421,6 +423,7 @@ class Front {
   PortableLock portableLock_ = PortableLock::None;
   bool portableError_ = false, portableErrorShown_ = false;
   bool optionsDone_ = false;       ///< cs:4265
+  bool importAsked_ = false;       ///< IMPORT GAME FILES was chosen: the page is left, and the game told
   int launch_ = -1;                ///< a table asked for while a page was shown
   // for the tall screen: what the part beside the panel shows, and which rows of the
   // banners have been drawn in
