@@ -111,7 +111,8 @@ class PdRules {
   void showTextAt(u16 text) { showText(text); }
   void showNumberAt(u16 bcd, unsigned column, unsigned bytes) { showNumber(bcd, column, bytes); }
   void addBcdTo(u16 to, u16 from) { addBcd(to, from); }
-  void lampsFrame() { lamps(); }
+  void lampsFrame() { ++lampFrames; lamps(); }
+  int lampFrames = 0;  ///< how often the lamps have been moved (for the referee)
   void lampsOut() { lampsOffPlayer(); }
   bool countStep() { return countdownStep(); }
   void blankDisplay() { line_.fill(' '); }

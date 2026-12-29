@@ -120,3 +120,27 @@ The routines that draw or wait (`2b96`, `2a14`, `2c01`, `4b3e`, `2eb3` which pri
 - Find where the pieces of Deluxe's flow that are not lined up are (set-up `106e`, the ball's resets).
 - Write each state's frame-by-frame behaviour as the table for the native `DreamsGame`, with Deluxe's addresses
   (data `08bd`, state at `8a8a`).
+
+## The flow referee (started)
+
+`ORACLE_FLOW=1 encore-oracle-dreams <folder> <seeds> <rounds> <table>` runs a game's flow in both
+programs. Each round starts a game for 1 to 4 players in `DreamsGame` and in PD.EXE (`0d26`, `0fe0`),
+puts both in the same random turn (player, ball, scores, bonus, multiplier, held bonus, extra ball,
+tilt), drains the ball, and runs PD.EXE's ball-lost state (`pd:1639`, Deluxe's `15f4`) to its end beside
+`DreamsGame`'s frames until the next ball is served or the game is over. It compares the number of
+frames waited, the next state (ball or game over), and the whole data segment (not the sprites and draw
+requests, the record pointer, the state, the scroll, the clock, or the sound asked for: those belong to
+the next state or the picture). `ORACLE_WAITS=1` prints PD.EXE's waits and where they were called from,
+and ours; `ORACLE_ALL=1` every difference.
+
+What it has found and fixed: the wait after a ball is lost (`pd:16cf`) is 70 times two frames (`pd:2a14`
+for one, `pd:2a2c` for another), not 70; and no lamp moves during the ball's last frames or that wait
+(only the bonus count calls the lamps' routine, `pd:2c01`).
+
+Differences still found on both programs (the list is the same on 1993's and Deluxe's), to be run down:
+`6512` and `6522` (PD.EXE has 5; a new game's set-up), `37ac` and `37c4` (two objects' flags, one on
+each, swapped), `9bde`, `9bfc` and `9211` (the lamps' and bonus' leftovers), the number of lamp frames
+and of waited frames in some rounds (a tilted ball: one frame), and the object records at `89c1`, `89e4`
+and `8a89` onwards. Not yet covered by the referee: the new game and the serve, the game over and the
+best scores, a locked ball's return, the pause and the tilt's own states, and Deluxe's count of frames
+(`15f4` waits inside Deluxe's ball frame, so its total is not the same as 1993's).

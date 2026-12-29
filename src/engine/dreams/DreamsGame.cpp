@@ -143,6 +143,7 @@ Options DreamsGame::options() const { return options_; }
 // ---------------------------------------------------------------------------------------
 
 void DreamsGame::after(int frames, std::function<void()> run) {
+  if (waitLog_) waitLog_->push_back(frames);
   Step step{frames, [run = std::move(run)] {
               run();
               return true;
@@ -152,6 +153,7 @@ void DreamsGame::after(int frames, std::function<void()> run) {
 }
 
 void DreamsGame::until(std::function<bool()> run) {
+  if (waitLog_) waitLog_->push_back(-1);
   Step step{0, std::move(run)};
   if (nested_) nested_->push_back(std::move(step));
   else script_.push_back(std::move(step));
@@ -373,9 +375,44 @@ void DreamsGame::advance() {
   if (felt.launch) feel_.launch = felt.launch;
 }
 
+DreamsGame::Probe DreamsGame::probe() const {
+  if (mode_ == Mode::Attract) return Probe::Attract;
+  if (mode_ == Mode::Over) return Probe::Over;
+  if (mode_ == Mode::Name) return Probe::Name;
+  switch (phase_) {
+    case Phase::Intro: return Probe::Intro;
+    case Phase::Lane: return Probe::Lane;
+    case Phase::Play: return Probe::Play;
+    default: return Probe::Lost;
+  }
+}
+
+void DreamsGame::probePlay(int player, int ballNumber, bool tilted) {
+  probing_ = true;
+  script_.clear();
+  player_ = player;
+  ballNumber_ = ballNumber;
+  tilted_ = tilted;
+  lost_ = false;
+  hidden_ = false;
+  phase_ = Phase::Play;
+}
+
+void DreamsGame::probeFrame() {
+  for (int i = 0; i < 3; ++i)
+    if (stepping()) ball_->step();
+  pdFrame();
+  playRequests();
+  composeLine();
+}
+
 /// One of PD.EXE's frames: what its main loop does in the state it is in.
 void DreamsGame::pdFrame() {
+  const Mode modeBefore = mode_;
+  const Phase phaseBefore = phase_;
   runScript();
+  // (a state of PD.EXE's ends where the next begins: the serve's frames, or the game over's, are the next state's)
+  if (probing_ && (mode_ != modeBefore || (phase_ == Phase::Intro && phaseBefore != Phase::Intro))) return;
   if (mode_ == Mode::Attract) {
     rules_->lampsFrame();
     rules_->display();  // no game: the table's texts, as the program has them after a while
@@ -394,7 +431,7 @@ void DreamsGame::pdFrame() {
         if (!rules_->busy()) ball_->picture();
         ++rolled_;
       }
-      rules_->lampsFrame();
+      // (no lamps move here: pd:1639 calls the lamps' routine only while the bonus is shown, pd:2c01)
       return;
     case Phase::Lane: {
       rollBall();
@@ -590,7 +627,8 @@ void DreamsGame::afterLost() {
   m.b(0x8f6d, 0xff);
   rules_->showTextAt(m.w(0x89ac));  // the ball is lost
   hidden_ = true;
-  after(0x46, [this] {
+  // (pd:16cf waits twice a time round, pd:2a14 for one frame and pd:2a2c for another, 70 times)
+  after(0x8c, [this] {
     if (tilted_) nextBall();
     else bonus();
   });

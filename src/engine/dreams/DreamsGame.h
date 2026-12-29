@@ -79,6 +79,18 @@ class DreamsGame final : public PlayableTable {
   MusicDriver& music() override { return music_; }
 
   /// What the game has: for the tests.
+  // For the referee (tools/oracle/dreams.cpp), which sets PD.EXE's own flow beside this one, a frame of it at a time.
+  enum class Probe { Attract, Intro, Lane, Play, Lost, Over, Name };
+  Probe probe() const;
+  void probeStart(int players) { startGame(players); }
+  /// The ball out of the lane, as it is in play (the script of the serve is dropped).
+  void probePlay(int player, int ballNumber, bool tilted);
+  /// One of PD.EXE's frames: the ball's three steps and the flow's own.
+  void probeFrame();
+  /// Every wait the script is given, in order (an `until` as -1).
+  void probeLog(std::vector<int>* waits) { waitLog_ = waits; }
+  const dreams::PdPhysics& probeBall() const { return *ball_; }
+
   int players() const { return players_; }
   int player() const { return player_; }
   int ball() const { return ballNumber_; }
@@ -86,6 +98,7 @@ class DreamsGame final : public PlayableTable {
   /// The twenty letters on the display now.
   std::string display() const { return std::string(line_.begin(), line_.end()); }
   /// PD.EXE's data, for the tests and the referee.
+  const dreams::PdRules& rules() const { return *rules_; }
   const dreams::PdMemory& memory() const { return *memory_; }
   /// (a test sets what a game would have reached)
   dreams::PdMemory& memory() { return *memory_; }
@@ -104,6 +117,8 @@ class DreamsGame final : public PlayableTable {
   void after(int frames, std::function<void()> run);
   void until(std::function<bool()> run);
   void runScript();
+  std::vector<int>* waitLog_ = nullptr;
+  bool probing_ = false;  ///< the referee is running the flow: a frame ends where PD.EXE's state ends
   std::vector<Step>* nested_ = nullptr;  ///< what a step running adds goes in front of what is waiting
   void newMachine();
   void startName(int player, int rank);
