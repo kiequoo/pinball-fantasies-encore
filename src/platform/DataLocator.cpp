@@ -146,8 +146,8 @@ void reportMissingGameData() {
       "1993 MS-DOS Pinball Dreams (other releases are refused). For Pinball Fantasies, put\n"
       "INTRO.PRG, TABLE1..4.PRG, MOD2.MOD, TABLE1..4.MOD and INTRO.MOD in:\n\n" +
       gameDataDir().string() +
-      "\n\nPinball Dreams (PD.EXE and its files) goes in a DREAMS folder beside FANTASY. At the\n"
-      "moment Pinball Dreams cannot start without Pinball Fantasies.\n\n"
+      "\n\nPinball Dreams (PD.EXE and its files) goes in a DREAMS folder beside FANTASY. Either game\n"
+      "is enough to play: they do not need each other.\n\n"
       "Or let the game copy them from where you have them:  --import /path/to/the/folder\n"
       "(a folder, a zip, a disc image, or GOG's installer or the folder it installed), or drop\n"
       "it on the window; or start the game with:  --data /path/to/FANTASY  and/or\n"

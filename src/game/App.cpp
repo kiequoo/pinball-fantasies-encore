@@ -266,15 +266,11 @@ bool App::init() {
     reportMissingGameData();
     return false;
   }
-  // (the menu is still Pinball Fantasies' own, and Dreams' tables run on its program: Dreams alone
-  // cannot start yet)
-  if (!library_.fantasies) {
-    log::error("only Pinball Dreams was found, which cannot start without Pinball Fantasies yet");
-    reportMissingGameData();
-    return false;
+  if (library_.fantasies) {
+    files_ = *library_.fantasies;
+    log::info("Pinball Fantasies: " + files_.directory.string());
   }
-  files_ = *library_.fantasies;
-  log::info("game data: " + files_.directory.string());
+  if (library_.dreams) log::info("Pinball Dreams: " + library_.dreams->string());
   // Options and high scores live in this version's own folder, never in the game folder.
   config_ = Config::load(saveDir_, library_.fantasies ? library_.fantasies->directory : std::filesystem::path());
   if (options_.resolution) config_.options.resolution = *options_.resolution;
@@ -330,7 +326,7 @@ bool App::init() {
     openTable(encore::Front::kIgnition + std::clamp(options_.dreamsTable, 0, 3));
   } else if (!options_.replays.empty() && openReplay(options_.replays[0])) {
     nextReplay_ = 1;
-  } else if (options_.table >= 1 && options_.table <= 4) {
+  } else if (options_.table >= 1 && options_.table <= 4 && library_.fantasies) {
     openTable(options_.table - 1);
   } else {
     openIntro(options_.skipIntro ? 0 : -1);
@@ -539,6 +535,7 @@ void App::loadDreams() {
       dreams_ = std::move(tables);
     } catch (const std::exception& e) {
       log::error(std::string("Pinball Dreams is left out: ") + e.what());
+      library_.dreams.reset();
     }
   }
 }
@@ -553,9 +550,12 @@ void App::openMenu(int returningFrom) {
   showLooks();  // (into the options the menu is made with)
   portableLock_ = portableLock(!portable_, dataSize(saveDir_));
   menu_ = std::make_unique<Menu>(library_, config_, returningFrom, portableLock_, portableError_);
-  // The tune is an installed game's: Pinball Fantasies' menu music for now (Pinball Dreams cannot start alone yet).
+  // The tune is an installed game's: Pinball Fantasies' menu music, or the music Pinball Dreams chooses its tables to.
   menuMusic_ = std::make_unique<MusicDriver>(48000);
-  const auto mod = library_.fantasies ? file::readAll(library_.fantasies->menuMusic) : std::nullopt;
+  std::optional<Bytes> mod;
+  if (library_.fantasies) mod = file::readAll(library_.fantasies->menuMusic);
+  else if (library_.dreams)
+    if (const auto select = file::findCaseInsensitive(*library_.dreams, "SELECT.MOD")) mod = file::readAll(*select);
   if (mod && menuMusic_->load(*mod)) menuMusic_->start();
   holdHd(false);
   showLooks();
@@ -564,7 +564,8 @@ void App::openMenu(int returningFrom) {
 }
 
 void App::openIntro(int returningFrom) {
-  if (options_.newMenu) {
+  // (the slideshow and its menu are Pinball Fantasies' own: without that game there is only the anthology's)
+  if (options_.newMenu || !library_.fantasies) {
     openMenu(returningFrom);
     return;
   }
@@ -1559,8 +1560,8 @@ bool App::importScreen(bool firstRun, bool& changed) {
     worker.join();
     std::fputs((result.message + "\n").c_str(), stdout);
     if (result.changed) changed = true;
-    // Fantasies is what the game cannot start without: imported alone, Pinball Dreams leaves that to find.
-    const bool canLeave = result.imported && (!firstRun || scanLibrary(locateGameData(options_.dataDir), options_.dreams, preferencesDir()).fantasies);
+    // (a game taken in is a game to play: either one is enough)
+    const bool canLeave = result.imported && (!firstRun || !scanLibrary(locateGameData(options_.dataDir), options_.dreams, preferencesDir()).empty());
     const int next = closed ? -1 : showResult(result, canLeave);
     if (next < 0) {
       closed = true;
@@ -2003,7 +2004,7 @@ void App::movePortable(bool on) {
     portable_ = on;
     saveDir_ = to;
     log::info("portable: the game's things are now in " + saveDir_.string());
-    if (!options_.dataDir) {
+    if (!options_.dataDir && library_.fantasies) {
       try {
         files_ = GameFiles::fromDirectory(saveDir_ / "FANTASY");
       } catch (const DataError& e) {
