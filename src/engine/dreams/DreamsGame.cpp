@@ -30,7 +30,7 @@ constexpr u8 kFlipperEffect = 3, kLostEffect = 4, kNewBallEffect = 5, kLaunchEff
 /// The period's clock: PD.EXE's driver counts it a little faster than the Amiga's does.
 constexpr u32 kSoundClock = 3600000;
 /// PD.EXE's steps a second (three a frame, seventy frames), and the Amiga's (four, fifty).
-constexpr int kSteps = 210, kAmigaSteps = 200, kFramesASecond = 60;
+constexpr int kSteps = 210, kAmigaSteps = 200, kNtscSteps = 240, kFramesASecond = 60;
 
 /// The engine's twelve digits, the highest first, from a score as the rules keep it: six bytes, two
 /// digits to each, the lowest first.
@@ -108,7 +108,8 @@ DreamsGame::DreamsGame(const DreamsData& data, const Setup& setup)
       tune_(std::make_unique<Tune>()),
       start_(initial(data)),
       best_(setup.highScores),
-      amiga_(setup.options.amiga) {
+      amiga_(setup.options.amiga),
+      ntsc_(setup.options.ntsc) {
   if (!music_.load(data.music())) throw DataError("the table's music is not a module");
   music_.holdOnStop = true;
   music_.conductor = tune_.get();
@@ -338,7 +339,7 @@ void DreamsGame::advance() {
   playRequests();
   ball_->amiga = amiga_;
   const int perFrame = amiga_ ? 4 : 3;  // (the Amiga's 50 frames of four make 200 steps a second)
-  for (owed_ += amiga_ ? kAmigaSteps : kSteps; owed_ >= kFramesASecond; owed_ -= kFramesASecond) {
+  for (owed_ += amiga_ ? (ntsc_ ? kNtscSteps : kAmigaSteps) : kSteps; owed_ >= kFramesASecond; owed_ -= kFramesASecond) {
     // (a countdown on the display stands the whole program still but for itself)
     if (stepping()) ball_->step();
     if (++stepsDone_ < perFrame) continue;

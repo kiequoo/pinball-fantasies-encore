@@ -175,3 +175,29 @@ TEST(dreamsgame_amiga_mode_plays_and_tilts_on_the_third_nudge) {
   }
   CHECK_EQ(game.memory().b(0x8e93), 0xff);
 }
+
+// An NTSC Amiga makes 240 moves of the ball a second where a PAL one makes 200: the same plunger
+// pull takes the ball further in the same frames.
+TEST(dreamsgame_amiga_ntsc_moves_the_ball_a_fifth_faster_than_pal) {
+  const char* dreams = std::getenv("ENCORE_DREAMS");
+  if (!dreams) return;
+  const DreamsData data = DreamsData::load(dreams, 0);
+  int risen[2] = {0, 0};
+  for (int ntsc = 0; ntsc < 2; ++ntsc) {
+    DreamsGame::Setup s = setup();
+    s.options.amiga = true;
+    s.options.ntsc = ntsc != 0;
+    DreamsGame game(data, s);
+    game.key(Key::F1, true);
+    game.key(Key::F1, false);
+    run(game, 600);
+    const int start = game.memory().w(0x9c29 + 1) >> 2;
+    game.key(Key::ArrowDown, true);
+    run(game, 60);
+    game.key(Key::ArrowDown, false);
+    run(game, 20);
+    risen[ntsc] = start - (game.memory().w(0x9c29 + 1) >> 2);
+  }
+  std::printf("  risen in 20 frames: PAL %d, NTSC %d\n", risen[0], risen[1]);
+  CHECK(risen[1] > risen[0]);
+}

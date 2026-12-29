@@ -126,6 +126,7 @@ TableGame::TableGame(ByteView prg, ByteView module, int table, const Setup& setu
   engine_->stepsTogether = true;
   engine_->wholeGains = !options_.amiga;  // (the Amiga's gains wrap as the PC's do)
   engine_->amiga = options_.amiga;
+  engine_->ntsc = options_.amiga && options_.ntsc;
   engine_->amended = true;
   engine_->seedChance(setup.seed);
   if (screen_) screen_->attach(*engine_);

@@ -79,7 +79,7 @@ Bytes Recording::save() const {
   w.u8_(static_cast<u8>(Resolution::Normal));
   w.u8_(options.noMusic);
   w.u8_(options.mono);
-  if (options.amiga) w.u8_(1);
+  if (options.amiga) w.u8_(options.ntsc ? 2 : 1);  // (1 for PAL's 50 Hz, 2 for NTSC's 60)
   w.u8_(carry.noTilt);
   w.u8_(carry.otherSteps);
   w.u8_(carry.balls);
@@ -125,7 +125,11 @@ std::optional<Recording> Recording::load(ByteView data) {
   r.u8_();  // the size of screen, which a recording does not decide (see save)
   p.options.noMusic = r.u8_() != 0;
   p.options.mono = r.u8_() != 0;
-  p.options.amiga = format == kFormatAmiga && r.u8_() != 0;
+  if (format == kFormatAmiga) {
+    const u8 physics = r.u8_();
+    p.options.amiga = physics != 0;
+    p.options.ntsc = physics == 2;
+  }
   p.carry.noTilt = r.u8_() != 0;
   p.carry.otherSteps = r.u8_() != 0;
   p.carry.balls = r.u8_();

@@ -57,7 +57,7 @@ void Engine::frameSteps() {
   if (!stepsTogether) return;
   B(at::inMidFrame) = kSet;
   if (paced) {
-    stepsWanted_ = amigaFrame_ == 2 ? 2 : 1;
+    stepsWanted_ = ntsc || amigaFrame_ == 2 ? 2 : 1;
     amigaFrame_ = static_cast<u8>((amigaFrame_ + 1) % 3);
   }
   physicsSteps();

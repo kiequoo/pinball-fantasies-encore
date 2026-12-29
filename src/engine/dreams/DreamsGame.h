@@ -181,7 +181,7 @@ class DreamsGame final : public PlayableTable {
   bool leftDown_ = false, rightDown_ = false, plungerDown_ = false, nudgeDown_ = false;
   bool up_ = false, down_ = false;
   int owed_ = 0, stepsDone_ = 0, lockFrames_ = 0, laneFrames_ = 0, rolled_ = 16;
-  bool amiga_ = false;
+  bool amiga_ = false, ntsc_ = false;  ///< the Amiga's physics, at an NTSC machine's 60 Hz
   u8 song_ = 0;
 
   bool paused_ = false, asking_ = false, exited_ = false;

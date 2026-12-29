@@ -51,6 +51,9 @@ struct Options {
   /// The Amiga's physics (docs/amiga-comparison.md), kept in amiga.txt. A game keeps the physics
   /// it was started with.
   bool amiga = false;
+  /// With it, the Amiga's physics run at an NTSC machine's 60 frames a second (240 moves of the
+  /// ball a second, not PAL's 200); also kept in amiga.txt.
+  bool ntsc = false;
 };
 
 /// Why PORTABLE cannot be changed in the options, if it cannot: the folder it would go to
