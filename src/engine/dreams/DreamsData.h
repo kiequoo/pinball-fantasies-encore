@@ -51,6 +51,10 @@ class DreamsData {
   const Bytes& mapSegment() const { return mapSegment_; }
   const Bytes& lowerMap() const { return lowerMap_; }
   const Bytes& upperMap() const { return upperMap_; }
+  /// The table's 256 colours, 6 bits a part, as the video card takes them (the lamps' are changed as the rules light them).
+  const std::array<u8, 768>& palette() const { return palette_; }
+  /// What hides a ball under it on the lower level (one bit a dot, 40 bytes a row, in Party Land's 576 rows), empty without ramps.
+  const Bytes& cover() const { return cover_; }
   /// Ignition's ball, in its own colours.
   const BallSprite& ball() const { return ball_; }
   /// Ignition's own pictures of its flippers, left then right, each from at rest to raised.

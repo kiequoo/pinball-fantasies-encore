@@ -1,0 +1,149 @@
+// A Pinball Dreams table played on its own (engine/dreams/DreamsGame), with nothing of Pinball
+// Fantasies. Needs Pinball Dreams' files (ENCORE_DREAMS); skipped without them.
+#include <algorithm>
+#include <cstdlib>
+#include <random>
+
+#include "Test.h"
+#include "engine/dreams/DreamsGame.h"
+
+using namespace encore;
+
+namespace {
+
+DreamsGame::Setup setup(int balls = 3) {
+  DreamsGame::Setup s;
+  s.options.balls = static_cast<u8>(balls);
+  return s;
+}
+
+void run(DreamsGame& game, int frames) {
+  for (int i = 0; i < frames; ++i) game.frame(), game.noSound();
+}
+
+long long number(const Bcd& b) {
+  long long v = 0;
+  for (const u8 d : b.digits) v = v * 10 + d;
+  return v;
+}
+
+}  // namespace
+
+TEST(dreamsgame_waits_for_a_game_and_shows_its_texts) {
+  const char* dreams = std::getenv("ENCORE_DREAMS");
+  if (!dreams) return;
+  const DreamsData data = DreamsData::load(dreams, 0);
+  DreamsGame game(data, setup());
+  CHECK(game.waiting());
+  CHECK(game.startsGame(Key::Enter));
+  run(game, 600);
+  CHECK(game.waiting());
+  CHECK(game.display().find_first_not_of(' ') != std::string::npos);  // the table's texts, after a while
+  game.key(Key::Enter, true);
+  game.key(Key::Enter, false);
+  run(game, 1);
+  CHECK(!game.waiting());
+  CHECK_EQ(game.players(), 1);
+  CHECK_EQ(game.ball(), 1);
+}
+
+TEST(dreamsgame_plunger_sends_the_ball_up_the_table) {
+  const char* dreams = std::getenv("ENCORE_DREAMS");
+  if (!dreams) return;
+  for (int table = 0; table < 4; ++table) {
+    const DreamsData data = DreamsData::load(dreams, table);
+    DreamsGame game(data, setup());
+    game.key(Key::F1, true);
+    game.key(Key::F1, false);
+    run(game, 600);  // the jingles, and the ball waiting in its lane
+    const auto ballY = [&] { return game.memory().w(0x9c29 + 1) >> 2; };
+    const auto before = ballY();
+    game.key(Key::ArrowDown, true);
+    run(game, 70);
+    game.key(Key::ArrowDown, false);
+    run(game, 240);
+    std::printf("  table %d: the ball went from %d to %d\n", table + 1, before, ballY());
+    CHECK(ballY() != before);
+    CHECK(!game.waiting());
+  }
+}
+
+TEST(dreamsgame_games_score_and_come_to_an_end) {
+  const char* dreams = std::getenv("ENCORE_DREAMS");
+  if (!dreams) return;
+  for (int table = 0; table < 4; ++table) {
+    const DreamsData data = DreamsData::load(dreams, table);
+    int ended = 0;
+    long long best = 0;
+    Feel felt;
+    const unsigned games = table == 3 ? 10 : 4;
+    for (unsigned seed = 1; seed <= games; ++seed) {
+      DreamsGame game(data, setup(3));
+      std::mt19937 rng(seed);
+      run(game, 30);
+      game.key(Key::F2, true);  // two players
+      game.key(Key::F2, false);
+      bool began = false, named = false;
+      for (int frame = 0; frame < 60 * 60 * 25; ++frame) {
+        if (frame % 90 == 0) game.key(Key::ArrowDown, true);
+        if (frame % 90 == 45) game.key(Key::ArrowDown, false);
+        if (rng() % 12 == 0) game.key(Key::ShiftLeft, rng() & 1);
+        if (rng() % 12 == 0) game.key(Key::ShiftRight, rng() & 1);
+        if (frame % 600 == 599) game.key(Key::Space, true);
+        if (frame % 600 == 2) game.key(Key::Space, false);
+        if (game.askingName()) {
+          for (const Key k : {Key::A, Key::B, Key::C, Key::Enter}) game.key(k, true), game.key(k, false);
+          named = true;
+        }
+        game.frame();
+        game.noSound();
+        const Feel now = game.takeFeel();
+        felt.bumper |= now.bumper, felt.sling |= now.sling, felt.flipper |= now.flipper;
+        felt.launch |= now.launch, felt.nudge |= now.nudge, felt.drain |= now.drain;
+        began = began || !game.waiting();
+        if (began && game.waiting()) {
+          ++ended;
+          break;
+        }
+      }
+      const long long one = number(game.boardGame().scores[0]);
+      best = std::max(best, one);
+      std::printf("  seed %u: ended %d, named %d, best scores' first %lld\n", seed, game.waiting(), named, number(game.highScores()[0].score));
+    }
+    CHECK_EQ(ended, static_cast<int>(games));
+    std::printf("  table %d felt: bumper %d sling %d flipper %d launch %d nudge %d drain %d\n", table + 1, felt.bumper, felt.sling, felt.flipper, felt.launch,
+                felt.nudge, felt.drain);
+    CHECK(felt.flipper);
+    CHECK(felt.launch);
+    CHECK(felt.drain);
+  }
+}
+
+TEST(dreamsgame_a_score_good_enough_asks_for_a_name_and_keeps_it) {
+  const char* dreams = std::getenv("ENCORE_DREAMS");
+  if (!dreams) return;
+  const DreamsData data = DreamsData::load(dreams, 0);
+  DreamsGame game(data, setup(3));
+  std::mt19937 rng(7);
+  game.key(Key::Enter, true);
+  game.key(Key::Enter, false);
+  bool asked = false;
+  for (int frame = 0; frame < 60 * 60 * 25 && !(asked && game.waiting()); ++frame) {
+    if (frame % 90 == 0) game.key(Key::ArrowDown, true);
+    if (frame % 90 == 45) game.key(Key::ArrowDown, false);
+    if (rng() % 12 == 0) game.key(Key::ShiftLeft, rng() & 1);
+    if (rng() % 12 == 0) game.key(Key::ShiftRight, rng() & 1);
+    if (game.askingName() && !asked) {
+      asked = true;
+      for (const Key k : {Key::Z, Key::E, Key::D, Key::Enter}) game.key(k, true), game.key(k, false);
+    }
+    game.frame();
+    game.noSound();
+  }
+  CHECK(asked);
+  CHECK(game.waiting());
+  CHECK(game.highScoresChanged());
+  const HighScores best = game.highScores();
+  CHECK(number(best[0].score) > 0);
+  CHECK_EQ(static_cast<int>(best[0].name[0]), static_cast<int>('Z'));
+}

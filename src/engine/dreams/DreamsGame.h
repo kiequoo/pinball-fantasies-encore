@@ -1,0 +1,211 @@
+#pragma once
+// A Pinball Dreams table played on its own: the game's flow written from PD.EXE (docs/dreams-flow.md)
+// over its rules (PdRules) and its ball (PdPhysics), with nothing of Pinball Fantasies. The flow is
+// what PD.EXE's main loop does between and around the frames of play: a game started for some
+// players, a ball served and waited for in the plunger's lane, a ball lost and its bonus counted,
+// the next ball or player, the game over and the best scores, the tilt, the pause and the question
+// whether to leave.
+//
+// PD.EXE does these in loops of its own that wait for the picture; here each is a short script of
+// steps with waits, counted in PD.EXE's own frames (seventy a second, the Amiga's fifty), which
+// run as the frames of this game go by (sixty a second).
+#include <array>
+#include <deque>
+#include <string>
+#include <vector>
+#include <functional>
+#include <memory>
+
+#include "engine/dreams/DreamsData.h"
+#include "engine/dreams/DreamsScreen.h"
+#include "engine/game/PlayableTable.h"
+
+namespace encore {
+
+class DreamsGame final : public PlayableTable {
+ public:
+  struct Setup {
+    Options options;
+    HighScores highScores{};
+  };
+  /// `data` must outlive the game.
+  DreamsGame(const DreamsData& data, const Setup& setup);
+  ~DreamsGame() override;
+
+  void key(Key key, bool down) override;
+  void frame() override;
+  void playBack(const Recording*) override {}
+
+  bool waiting() const override { return mode_ == Mode::Attract; }
+  bool startsGame(Key key) const override;
+  bool paused() const override { return paused_; }
+  bool left() const override { return exited_ && leaving_ <= 0; }
+  bool askingQuit() const override { return paused_ && asking_; }
+  bool askingName() const override { return mode_ == Mode::Name; }
+
+  BoardGame boardGame() const override;
+  u8 litDot() const override { return screen_.litDot(); }
+  u8 unlitDot() const override { return screen_.unlitDot(); }
+
+  Options options() const override;
+  bool optionsChanged() override { return std::exchange(optionsChanged_, false); }
+  HighScores highScores() const override { return best_; }
+  bool highScoresChanged() override { return std::exchange(scoresChanged_, false); }
+  Recording::Carry carryOver() const override { return {}; }
+  const Recording& recording() const override { return recording_; }
+  Feel takeFeel() override { return std::exchange(feel_, {}); }
+  PadStyle buttons() const override { return chosenStyle(padText, options_.buttonNames); }
+
+  int screenHeight() const override;
+  int viewRows() const override { return screenHeight() - DreamsScreen::kDisplayRows; }
+  void draw(u8* frame, Rgb* colours, HdFrame* hd) const override;
+  std::vector<Cutout> flipperPictures() const override { return {}; }
+  std::vector<bool> flipperIsLeft() const override { return {}; }
+  Cutout ballPicture() const override { return {}; }
+  void say(std::string_view text) override;
+  int lamps() const override { return lamps_; }
+  void showLamps(int how) { lamps_ = how; }
+
+  void sound(float* out, int frames) override;
+  void noSound() override { music_.pass(1.0 / 60); }
+  void stampSound(double seconds) override { music_.stampTime(seconds); }
+  MusicDriver& music() override { return music_; }
+
+  /// What the game has: for the tests.
+  int players() const { return players_; }
+  int player() const { return player_; }
+  int ball() const { return ballNumber_; }
+  Bcd score(int player) const;
+  /// The twenty letters on the display now.
+  std::string display() const { return std::string(line_.begin(), line_.end()); }
+  /// PD.EXE's data, for the tests and the referee.
+  const dreams::PdMemory& memory() const { return *memory_; }
+
+ private:
+  enum class Mode { Attract, Game, Over, Name };
+  enum class Phase { Intro, Lane, Play, Lost };
+
+  /// The music: where the module goes, asked by the sound card's thread (MusicDriver) and told by the game's.
+  class Tune;
+
+  struct Step {
+    int wait = 0;                 ///< PD frames before it runs
+    std::function<bool()> run;    ///< true when done; false to be run again next frame
+  };
+  void after(int frames, std::function<void()> run);
+  void until(std::function<bool()> run);
+  void runScript();
+  std::vector<Step>* nested_ = nullptr;  ///< what a step running adds goes in front of what is waiting
+  void newMachine();
+  void startName(int player, int rank);
+  void afterBonus();
+  void toCount();
+  void multiplierStep(int left, u8 digit);
+  void overStep(int player);
+  bool wholeTable() const { return options_.resolution == Resolution::Full || options_.resolution == Resolution::Tall; }
+  int viewTop() const;
+  void pause(bool on);
+  void escape();
+
+  // the 60 Hz frame, and PD.EXE's
+  void advance();
+  void pdFrame();
+  void rollBall();
+  void ruleFrame();
+  void giveKeys();
+  void camera();
+  void aim();
+  void follow(int ballY);
+  int cameraTop() const { return DreamsScreen::kRows - viewRows(); }
+  int cameraLead() const;
+  int lift() const;
+  bool ballShown() const;
+  bool stepping() const;
+
+  // the game
+  void startGame(int players);
+  void beginBall();
+  void serveMessage();
+  void startLost();
+  void afterLost();
+  void bonus();
+  void millions();
+  void nextBall();
+  void gameOver();
+  void showPlayerScore(int player);
+  void finish();
+  void endGame();
+  bool lockedBallWaits() const;
+  void holdAndRelease();
+  void serveAfterLock();
+  void leave();
+
+  // names
+  bool qualifies(const Bcd& score, int& rank) const;
+  void nameKey(Key key);
+  void nameLine();
+
+  // sound
+  void playRequests();
+  void jingle(u8 number);
+  void effect(u8 number);
+  void tune(u8 place, u8 repeats, u8 next);
+  u8 quietPlace() const { return data_.sounds().jingles[6]; }
+
+  // the display
+  void composeLine();
+  void pausedKey(Key key);
+
+  const DreamsData& data_;
+  const int table_;
+  Options options_;
+  DreamsScreen screen_;
+  MusicDriver music_;
+  std::unique_ptr<Tune> tune_;
+  const dreams::PdMemory start_;
+  std::unique_ptr<dreams::PdMemory> memory_;
+  std::unique_ptr<dreams::PdRules> rules_;
+  std::unique_ptr<dreams::PdPhysics> ball_;
+  Recording recording_;
+  Feel feel_;
+  HighScores best_{}, savedBest_{}, bestAtStart_{};
+  Options saved_;
+  bool optionsChanged_ = false, scoresChanged_ = false;
+
+  Mode mode_ = Mode::Attract;
+  Phase phase_ = Phase::Intro;
+  std::deque<Step> script_;
+  int players_ = 1, player_ = 1, ballNumber_ = 1;
+  bool tilted_ = false, lost_ = false, hidden_ = true, held_ = false, releasing_ = false, mayJoin_ = false;
+  bool leftDown_ = false, rightDown_ = false, plungerDown_ = false, nudgeDown_ = false;
+  bool up_ = false, down_ = false;
+  int owed_ = 0, stepsDone_ = 0, lockFrames_ = 0, laneFrames_ = 0, rolled_ = 16;
+  bool amiga_ = false;
+  u8 song_ = 0;
+
+  bool paused_ = false, asking_ = false, exited_ = false;
+  int leaving_ = 0x100;
+  int pauseFrames_ = 0;
+  bool wasPaused_ = false;
+  std::string said_;
+  int saidFrames_ = 0;
+  int lamps_ = 0;
+  std::array<char, DreamsScreen::kLetters> line_{};
+
+  // name entry for a best score
+  struct Entry {
+    int player = 0, rank = 0, at = 0;
+    std::array<u8, 3> letters{' ', ' ', ' '};
+    bool done = false;
+  } entry_;
+
+  struct Camera {
+    i16 raw = 0;
+    u16 pos = 0;
+    bool up = true;
+  } camera_;
+  u32 frames_ = 0;
+  std::array<int, 2> lastBats_{};
+};
+
+}  // namespace encore

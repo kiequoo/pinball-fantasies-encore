@@ -95,6 +95,17 @@ class PdRules {
   /// Whether there is something to hit where the ball's middle is.
   bool touches(int x, int y) const;
 
+  /// What the game's flow between balls does with the rules' memory and display (pd:1639 on, pd:2f7a):
+  /// the text at a place in PD.EXE's data, a BCD number, a sum, the lamps' turn, the lights of the
+  /// player out, and one step of a count on the display (true at its end).
+  void showTextAt(u16 text) { showText(text); }
+  void showNumberAt(u16 bcd, unsigned column, unsigned bytes) { showNumber(bcd, column, bytes); }
+  void addBcdTo(u16 to, u16 from) { addBcd(to, from); }
+  void lampsFrame() { lamps(); }
+  void lampsOut() { lampsOffPlayer(); }
+  bool countStep() { return countdownStep(); }
+  void blankDisplay() { line_.fill(' '); }
+
  private:
   u8 bit() const { return m.b(at::playerBit); }
   void updateTexts();                                    // pd:3962
