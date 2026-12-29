@@ -17,6 +17,7 @@
 #include "core/Keys.h"
 #include "engine/Values.h"
 #include "engine/audio/MusicDriver.h"
+#include "engine/game/PlayableTable.h"
 #include "engine/game/Recording.h"
 #include "engine/game/TableMusic.h"
 #include "engine/table/Engine.h"
@@ -27,7 +28,7 @@ namespace encore {
 
 class DreamsData;
 
-class TableGame {
+class TableGame : public PlayableTable {
  public:
   struct Setup {
     Options options;
@@ -45,21 +46,21 @@ class TableGame {
   ~TableGame();
 
   int table() const { return engine_->table(); }
-  void key(Key key, bool down);
+  void key(Key key, bool down) override;
   /// One frame of the game: a sixtieth of a second of it.
-  void frame();
+  void frame() override;
   /// The music is taken from this recording, frame by frame, and not from the sound card's
   /// playing of it: for a game played again. None: the card's again.
-  void playBack(const Recording* recording) { playback_ = recording; }
+  void playBack(const Recording* recording) override { playback_ = recording; }
   u32 frames() const { return frames_; }
 
   /// No game is being played: the table waits for one.
-  bool waiting() const { return engine_->B(at::attract) == kSet; }
+  bool waiting() const override { return engine_->B(at::attract) == kSet; }
   /// Whether this key, pressed now, would start a game.
-  bool startsGame(Key key) const;
-  bool paused() const { return engine_->isPaused(); }
+  bool startsGame(Key key) const override;
+  bool paused() const override { return engine_->isPaused(); }
   /// The table was left: back to the menu.
-  bool left() const { return (engine_->exited() && leaving_ <= 0) || !failure_.empty(); }
+  bool left() const override { return (engine_->exited() && leaving_ <= 0) || !failure_.empty(); }
   /// What went wrong, if the table stopped because something did.
   const std::string& failure() const { return failure_; }
   int players() const { return engine_->B(at::players); }
@@ -67,9 +68,9 @@ class TableGame {
   int ball() const { return engine_->B(at::ball); }
   Bcd score(int player) const;
   /// What the dot board beside the table says (gfx/DotBoard.h), and its two colours.
-  BoardGame boardGame() const;
-  u8 litDot() const { return engine_->litDot(); }
-  u8 unlitDot() const { return engine_->unlitDot(); }
+  BoardGame boardGame() const override;
+  u8 litDot() const override { return engine_->litDot(); }
+  u8 unlitDot() const override { return engine_->unlitDot(); }
 
   /// How the game this table recorded was really played, as the engine had it from its first
   /// frame to its last, whatever the recording's header says: whether a cheat was on (a word
@@ -79,70 +80,63 @@ class TableGame {
   int gentlestAngle() const { return gentlest_; }
 
   /// The options as they now are, the ones changed while paused among them.
-  Options options() const;
-  HighScores highScores() const;
+  Options options() const override;
+  HighScores highScores() const override;
   /// True once after each change, for whoever keeps them.
-  bool optionsChanged();
-  bool highScoresChanged();
+  bool optionsChanged() override;
+  bool highScoresChanged() override;
   /// What a game started from this table takes over from it.
-  Recording::Carry carryOver() const;
+  Recording::Carry carryOver() const override;
 
   /// Everything since this table was made: for playing it again.
-  const Recording& recording() const { return recording_; }
+  const Recording& recording() const override { return recording_; }
   /// The first player, asked after typing initials for a best score, wants the game sent.
   /// Initials are being typed for a best score.
-  bool askingName() const;
+  bool askingName() const override;
   /// What has happened on the table since this was last asked (Engine::takeFeel).
-  Feel takeFeel() { return engine_->takeFeel(); }
+  Feel takeFeel() override { return engine_->takeFeel(); }
   /// The table is asking whether it is to be left.
-  bool askingQuit() const;
+  bool askingQuit() const override;
   /// A letter offered for the next initial, shown where it will go (a controller's way of
   /// typing); 0 for none. Only what is drawn: the game is given the letter when it is chosen.
-  u8 offeredLetter = 0;
   /// The display's prompts name a controller's buttons rather than keys (only what is drawn).
-  PadStyle padText = PadStyle::Keys;
   /// The names those prompts use: padText, or the player's own choice.
-  PadStyle buttons() const { return chosenStyle(padText, options_.buttonNames); }
+  PadStyle buttons() const override { return chosenStyle(padText, options_.buttonNames); }
 
   /// The screen: 320 across and this many rows, each dot one of 256 colours.
-  int screenHeight() const;
+  int screenHeight() const override;
   /// The whole table on the screen at once, which then never scrolls (Full and Tall).
   bool wholeTable() const { return options_.resolution == Resolution::Full || options_.resolution == Resolution::Tall; }
   /// The rows of the table on it: how many, and the first.
-  int viewRows() const;
+  int viewRows() const override;
   int viewTop() const;
   /// `hd`: also what the pictures drawn again at high resolution need (gfx/HdLayer.h).
-  void draw(u8* frame, Rgb* colours, HdFrame* hd = nullptr) const;
-  std::vector<Cutout> flipperPictures() const { return screen_ ? screen_->flipperPictures(*engine_) : std::vector<Cutout>{}; }
-  std::vector<bool> flipperIsLeft() const { return screen_ ? screen_->flipperIsLeft(*engine_) : std::vector<bool>{}; }
-  Cutout ballPicture() const { return screen_ ? screen_->ballPicture(*engine_) : Cutout{}; }
-  bool ballTrail = true;
-  bool dotMatrixTop = false;  ///< the display above the table (the viewer's choice, not the game's)
+  void draw(u8* frame, Rgb* colours, HdFrame* hd = nullptr) const override;
+  std::vector<Cutout> flipperPictures() const override { return screen_ ? screen_->flipperPictures(*engine_) : std::vector<Cutout>{}; }
+  std::vector<bool> flipperIsLeft() const override { return screen_ ? screen_->flipperIsLeft(*engine_) : std::vector<bool>{}; }
+  Cutout ballPicture() const override { return screen_ ? screen_->ballPicture(*engine_) : Cutout{}; }
   /// The display stood beside the table (the viewer's too): a scrolling screen then
   /// shows that many more rows of the table, its display still in the frame's last rows.
-  bool displaySideways = false;
   /// Says something on the display, as the pause's options do when one is changed.
-  void say(std::string_view text);
+  void say(std::string_view text) override;
   /// The lamps as the game has them (0), all lit (1) or all out (2): for looking at the artwork.
   void showLamps(int how) { lamps_ = how; }
-  int lamps() const { return lamps_; }
+  int lamps() const override { return lamps_; }
   /// A controller's pause menu is open over the table (only what the display says).
-  bool menuShown = false;
 
   /// The next of the sound, for the sound card (48000 a second, left and right), which moves
   /// the music on by asking; from its thread.
-  void sound(float* out, int frames);
+  void sound(float* out, int frames) override;
   /// With no sound card, a frame's worth of the music is played to nobody instead.
-  void noSound() { music_.pass(1.0 / 60); }
+  void noSound() override { music_.pass(1.0 / 60); }
   /// The moment the next frame belongs to, in seconds of the steady clock: its sounds are
   /// heard a fixed time after it (MusicDriver::stampTime).
-  void stampSound(double seconds) { music_.stampTime(seconds); }
-  bool silent = false;  ///< plays, but hands out silence
+  void stampSound(double seconds) override { music_.stampTime(seconds); }
 
   Engine& engine() { return *engine_; }
   /// The music as the table sees it (TableMusic::view).
   u32 musicView() const { return link_->view(); }
-  MusicDriver& music() { return music_; }
+  MusicDriver& music() override { return music_; }
 
  private:
   struct Sight {

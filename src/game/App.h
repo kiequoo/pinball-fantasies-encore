@@ -33,6 +33,7 @@
 #include "core/PadMap.h"
 #include "core/Rumble.h"
 #include "platform/Gamepad.h"
+#include "engine/game/PlayableTable.h"
 #include "engine/game/TableGame.h"
 
 union SDL_Event;
@@ -188,7 +189,7 @@ class App {
   std::unique_ptr<encore::Front> intro_;
   std::unique_ptr<Menu> menu_;                 ///< the anthology menu, when it is the one shown
   std::unique_ptr<MusicDriver> menuMusic_;     ///< and its tune
-  std::unique_ptr<encore::TableGame> table_;
+  std::unique_ptr<encore::PlayableTable> table_;
   std::optional<PauseMenu> pauseMenu_;  ///< open while a controller's pause is shown
   std::array<bool, 2> swallowed_{};  ///< Enter, Escape: taken by the menu, their release too
   int menuPending_ = 0;       ///< frames left for the pause a controller's Start asked for to take hold

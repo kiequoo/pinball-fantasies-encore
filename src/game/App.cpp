@@ -40,7 +40,7 @@ constexpr double kFrame = 1.0 / 60.0;  ///< the menu and the tables both run 60 
 /// The table's 240- and 350-line screens fill a 4:3 display, so their pixels are not
 /// square. The full-height mode keeps the 350-line pixel shape and shows the whole table; the
 /// tall one shows it with square pixels, as the 240-line screen has them.
-double tablePixelAspect(const encore::TableGame& table) {
+double tablePixelAspect(const encore::PlayableTable& table) {
   if (table.options().resolution == Resolution::Tall) return 1.0;
   // (by the screen's own height: with the display beside it, a scrolling screen's frame is
   // taller than the screen whose pixels it keeps)
