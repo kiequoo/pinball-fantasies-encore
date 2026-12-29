@@ -53,6 +53,7 @@ add_library(encore_core STATIC
   src/core/CdImage.cpp
   src/data/IffImage.cpp
   src/data/GameFiles.cpp
+  src/data/Library.cpp
   src/core/Sha256.cpp
   src/core/PadMap.cpp
   src/game/PauseMenu.cpp

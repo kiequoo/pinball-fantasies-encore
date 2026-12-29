@@ -140,16 +140,18 @@ PortableLock portableLock(bool turningOn, std::uintmax_t bytes) {
 
 void reportMissingGameData() {
   const std::string msg =
-      "The original Pinball Fantasies files were not found.\n\n"
+      "The original game files were not found.\n\n"
       "This game does not include them and does not download them: it reads the artwork,\n"
-      "music and tables from your own copy of the 1994 MS-DOS release (other releases are\n"
-      "refused). Put INTRO.PRG, TABLE1..4.PRG, MOD2.MOD, TABLE1..4.MOD and INTRO.MOD in:\n\n" +
+      "music and tables from your own copy of the 1994 MS-DOS Pinball Fantasies and/or the\n"
+      "1993 MS-DOS Pinball Dreams (other releases are refused). For Pinball Fantasies, put\n"
+      "INTRO.PRG, TABLE1..4.PRG, MOD2.MOD, TABLE1..4.MOD and INTRO.MOD in:\n\n" +
       gameDataDir().string() +
-      "\n\nor let the game copy them from where you have them:  --import /path/to/the/folder\n"
+      "\n\nPinball Dreams (PD.EXE and its files) goes in a DREAMS folder beside FANTASY. At the\n"
+      "moment Pinball Dreams cannot start without Pinball Fantasies.\n\n"
+      "Or let the game copy them from where you have them:  --import /path/to/the/folder\n"
       "(a folder, a zip, a disc image, or GOG's installer or the folder it installed), or drop\n"
-      "it on the window; or start the game with:  --data /path/to/FANTASY\n\n"
-      "Pinball Dreams is optional: put the 1993 MS-DOS release (PD.EXE and its files) in a\n"
-      "DREAMS folder beside FANTASY, or use  --dreams /path/to/DREAMS.";
+      "it on the window; or start the game with:  --data /path/to/FANTASY  and/or\n"
+      "--dreams /path/to/DREAMS.";
   SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Pinball Mirage Anthology", msg.c_str(), nullptr);
 }
 

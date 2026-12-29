@@ -24,6 +24,7 @@
 #include "gfx/Renderer.h"
 #include "engine/game/Front.h"
 #include "platform/AudioDevice.h"
+#include "data/Library.h"
 #include "platform/Window.h"
 #include "core/Keys.h"
 #include "core/PadMap.h"
@@ -155,7 +156,8 @@ class App {
   std::filesystem::path artDir_;  ///< the fetched HD pictures in use, or empty for none
   std::future<std::optional<ArtSet>> artCheck_;  ///< the server's current set, being asked for
   std::future<std::optional<ReleaseInfo>> releaseCheck_;  ///< the newest release, being asked for
-  GameFiles files_;
+  GameFiles files_;  ///< Pinball Fantasies' files (library_.fantasies, once there is one)
+  Library library_;  ///< the games found
   Config config_;
   Window window_;
   Renderer renderer_;

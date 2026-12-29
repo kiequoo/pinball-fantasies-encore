@@ -27,6 +27,7 @@
 #include "game/Import.h"
 #include "game/Release.h"
 #include "platform/DataLocator.h"
+#include "data/Library.h"
 #include "platform/ImageFile.h"
 #include "platform/SystemKeys.h"
 
@@ -299,27 +300,34 @@ bool App::init() {
     const ImportResult result = importGame(path, preferencesDir());
     std::fputs((result.message + "\n").c_str(), stdout);
   }
-  // The player's own copy of the original game: the game does not fetch it.
-  auto dataDir = locateGameData(options_.dataDir);
-  if (!dataDir && !options_.dataDir && askFont_.width != 0) {
+  // The player's own copies of the games: the game does not fetch them.
+  library_ = scanLibrary(locateGameData(options_.dataDir), options_.dreams, preferencesDir());
+  if (library_.empty() && !options_.dataDir && askFont_.width != 0) {
     // Nothing to play yet: the player is shown where to take a copy in from, in the window.
-    log::info("the Pinball Fantasies data files were not found; offering to import them");
+    log::info("no game files were found; offering to import them");
     bool changed = false;
     if (!importScreen(true, changed)) {
       running_ = false;
       return true;
     }
-    dataDir = locateGameData(options_.dataDir);
+    library_ = scanLibrary(locateGameData(options_.dataDir), options_.dreams, preferencesDir());
   }
-  if (!dataDir) {
-    log::error("the Pinball Fantasies data files were not found");
+  if (library_.empty()) {
+    log::error("no game files were found");
     reportMissingGameData();
     return false;
   }
-  files_ = GameFiles::fromDirectory(*dataDir);
+  // (the menu is still Pinball Fantasies' own, and Dreams' tables run on its program: Dreams alone
+  // cannot start yet)
+  if (!library_.fantasies) {
+    log::error("only Pinball Dreams was found, which cannot start without Pinball Fantasies yet");
+    reportMissingGameData();
+    return false;
+  }
+  files_ = *library_.fantasies;
   log::info("game data: " + files_.directory.string());
   // Options and high scores live in this version's own folder, never in the game folder.
-  config_ = Config::load(saveDir_, files_.directory);
+  config_ = Config::load(saveDir_, library_.fantasies ? library_.fantasies->directory : std::filesystem::path());
   if (options_.resolution) config_.options.resolution = *options_.resolution;
   config_.options.portable = portable_;
 
@@ -569,14 +577,11 @@ void App::resizeFrame(int width, int height, double pixelAspect, int displayRows
 
 /// Pinball Dreams, where its folder is beside this game's: a page of its own in the menu.
 void App::loadDreams() {
-  auto dreamsDir = options_.dreams;
-  if (!dreamsDir) dreamsDir = file::findCaseInsensitive(files_.directory.parent_path(), "DREAMS");
-  // (where an import puts it, if the original game is kept somewhere else with --data)
-  if (!dreamsDir) dreamsDir = file::findCaseInsensitive(preferencesDir(), "DREAMS");
-  if (dreamsDir && (options_.dreams || file::findCaseInsensitive(*dreamsDir, "PD.EXE"))) {
+  library_.dreams = findDreams(options_.dreams, library_.fantasies ? library_.fantasies->directory : std::filesystem::path(), preferencesDir());
+  if (library_.dreams) {
     try {
       std::vector<encore::DreamsData> tables;
-      for (int table = 0; table < 4; ++table) tables.push_back(encore::DreamsData::load(*dreamsDir, table));
+      for (int table = 0; table < 4; ++table) tables.push_back(encore::DreamsData::load(*library_.dreams, table));
       dreams_ = std::move(tables);
     } catch (const std::exception& e) {
       log::error(std::string("Pinball Dreams is left out: ") + e.what());
@@ -1466,7 +1471,7 @@ bool App::importScreen(bool firstRun, bool& changed) {
         lines.emplace_back("WAS FOUND IN IT", 0x10);
       }
     }
-    // (Pinball Dreams alone cannot start the game: Fantasies is what it is built on)
+    // (Pinball Dreams alone cannot start the game yet: the menu and its tables are built on Fantasies')
     if (result.imported && !canLeave) {
       lines.emplace_back("", 0x10);
       lines.emplace_back("PINBALL FANTASIES IS STILL NEEDED", 0x10);
@@ -1533,7 +1538,7 @@ bool App::importScreen(bool firstRun, bool& changed) {
     std::fputs((result.message + "\n").c_str(), stdout);
     if (result.changed) changed = true;
     // Fantasies is what the game cannot start without: imported alone, Pinball Dreams leaves that to find.
-    const bool canLeave = result.imported && (!firstRun || locateGameData(options_.dataDir));
+    const bool canLeave = result.imported && (!firstRun || scanLibrary(locateGameData(options_.dataDir), options_.dreams, preferencesDir()).fantasies);
     const int next = closed ? -1 : showResult(result, canLeave);
     if (next < 0) {
       closed = true;
