@@ -125,6 +125,7 @@ class DreamsGame final : public PlayableTable {
   int lead_ = 5;            ///< the frames pd:0fe0 takes: a lamps' frame for each target it stands up
   int introEnd_ = 225;      ///< the intro's frames before the lamps and the message
   int introFrames_ = 1000;  ///< frames of the serve's intro so far (the lamps move in its last 70)
+  bool attractReady_ = false;
   bool overPending_ = false;
   bool probing_ = false;  ///< the referee is running the flow: a frame ends where PD.EXE's state ends
   std::vector<Step>* nested_ = nullptr;  ///< what a step running adds goes in front of what is waiting

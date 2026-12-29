@@ -115,7 +115,6 @@ DreamsGame::DreamsGame(const DreamsData& data, const Setup& setup)
   music_.conductor = tune_.get();
   music_.setClock(kSoundClock);
   newMachine();
-  rules_->attractBegin();
   line_.fill(' ');
   song_ = data_.sounds().tunes[kDemoTune];
   tune(options_.noMusic ? quietPlace() : song_, 0, song_);
@@ -140,6 +139,7 @@ DreamsGame::DreamsGame(const DreamsData& data, const Setup& setup)
 DreamsGame::~DreamsGame() { music_.conductor = nullptr; }
 
 void DreamsGame::newMachine() {
+  attractReady_ = false;
   memory_ = std::make_unique<dreams::PdMemory>(start_);
   if (options_.dreamsRules != 0) memory_->deluxe = options_.dreamsRules == 2;  // (else the rules of the file's own release)
   memory_->ballSpeed = static_cast<u8>(std::clamp<int>(options_.ballSpeed, 1, 3));
@@ -446,6 +446,13 @@ void DreamsGame::pdFrame() {
   if (phaseBefore == Phase::Lost && phase_ == Phase::Play) return;  // (a locked ball is back: pd:1925 returns, and the next state's frames are the next ones)
   if (probing_ && ((modeBefore == Mode::Game && mode_ != modeBefore) || (mode_ == Mode::Game && phase_ == Phase::Intro && phaseBefore != Phase::Intro))) return;
   if (mode_ == Mode::Attract) {
+    if (probing_) {  // (the referee's game ends where the attract mode's own set-up begins: the game over's last frame)
+      rules_->lampsFrame();
+      rules_->display();
+      return;
+    }
+    if (!attractReady_) rules_->attractBegin();
+    attractReady_ = true;
     rules_->attractFrame();  // the objects lit with their messages, the screen scrolling about the table, the lamps' tour
     return;
   }
@@ -922,7 +929,7 @@ void DreamsGame::finish() {
 
 void DreamsGame::endGame() {
   if (!probing_) newMachine();  // (the referee looks at what the game leaves)
-  rules_->attractBegin();
+  attractReady_ = false;  // (the attract mode's own set-up comes with its first frame, after what the referee looks at)
   mode_ = Mode::Attract;
   phase_ = Phase::Intro;
   hidden_ = true;

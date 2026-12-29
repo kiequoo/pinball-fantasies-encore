@@ -185,6 +185,11 @@ loop that runs until the ball drains does not run the rules, only the lanes' loo
 
 Ported as `PdRules::attractBegin/attractFrame`: the objects lit one after another with their messages (Ignition),
 the screen scrolling down and up the table, then the lamps' tour. Referee stage `ORACLE_ATTRACT=1`: 30000 frames
-agree on all four tables of 1993's PD.EXE and on Deluxe's tables 3 and 4. On Deluxe's tables 1 and 2 the first
-frame differs in one or two object flag bytes (e.g. `3b72` bit 1) that Deluxe's own set-up makes; not explained yet.
-The tilt state's frame (`ORACLE_TILT=<frame>`) agrees on all tables, both programs.
+agree on all four tables of 1993's PD.EXE and of Deluxe's (the harness first runs the program's own flag clearing,
+pd:1c48 / Deluxe pd:294e, as `attractBegin` does it). The tilt state's frame (`ORACLE_TILT=<frame>`) agrees on all
+tables, both programs.
+
+Serve stage, Ignition and Water, 1993 and Deluxe: in about 2 of 40 rounds one switch flag byte (`89e4`, `8bac`) is
+set on one side and not the other at the frame the ball leaves the lane. It stays so one play frame later (checked
+with a temporary extra frame on each side); everything else, the ball included, agrees. Cause not found; tables 3
+and 4 agree in every round.

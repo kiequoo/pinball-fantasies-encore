@@ -44,7 +44,7 @@ u16 codeAt(u16 a) {
   // (the routines the line-up cannot tell from their neighbours: found by hand, docs/dreams-flow.md)
   static const std::map<u16, u16> kByHand = {{0x07a9, 0x0788}, {0x0901, 0x08ec}, {0x0a59, 0x0a50}, {0x0bb7, 0x0bba}, {0x1115, 0x1164},
                                               {0x11d3, 0x1233}, {0x131e, 0x1387}, {0x1476, 0x14f9}, {0x0fe0, 0x0ff2},
-                                              {0x2276, 0x1f02}, {0x1b57, 0x2864}, {0x1dba, 0x1a45}, {0x1dda, 0x1a68}, {0x2a9e, 0x4aa0}, {0x2a2c, 0x4a55}, {0x2a14, 0x4a55}, {0x1926, 0x1883}, {0x03ce, 0x02d7}};  // (Deluxe's waits are one routine, 4a55)
+                                              {0x2276, 0x1f02}, {0x1b57, 0x2864}, {0x1dba, 0x1a45}, {0x1dda, 0x1a68}, {0x2a9e, 0x4aa0}, {0x2a2c, 0x4a55}, {0x2a14, 0x4a55}, {0x1926, 0x1883}, {0x03ce, 0x02d7}, {0x1c48, 0x294e}};  // (Deluxe's waits are one routine, 4a55)
   if (const auto it = kByHand.find(a); it != kByHand.end()) return it->second;
   const int to = deluxeCodeAddress(a);
   if (to < 0) throw std::runtime_error("no such routine in Deluxe's PD.EXE: " + std::to_string(a));
@@ -623,6 +623,11 @@ bool flowRun(const std::filesystem::path& dir, const Bytes& exe, int table, int 
         std::printf("\n");
         for (const auto& [f, s] : pd.changes) std::printf("  PD.EXE frame %4d: [%s]\n", f, s.c_str());
       }
+      if (std::getenv("ORACLE_NEXT")) {  // one play frame more on each side, to see whether the exit frame's flags are only a frame early or late
+        pd.waits = 0;
+        game.probeFrame();
+        pd.call(0x0682);
+      }
       if (serve != pd.waits) say3("frames", serve, pd.waits);
       const int after = pd.data(0x8f5f) | pd.data(0x8f60) << 8;
       if (after != 5) say3("PD.EXE's state at the end (5 is play)", game.probe() == DreamsGame::Probe::Play ? 5 : -1, after);
@@ -754,6 +759,7 @@ int main(int argc, char** argv) {
     if (std::getenv("ORACLE_ATTRACT")) {  // the attract mode's own frames (pd:03ce), from its set-up, as ours begins it
       rules.attractBegin();
       for (u16 i : {0x8768, 0x7c4b, 0x8e8d, 0x91b5, 0x8e8e, 0x91b4, 0x64de, 0x64df, 0x64e2, 0x8f95, 0x9bb4, 0x9bb5, 0x9bb6, 0x9bb7}) pd.data(i) = mine.data[i];
+      pd.call(0x1c48);  // (the set-up's own clearing of the objects' flags, as attractBegin does it)
       // (the lists' places are each program's own: its pointers hold its own addresses)
       for (u16 k = 0; k < 2; ++k) {
         pd.data(static_cast<u16>(0x8f98 + k)) = pd.data(static_cast<u16>(0x8972 + k));
@@ -765,6 +771,9 @@ int main(int argc, char** argv) {
         const u16 object = static_cast<u16>(pd.bus.ram[base + entry] | pd.bus.ram[base + entry + 1] << 8);
         pd.bus.ram[base + object + 1] = 0;
       }
+      if (std::getenv("ORACLE_DEBUG"))
+        for (std::size_t i = 0; i < kCompared; ++i)
+          if (pd.differs(mine, i)) std::printf("before the first frame: [%04zx] ours %02x, PD.EXE %02x\n", i, mine.data[i], pd.data(static_cast<u16>(i)));
       int bad = 0, shown = 0;
       std::set<u16> entries;
       for (int frame = 0; frame < frames && bad < 3; ++frame) {
