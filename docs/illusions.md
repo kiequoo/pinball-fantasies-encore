@@ -124,26 +124,56 @@ so probably a coarse map of surface angles; `LINK1/2` (4,800) and `PIXELS1/2` (4
 small and repeats, 13 in a quarter of them, and `LINK2` is 600 rows of 4 words that are mostly multiples of 256, so likely an index
 into `PIXELS` by row) are not understood yet.
 
+## What the program is, and how it is loaded (read from the stub)
+
+The stub is **pMAX**, and `int 92h`, `93h` and `94h` are **pMAX's own services**: the stub calls them itself (`ah=1` of 94h loads
+the "Main Program" file from the library, 92h's `ah=1`, `6` and `8` get memory and segments), and `ILLUSION.386` calls them too (88,
+64 and 54 times). `int 31h` (DPMI) is what the stub uses when pMAX is running under DPMI instead; `int 0fdh` `ah=3` prints a character.
+So there are two things to put in place of the extender: its services, and the protected-mode processor.
+
+`ILLUSION.386` (pMAX's ".386-file") is laid out, from the stub's loader (stub 0x1310 to 0x1555):
+
+| at | what |
+|---|---|
+| 0x00 | dword 0: where the first segment begins in the loaded block |
+| 0x04 | dword: that segment's size, 0x46480 |
+| 0x08 | byte 1; byte 9: the number of further segments (2) |
+| 0x0a | dword: the bytes of image to load, 0x46480 |
+| 0x0e | dwords 0x2a3 and 0x18: not yet read (start address? stack?) |
+| 0x14 | the segment table: 8 bytes each, (offset, size): (0, 0x46480) and (0x46480, 0) |
+| 0x24 | the image (0x46480 bytes), then 156 bytes: 5-byte records (a dword and a byte) that start `a5 02 00 00 00`, `91 61 00 00 00` |
+
+Segment 0 is made a 32-bit code segment (access 0x9a, 0x40 in its flags) and the rest data segments (access 0x92). The program is
+therefore **segmented 386 code** with far calls and selectors (`ljmp`, `retf`, `lds`, `arpl` are in it), not a flat program, so the
+referee's processor must have descriptors, 16-bit and 32-bit segments and a selector for each.
+
+The code is also hard to read as a straight listing (a straight sweep gives 111,966 "instructions" of which most are data: runs of
+`add [eax],al`). Fantasies and Dreams were read by the way `docs/own-engine.md` says: run the program in a referee, mark every
+address an instruction was run at, and disassemble from those and from the jumps and calls they lead to (`re/disasm.py`). That
+is the way here too, so **the first thing to build is the referee for this engine**.
+
+## The way to playing it
+
+1. **Referee** (`tools/illusions/`, a new machine as `tools/oracle` is for the 16-bit games): a 386 with selectors and 16/32-bit
+   segments, the x87 instructions the code uses, memory, pMAX's services (92h, 93h, 94h; 31h for what the stub asks of DPMI),
+   DOS and BIOS calls (21h, 10h, 16h), the video card (the game sets its own mode; VESA calls will show), the keyboard, the timer,
+   and the silent sound driver (`NOSOUND.SDR`, in the library). Coverage as in `docs/own-engine.md`.
+2. **Read the engine** from that: disassemble from the covered addresses, name the pMAX services and the engine's own entry points,
+   and see what a table (`T00n.BPC`) is given and gives (`int` services? a call table?).
+3. **A table running in the referee**, drawn and played with keys: the first time it can be played, and the reference all later
+   work is checked against.
+4. **Decide the shape of the port.** Either rewrite the engine and the rules by hand as C++ (as Dreams and Fantasies are, written
+   from the listing and checked against the referee frame by frame), or let the app run the original machine code in a processor
+   of its own. The rule in `docs/own-engine.md` is the first: the referee is never part of the game. The engine is 288 KB of code
+   and a table's rules 70 to 100 KB each, so this is the largest piece of work of the project; the data side (pictures, layers,
+   music, the other tables' files) can go into the app long before it.
+
 ## Next steps, in order
 
-1. `MASK1`, `LINK`, `PIXELS` and `ANGLE`: sizes and shapes above; read them against the layers drawn (a list of points over the
-   picture shows what they follow), and the sprite libraries (`ALLANIMS.MGL`, `LIGHTS.MGL`, `DROPS.MGL`: the lamps and animations)
-   and `FLIPDAT1.M` (the flippers).
-2. `T001.BPC` (73,728 bytes) starts with a table of about 45 dwords whose top two bits are flags (`c0`, `80`, or none) and whose low 30
-   bits are offsets inside the file; the first ones point at the file names it asks for (`data\s001\link1` at 0x149, `pixels1`
-   0x159, `link2` 0x16b, `pixels2` 0x17b, `mask1` 0x18d, `mask2` 0x4e5, `hide1.m` 0x83d, `hide2.m` 0x84f, `stage.m` 0x861,
-   `stage.c` 0x2673), so a name is followed by space the loader fills (mask1's is 856 bytes, stage.m's about 6 KB). `T001.REL`
-   has 1,707 dword offsets (4 bytes apart at first, then spread to 72,843), the places where the code is to be relocated. Next:
-   the offsets after the file names, and the code at them.
-   `ILLUSION.386` has a header of a few dwords (0x46480 twice: sizes of the parts) and then flat 32-bit code at 0x00 (`ndisasm -b 32`
-   reads it). The first routine prints a hex string through **`int 0xfd` with `ah=3` and the character in `bl`**: the program calls
-   its own services (as a pMAX program calls the extender) by software interrupt. A raw count of `cd xx` bytes is not to be trusted
-   (data also has them); which interrupts are used and with what functions needs a proper disassembly pass first.
-   Then take apart `ILLUSION.386` and the `.BPC` files: what the loader gives a table (its calls), what a table gives it (the offsets at
-   the start of `.BPC`), and so what a table's rules ask of the engine. `ILLUSION.386` unpacked is a flat 32-bit program; its
-   strings name the files it loads.
-3. Show one table in the viewer (a page of its own in the menu, as Dreams has), with its music from the modules: playing nothing,
-   but there.
-4. Decide how the rules are to be had: a 32-bit machine to run the `.BPC` code, or the rules written again from it, as Dreams'.
+1. The referee's processor (a new `Cpu32`), then pMAX's services, until `ILLUSION.386` runs to the point where it asks for a
+   video mode.
+2. Then 2 to 4 above.
+3. In parallel, what does not wait for the code: the sprite libraries (`ALLANIMS.MGL`, `LIGHTS.MGL`, `DROPS.MGL`), the unread
+   layer files (`MASK1`, `LINK`, `PIXELS`, `ANGLE`) and `FLIPDAT1.M`.
 
 Each of these ends in this page: what was found, and how to check it.
