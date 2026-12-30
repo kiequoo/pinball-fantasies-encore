@@ -78,9 +78,13 @@ What is in it:
 
 ## Next steps, in order
 
-1. Write the NLZW decruncher from the stub's own (the 32-bit code near 0x33a7 and the "Temporary decruncher dictionary" at 0x2a60 of
-   the unscrambled stub; `ndisasm -b16` shows it, with the 66h prefix for 32-bit operations). Check it by unpacking `STAGE.C` (768
-   bytes of palette, values below 64) and `STAGE.M` (a picture to look at).
+1. Write the NLZW decruncher from the stub's own. It is **not plain LZW**: the routine at 0x33c6 of the unscrambled stub starts a
+   dictionary of 256 nodes of 8 bytes (two words of `0xffff`, the symbol, a count of 1), and the code from 0x3475 to 0x3535 is an
+   arithmetic decoder (a low bound at 0x3361, a high bound at 0x335d, a total at 0x3369, the range scaled by `mul` and `div`),
+   fed by a reader that takes 0x7d00 bytes at a time (0x3447). So the packed stream is an adaptive arithmetic code over an
+   LZW-like dictionary: a few hundred lines of assembly to follow. To check it, unpack `STAGE.C` (768 bytes of palette, values
+   below 64) and `STAGE.M` (a picture to look at). The oracle's CPU would run the stub's own decruncher to compare with, once it
+   has the 32-bit operations that code uses (the 66h prefix: `mul`, `div`, `movzx` and the 32-bit moves).
 2. Take every file out, and write the unpacked sizes' check here (the header says what each must come to).
 3. Draw one table's picture in the viewer (`STAGE.M` with `STAGE.C`), which says whether the port is realistic.
 4. Look at `ILLUSION.386` (a 32-bit program) and the `.BPC` files, and say whether the tables are bytecode like Party Land's
