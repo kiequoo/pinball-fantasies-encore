@@ -4,29 +4,17 @@
 #include <atomic>
 
 #include "core/Error.h"
+#include "engine/dreams/FlowCodes.h"
 
 namespace encore {
 namespace {
 
 namespace pd = dreams::at;
+using namespace dreams::flow;
 
-/// PD.EXE's data the flow reads and writes (docs/dreams-flow.md).
-constexpr u16 kState = 0x8f5f, kDrained = 0x8f94, kLevel = 0x7c4b, kKeys = 0x9b91;
-constexpr u16 kSoundRequest = 0x8769, kJingleRequest = 0x876a;
-constexpr u16 kLeftPicture = 0x9c04, kRightPicture = 0x9c0c, kPlungerX = 0x7cac, kPlungerY = 0x7cae;
-constexpr u16 kBallX = 0x9c26, kBallY = 0x9c29, kSpriteX = 0x7c4c;
-constexpr u16 kTiltState = 9;       ///< the state too many nudges leave (pd:11ea)
-constexpr u16 kExtraBall = 0x8f6e, kBonusHeld = 0x8f6f, kMultiplier = 0x8f71;
-constexpr u16 kLastPlayer = 0x64df, kBallsInGame = 0x64fd, kBallsLeft = 0x9be0, kBallIndex = 0x9be1;
 constexpr int kMiddle = 7;          ///< the ball's middle is 7 dots from the corner
 constexpr int kLaneBallY = 461;     ///< where the camera looks while the ball waits in the lane
 
-/// The jingles by their numbers in PD.EXE's lists, which mean the same on every table.
-constexpr u8 kPlayJingle = 0, kPlungerJingle = 1, kStartJingle = 2, kNewGameJingle = 3, kGameOverJingle = 5,
-             kQuietJingle = 6, kLostJingle = 7, kWarnJingle = 9;
-constexpr u8 kDemoTune = 0;
-/// The effects by number.
-constexpr u8 kFlipperEffect = 3, kLostEffect = 4, kNewBallEffect = 5, kLaunchEffect = 7;
 /// The period's clock: PD.EXE's driver counts it a little faster than the Amiga's does.
 constexpr u32 kSoundClock = 3600000;
 /// PD.EXE's steps a second (three a frame, seventy frames), and the Amiga's (four, fifty).
@@ -114,8 +102,8 @@ DreamsGame::DreamsGame(const DreamsData& data, const Setup& setup)
   music_.setClock(kSoundClock);
   newMachine();
   line_.fill(' ');
-  song_ = data_.sounds().tunes[kDemoTune];
-  tune(options_.noMusic ? quietPlace() : song_, 0, song_);
+  flow_.song = data_.sounds().tunes[kDemoTune];
+  tune(options_.noMusic ? quietPlace() : flow_.song, 0, flow_.song);
   music_.start();
   // (a table with no best scores kept has the program's own, which a game has to beat as ever)
   for (std::size_t i = 0; i < best_.size(); ++i) {
@@ -181,7 +169,7 @@ void DreamsGame::noteEnd(bool abandoned) {
   Recording::Game g;
   g.endFrame = frames_;
   g.abandoned = abandoned;
-  for (int i = 0; i < players_; ++i) g.scores.push_back(score(i));
+  for (int i = 0; i < flow_.players; ++i) g.scores.push_back(score(i));
   g.initials = namedBy1_;
   played_.games.push_back(std::move(g));
 }
@@ -199,7 +187,7 @@ void DreamsGame::key(Key key, bool down) {
     default: break;
   }
   if (!down) return;
-  if (mode_ == Mode::Name) return entry_.key(key);
+  if (flow_.mode == Mode::Name) return entry_.key(key);
   if (key == Key::Escape) return escape();
   if (paused_) {
     if (asking_) {
@@ -212,25 +200,25 @@ void DreamsGame::key(Key key, bool down) {
     }
     return;
   }
-  if (key == Key::P && mode_ == Mode::Game) return pause(true);
+  if (key == Key::P && flow_.mode == Mode::Game) return pause(true);
   const bool starts = key == Key::Enter || (key >= Key::F1 && key <= Key::F8) || (key >= Key::Digit1 && key <= Key::Digit8);
   if (starts) {
     const int asked = key == Key::Enter ? 1 : key >= Key::Digit1 && key <= Key::Digit8 ? static_cast<int>(key) - static_cast<int>(Key::Digit1) + 1
                                                                                          : static_cast<int>(key) - static_cast<int>(Key::F1) + 1;
-    if (mode_ == Mode::Attract && choosing_) return;  // (a game is chosen already)
-    if (mode_ == Mode::Attract) return chooseGame(asked);
-    if (mode_ == Mode::Over) {  // (also while the scores are shown after a game: pd:0313)
+    if (flow_.mode == Mode::Attract && choosing_) return;  // (a game is chosen already)
+    if (flow_.mode == Mode::Attract) return chooseGame(asked);
+    if (flow_.mode == Mode::Over) {  // (also while the scores are shown after a game: pd:0313)
       startGame(asked);
       return;
     }
     // more players may join while the first ball waits in the lane (a lower number never takes any away)
-    if (mode_ == Mode::Game && mayJoin_ && players_ < BoardGame::kMaxPlayers) {
-      players_ = std::clamp(key == Key::Enter ? players_ + 1 : std::max(asked, players_), 1, BoardGame::kMaxPlayers);
-      memory_->b(kLastPlayer, static_cast<u8>(players_ - 1));
+    if (flow_.mode == Mode::Game && flow_.mayJoin && flow_.players < BoardGame::kMaxPlayers) {
+      flow_.players = std::clamp(key == Key::Enter ? flow_.players + 1 : std::max(asked, flow_.players), 1, BoardGame::kMaxPlayers);
+      memory_->b(kLastPlayer, static_cast<u8>(flow_.players - 1));
     }
     return;
   }
-  const bool live = mode_ == Mode::Game && (phase_ == Phase::Lane || phase_ == Phase::Play) && !tilted_ && !lost_;
+  const bool live = flow_.mode == Mode::Game && (flow_.phase == Phase::Lane || flow_.phase == Phase::Play) && !flow_.tilted && !flow_.lost;
   if (live && memory_->b(0x8f95) != 0xff && ((leftDown_ && !wasLeft) || (rightDown_ && !wasRight))) {  // (not where the flippers are off)
     effect(kFlipperEffect);
     feel_.flipper = true;
@@ -258,7 +246,7 @@ void DreamsGame::pause(bool on) {
 }
 
 void DreamsGame::leave() {
-  if (mode_ != Mode::Attract && played_.games.empty()) noteEnd(true);
+  if (flow_.mode != Mode::Attract && played_.games.empty()) noteEnd(true);
   exited_ = true;
   leaving_.restart();
   paused_ = false;
@@ -280,7 +268,7 @@ void DreamsGame::pausedKey(Key key) {
       return;
     case Key::M:
       options_.noMusic = !options_.noMusic;
-      tune(options_.noMusic ? quietPlace() : song_, 0, options_.noMusic ? quietPlace() : song_);
+      tune(options_.noMusic ? quietPlace() : flow_.song, 0, options_.noMusic ? quietPlace() : flow_.song);
       say(options_.noMusic ? "MUSIC OFF" : "MUSIC ON");
       return;
     case Key::R: {
@@ -321,11 +309,11 @@ void DreamsGame::frame() {
 }
 
 bool DreamsGame::stepping() const {
-  if (mode_ != Mode::Game || rules_->busy()) return false;
-  if (hidden_ && !held_) return false;
-  switch (phase_) {
+  if (flow_.mode != Mode::Game || rules_->busy()) return false;
+  if (flow_.hidden && !flow_.held) return false;
+  switch (flow_.phase) {
     case Phase::Lane: case Phase::Play: return true;
-    case Phase::Lost: return rolled_ < kRolls;
+    case Phase::Lost: return flow_.rolled < FlowState::kRolls;
     default: return false;
   }
 }
@@ -337,7 +325,7 @@ std::array<float, 2> DreamsGame::fineBall() const {
   const auto place = [&](u16 at) { return static_cast<i32>(m.w(at) | (static_cast<u32>(m.b(static_cast<u16>(at + 2))) << 16)) << 8 >> 8; };
   // Waiting in the lane the plunger's spring moves the ball by a third of a dot and back, which PD.EXE's whole dots hide:
   // drawn finely it would shake. So it is drawn on its whole dot there, as the original draws it.
-  if (phase_ == Phase::Lane) return {static_cast<float>(place(kBallX) >> 10) - kMiddle, static_cast<float>(place(kBallY) >> 10) - kMiddle};
+  if (flow_.phase == Phase::Lane) return {static_cast<float>(place(kBallX) >> 10) - kMiddle, static_cast<float>(place(kBallY) >> 10) - kMiddle};
   return {static_cast<float>(place(kBallX)) / 1024.0f - kMiddle - 0.5f, static_cast<float>(place(kBallY)) / 1024.0f - kMiddle - 0.5f};
 }
 
@@ -370,10 +358,10 @@ void DreamsGame::advance() {
 }
 
 DreamsGame::Probe DreamsGame::probe() const {
-  if (mode_ == Mode::Attract) return Probe::Attract;
-  if (mode_ == Mode::Over) return Probe::Over;
-  if (mode_ == Mode::Name) return Probe::Name;
-  switch (phase_) {
+  if (flow_.mode == Mode::Attract) return Probe::Attract;
+  if (flow_.mode == Mode::Over) return Probe::Over;
+  if (flow_.mode == Mode::Name) return Probe::Name;
+  switch (flow_.phase) {
     case Phase::Intro: return Probe::Intro;
     case Phase::Lane: return Probe::Lane;
     case Phase::Play: return Probe::Play;
@@ -384,15 +372,15 @@ DreamsGame::Probe DreamsGame::probe() const {
 void DreamsGame::probePlay(int player, int ballNumber, bool tilted) {
   probing_ = true;
   script_.clear();
-  player_ = player;
-  ballNumber_ = ballNumber;
-  tilted_ = tilted;
-  lost_ = false;
-  hidden_ = false;
-  phase_ = Phase::Play;
+  flow_.player = player;
+  flow_.ballNumber = ballNumber;
+  flow_.tilted = tilted;
+  flow_.lost = false;
+  flow_.hidden = false;
+  flow_.phase = Phase::Play;
   // the frame that sees the ball drained (pd:0682) is over: the next state, the ball lost, begins
   memory_->b(kDrained, 0xff);
-  lost_ = true;
+  flow_.lost = true;
   feel_.drain = true;
   startLost();
 }
@@ -411,13 +399,13 @@ void DreamsGame::probeFrame(const std::function<void()>& afterStep) {
 /// One of PD.EXE's frames: what its main loop does in the state it is in.
 void DreamsGame::pdFrame() {
   ++pdFrames_;
-  const Mode modeBefore = mode_;
-  const Phase phaseBefore = phase_;
+  const Mode modeBefore = flow_.mode;
+  const Phase phaseBefore = flow_.phase;
   script_.frame();
   // (a state of PD.EXE's ends where the next begins: the serve's frames, or the game over's, are the next state's)
-  if (phaseBefore == Phase::Lost && phase_ == Phase::Play) return;  // (a locked ball is back: pd:1925 returns, and the next state's frames are the next ones)
-  if (probing_ && ((modeBefore == Mode::Game && mode_ != modeBefore) || (mode_ == Mode::Game && phase_ == Phase::Intro && phaseBefore != Phase::Intro))) return;
-  if (mode_ == Mode::Attract) {
+  if (phaseBefore == Phase::Lost && flow_.phase == Phase::Play) return;  // (a locked ball is back: pd:1925 returns, and the next state's frames are the next ones)
+  if (probing_ && ((modeBefore == Mode::Game && flow_.mode != modeBefore) || (flow_.mode == Mode::Game && flow_.phase == Phase::Intro && phaseBefore != Phase::Intro))) return;
+  if (flow_.mode == Mode::Attract) {
     if (probing_) {  // (the referee's game ends where the attract mode's own set-up begins: the game over's last frame)
       rules_->lampsFrame();
       rules_->display();
@@ -429,11 +417,11 @@ void DreamsGame::pdFrame() {
     rules_->attractFrame();  // the objects lit with their messages, the screen scrolling about the table, the lamps' tour
     return;
   }
-  if (mode_ != Mode::Game) {
+  if (flow_.mode != Mode::Game) {
     rules_->lampsFrame();
     return;
   }
-  switch (phase_) {
+  switch (flow_.phase) {
     case Phase::Intro:  // (pd:0fe0 moves the lamps five times; pd:0561 waits without the lamps, then pd:0588 shows the message and the lamps for 70 frames)
       if (introFrames_ == 0 && keptBonus_) {  // (the serve's state begins with pd:0fe0 again: a held bonus, kept by the first, goes now)
         for (u16 i = 0; i < 8; i += 2) memory_->w(static_cast<u16>(keptBonus_ + pd::bonus + i), 0);
@@ -446,16 +434,16 @@ void DreamsGame::pdFrame() {
       ++introFrames_;
       return;
     case Phase::Lost:
-      if (rolled_ < kRolls) {  // the ball runs on for a moment before it is counted lost (pd:1639)
+      if (flow_.rolled < FlowState::kRolls) {  // the ball runs on for a moment before it is counted lost (pd:1639)
         if (!rules_->busy()) ball_->picture();
-        ++rolled_;
+        ++flow_.rolled;
       }
       // (no lamps move here: pd:1639 calls the lamps' routine only while the bonus is shown, pd:2c01)
       return;
     case Phase::Lane: {
       rollBall();
-      if (phase_ == Phase::Lane) memory_->b(0x9bfd, 0);  // (the lane's loop forgets the nudges it counted, pd:05aa)
-      const bool out = !lost_ && phase_ == Phase::Lane && static_cast<i16>(memory_->w(kSpriteX)) < static_cast<i16>(memory_->w(0x8e94));
+      if (flow_.phase == Phase::Lane) memory_->b(0x9bfd, 0);  // (the lane's loop forgets the nudges it counted, pd:05aa)
+      const bool out = !flow_.lost && flow_.phase == Phase::Lane && static_cast<i16>(memory_->w(kSpriteX)) < static_cast<i16>(memory_->w(0x8e94));
       if (!(out && memory_->deluxe)) {  // (Deluxe's loop is left before its lamps and its message in the frame the ball is out of the lane: the referee counts one lamp call and one message fewer)
         rules_->lampsFrame();
         if (memory_->deluxe) rules_->rotateInLane();
@@ -466,15 +454,15 @@ void DreamsGame::pdFrame() {
         memory_->b(kExtraBall, 0);
         memory_->b(0x8f95, 0);  // the flippers work again (pd:05b8)
         memory_->b(kJingleRequest, kPlayJingle);
-        mayJoin_ = false;
-        phase_ = Phase::Play;
+        flow_.mayJoin = false;
+        flow_.phase = Phase::Play;
       }
       return;
     }
     case Phase::Play:
       rollBall();
-      if (phase_ != Phase::Play) return;
-      if (tilted_) rules_->tiltFrame();  // (pd:126d's loop: the rules are not run)
+      if (flow_.phase != Phase::Play) return;
+      if (flow_.tilted) rules_->tiltFrame();  // (pd:126d's loop: the rules are not run)
       else ruleFrame();
       seeDrain();
       return;
@@ -484,32 +472,32 @@ void DreamsGame::pdFrame() {
 /// The ball, the nudge and the plunger (pd:1115, pd:11d3, pd:131e), and what they bring: the tilt, the drain.
 void DreamsGame::rollBall(bool plunger) {
   dreams::PdMemory& m = *memory_;
-  rules_->setPlayer(player_ - 1);
-  m.b(0x8e93, tilted_ ? 0xff : 0);
+  rules_->setPlayer(flow_.player - 1);
+  m.b(0x8e93, flow_.tilted ? 0xff : 0);
   giveKeys();
   if (rules_->busy()) return;
   if (plunger && !firstLane_) m.w(pd::clock, static_cast<u16>(m.w(pd::clock) + 1));  // (the loop's own: the frame before it does not tick, pd:0594)
   const bool first = plunger && firstLane_;
   if (plunger) firstLane_ = false;
-  if (hidden_ && !held_) return;
+  if (flow_.hidden && !flow_.held) return;
   ball_->picture();
   if (plunger && !first) ball_->nudge();  // (the frame before the loop, pd:0594, has the ball only)
   if (plunger && !first) ball_->plunger();  // (the first loop frame is merged with the frame before it, pd:0594, which has no plunger)
   if (m.w(kState) == kTiltState) {
     m.w(kState, 0);
-    if (!tilted_) {
-      tilted_ = true;
+    if (!flow_.tilted) {
+      flow_.tilted = true;
       rules_->tiltBegins();
       feel_.tilt = true;
     }
   }
-  if (phase_ != Phase::Play) seeDrain();  // (in play the rules run first: pd:0682 looks after them, pd:069d)
+  if (flow_.phase != Phase::Play) seeDrain();  // (in play the rules run first: pd:0682 looks after them, pd:069d)
 }
 
 /// The frame saw the ball drained: the ball lost begins (as pd:069d sets that state).
 void DreamsGame::seeDrain() {
-  if (memory_->b(kDrained) != 0xff || lost_) return;
-  lost_ = true;
+  if (memory_->b(kDrained) != 0xff || flow_.lost) return;
+  flow_.lost = true;
   feel_.drain = true;
   startLost();
 }
@@ -522,11 +510,11 @@ void DreamsGame::ruleFrame() {
 void DreamsGame::giveKeys() {
   dreams::PdMemory& m = *memory_;
   const auto set = [&](u16 at, u8 bit, bool held) { m.b(at, static_cast<u8>(held ? m.b(at) | bit : m.b(at) & ~bit)); };
-  const bool live = (phase_ == Phase::Lane || phase_ == Phase::Play) && !tilted_ && !lost_;
+  const bool live = (flow_.phase == Phase::Lane || flow_.phase == Phase::Play) && !flow_.tilted && !flow_.lost;
   set(kKeys + 5, 0x04, live && leftDown_);
   set(kKeys + 6, 0x40, live && rightDown_);
   set(kKeys + 7, 0x02, nudgeDown_);
-  set(kKeys + 10, 0x01, plungerDown_ && (phase_ == Phase::Lane || phase_ == Phase::Play));
+  set(kKeys + 10, 0x01, plungerDown_ && (flow_.phase == Phase::Lane || flow_.phase == Phase::Play));
 }
 
 // ---------------------------------------------------------------------------------------
@@ -575,20 +563,20 @@ void DreamsGame::chooseFrame() {
 }
 
 void DreamsGame::startGame(int players) {
-  players_ = std::clamp(players, 1, BoardGame::kMaxPlayers);
-  player_ = 1;
-  ballNumber_ = 1;
+  flow_.players = std::clamp(players, 1, BoardGame::kMaxPlayers);
+  flow_.player = 1;
+  flow_.ballNumber = 1;
   const bool chosen = fromAttract_;
   if (!chosen) newMachine();  // (a game chosen in the attract mode goes on in what the attract mode left, as pd:01d1 does)
   fromAttract_ = false;
   rules_->newGame();
   dreams::PdMemory& m = *memory_;
-  m.b(kLastPlayer, static_cast<u8>(players_ - 1));
+  m.b(kLastPlayer, static_cast<u8>(flow_.players - 1));
   m.b(kBallsInGame, options_.balls);
   m.b(kBallsLeft, options_.balls);
   m.b(kBallIndex, 0);
-  mode_ = Mode::Game;
-  mayJoin_ = true;
+  flow_.mode = Mode::Game;
+  flow_.mayJoin = true;
   bestAtStart_ = best_;
   script_.clear();
   m.b(kJingleRequest, 0x80);  // the tune between balls ends
@@ -604,7 +592,7 @@ void DreamsGame::beginBall() {
   // (pd:185f gives the next player's number and bit, but its record is the last player's still while the ball is
   // put back, pd:0fe0: it is the last ball's bonus that pd:1b57 clears; the serve's own state takes the record)
   const u16 last = m.w(pd::playerRecord);
-  rules_->setPlayer(player_ - 1);
+  rules_->setPlayer(flow_.player - 1);
   const u16 next = m.w(pd::playerRecord);
   m.w(pd::playerRecord, last);
   keptBonus_ = m.b(0x8f6f) != 0 && m.b(0x8f62) == 0 ? last : 0;
@@ -612,13 +600,13 @@ void DreamsGame::beginBall() {
   // (its five frames of lamps are the last player's still; the serve's own state takes the new record, pd:0554)
   ball_->mapCode(0xfd);  // the playfield's map and lists
   m.b(0x8f6d, 0);
-  tilted_ = lost_ = held_ = releasing_ = false;
-  hidden_ = false;
-  lockFrames_ = 0;
-  rolled_ = kRolls;
-  phase_ = Phase::Intro;
+  flow_.tilted = flow_.lost = flow_.held = flow_.releasing = false;
+  flow_.hidden = false;
+  flow_.lockFrames = 0;
+  flow_.rolled = FlowState::kRolls;
+  flow_.phase = Phase::Intro;
   introFrames_ = 0;
-  song_ = data_.sounds().jingles[kPlungerJingle];
+  flow_.song = data_.sounds().jingles[kPlungerJingle];
   lead_ = rules_->resetLamps;
   after(lead_ + 1, [this, next] { memory_->w(pd::playerRecord, next); });  // (after the lead frames' last, which the old record's lamps still see: pd:0559)
   introEnd_ = lead_ + (m.deluxe ? 330 : 220);  // (Deluxe has one more frame, without lamps)  // (Deluxe's pd:04e6 waits 105, 180 and 45 frames, 1993's pd:0548 45, 130 and 45)
@@ -632,9 +620,9 @@ void DreamsGame::beginBall() {
     memory_->b(0x7c4a, memory_->b(0x7c4a) | 3);
   });
   after(0, [this] {
-    phase_ = Phase::Lane;
+    flow_.phase = Phase::Lane;
     // (Deluxe's flippers are off from the loop's fifth frame until the ball is out of the lane, pd:054b to pd:05b8; 1993's are not)
-    if (memory_->deluxe) after(4, [this] { if (phase_ == Phase::Lane) memory_->b(0x8f95, 0xff); });
+    if (memory_->deluxe) after(4, [this] { if (flow_.phase == Phase::Lane) memory_->b(0x8f95, 0xff); });
     firstLane_ = true;  // (this frame is the frame before the loop and the loop's first together: one tick fewer)
     for (int i = 0; i < 3; ++i) ball_->step();
     rollBall(false);  // (pd:0594: one more frame of the ball before the loop: the plunger is the loop's own, pd:131e)
@@ -691,12 +679,12 @@ bool DreamsGame::lockedBallWaits() const {
 /// or the bonus is counted and the next ball is played.
 void DreamsGame::startLost() {
   dreams::PdMemory& m = *memory_;
-  phase_ = Phase::Lost;
-  rolled_ = 0;
+  flow_.phase = Phase::Lost;
+  flow_.rolled = 0;
   m.b(kJingleRequest, 0x80);
   m.b(0x8f95, 0xff);
   after(0, [this] { memory_->w(0x9211, static_cast<u16>(memory_->w(0x9211) & 0xfffe)); });  // (the ball is not drawn: pd:1643, in the stage after the drain's own)
-  until([this] { return rolled_ >= kRolls - 1; });  // (the last of them is this frame's own)
+  until([this] { return flow_.rolled >= FlowState::kRolls - 1; });  // (the last of them is this frame's own)
   after(0, [this] {
     const u16 record = memory_->w(pd::playerRecord);  // the bonus, kept for the count a held bonus makes twice
     for (u16 i = 0; i < 8; ++i) memory_->b(static_cast<u16>(0x8e82 + i), memory_->b(static_cast<u16>(record + 8 + i)));
@@ -710,15 +698,15 @@ void DreamsGame::startLost() {
 
 void DreamsGame::afterLost() {
   dreams::PdMemory& m = *memory_;
-  if (!tilted_ && m.b(pd::ballLocked) != 0 && lockedBallWaits()) {  // a locked ball comes back in its place
+  if (!flow_.tilted && m.b(pd::ballLocked) != 0 && lockedBallWaits()) {  // a locked ball comes back in its place
     rules_->releaseLocked();
     m.b(kDrained, 0);
-    lost_ = false;
-    held_ = releasing_ = true;
-    hidden_ = true;
-    lockFrames_ = 0;
-    rolled_ = kRolls;
-    phase_ = Phase::Play;
+    flow_.lost = false;
+    flow_.held = flow_.releasing = true;
+    flow_.hidden = true;
+    flow_.lockFrames = 0;
+    flow_.rolled = FlowState::kRolls;
+    flow_.phase = Phase::Play;
     return;
   }
   m.w(0x9bf0, 0);
@@ -726,10 +714,10 @@ void DreamsGame::afterLost() {
   m.b(0x8f95, 0xff);
   m.b(0x8f6d, 0xff);
   rules_->showTextAt(m.w(0x89ac));  // the ball is lost
-  hidden_ = true;
+  flow_.hidden = true;
   // (pd:16cf waits twice a time round, pd:2a14 for one frame and pd:2a2c for another, 70 times)
   after(0x8c, [this] {
-    if (tilted_) nextBall();
+    if (flow_.tilted) nextBall();
     else bonus_.begin([this] { nextBall(); });
   });
 }
@@ -749,9 +737,9 @@ void DreamsGame::nextBall() {
       m.b(pd::playerBit, 1);
     }
   }
-  player_ = m.b(pd::playerIndex) + 1;
-  ballNumber_ = m.b(kBallIndex) + 1;
-  if (ballNumber_ > 1 || player_ > 1) mayJoin_ = false;
+  flow_.player = m.b(pd::playerIndex) + 1;
+  flow_.ballNumber = m.b(kBallIndex) + 1;
+  if (flow_.ballNumber > 1 || flow_.player > 1) flow_.mayJoin = false;
   beginBall();
   if (!m.deluxe) {  // (1993's pd:1867 draws the ball and all the layers again; Deluxe's pd:17c0 does not)
     m.w(0x9211, m.w(0x9211) | 1);
@@ -763,9 +751,9 @@ void DreamsGame::nextBall() {
 /// (pd:1a64), and then each player's score is shown, the last player first, for 70 frames and the next text
 /// for 17, four times round, before the attract mode.
 void DreamsGame::gameOver() {
-  mode_ = Mode::Over;
-  mayJoin_ = false;
-  hidden_ = true;
+  flow_.mode = Mode::Over;
+  flow_.mayJoin = false;
+  flow_.hidden = true;
   memory_->b(kJingleRequest, kGameOverJingle);
   if (probing_) {  // (the referee runs PD.EXE's next state, the game over, as a step of its own)
     overPending_ = true;
@@ -781,7 +769,7 @@ void DreamsGame::probeOver() {
 }
 
 void DreamsGame::overNames(int player) {
-  if (player >= players_) return overBegin();
+  if (player >= flow_.players) return overBegin();
   if (const int rank = bestRank(best_, score(player)); rank >= 0) startName(player, rank);
   after(0, [this, player] { overNames(player + 1); });
 }
@@ -790,11 +778,11 @@ void DreamsGame::overBegin() {
   dreams::PdMemory& m = *memory_;
   putBest();  // (pd:0e45)
   rules_->gameOverReset();
-  m.b(0x8f5e, static_cast<u8>(players_ - 1));
+  m.b(0x8f5e, static_cast<u8>(flow_.players - 1));
   m.b(pd::playerCount, 0xff);  // no game is on
   m.w(0x8f5a, 4);
-  mode_ = Mode::Over;
-  overShow(4, players_ - 1);
+  flow_.mode = Mode::Over;
+  overShow(4, flow_.players - 1);
 }
 
 void DreamsGame::overShow(int rounds, int player) {
@@ -813,14 +801,14 @@ void DreamsGame::overShow(int rounds, int player) {
   frames(0x11);
   after(0, [this, rounds, player] {
     if (player > 0) return overShow(rounds, player - 1);
-    if (rounds > 1) return overShow(rounds - 1, players_ - 1);
+    if (rounds > 1) return overShow(rounds - 1, flow_.players - 1);
     finish();
   });
 }
 
 void DreamsGame::startName(int player, int rank) {
   entry_ = NameEntry(player, rank);
-  mode_ = Mode::Name;
+  flow_.mode = Mode::Name;
   memory_->b(kJingleRequest, 1);
   until([this] {
     if (!entry_.done()) return false;
@@ -832,7 +820,7 @@ void DreamsGame::startName(int player, int rank) {
       putBest();
     }
     if (entry_.player() == 0 && played_.games.empty()) namedBy1_ = entry_.letters();
-    mode_ = Mode::Over;
+    flow_.mode = Mode::Over;
     return true;
   });
 }
@@ -846,24 +834,24 @@ void DreamsGame::finish() {
 void DreamsGame::endGame() {
   if (!probing_) newMachine();  // (the referee looks at what the game leaves)
   attractReady_ = false;  // (the attract mode's own set-up comes with its first frame, after what the referee looks at)
-  mode_ = Mode::Attract;
-  phase_ = Phase::Intro;
-  hidden_ = true;
-  tilted_ = lost_ = held_ = releasing_ = false;
+  flow_.mode = Mode::Attract;
+  flow_.phase = Phase::Intro;
+  flow_.hidden = true;
+  flow_.tilted = flow_.lost = flow_.held = flow_.releasing = false;
   script_.clear();
-  song_ = data_.sounds().tunes[kDemoTune];
-  tune(options_.noMusic ? quietPlace() : song_, 0, song_);
+  flow_.song = data_.sounds().tunes[kDemoTune];
+  tune(options_.noMusic ? quietPlace() : flow_.song, 0, flow_.song);
 }
 
 /// A locked ball is given back, or a new one served, a moment after (pd:189b).
 void DreamsGame::holdAndRelease() {
   dreams::PdMemory& m = *memory_;
   if (m.b(pd::lockPending) == 0) {
-    lockFrames_ = 0;
-  } else if (!rules_->busy() && ++lockFrames_ >= 60 / 3) {
-    lockFrames_ = 0;
-    if (releasing_) {
-      releasing_ = false;
+    flow_.lockFrames = 0;
+  } else if (!rules_->busy() && ++flow_.lockFrames >= 60 / 3) {
+    flow_.lockFrames = 0;
+    if (flow_.releasing) {
+      flow_.releasing = false;
       m.b(pd::lockPending, 0);
       m.b(pd::ballHeld, 0);
     } else {
@@ -873,13 +861,13 @@ void DreamsGame::holdAndRelease() {
   }
   // the rules hold the ball and give it out again where it is to go
   const bool hold = m.b(pd::ballHeld) != 0 || rules_->busy();
-  if (hold && !held_ && !hidden_) {
-    held_ = true;
-    hidden_ = true;
+  if (hold && !flow_.held && !flow_.hidden) {
+    flow_.held = true;
+    flow_.hidden = true;
   }
-  if (held_ && !hold) {
-    held_ = false;
-    hidden_ = false;
+  if (flow_.held && !hold) {
+    flow_.held = false;
+    flow_.hidden = false;
   }
 }
 
@@ -890,14 +878,14 @@ void DreamsGame::serveAfterLock() {
   rules_->toStart();
   rules_->newBall();  // (with a ball locked, only what is the ball's own)
   m.b(kDrained, 0);
-  held_ = false;
-  hidden_ = true;
-  phase_ = Phase::Intro;
-  song_ = data_.sounds().jingles[kPlungerJingle];
+  flow_.held = false;
+  flow_.hidden = true;
+  flow_.phase = Phase::Intro;
+  flow_.song = data_.sounds().jingles[kPlungerJingle];
   m.b(kSoundRequest, kNewBallEffect);
   after(20, [this] {
-    hidden_ = false;
-    phase_ = Phase::Lane;
+    flow_.hidden = false;
+    flow_.phase = Phase::Lane;
     memory_->b(0x91b4, 0);
   });
 }
@@ -919,12 +907,12 @@ void DreamsGame::jingle(u8 number) {
   u8 place = s.jingles[number];
   const bool music = number == kPlayJingle || number == kPlungerJingle;
   if (music) {
-    song_ = place;
+    flow_.song = place;
     if (options_.noMusic) place = quietPlace();
   }
   // a jingle is played once and goes back to the music: the sixth and seventh to the tune between balls,
   // the fifth to the first tune (pd:CODE:2075 module_callback)
-  u8 next = number == kQuietJingle || number == kLostJingle ? s.mainTune : number == kGameOverJingle ? s.tunes[0] : song_;
+  u8 next = number == kQuietJingle || number == kLostJingle ? s.mainTune : number == kGameOverJingle ? s.tunes[0] : flow_.song;
   if (options_.noMusic) next = quietPlace();
   tune(place, music ? 0 : 1, next);
 }
@@ -935,8 +923,8 @@ void DreamsGame::playRequests() {
   if (const u8 number = m.b(kJingleRequest); number != 0xff) {
     m.b(kJingleRequest, 0xff);
     if (number & 0x80) {  // the tune between balls
-      song_ = data_.sounds().mainTune;
-      tune(options_.noMusic ? quietPlace() : song_, 0, song_);
+      flow_.song = data_.sounds().mainTune;
+      tune(options_.noMusic ? quietPlace() : flow_.song, 0, flow_.song);
     } else {
       jingle(number);
     }
@@ -962,12 +950,12 @@ Bcd DreamsGame::score(int player) const {
 
 BoardGame DreamsGame::boardGame() const {
   BoardGame g;
-  g.players = mode_ == Mode::Attract ? 0 : std::min(players_, BoardGame::kMaxPlayers);
-  g.player = player_;
-  g.ball = ballNumber_;
+  g.players = flow_.mode == Mode::Attract ? 0 : std::min(flow_.players, BoardGame::kMaxPlayers);
+  g.player = flow_.player;
+  g.ball = flow_.ballNumber;
   g.balls = options_.balls;
   for (int p = 0; p < g.players; ++p) g.scores[static_cast<std::size_t>(p)] = score(p);
-  if (mode_ == Mode::Game && g.player >= 1 && g.player <= g.players) {
+  if (flow_.mode == Mode::Game && g.player >= 1 && g.player <= g.players) {
     const Bcd& own = g.scores[static_cast<std::size_t>(g.player - 1)];
     for (std::size_t i = 0; i < bestAtStart_.size(); ++i) {
       const Bcd& best = bestAtStart_[i].score;
@@ -997,11 +985,11 @@ int DreamsGame::viewTop() const {
 bool DreamsGame::ballOnRamps() const { return memory_->b(kLevel) >= 0xc0; }
 
 bool DreamsGame::ballShown() const {
-  if (mode_ != Mode::Game) return false;
+  if (flow_.mode != Mode::Game) return false;
   // (PD.EXE draws the ball only while its drawn bit is set: Deluxe's serve sets it 15 frames before the lane, at the end of
   // the intro, and a ball lost clears it)
   if ((memory_->w(0x9211) & 1) == 0) return false;
-  return !hidden_ || held_ ? !(held_ && hidden_) : false;
+  return !flow_.hidden || flow_.held ? !(flow_.held && flow_.hidden) : false;
 }
 
 void DreamsGame::aim() {
@@ -1009,18 +997,18 @@ void DreamsGame::aim() {
     if (!asking_) camera_.byHand(up_, down_, cameraTop());
     return;
   }
-  if (mode_ == Mode::Attract) {  // the program's own tour (pd:04c2, pd:0491) scrolls the screen: its place, in rows
+  if (flow_.mode == Mode::Attract) {  // the program's own tour (pd:04c2, pd:0491) scrolls the screen: its place, in rows
     const u32 place = (static_cast<u32>(memory_->w(0x9bb0)) | static_cast<u32>(memory_->w(0x9bb2)) << 16) << 3 >> 16;
     camera_.set(std::clamp<int>(static_cast<int>(place & 0x1ff), 0, std::max(cameraTop(), 0)));
     return;
   }
-  if (mode_ != Mode::Game) {  // nobody plays: the screen drifts up and down the table
+  if (flow_.mode != Mode::Game) {  // nobody plays: the screen drifts up and down the table
     camera_.drift(cameraTop());
     return;
   }
   const dreams::PdMemory& m = *memory_;
   const auto place = [&](u16 at) { return static_cast<i32>(m.w(at) | (static_cast<u32>(m.b(static_cast<u16>(at + 2))) << 16)) << 8 >> 8; };
-  follow(hidden_ && !held_ ? kLaneBallY : (place(kBallY) >> 10) - kMiddle);
+  follow(flow_.hidden && !flow_.held ? kLaneBallY : (place(kBallY) >> 10) - kMiddle);
 }
 
 /// The screen follows the ball (ViewCamera::follow).
@@ -1047,9 +1035,9 @@ void DreamsGame::composeLine() {
     }
   } else if (saidFrames_ > 0) {
     text = said_;
-  } else if (mode_ == Mode::Name) {
+  } else if (flow_.mode == Mode::Name) {
     text = entry_.line(frames_, offeredLetter);
-  } else if (mode_ == Mode::Game && tilted_ && phase_ != Phase::Intro && !lost_) {
+  } else if (flow_.mode == Mode::Game && flow_.tilted && flow_.phase != Phase::Intro && !flow_.lost) {
     text = "        TILT";
   } else {
     for (const u8 c : rules_->line()) {
