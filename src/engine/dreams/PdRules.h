@@ -18,6 +18,8 @@ struct PdMemory {
   static constexpr std::size_t kSize = 0x10000;
   std::array<u8, kSize> data{};
   Bytes colours;  ///< segment 070c
+  u8 ballSpeed = 1;     ///< Deluxe's setting: gravity is 9 + 2 * (speed - 1) at a game's start (pd:1038)
+  bool deluxe = false;  ///< from Pinball Dreams Deluxe's PD.EXE: a few of its tables' words are not 1993's
 
   static PdMemory load(const std::filesystem::path& exe);
 
@@ -33,6 +35,14 @@ struct PdMemory {
 /// PD.EXE as the engine reads it: 1993's as it is; Pinball Dreams Deluxe's put in the same layout
 /// (re/genpd.py), by the places in the file the engine looks at.
 Bytes legacyPdExe(const std::filesystem::path& exe);
+
+/// Where 1993's data address, or code address, is in Pinball Dreams Deluxe's PD.EXE (the line-up the
+/// shim is made from); -1 where it has none. For the referee, which runs Deluxe's own program.
+int deluxeDataAddress(u16 at);
+int deluxeCodeAddress(u16 at);
+/// The other way round, for a word of Deluxe's memory that is an address: 1993's, or -1.
+int legacyDataAddress(u16 at);
+int legacyCodeAddress(u16 at);
 
 /// The places in the data segment that are named outside the rules.
 namespace at {
@@ -89,11 +99,43 @@ class PdRules {
   /// standing again, the objects and their timers as they were, a lamp picked at random, and
   /// the player's own lamps lit. A ball served while another is locked wants newBall alone.
   void resetBall();
+  int resetLamps = 0;  ///< the lamps' frames pd:0fe0 moves them (one for each standing target it puts up)
   /// A locked ball given back, in place of the one that has drained (pd:189b). It stays held
   /// until ballHeld and lockPending are cleared.
   void releaseLocked();
   /// Whether there is something to hit where the ball's middle is.
   bool touches(int x, int y) const;
+
+  /// What the game's flow between balls does with the rules' memory and display (pd:1639 on, pd:2f7a):
+  /// the text at a place in PD.EXE's data, a BCD number, a sum, the lamps' turn, the lights of the
+  /// player out, and one step of a count on the display (true at its end).
+  void showTextAt(u16 text) { showText(text); }
+  void showNumberAt(u16 bcd, unsigned column, unsigned bytes) { showNumber(bcd, column, bytes); }
+  /// The table's four best scores, as the program keeps them (pd:86d5 + 24h * table: a name of three letters
+  /// and six bytes of digits, the first the highest, four times), set from these.
+  void setBestScores(int table, const std::array<std::array<u8, 3>, 4>& names, const std::array<std::array<u8, 12>, 4>& digits);
+  /// The lines of the best scores' text (pd:0e45): each name, and the score right-aligned.
+  void bestScoresText();
+  /// What the game over's set-up does to the rest (pd:1931): the objects' flags, the ball number, the lamps' draw flags.
+  void attractBegin();     ///< pd:01d1's set-up
+  void attractFrame();     ///< pd:03ce
+  void gameOverReset();
+  void clearLocks();
+  void clearObjectFlags();  ///< pd:1c48
+  void tiltBegins();        ///< what the tilt's state does first (pd:126d)
+  void tiltFrame();         ///< and a frame of its loop that is not the ball's
+  void addBcdTo(u16 to, u16 from) { addBcd(to, from); }
+  /// The millions' adder (pd:42b6): the same sum, but it leaves the idle texts' wait as it was.
+  void addBcdQuietly(u16 to, u16 from) {
+    const u16 wait = m.w(0x654c);
+    addBcd(to, from);
+    m.w(0x654c, wait);
+  }
+  void lampsFrame() { ++lampFrames; lamps(); }
+  int lampFrames = 0;  ///< how often the lamps have been moved (for the referee)
+  void lampsOut() { lampsOffPlayer(); }
+  bool countStep() { return countdownStep(); }
+  void blankDisplay() { line_.fill(' '); }
 
  private:
   u8 bit() const { return m.b(at::playerBit); }
@@ -131,6 +173,9 @@ class PdRules {
   void lamps();                               // pd:2c01
   void blinkLamps();                          // pd:3556
   void updateLamps();                         // pd:35b8
+  void scrollBy(int by);
+  void attractScrollTo();
+  void attractLamps();
   void lampColour(u16 lamp, u16 from);        // pd:418e, pd:41bf
   void lampChains();                          // pd:36a2
   void lampRows();                            // pd:374c

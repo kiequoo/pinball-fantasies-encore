@@ -27,6 +27,9 @@
 #include "game/Import.h"
 #include "game/Release.h"
 #include "platform/DataLocator.h"
+#include "data/Library.h"
+#include "engine/dreams/DreamsGame.h"
+#include "gfx/Letters.h"
 #include "platform/ImageFile.h"
 #include "platform/SystemKeys.h"
 
@@ -38,7 +41,7 @@ constexpr double kFrame = 1.0 / 60.0;  ///< the menu and the tables both run 60 
 /// The table's 240- and 350-line screens fill a 4:3 display, so their pixels are not
 /// square. The full-height mode keeps the 350-line pixel shape and shows the whole table; the
 /// tall one shows it with square pixels, as the 240-line screen has them.
-double tablePixelAspect(const encore::TableGame& table) {
+double tablePixelAspect(const encore::PlayableTable& table) {
   if (table.options().resolution == Resolution::Tall) return 1.0;
   // (by the screen's own height: with the display beside it, a scrolling screen's frame is
   // taller than the screen whose pixels it keeps)
@@ -91,59 +94,6 @@ AskFont loadAskFont(const std::filesystem::path& path) {
     font.index[i] = static_cast<u8>(slot);
   }
   return font;
-}
-
-/// One letter of the intro's font, whose cells are 18 x 14 and are shown twice as tall.
-/// It holds capitals, digits and five marks (the ? added for this version), and nothing else is drawn.
-void putChar(Framebuffer& fb, const AskFont& font, u8 chr, int x, int y, u8 bank) {
-  int idx = -1;
-  if (chr >= '0' && chr <= '9') idx = chr - '0';
-  else if (chr >= 'A' && chr <= 'Z') idx = chr - 'A' + 10;
-  else if (chr == '.') idx = 36;
-  else if (chr == ':') idx = 37;
-  else if (chr == '-') idx = 38;
-  else if (chr == '>') idx = 39;
-  else if (chr == '?') idx = 40;
-  if (idx < 0) return;
-  const int fx = idx % 20 * 32, fy = idx / 20 * 14;
-  for (int cy = 0; cy < 14; ++cy)
-    for (int cx = 0; cx < 18; ++cx) {
-      if (fx + cx >= font.width || fy + cy >= font.height) continue;
-      const u8 v = static_cast<u8>(font.index[static_cast<std::size_t>(fy + cy) * font.width + fx + cx] | bank);
-      fb.put(x + cx, y + cy * 2, v);
-      fb.put(x + cx, y + cy * 2 + 1, v);
-    }
-}
-
-constexpr int kLetterW = 18, kLetterH = 28;
-
-void putText(Framebuffer& fb, const AskFont& font, std::string_view text, int x, int y, u8 bank = 0x10) {
-  for (std::size_t i = 0; i < text.size(); ++i)
-    putChar(fb, font, static_cast<u8>(text[i]), x + static_cast<int>(i) * kLetterW, y, bank);
-}
-
-/// Middled in the frame, so a line reads the same whatever the window is doing.
-void putTextCentred(Framebuffer& fb, const AskFont& font, std::string_view text, int y, u8 bank = 0x10) {
-  putText(fb, font, text, (fb.width() - static_cast<int>(text.size()) * kLetterW) / 2, y, bank);
-}
-
-/// A small triangle, up or down: there is more of a list that way.
-void putMore(Framebuffer& fb, int x, int y, bool up, u8 index) {
-  constexpr int kHeight = 10, kWidth = 18;
-  for (int row = 0; row < kHeight; ++row) {
-    const int w = (up ? row + 1 : kHeight - row) * kWidth / kHeight;
-    fb.fillRect(Rect{x + (kWidth - w) / 2, y + row, w, 1}, index);
-  }
-}
-
-/// A solid arrow pointing at what is chosen, in one colour of its own: the font's own marks
-/// are as dark as the letters and go unseen on a dark screen.
-void putArrow(Framebuffer& fb, int x, int y, u8 index) {
-  constexpr int kHeight = 20, kWidth = 12;
-  for (int row = 0; row < kHeight; ++row) {
-    const int from = row < kHeight / 2 ? row : kHeight - 1 - row;  // narrowing to the point
-    fb.fillRect(Rect{x, y + row, kWidth * from * 2 / kHeight + 1, 1}, index);
-  }
 }
 
 std::filesystem::path executableDir() {
@@ -299,27 +249,30 @@ bool App::init() {
     const ImportResult result = importGame(path, preferencesDir());
     std::fputs((result.message + "\n").c_str(), stdout);
   }
-  // The player's own copy of the original game: the game does not fetch it.
-  auto dataDir = locateGameData(options_.dataDir);
-  if (!dataDir && !options_.dataDir && askFont_.width != 0) {
+  // The player's own copies of the games: the game does not fetch them.
+  library_ = scanLibrary(locateGameData(options_.dataDir), options_.dreams, preferencesDir());
+  if (library_.empty() && !options_.dataDir && askFont_.width != 0) {
     // Nothing to play yet: the player is shown where to take a copy in from, in the window.
-    log::info("the Pinball Fantasies data files were not found; offering to import them");
+    log::info("no game files were found; offering to import them");
     bool changed = false;
     if (!importScreen(true, changed)) {
       running_ = false;
       return true;
     }
-    dataDir = locateGameData(options_.dataDir);
+    library_ = scanLibrary(locateGameData(options_.dataDir), options_.dreams, preferencesDir());
   }
-  if (!dataDir) {
-    log::error("the Pinball Fantasies data files were not found");
+  if (library_.empty()) {
+    log::error("no game files were found");
     reportMissingGameData();
     return false;
   }
-  files_ = GameFiles::fromDirectory(*dataDir);
-  log::info("game data: " + files_.directory.string());
+  if (library_.fantasies) {
+    files_ = *library_.fantasies;
+    log::info("Pinball Fantasies: " + files_.directory.string());
+  }
+  if (library_.dreams) log::info("Pinball Dreams: " + library_.dreams->string());
   // Options and high scores live in this version's own folder, never in the game folder.
-  config_ = Config::load(saveDir_, files_.directory);
+  config_ = Config::load(saveDir_, library_.fantasies ? library_.fantasies->directory : std::filesystem::path());
   if (options_.resolution) config_.options.resolution = *options_.resolution;
   config_.options.portable = portable_;
 
@@ -349,7 +302,12 @@ bool App::init() {
     config_.options.classicPad = saved && !saved->empty() && (*saved)[0] == '1';
     padMap_.layout = config_.options.classicPad ? PadLayout::Classic : PadLayout::Shoulders;
   }
-  if (const auto saved = file::readAll(saveDir_ / "amiga.txt"); saved && !saved->empty()) config_.options.amiga = (*saved)[0] == '1';
+  if (const auto saved = file::readAll(saveDir_ / "amiga.txt"); saved && !saved->empty()) {
+    config_.options.amiga = (*saved)[0] == '1';
+    config_.options.ntsc = saved->size() > 1 && (*saved)[1] == '1';
+    if (saved->size() > 2 && (*saved)[2] >= '1' && (*saved)[2] <= '3') config_.options.ballSpeed = static_cast<u8>((*saved)[2] - '0');
+    if (saved->size() > 3 && (*saved)[3] >= '0' && (*saved)[3] <= '2') config_.options.dreamsRules = static_cast<u8>((*saved)[3] - '0');
+  }
   if (const auto saved = file::readAll(saveDir_ / "buttons.txt"); saved && !saved->empty())
     if ((*saved)[0] >= '0' && (*saved)[0] <= '3') config_.options.buttonNames = static_cast<u8>((*saved)[0] - '0');
   if (const auto saved = file::readAll(saveDir_ / "rumble.txt"); saved && saved->size() >= 5) {
@@ -369,11 +327,11 @@ bool App::init() {
   sound_ = audio_.open(48000);
 
   loadDreams();
-  if (options_.dreams && !dreams_.empty()) {
-    openTable(encore::Front::kIgnition + std::clamp(options_.dreamsTable, 0, 3));
+  if (options_.dreamsTable >= 0 && !dreams_.empty()) {
+    openTable(kDreamsFirst + std::min(options_.dreamsTable, 3));
   } else if (!options_.replays.empty() && openReplay(options_.replays[0])) {
     nextReplay_ = 1;
-  } else if (options_.table >= 1 && options_.table <= 4) {
+  } else if (options_.table >= 1 && options_.table <= 4 && library_.fantasies) {
     openTable(options_.table - 1);
   } else {
     openIntro(options_.skipIntro ? 0 : -1);
@@ -537,7 +495,7 @@ DotMatrix App::placeDotMatrix() {
 /// The frame made as big as the table's screen is now, and the renderer told where its display goes.
 void App::resizeTableFrame() {
   const DotMatrix place = placeDotMatrix();
-  resizeFrame(320, table_->screenHeight(), tablePixelAspect(*table_), encore::TableScreen::kDisplayRows, place);
+  resizeFrame(320, table_->screenHeight(), tablePixelAspect(*table_), encore::TableScreen::kDisplayRows, place, table_->dotGridDisplay());
 }
 
 void App::showLooks() {
@@ -545,10 +503,10 @@ void App::showLooks() {
   config_.options.originalPictures = !renderer_.hdEnabled();
   config_.options.dotMatrix = dotMatrix_;
   config_.options.portable = portable_;
-  if (intro_) {
-    intro_->setLooks(config_.options.originalSound, config_.options.originalPictures, dotMatrix_, portable_, portableLock_,
-                     portableError_);
-    intro_->music().setBalanced(balancedSound_);
+  if (menu_) {
+    menu_->setLooks(config_.options.originalSound, config_.options.originalPictures, dotMatrix_, portable_, portableLock_,
+                    portableError_);
+    if (menuMusic_) menuMusic_->setBalanced(balancedSound_);
   }
   if (table_) table_->music().setBalanced(balancedSound_);
 }
@@ -561,53 +519,50 @@ void App::setBallTrail(bool on) {
   log::info(std::string("ball trail ") + (on ? "on" : "off"));
 }
 
-void App::resizeFrame(int width, int height, double pixelAspect, int displayRows, DotMatrix place) {
+void App::resizeFrame(int width, int height, double pixelAspect, int displayRows, DotMatrix place, bool displayGrid) {
   if (frame_.width() != width || frame_.height() != height) frame_ = Framebuffer(width, height);
   renderer_.setPixelAspect(options_.squarePixels ? 1.0 : pixelAspect);
-  renderer_.setDisplay(displayRows, place);
+  renderer_.setDisplay(displayRows, place, displayGrid);
 }
 
 /// Pinball Dreams, where its folder is beside this game's: a page of its own in the menu.
 void App::loadDreams() {
-  auto dreamsDir = options_.dreams;
-  if (!dreamsDir) dreamsDir = file::findCaseInsensitive(files_.directory.parent_path(), "DREAMS");
-  // (where an import puts it, if the original game is kept somewhere else with --data)
-  if (!dreamsDir) dreamsDir = file::findCaseInsensitive(preferencesDir(), "DREAMS");
-  if (dreamsDir && (options_.dreams || file::findCaseInsensitive(*dreamsDir, "PD.EXE"))) {
+  library_.dreams = findDreams(options_.dreams, library_.fantasies ? library_.fantasies->directory : std::filesystem::path(), preferencesDir());
+  if (library_.dreams) {
     try {
       std::vector<encore::DreamsData> tables;
-      for (int table = 0; table < 4; ++table) tables.push_back(encore::DreamsData::load(*dreamsDir, table));
+      for (int table = 0; table < 4; ++table) tables.push_back(encore::DreamsData::load(*library_.dreams, table));
       dreams_ = std::move(tables);
     } catch (const std::exception& e) {
       log::error(std::string("Pinball Dreams is left out: ") + e.what());
+      library_.dreams.reset();
     }
   }
 }
 
-void App::openIntro(int returningFrom) {
+void App::openMenu(int returningFrom) {
   audio_.setSource({});
   closePauseMenu();
   leavePending_ = false;
   table_.reset();
   replaying_ = fromReplay_ = false;
-  // The slideshow plays to INTRO.MOD; coming back from a table the menu plays MOD2.MOD.
-  const auto prg = file::readAll(files_.intro);
-  const auto mod = file::readAll(returningFrom < 0 ? files_.introMusic : files_.menuMusic);
-  if (!prg || !mod) throw DataError("cannot read INTRO.PRG or its music");
   showLooks();  // (into the options the menu is made with)
-  // (whether PORTABLE can be changed is looked into now, for the options page the menu has)
   portableLock_ = portableLock(!portable_, dataSize(saveDir_));
-  std::vector<encore::MenuBanner> banners;
-  for (const encore::DreamsData& table : dreams_) banners.push_back(table.banner());
-  intro_ = std::make_unique<encore::Front>(*prg, *mod, config_, returningFrom, portableLock_, portableError_, std::move(banners));
+  menu_ = std::make_unique<Menu>(library_, config_, returningFrom, portableLock_, portableError_);
+  // The tune is an installed game's: Pinball Fantasies' menu music, or the music Pinball Dreams chooses its tables to.
+  menuMusic_ = std::make_unique<MusicDriver>(48000);
+  std::optional<Bytes> mod;
+  if (library_.fantasies) mod = file::readAll(library_.fantasies->menuMusic);
+  else if (library_.dreams)
+    if (const auto select = file::findCaseInsensitive(*library_.dreams, "SELECT.MOD")) mod = file::readAll(*select);
+  if (mod && menuMusic_->load(*mod)) menuMusic_->start();
   holdHd(false);
   showLooks();
-  intro_->setPanelStrip(panelStrip_[0], panelStrip_[1]);
-  intro_->showCursor(padCursor_);
-  if (returningFrom >= 0) intro_->setCursor(returningFrom);
-  resizeFrame(encore::Front::kWidth, intro_->height(), 1.0);
-  audio_.setSource([f = intro_.get()](float* out, int frames) { f->sound(out, frames); });
+  resizeFrame(Menu::kWidth, Menu::kHeight, 1.0);
+  audio_.setSource([m = menuMusic_.get()](float* out, int frames) { m->render(out, frames); });
 }
+
+void App::openIntro(int returningFrom) { openMenu(returningFrom); }
 
 void App::holdHd(bool ignition) {
   if (ignition && !hdBeforeIgnition_) {
@@ -623,36 +578,44 @@ void App::holdHd(bool ignition) {
 /// plays it back.
 void App::openTable(int index, const encore::Recording* recording) {
   audio_.setSource({});
-  intro_.reset();
+  menu_.reset();
+  menuMusic_.reset();
   closePauseMenu();
   leavePending_ = false;
   table_.reset();
-  // A Dreams table is played on Party Land's program, with its picture and rules in that one's place.
-  const bool theirs = index >= encore::Front::kIgnition;
+  // A Dreams table is played on its own (engine/dreams/DreamsGame); the others, on their own programs.
+  const bool theirs = index >= kDreamsFirst;
   const int program = theirs ? 0 : index;
-  const auto prg = file::readAll(files_.tables[static_cast<std::size_t>(program)]);
-  const auto mod = file::readAll(files_.tableMusic[static_cast<std::size_t>(program)]);
-  if (!prg || !mod) throw DataError("cannot read the table files");
-  tablePrg_ = *prg;
-  tableMod_ = *mod;
   tableIndex_ = index;
-  encore::TableGame::Setup setup;
-  if (recording) {
-    // played as it was, and seen as this player sees every table
-    setup.options = recording->options;
-    setup.options.resolution = config_.options.resolution;
-    setup.highScores = recording->highScores;
-    setup.seed = recording->seed;
-    setup.carry = recording->carry;
-  } else {
+  if (theirs) {
+    encore::DreamsGame::Setup setup;
     setup.options = config_.options;
     setup.highScores = config_.highScores[static_cast<std::size_t>(index)];
-    setup.seed = static_cast<u64>(std::chrono::steady_clock::now().time_since_epoch().count());
+    // (Pinball Dreams' table has the redrawn pictures only when it has a picture of its own)
+    holdHd(!renderer_.hasHdPicture(static_cast<HdPicture>(static_cast<int>(HdPicture::DreamPlayfield1Off) + index - kDreamsFirst)));
+    table_ = std::make_unique<encore::DreamsGame>(dreams_.at(static_cast<std::size_t>(index - kDreamsFirst)), setup);
+  } else {
+    const auto prg = file::readAll(files_.tables[static_cast<std::size_t>(program)]);
+    const auto mod = file::readAll(files_.tableMusic[static_cast<std::size_t>(program)]);
+    if (!prg || !mod) throw DataError("cannot read the table files");
+    tablePrg_ = *prg;
+    tableMod_ = *mod;
+    encore::TableGame::Setup setup;
+    if (recording) {
+      // played as it was, and seen as this player sees every table
+      setup.options = recording->options;
+      setup.options.resolution = config_.options.resolution;
+      setup.highScores = recording->highScores;
+      setup.seed = recording->seed;
+      setup.carry = recording->carry;
+    } else {
+      setup.options = config_.options;
+      setup.highScores = config_.highScores[static_cast<std::size_t>(index)];
+      setup.seed = static_cast<u64>(std::chrono::steady_clock::now().time_since_epoch().count());
+    }
+    holdHd(false);
+    table_ = std::make_unique<encore::TableGame>(tablePrg_, tableMod_, program, setup);
   }
-  if (theirs) setup.dreams = &dreams_.at(static_cast<std::size_t>(index - encore::Front::kIgnition));
-  // (Pinball Dreams' table has the redrawn pictures only when it has a picture of its own)
-  holdHd(theirs && !renderer_.hasHdPicture(static_cast<HdPicture>(static_cast<int>(HdPicture::DreamPlayfield1Off) + index - encore::Front::kIgnition)));
-  table_ = std::make_unique<encore::TableGame>(tablePrg_, tableMod_, program, setup);
   showLooks();
   if (recording) table_->playBack(recording);
   // A game played back is the recording's, not one to keep or send.
@@ -662,7 +625,7 @@ void App::openTable(int index, const encore::Recording* recording) {
   replayFrame_ = 0;
   resizeTableFrame();
   audio_.setSource([t = table_.get()](float* out, int frames) { t->sound(out, frames); });
-  loadFlipperPictures(program, theirs ? index - encore::Front::kIgnition : -1);
+  loadFlipperPictures(program, theirs ? index - kDreamsFirst : -1);
   log::info(theirs ? std::string("opened a Pinball Dreams table") : "opened table " + std::to_string(index + 1));
 }
 
@@ -678,9 +641,9 @@ void App::importDropped(const std::filesystem::path& path) {
     return;
   }
   const ImportResult result = importGame(path, preferencesDir());
-  if (!result.changed && !(result.imported && intro_)) {
+  if (!result.changed && !(result.imported && menu_)) {
     reportNotice(result.message);
-  } else if (intro_) {
+  } else if (menu_) {
     // From the menu, what was taken in is there at once (Pinball Dreams' page, say).
     loadDreams();
     openIntro(0);
@@ -787,8 +750,7 @@ void App::newGame() {
   }
   setup.seed = static_cast<u64>(std::chrono::steady_clock::now().time_since_epoch().count());
   audio_.setSource({});
-  if (onDreams()) setup.dreams = &dreams_.at(static_cast<std::size_t>(index - encore::Front::kIgnition));
-  table_ = std::make_unique<encore::TableGame>(tablePrg_, tableMod_, onDreams() ? 0 : index, setup);
+  table_ = std::make_unique<encore::TableGame>(tablePrg_, tableMod_, index, setup);
   showLooks();
   audio_.setSource([t = table_.get()](float* out, int frames) { t->sound(out, frames); });
   recordingSaved_ = false;
@@ -911,7 +873,6 @@ void App::handleKey(const SDL_Event& e) {
   if (k == Key::None) return;
   const bool down = e.type == SDL_EVENT_KEY_DOWN;
   // the keyboard has the menu as it always was
-  if (down && intro_) intro_->showCursor(padCursor_ = false);
   if (down) padText_ = false;
   applyKey(k, down);
 }
@@ -931,19 +892,11 @@ void App::applyKey(Key k, bool down) {
   }
   if (table_ && down && table_->startsGame(k)) newGame();
   if (table_) table_->key(k, down);
-  else if (intro_) intro_->key(k, down);
+  else if (menu_) menu_->key(k, down);
 }
 
 PadContext App::padContext() const {
-  if (intro_) {
-    switch (intro_->view()) {
-      case encore::Front::View::Banners:
-      case encore::Front::View::Dreams: return PadContext::Menu;  // (a banner to pick, and to play)
-      case encore::Front::View::Options: return PadContext::Options;
-      case encore::Front::View::Page: break;
-    }
-    return PadContext::MenuPage;
-  }
+  if (menu_) return PadContext::Options;  // (up and down, A to take, B to go back)
   if (!table_ || replaying_) return PadContext::Table;
   if (table_->askingQuit()) return PadContext::Question;
   if (table_->askingName()) return PadContext::Name;
@@ -981,23 +934,7 @@ void App::applyPad(const PadMap::Outputs& outputs) {
         break;
       case PadCommand::CursorPrevious:
       case PadCommand::CursorNext:
-      case PadCommand::Launch:
-        if (!intro_) break;
-        // (the first press only shows where the cursor is)
-        if (intro_->view() == encore::Front::View::Dreams) {
-          if (o.command == PadCommand::Launch) {
-            intro_->key(Key::Enter, true);  // (the one the cursor is on)
-          } else {
-            intro_->showCursor(padCursor_ = true);
-            intro_->moveCursor(o.command == PadCommand::CursorNext ? 1 : -1);
-          }
-          break;
-        }
-        if (!intro_->cursorShown()) intro_->showCursor(padCursor_ = true);
-        else if (o.command == PadCommand::Launch)
-          intro_->key(static_cast<Key>(static_cast<int>(Key::F1) + intro_->cursorTable()), true);
-        else intro_->moveCursor(o.command == PadCommand::CursorNext ? 1 : -1);
-        break;
+      case PadCommand::Launch: break;
       case PadCommand::QuitHeld: quitHeld_ = std::chrono::steady_clock::now(); break;
       case PadCommand::QuitReleased: quitHeld_.reset(); break;
       case PadCommand::Letter: break;  // (drawn from padMap_.letter())
@@ -1014,7 +951,7 @@ void App::applyPad(const PadMap::Outputs& outputs) {
 bool App::hdForTable() const {
   if (!renderer_.hasHdPictures()) return false;
   if (!onDreams()) return true;
-  return renderer_.hasHdPicture(static_cast<HdPicture>(static_cast<int>(HdPicture::DreamPlayfield1Off) + tableIndex_ - encore::Front::kIgnition));
+  return renderer_.hasHdPicture(static_cast<HdPicture>(static_cast<int>(HdPicture::DreamPlayfield1Off) + tableIndex_ - kDreamsFirst));
 }
 
 void App::openPauseMenu() {
@@ -1136,8 +1073,9 @@ void App::saveRumble() {
 
 /// Whether games are played on the Amiga's physics, remembered for next time.
 void App::saveAmiga() {
-  const u8 c = config_.options.amiga ? '1' : '0';
-  file::writeAll(saveDir_ / "amiga.txt", ByteView(&c, 1));
+  const u8 c[4] = {static_cast<u8>(config_.options.amiga ? '1' : '0'), static_cast<u8>(config_.options.ntsc ? '1' : '0'),
+                   static_cast<u8>('0' + config_.options.ballSpeed), static_cast<u8>('0' + config_.options.dreamsRules)};
+  file::writeAll(saveDir_ / "amiga.txt", ByteView(c, 4));
 }
 
 void App::saveButtonNames() {
@@ -1159,54 +1097,54 @@ void App::shake() {
   if (const auto motors = rumble_.update(SDL_GetTicks())) pads_.rumble(motors->low, motors->high, motors->ms);
 }
 
+/// What the options page left, saved and carried out: `config_.options` is already what it said.
+void App::saveMenuOptions() {
+  const bool wantPortable = config_.options.portable;
+  Config::saveOptions(saveDir_, config_.options);
+  // and this version's own, as the page left them
+  if (config_.options.originalSound == balancedSound_) setBalancedSound(!config_.options.originalSound);
+  if (config_.options.originalPictures == renderer_.hdEnabled()) setHd(!config_.options.originalPictures);
+  if (config_.options.dotMatrix != dotMatrix_) setDotMatrix(config_.options.dotMatrix);
+  if (config_.options.classicPad != (padMap_.layout == PadLayout::Classic)) setPadLayout(config_.options.classicPad);
+  {
+    saveRumble();
+    saveButtonNames();
+    saveAmiga();
+  }
+  // (last: everything above is saved where the things are now, and goes with them)
+  if (wantPortable != portable_) movePortable(wantPortable);
+}
+
 void App::update(double dt) {
   clock_ += dt;
   while (clock_ >= kFrame) {
     clock_ -= kFrame;
-    if (intro_) {
-      using Kind = encore::Front::Action::Kind;
-      intro_->setPadText(padText_ ? pads_.style() : PadStyle::Keys);
-      const encore::Front::Action a = intro_->frame();
-      // (without a sound card nothing else moves the music on, and the pictures wait for it)
-      if (!sound_) intro_->noSound();
-      if (portableError_ && intro_->portableErrorShown()) portableError_ = false;
+    if (menu_) {
+      using Kind = Menu::Action::Kind;
+      menu_->setPadText(padText_ ? pads_.style() : PadStyle::Keys);
+      const Menu::Action a = menu_->frame();
+      // (without a sound card nothing else moves the music on)
+      if (!sound_) menuMusic_->pass(1.0 / 60);
+      if (portableError_ && menu_->portableErrorShown()) portableError_ = false;
       switch (a.kind) {
         case Kind::OpenTable:
-          config_.options = intro_->options();
+          config_.options = menu_->options();
           openTable(a.table);
-          break;
-        case Kind::SaveOptions: {
-          config_.options = intro_->options();
-          const bool wantPortable = config_.options.portable;
-          Config::saveOptions(saveDir_, config_.options);
-          // and this version's own, as the page left them
-          if (config_.options.originalSound == balancedSound_) setBalancedSound(!config_.options.originalSound);
-          if (config_.options.originalPictures == renderer_.hdEnabled()) setHd(!config_.options.originalPictures);
-          if (config_.options.dotMatrix != dotMatrix_) setDotMatrix(config_.options.dotMatrix);
-          if (config_.options.classicPad != (padMap_.layout == PadLayout::Classic)) setPadLayout(config_.options.classicPad);
-          {
-            saveRumble();
-            saveButtonNames();
-            saveAmiga();
-          }
-          // (last: everything above is saved where the things are now, and goes with them)
-          if (wantPortable != portable_) movePortable(wantPortable);
-          break;
-        }
+          return;
+        case Kind::SaveOptions: config_.options = menu_->options(); saveMenuOptions(); break;
         case Kind::Quit: running_ = false; return;
         case Kind::None: break;
       }
       if (a.importFiles) {
-        // IMPORT GAME FILES, chosen on the options page: its own screen, then the menu again with
-        // whatever was taken in (Pinball Dreams, say).
         audio_.setSource({});
-        intro_.reset();
+        menu_.reset();
+        menuMusic_.reset();
         bool changed = false;
         if (!importScreen(false, changed)) {
           running_ = false;
           return;
         }
-        loadDreams();  // (also when nothing new was written: it may have been there, unread)
+        loadDreams();
         clock_ = 0;
         openIntro(0);
         return;
@@ -1344,7 +1282,8 @@ void App::drawWaiting(double seconds, std::string_view line, std::string_view de
   constexpr double kRadius = 44.0;
   frame_.clear(0);
   palette_[0] = Rgb{0x10, 0x10, 0x18};
-  for (std::size_t i = 0; i < askFont_.colors.size(); ++i) palette_[0x10 + i] = askFont_.colors[i];
+  // (the font's first colour fills a letter's cell: it is the screen's own, as askPalette has it, or each letter would sit in a black box)
+  for (std::size_t i = 0; i < askFont_.colors.size(); ++i) palette_[0x10 + i] = i == 0 ? palette_[0] : askFont_.colors[i];
   putTextCentred(frame_, askFont_, line, frame_.height() / 2 - 3 * kLetterH);
   const int cx = frame_.width() / 2, cy = frame_.height() / 2 + kLetterH;
   for (int i = 0; i < kDots; ++i) {
@@ -1466,7 +1405,7 @@ bool App::importScreen(bool firstRun, bool& changed) {
         lines.emplace_back("WAS FOUND IN IT", 0x10);
       }
     }
-    // (Pinball Dreams alone cannot start the game: Fantasies is what it is built on)
+    // (Pinball Dreams alone cannot start the game yet: the menu and its tables are built on Fantasies')
     if (result.imported && !canLeave) {
       lines.emplace_back("", 0x10);
       lines.emplace_back("PINBALL FANTASIES IS STILL NEEDED", 0x10);
@@ -1532,8 +1471,8 @@ bool App::importScreen(bool firstRun, bool& changed) {
     worker.join();
     std::fputs((result.message + "\n").c_str(), stdout);
     if (result.changed) changed = true;
-    // Fantasies is what the game cannot start without: imported alone, Pinball Dreams leaves that to find.
-    const bool canLeave = result.imported && (!firstRun || locateGameData(options_.dataDir));
+    // (a game taken in is a game to play: either one is enough)
+    const bool canLeave = result.imported && (!firstRun || !scanLibrary(locateGameData(options_.dataDir), options_.dreams, preferencesDir()).empty());
     const int next = closed ? -1 : showResult(result, canLeave);
     if (next < 0) {
       closed = true;
@@ -1784,8 +1723,8 @@ void App::render() {
   // display faster than the game the screen is drawn again before another frame has run.
   if (table_)
     resizeTableFrame();
-  else if (intro_)
-    resizeFrame(encore::Front::kWidth, intro_->height(), 1.0);
+  else if (menu_)
+    resizeFrame(Menu::kWidth, Menu::kHeight, 1.0);
   if (table_) {
     table_->ballTrail = ballTrail_;
     const bool blink = (SDL_GetTicks() / 300) % 2 == 0;
@@ -1795,8 +1734,23 @@ void App::render() {
     else renderer_.clearOverlay();
     if (table_->displaySideways) setBoards(colors);
   }
-  else if (intro_)
-    intro_->draw(frame_.data(), colors.data(), hd);
+  else if (menu_) {
+    askPalette();
+    menu_->setBanners(hd != nullptr);
+    menu_->draw(frame_, askFont_);
+    hd_.reset(Menu::kWidth, Menu::kHeight);  // (nothing of the frame is replaced but the table's banner)
+    if (const int t = menu_->bannerTable(); t >= 0) {
+      const HdPicture is = static_cast<HdPicture>(static_cast<int>(t < kDreamsFirst ? HdPicture::Table1 : HdPicture::Dream1) + t % kDreamsFirst);
+      const auto id = static_cast<std::size_t>(is);
+      for (int y = 0; y < Menu::kBannerH; ++y)
+        for (int x = 0; x < Menu::kBannerW; ++x)
+          hd_.map[static_cast<std::size_t>(Menu::kBannerY + y) * Menu::kWidth + static_cast<std::size_t>(Menu::kBannerX + x)] =
+              HdPixel{static_cast<u16>(x * 8), static_cast<u16>(y * 8), static_cast<u16>(id), 0};
+      hd_.used |= u64{1} << id;
+      hd_.size[id] = {Menu::kBannerW, Menu::kBannerH};
+    }
+    for (std::size_t i = 0; i < colors.size(); ++i) colors[i] = palette_[i];
+  }
   palette_.set(0, std::vector<Rgb>(colors.begin(), colors.end()));
   int w = 0, h = 0;
   window_.drawableSize(w, h);
@@ -1846,11 +1800,9 @@ int App::run() {
         if (e.type == SDL_EVENT_GAMEPAD_REMOVED && pads_.none()) padText_ = false;
       }
       applyPad(padMap_.setContext(padContext()));
-      if (quitHeld_ && intro_ && std::chrono::steady_clock::now() - *quitHeld_ >= std::chrono::seconds(1)) {
+      if (quitHeld_ && menu_ && std::chrono::steady_clock::now() - *quitHeld_ >= std::chrono::seconds(1)) {
         quitHeld_.reset();
-        // (escape leaves from the banners; on a slide or a page it only turns back to them)
-        if (intro_->view() == encore::Front::View::Banners) intro_->key(Key::Escape, true);
-        else running_ = false;
+        running_ = false;
       }
       const auto nowT = clock::now();
       // Filming, every drawn frame is one of the game's, however long it takes; and what comes
@@ -1969,7 +1921,7 @@ void App::movePortable(bool on) {
     portable_ = on;
     saveDir_ = to;
     log::info("portable: the game's things are now in " + saveDir_.string());
-    if (!options_.dataDir) {
+    if (!options_.dataDir && library_.fantasies) {
       try {
         files_ = GameFiles::fromDirectory(saveDir_ / "FANTASY");
       } catch (const DataError& e) {

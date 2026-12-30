@@ -8,19 +8,11 @@ TableMusic::TableMusic(Engine& engine, MusicDriver& driver)
     : engine_(engine), driver_(driver), lastOfMusic_(engine.kb(at::musicLastPlaceInsn, 1)), silence_(engine.kb(at::silencePlaceInsn, 1)) {}
 
 void TableMusic::effect(u8 sample, u8 note, u8 volume, u8 channel) {
-  if (foreign) {
-    sample = sample & ForeignModule::kOwnSample ? static_cast<u8>(sample & ~ForeignModule::kOwnSample)
-                                                : foreign->samples[sample % foreign->samples.size()];
-    if (sample == 0) return;
-    driver_.effectAt(sample, foreign->period, volume, channel);
-    return;
-  }
   driver_.effect(sample, static_cast<u8>(note + kEffectsRaised), volume, channel);
 }
 
 u8 TableMusic::real(u8 place) const {
-  if (!foreign) return place;
-  return place & ForeignModule::kOwn ? static_cast<u8>(place & ~ForeignModule::kOwn) : foreign->places[place % ForeignModule::kOwn];
+  return place;
 }
 
 /// Function 0x10 as the table sees it: the answer is the place the music was at.

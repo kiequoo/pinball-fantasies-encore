@@ -32,9 +32,11 @@ class Renderer {
   /// round dots at the screen's resolution (palette.frag, post.frag); 0 for a screen without one.
   /// `place` Left or Right leaves those rows, the frame's last then, out of the picture, and
   /// stands the two boards (setBoards) beside the table, the display's on that side (Layout.h).
-  void setDisplay(int rows, DotMatrix place) {
+  /// `grid` false: the rows are drawn as they are, not as dots on every second pixel.
+  void setDisplay(int rows, DotMatrix place, bool grid = true) {
     displayRows_ = rows;
     place_ = place;
+    displayGrid_ = grid;
   }
   void setBoards(DotBoard display, DotBoard numbers) {
     turned_ = std::move(display);
@@ -96,6 +98,7 @@ class Renderer {
   double pixelAspect_ = 1.0;
   bool smoothEdges_ = true;
   int displayRows_ = 0;
+  bool displayGrid_ = true;
   DotBoard turned_, numbers_, overlay_;
   ShaderProgram overlayPass_;
   bool overlayPassLoaded_ = false;

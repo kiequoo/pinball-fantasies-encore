@@ -9,7 +9,6 @@
 #include "core/Types.h"
 #include "engine/dreams/PdPhysics.h"
 #include "engine/dreams/PdRules.h"
-#include "engine/game/Front.h"
 #include "engine/view/TableScreen.h"
 
 namespace encore {
@@ -34,12 +33,15 @@ class DreamsData {
   const Sounds& sounds() const { return sounds_; }
   const Bytes& music() const { return music_; }
 
-  /// The flippers and what hides the ball, put into Party Land's memory before it starts.
-  void lay(Engine& engine) const;
-  /// The picture's colours, put in once it has started.
-  void colour(Engine& engine) const;
-  /// Ignition's banner for the menu: Pinball Dreams' own, from the screen its tables are chosen on.
-  MenuBanner banner() const;
+  /// PD.EXE's display is sixteen segments to a letter (pd:2a9e), each a few dots of a cell 16 across
+  /// and 22 down, and each letter says for every segment whether it is lit (0ffh) or not (0feh).
+  /// A letter is indexed by its character less 2fh, a space being the first.
+  struct Segments {
+    struct Dot { u8 x, y; };
+    std::array<std::vector<Dot>, 16> dots;
+    std::vector<std::array<u8, 16>> letters;
+  };
+  const Segments& segments() const { return segments_; }
   /// The table's lamps, for its redrawn pictures (TableScreen::DreamsLamps).
   const TableScreen::DreamsLamps& lamps() const { return lamps_; }
   /// The picture in Party Land's size, 320 by 576.
@@ -51,8 +53,14 @@ class DreamsData {
   const Bytes& mapSegment() const { return mapSegment_; }
   const Bytes& lowerMap() const { return lowerMap_; }
   const Bytes& upperMap() const { return upperMap_; }
+  /// The table's 256 colours, 6 bits a part, as the video card takes them (the lamps' are changed as the rules light them).
+  const std::array<u8, 768>& palette() const { return palette_; }
+  /// What hides a ball under it on the lower level (one bit a dot, 40 bytes a row, in Party Land's 576 rows), empty without ramps.
+  const Bytes& cover() const { return cover_; }
   /// Ignition's ball, in its own colours.
   const BallSprite& ball() const { return ball_; }
+  /// The plunger's own picture (a coil spring), 9 by 22 dots, drawn where PD.EXE's sprite list has it.
+  const BallSprite& plunger() const { return plunger_; }
   /// Ignition's own pictures of its flippers, left then right, each from at rest to raised.
   const std::vector<std::vector<TableScreen::Bat>>& bats() const { return bats_; }
   /// Where a flipper turns about, in Dreams' dots (x, and y from the top of the picture), found
@@ -65,7 +73,7 @@ class DreamsData {
   TableScreen::DreamsLamps lamps_;
   std::array<u8, 768> palette_{};  ///< 6 bits a part, as the video card takes them
   dreams::PdMemory memory_;
-  BallSprite ball_;
+  BallSprite ball_, plunger_;
   Sounds sounds_;
   Bytes music_;
   Bytes title_;                         ///< PDTIT.VGA: the four tables' banners, one under another
@@ -74,6 +82,7 @@ class DreamsData {
   Bytes cover_;  ///< what of the picture hides a ball under it, empty without ramps
   std::vector<std::vector<TableScreen::Bat>> bats_;
   std::array<std::array<int, 2>, 2> axes_{};
+  Segments segments_;
 };
 
 }  // namespace encore

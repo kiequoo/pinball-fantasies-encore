@@ -107,9 +107,11 @@ in a folder named `FANTASY`, here:
 A game that was kept under the old name, in `Encore/Pinball Fantasies`, is moved to the new
 folder the first time this version starts.
 
-**Pinball Dreams is optional.** For its four tables put the files of the 1993 DOS release (`PD.EXE`
-and the rest) in a `DREAMS` folder beside `FANTASY`, or start the game with `--dreams <dir>`.
-Without them the Dreams page is not there. [docs/dreams.md](docs/dreams.md) has the details.
+**Either game is enough.** The menu lists the games that are installed and nothing else: Pinball
+Fantasies, Pinball Dreams or both, and neither needs the other. For Pinball Dreams' four tables
+put the files of its DOS release (1993's, or GOG's *Dreams Deluxe*: `PD.EXE` and the rest) in a
+`DREAMS` folder beside `FANTASY` (or alone in the game's folder), or start the game with
+`--dreams <dir>`. [docs/dreams.md](docs/dreams.md) has the details.
 
 **Portable.** PORTABLE: YES in the options (under MORE OPTIONS, then SYSTEM) moves all of that, with your
 settings, high scores, recordings and the remastered pictures, into the game's own folder,

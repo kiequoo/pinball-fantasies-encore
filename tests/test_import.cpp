@@ -18,6 +18,7 @@
 #include "data/Releases.h"
 #include "data/Scanner.h"
 #include "game/Import.h"
+#include "data/Library.h"
 
 using namespace encore;
 
@@ -372,4 +373,21 @@ TEST(scanner_does_not_read_huge_files) {
   const auto r = s.result();
   CHECK(r.found.empty());
   std::filesystem::remove_all(dir);
+}
+
+// Which games are installed: Dreams is found by PD.EXE, a --dreams folder is taken as given, and
+// a folder of other things is not a game.
+TEST(library_finds_dreams_by_its_files) {
+  const auto root = scratch("library");
+  const auto dreams = root / "DREAMS";
+  std::filesystem::create_directories(dreams);
+  const auto other = root / "OTHER";
+  std::filesystem::create_directories(other);
+  CHECK(!findDreams(std::nullopt, root / "FANTASY", root / "PREFS").has_value());
+  CHECK(findDreams(other, root / "FANTASY", root / "PREFS") == std::optional<std::filesystem::path>(other));
+  std::ofstream(dreams / "PD.EXE", std::ios::binary).put('x');
+  CHECK(findDreams(std::nullopt, root / "FANTASY", root / "PREFS") == std::optional<std::filesystem::path>(dreams));
+  const Library none;
+  CHECK(none.empty() && !none.has(GameId::Fantasies) && !none.has(GameId::Dreams));
+  std::filesystem::remove_all(root);
 }

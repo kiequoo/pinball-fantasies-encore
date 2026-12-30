@@ -358,7 +358,7 @@ void Renderer::draw(const Framebuffer& frame, int windowWidth, int windowHeight,
   glUniform1i(palettePass_.uniform("uPalette"), 1);
   // (the dots are drawn by the first pass that is at the screen's resolution: this one with the
   // replacement pictures, the last one without them)
-  const int displayTop = displayRows_ <= 0 ? -1 : place_ == DotMatrix::Top ? 0 : frameH_ - displayRows_;
+  const int displayTop = displayRows_ <= 0 || !displayGrid_ ? -1 : place_ == DotMatrix::Top ? 0 : frameH_ - displayRows_;
   glUniform1i(palettePass_.uniform("uDisplayTop"), displayTop);
   glUniform1i(palettePass_.uniform("uDisplayRows"), displayRows_);
   glUniform1i(palettePass_.uniform("uDots"), withHd ? 1 : 0);

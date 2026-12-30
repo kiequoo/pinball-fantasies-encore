@@ -1,3 +1,4 @@
+#include <array>
 #include "engine/dreams/PdRules.h"
 
 #include <algorithm>
@@ -126,11 +127,35 @@ PdMemory PdMemory::load(const std::filesystem::path& exe) {
     const ByteView colours = mz.farBytes(kDeluxeColourSegment, 0);
     if (colours.size() < kColourLength) throw DataError("PD.EXE is too short");
     legacyData(mz, m.data.data());
+    m.deluxe = true;
     m.colours.assign(colours.begin(), colours.begin() + kColourLength);
   }
   // the program clears what it has not loaded before it starts (pd:000c)
   std::fill(m.data.begin() + 0x894b, m.data.begin() + 0x9f6b, u8{0});
   return m;
+}
+
+int deluxeDataAddress(u16 at) {
+  for (const auto& r : pdDx().runs)
+    if (at >= r.first && at < r.last) return at + r.shift;
+  return -1;
+}
+int deluxeCodeAddress(u16 at) {
+  for (const auto& c : pdDx().code)
+    if (at >= c.first && at <= c.last) return c.to + (at - c.first);
+  return -1;
+}
+int legacyDataAddress(u16 at) {
+  for (const auto& r : pdDx().runs) {
+    const int from = static_cast<int>(at) - r.shift;
+    if (from >= 0 && from >= static_cast<int>(r.first) && from < static_cast<int>(r.last)) return from;
+  }
+  return -1;
+}
+int legacyCodeAddress(u16 at) {
+  for (const auto& c : pdDx().code)
+    if (at >= c.to && at - c.to <= c.last - c.first) return c.first + (at - c.to);
+  return -1;
 }
 
 Bytes legacyPdExe(const std::filesystem::path& path) {
@@ -231,6 +256,10 @@ void PdRules::setup(int table) {
   else if (table == 1) put(kSteelWheel);
   else if (table == 2) put(kBeatBox);
   else put(kNightmare);
+  if (m.deluxe) {  // what Deluxe's own set-ups have otherwise (found by the referee against its PD.EXE)
+    if (table == 0) m.w(0x8e8a, 0x000b);
+    if (table == 2) m.w(0x9c22, 0x0128);
+  }
 
   // pd:0e08, the lamps: each record its number, and every colour its unlit one
   const u16 count = m.w(at::lampCount);
@@ -248,8 +277,225 @@ void PdRules::setup(int table) {
   setPlayer(0);
 }
 
+void PdRules::setBestScores(int table, const std::array<std::array<u8, 3>, 4>& names, const std::array<std::array<u8, 12>, 4>& digits) {
+  for (std::size_t i = 0; i < 4; ++i) {
+    const u16 at = static_cast<u16>(0x86d5 + table * 0x24 + static_cast<int>(i) * 9);
+    for (u16 k = 0; k < 3; ++k) m.b(static_cast<u16>(at + k), names[i][k]);
+    for (u16 k = 0; k < 6; ++k) m.b(static_cast<u16>(at + 3 + k), static_cast<u8>(digits[i][k * 2] << 4 | digits[i][k * 2 + 1]));
+  }
+}
+
+void PdRules::bestScoresText() {
+  u16 from = static_cast<u16>(0x86d5 + m.b(at::tableNumber) * 0x24);
+  for (const u16 to : {u16{0x66ef}, u16{0x6704}, u16{0x6719}, u16{0x672e}}) {
+    u16 di = to;
+    for (int i = 0; i < 3; ++i) m.b(di++, m.b(from++));
+    di = static_cast<u16>(di + 2);
+    u8 seen = 0;
+    for (int i = 0; i < 6; ++i, ++from) {
+      const u8 al = m.b(from);
+      seen = static_cast<u8>(seen | (al >> 4));
+      m.b(di++, seen ? static_cast<u8>((al >> 4) + '0') : u8{' '});
+      seen = static_cast<u8>(seen | (al & 0xf));
+      m.b(di++, seen ? static_cast<u8>((al & 0xf) + '0') : u8{' '});
+    }
+    if ((m.b(static_cast<u16>(from - 1)) & 0xf) == 0) m.b(static_cast<u16>(di - 1), '0');
+  }
+}
+
+void PdRules::clearObjectFlags() {
+  for (u16 list = m.w(0x8982); !negative(m.w(list)); list = static_cast<u16>(list + 2))
+    for (u16 object = m.w(m.w(list));; object = m.w(static_cast<u16>(object + 6))) {
+      m.b(object, m.b(object) & 0xfd);
+      m.b(static_cast<u16>(object + 1), 0);
+      if (m.w(static_cast<u16>(object + 6)) == 0) break;
+    }
+}
+
+void PdRules::tiltBegins() {
+  m.b(0x876a, 6);
+  m.b(0x9c36, 0);
+  m.w(0x9bf0, 0);
+  m.b(0x8f95, 0xff);
+  m.b(0x8f6d, 0);
+  m.b(0x8e93, 0xff);
+  clearObjectFlags();
+  const u16 record = m.w(at::playerRecord);
+  for (u16 i : {0xc, 0xe, 0x10, 0x12}) m.w(static_cast<u16>(record + i), 0);
+}
+
+void PdRules::tiltFrame() {
+  for (const auto& [list, past] : {std::pair<u16, int>{at::lanesA, 2}, {at::lanesB, 6}}) {  // pd:3121, pd:3119: the lanes are looked at, nothing is scored
+    lanes(m.w(list), past);
+  }
+  lamps();
+  for (u16 rect = m.w(0x64f3);; rect = static_cast<u16>(rect + 10)) {  // pd:38e5: the objects' timers run down
+    const u16 first = m.w(static_cast<u16>(rect + 8));
+    if (negative(first)) break;
+    for (u16 object = m.w(first); object != 0; object = m.w(static_cast<u16>(object + 4))) {
+      if (m.b(object) != 7) break;
+      if (m.w(static_cast<u16>(object + 0xe)) != 0) m.w(static_cast<u16>(object + 0xe), static_cast<u16>(m.w(static_cast<u16>(object + 0xe)) - 1));
+    }
+  }
+}
+
+// --- the attract mode (pd:01d1 and pd:03ce)
+
+void PdRules::attractBegin() {
+  clearObjectFlags();
+  m.b(0x8768, 0);
+  m.w(0x9bb4, 0);
+  m.w(0x9bb6, 0);
+  m.b(0x7c4b, 0x80);
+  m.b(0x8e8d, 0xff);
+  m.b(0x91b5, 0);
+  m.b(0x8e8e, 0);
+  m.b(0x91b4, 1);
+  m.b(0x64de, 0);
+  m.b(0x64df, 0xff);
+  m.b(0x64e2, 1);
+  m.w(0x8f98, m.w(0x8972));
+  m.w(0x8f9a, m.w(0x8974));
+  m.b(static_cast<u16>(m.w(m.w(0x8f98)) + 1), 0);
+  m.b(0x8f95, 0xff);
+}
+
+/// The scroll moves towards a place (pd:0491): an eighth of a unit of 2000h at a time.
+void PdRules::attractScrollTo() {
+  const u16 target = static_cast<u16>(m.w(0x8e90) >> 3);
+  const i16 difference = static_cast<i16>(target - m.w(0x9bb2));
+  if (difference == 0) return;
+  scrollBy(difference < 0 ? -0x2000 : 0x2000);
+}
+
+void PdRules::scrollBy(int by) {
+  u32 v = static_cast<u32>(m.w(0x9bb0)) | static_cast<u32>(m.w(0x9bb2)) << 16;
+  v += static_cast<u32>(by);
+  m.w(0x9bb0, static_cast<u16>(v));
+  m.w(0x9bb2, static_cast<u16>(v >> 16));
+}
+
+/// The lamps of the group the tour is at, ten of them at most (pd:364f).
+void PdRules::attractLamps() {
+  int left = 10;
+  for (u16 at = 0x653f;; at = static_cast<u16>(at + 2)) {
+    const u16 group = m.w(at);
+    if (negative(group)) return;
+    for (u16 lamp = m.w(group); lamp != 0; lamp = m.w(static_cast<u16>(lamp + 6))) {
+      if (m.b(static_cast<u16>(lamp + 2)) != 0) {
+        if (const u16 record = m.w(static_cast<u16>(lamp + 4))) lampColour(record, m.w(0x8e9a));
+      } else if (const u16 record = m.w(static_cast<u16>(lamp + 4))) {
+        lampColour(record, m.w(0x8e98));
+      }
+      if (--left == 0) return;
+    }
+  }
+}
+
+/// A frame of the attract mode's own part (pd:03ce): the objects lit one after another with their messages while the
+/// table scrolls down and up, and then the groups of lamps, the screen at each.
+void PdRules::attractFrame() {
+  if (m.b(at::tableNumber) == 0 && m.b(0x8e8e) != 0) {
+    if (m.b(0x8e8f) != 0) {
+      m.b(0x8e8f, static_cast<u8>(m.b(0x8e8f) - 1));
+      attractScrollTo();
+      m.b(0x8e8d, 0);
+      lamps();
+      m.b(0x8e8d, 0xff);
+      return;
+    }
+    const u16 entry = m.w(0x8f9a);
+    m.w(0x653f, m.w(static_cast<u16>(entry + 2)));
+    m.w(0x8e90, m.w(static_cast<u16>(entry + 4)));
+    if (!message(m.w(entry), true)) {
+      if (negative(m.w(static_cast<u16>(entry + 6)))) {
+        m.w(0x8f9a, m.w(0x8974));
+        m.b(0x8e8e, 0);
+      } else {
+        m.w(0x8f9a, static_cast<u16>(entry + 6));
+        clearObjectFlags();
+        m.b(0x8e8f, 0x10);
+        m.b(static_cast<u16>(m.w(m.w(0x8f9a)) + 1), 0);
+        return;
+      }
+      m.b(static_cast<u16>(m.w(m.w(0x8f9a)) + 1), 0);
+    }
+    attractScrollTo();
+    blinkLamps();  // pd:2c10
+    attractLamps();
+    return;
+  }
+  if (m.b(0x8e92) == 0) {  // pd:04c2
+    if (static_cast<i16>(m.w(0x9bb2)) >= 0x29) m.b(0x8e92, static_cast<u8>(~m.b(0x8e92)));
+    else scrollBy(0x2000);
+  } else {
+    if (m.w(0x9bb2) == 0) m.b(0x8e92, static_cast<u8>(~m.b(0x8e92)));
+    else scrollBy(-0x2000);
+  }
+  lamps();
+  const u16 entry = m.w(0x8f98);
+  if (message(m.w(entry), true)) return;
+  if (negative(m.w(static_cast<u16>(entry + 2)))) {
+    m.w(0x8f98, m.w(0x8972));
+    m.b(0x8e8e, 0xff);
+    clearObjectFlags();
+    m.b(0x8e8f, 0x10);
+  } else {
+    m.w(0x8f98, static_cast<u16>(entry + 2));
+  }
+  m.b(static_cast<u16>(m.w(m.w(0x8f98)) + 1), 0);
+}
+
+void PdRules::gameOverReset() {
+  clearObjectFlags();
+  m.b(0x9be1, 0);
+  m.b(0x8e8d, 0xff);
+  m.w(0x9211, m.w(0x9211) & 0xfffe);
+  m.b(0x7c4a, static_cast<u8>((m.b(0x7c4a) & 0xfe) | 2));
+}
+
 void PdRules::newGame() {
+  // pd:1d22: the eight players' records past their score and bonus cleared (pd:2bf1), every object's
+  // lit flag and players' bits (pd:1c48), the objects' own flags and their lists' counts (pd:1ccc),
+  // and the timers (pd:2c4f)
+  for (u16 player = 0; player < 8; ++player)
+    for (u16 i = 0; i < 0x80; ++i) m.b(static_cast<u16>(at::players + player * at::playerSize + 0x18 + i), 0);
+  for (u16 list = m.w(0x8982); !negative(m.w(list)); list = static_cast<u16>(list + 2))
+    for (u16 object = m.w(m.w(list));; object = m.w(static_cast<u16>(object + 6))) {
+      m.b(object, m.b(object) & 0xfd);
+      m.b(static_cast<u16>(object + 1), 0);
+      if (m.w(static_cast<u16>(object + 6)) == 0) break;
+    }
+  for (u16 list = m.w(0x8992); !negative(m.w(list)); list = static_cast<u16>(list + 2)) {
+    const u16 object = m.w(list);
+    m.b(static_cast<u16>(object + 0x22), m.b(object) == 0x1f ? 0xff : 0);
+    if (m.b(static_cast<u16>(object + 0x23)) & 6) m.w(static_cast<u16>(object + 0x26), 0);
+  }
+  for (u16 list = m.w(0x8996); !negative(m.w(list)); list = static_cast<u16>(list + 2)) {
+    const u16 object = m.w(list);
+    if (m.b(object) != 0x2a)
+      for (u16 i = 2; i <= 8; i += 2) m.w(static_cast<u16>(object + i), 0);
+  }
+  stopTimers();
   if (m.b(at::tableNumber) == 3) m.b(0x3068 + 0x22, 0xff);  // pd:4338: Nightmare's own object, armed for all
+  // pd:0d26: the display's players' line blank, the four words kept at 6517 given to both of the first
+  // records' displays, every record's first words cleared, and the first player up
+  for (u16 i = 0; i < 8; ++i) m.b(static_cast<u16>(0x6612 + i), ' ');
+  for (u16 i = 0; i < 8; ++i) {
+    m.b(static_cast<u16>(0x650f + i), m.b(static_cast<u16>(0x6517 + i)));
+    m.b(static_cast<u16>(0x651f + i), m.b(static_cast<u16>(0x6517 + i)));
+  }
+  for (u16 player = 0; player < 8; ++player)
+    for (u16 i = 0; i < 0x18; ++i) m.b(static_cast<u16>(at::players + player * at::playerSize + i), 0);
+  m.b(at::playerBit, 1);
+  m.w(at::playerRecord, at::players);
+  m.b(at::playerIndex, 0);
+  m.b(0x9bdd, static_cast<u8>(m.w(at::clock)));
+  m.b(0x9bde, static_cast<u8>(~m.w(at::clock)));
+  m.b(0x9be0, 3);
+  m.b(0x8f6e, 0);
+  m.b(0x9be1, 0);
+  m.b(0x91b5, 0);
 }
 
 void PdRules::setLevel(bool upper) {
@@ -266,10 +512,11 @@ void PdRules::setPlayer(int player) {
 }
 
 void PdRules::resetBall() {
+  resetLamps = 0;
   m.w(at::releaseVx, 0);
   m.w(at::releaseVy, 0);
   m.w(0x9c0f, 0);
-  m.w(0x9c11, 9);
+  m.w(0x9c11, static_cast<u16>(9 + 2 * (m.ballSpeed - 1)));  // (Deluxe's pd:1038; offered with either release's rules)
   for (u16 flag : {0x8f93, 0x8f95, 0x8f94, 0x9c36, 0x8e93, 0x9bfd}) m.b(flag, 0);
   m.b(at::mapEvent, 0xff);
   m.w(0x9bf0, 0);
@@ -304,6 +551,7 @@ void PdRules::standTargetsUp(u16 rects) {
       const u8 type = m.b(target) & 0x7f;
       if (type != 1 && type != 8) break;
       lamps();
+      ++resetLamps;
       if (m.w(static_cast<u16>(target + 4)) == 0) break;
       target = m.w(static_cast<u16>(target + 4));
     }
@@ -387,11 +635,23 @@ void PdRules::releaseLocked() {
   }
   m.b(at::ballLocked, another);
   m.b(0x8f95, 0);
-  m.b(at::ballHeld, 0xff);
-  m.b(at::lockPending, 0xff);
+  // (Deluxe's pd:185a gives the ball out as free, not held, and clears the drained flag and the second sound)
+  m.b(at::ballHeld, m.deluxe ? 0 : 0xff);
+  m.b(at::lockPending, m.deluxe ? 0 : 0xff);
+  if (m.deluxe) {
+    m.b(0x8f94, 0);
+    m.b(0x876a, 0);
+  }
   m.w(0x9211, m.w(0x9211) | 1);
   m.b(0x7c4a, m.b(0x7c4a) | 3);
   m.w(0x8f5f, 5);
+}
+
+void PdRules::clearLocks() {  // pd:1bfb
+  for (u16 lock = m.w(0x8990); !negative(m.w(lock)); lock = static_cast<u16>(lock + 6)) {
+    m.w(static_cast<u16>(lock + 4), 0);
+    if (const u16 lamp = m.w(static_cast<u16>(lock + 2))) m.b(lamp, m.b(lamp) & 0xeb);
+  }
 }
 
 void PdRules::newBall() {
@@ -404,11 +664,8 @@ void PdRules::newBall() {
   m.b(at::ballHeld, 0);
   m.b(0x8f64, 0);
   m.b(0x8f61, 0);
-  if (m.b(0x8f62) == 0) {  // no ball is locked: the ball's own things go
-    for (u16 lock = m.w(0x8990); !negative(m.w(lock)); lock = static_cast<u16>(lock + 6)) {  // pd:1bfb
-      m.w(static_cast<u16>(lock + 4), 0);
-      if (const u16 lamp = m.w(static_cast<u16>(lock + 2))) m.b(lamp, m.b(lamp) & 0xeb);
-    }
+  if (m.b(0x8f62) == 0 || m.deluxe) {  // no ball is locked: the ball's own things go (Deluxe's pd:2894 clears them anyway)
+    clearLocks();
     if (m.b(0x8f6f) == 0)  // the bonus, unless it is held
       for (u16 i = 0; i < 8; i += 2) m.w(static_cast<u16>(m.w(at::playerRecord) + at::bonus + i), 0);
     for (u16 flag : {0x8f73, 0x8f70, 0x8f6f, 0x8f63, 0x8f62}) m.b(flag, 0);
@@ -730,8 +987,11 @@ void PdRules::hitRects() {
     const u16 group = m.w(static_cast<u16>(rect + 8));
     m.w(0x9bf5, group);
     const u16 sounds = m.w(static_cast<u16>(group + 2));
-    if ((sounds >> 8) != 0xff) m.b(0x8769, static_cast<u8>(sounds >> 8));
-    if ((sounds & 0xff) != 0xff) m.b(0x876a, static_cast<u8>(sounds));
+    const auto sound = [&] {
+      if ((sounds >> 8) != 0xff) m.b(0x8769, static_cast<u8>(sounds >> 8));
+      if ((sounds & 0xff) != 0xff) m.b(0x876a, static_cast<u8>(sounds));
+    };
+    if (!m.deluxe) sound();  // (1993's sound is for the rectangle; Deluxe's, pd:30b5, only when a target is hit)
     for (u16 target = m.w(group);;) {
       if (inside(static_cast<u16>(target + 6))) {
         if (m.b(static_cast<u16>(target + 1)) & bit()) break;
@@ -740,6 +1000,7 @@ void PdRules::hitRects() {
           m.w(0x9bf5, 0);
           m.w(0x9bf7, 0);
         }
+        if (m.deluxe) sound();
         return;
       }
       target = m.w(static_cast<u16>(target + 4));
@@ -955,8 +1216,22 @@ void PdRules::countObject(u16& di) {
   };
   if (di == m.w(0x8998)) {
     const u16 hits = m.w(field(0x16));
-    if (hits >= 9) {
-      di = pushEvent(m.w(0x899a));  // the program's own register is left there
+    static constexpr std::array<u16, 4> kDeluxeHits = {9, 4, 1, 1};  // (Deluxe's pd:34d4 compares with a number its table set-up leaves: [844c]; 1993's is 9 on all)
+    if (hits >= (m.deluxe ? kDeluxeHits[m.b(at::tableNumber) & 3] : u16{9})) {
+      // (Deluxe's pd:34db pushes what the list's first item is, not the list: an object, or a flagged item, taken for a sequence)
+      u16 event = m.w(0x899a);
+      if (m.deluxe) {  // (the first item as Deluxe's memory has it, 3eh further on, and where that is in ours)
+        const u16 first = m.w(static_cast<u16>(event + 2));
+        const u16 there = static_cast<u16>(first + 0x3e);
+        event = first;  // (the end of a list is no address and is not moved)
+        if (first != 0xffff)
+          for (u32 at = 0; at < 0x10000; ++at)
+            if (deluxeDataAddress(static_cast<u16>(at)) == there) {
+              event = static_cast<u16>(at);
+              break;
+            }
+      }
+      di = pushEvent(event);  // the program's own register is left there
       m.w(field(0x14), 0);
       m.w(field(0x16), 0);
       return;
@@ -1097,6 +1372,35 @@ bool PdRules::handle(u16 handler, u16 di) {
     case 0x3d38:
       addBcd(player, 0x652f);
       return false;
+    case 0x3c7b: {  // the locked balls' jackpot: for each ball held, once more, and the locks are let go
+      words(0x650f, 0x651f);
+      u8 count = 1;
+      addBcd(player, 0x650f);
+      u16 lock = m.w(0x8990);
+      for (int i = 0; i < 2; ++i, lock = static_cast<u16>(lock + 6))
+        if (m.b(static_cast<u16>(lock - 0x63ed)) != 0) {
+          ++count;
+          addBcd(player, 0x650f);
+        }
+      m.b(static_cast<u16>(m.w(0x89a8) + 8), static_cast<u8>(count + '0'));
+      words(0x6517, 0x650f);
+      clearLocks();
+      m.b(0x8f63, 0);
+      m.b(0x8f62, 0);
+      return false;
+    }
+    case 0x3d46: {  // the player's score is added to the highest of the others' (as the program compares the words)
+      for (u16 i = 0; i < 8; ++i) m.b(static_cast<u16>(0x919b + i), m.b(static_cast<u16>(player + i)));
+      u16 pick = at::players, other = at::players;
+      for (int left = m.b(0x64df); --left >= 0;) {
+        other = static_cast<u16>(other + 0x98);
+        bool skip = false;
+        for (u16 i = 0; i < 8 && !skip; i += 2) skip = m.w(static_cast<u16>(0x919b + i)) > m.w(static_cast<u16>(other + i));
+        if (!skip) pick = other;
+      }
+      addBcd(pick, player);
+      return false;
+    }
     case 0x3da4:
       m.b(0x876a, 0x11);
       lit(0x3068 + 0x22, bit());
@@ -1176,10 +1480,15 @@ bool PdRules::roulette() {
     if (lamp != 0) m.b(static_cast<u16>(lamp + 1), m.b(static_cast<u16>(lamp + 1)) & static_cast<u8>(~bit()));
   }
   u16 di;
-  for (;;) {
+  for (int wraps = 0;;) {
     di = m.w(0x65e2);
     const u16 lamp = m.w(static_cast<u16>(di + 2));
     if (negative(lamp)) {
+      // (PD.EXE goes round for ever if the list has no first prize, which play cannot bring about: here the wheel ends)
+      if (++wraps > 2) {
+        m.b(0x65e1, 0);
+        return true;
+      }
       m.w(0x65e2, first);
       continue;
     }

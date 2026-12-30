@@ -21,18 +21,6 @@
 
 namespace encore {
 
-/// For a table whose module is not the one its places and samples were written for (Pinball
-/// Dreams' Ignition on Party Land's program). The view then keeps a place of the table's as it
-/// is, and a place of the module's with kOwn added, so that both can be told apart.
-struct ForeignModule {
-  static constexpr u8 kOwn = 0x40;  ///< (of a place, and of a sample asked for by its number in the module)
-  static constexpr u8 kOwnSample = 0x80;
-  std::array<u8, kOwn> places{};   ///< the module's place for each of the table's
-  std::array<u8, 32> samples{};    ///< the module's sample for each of the table's effects, 0 none
-  u16 period = 0;                  ///< and the period they are all played at
-  u32 clock = 0;                   ///< the beats a second its periods are counted in
-};
-
 class TableMusic final : public SoundDriver, public Conductor {
  public:
   TableMusic(Engine& engine, MusicDriver& driver);
@@ -42,8 +30,6 @@ class TableMusic final : public SoundDriver, public Conductor {
   /// pitch this version has had them at from the start.)
   static constexpr int kEffectsRaised = 1;
   void effect(u8 sample, u8 note, u8 volume, u8 channel) override;
-  /// The module's own places and samples, where they are not the table's; before it plays.
-  const ForeignModule* foreign = nullptr;
   u8 jump(u16 position) override;
   void volume(u16 level) override { driver_.volume(level); }
   void stop() override { driver_.stop(); }
@@ -86,7 +72,7 @@ class TableMusic final : public SoundDriver, public Conductor {
 
   /// A place of the view's as the module has it, and one of the module's as the view does.
   u8 real(u8 place) const;
-  u8 kept(u8 place) const { return foreign ? static_cast<u8>(place | ForeignModule::kOwn) : place; }
+  u8 kept(u8 place) const { return place; }
 
   Engine& engine_;
   MusicDriver& driver_;

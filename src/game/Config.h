@@ -51,6 +51,17 @@ struct Options {
   /// The Amiga's physics (docs/amiga-comparison.md), kept in amiga.txt. A game keeps the physics
   /// it was started with.
   bool amiga = false;
+  /// With `amiga`, its physics run at an NTSC machine's 60 frames a second (240 moves of the
+  /// ball a second, not PAL's 200); also kept in amiga.txt. The menu's one row, PHYSICS, is PC,
+  /// AMIGA PAL or AMIGA NTSC.
+  bool ntsc = false;
+  /// Pinball Dreams Deluxe's ball speed (its front end's setting, which adds to gravity: 1 is normal, 2 and 3 a
+  /// little and a lot more), kept in amiga.txt. Offered with either release's files and rules; the setting is Dreams' own.
+  u8 ballSpeed = 1;
+  /// Which release's rules Pinball Dreams plays by (they differ: docs/dreams.md): 0 those of the PD.EXE
+  /// imported, 1 the 1993 release's, 2 Deluxe's; the fourth character of amiga.txt. The tables' pictures and
+  /// maps are the same in both releases.
+  u8 dreamsRules = 0;
 };
 
 /// Why PORTABLE cannot be changed in the options, if it cannot: the folder it would go to

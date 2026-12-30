@@ -26,9 +26,9 @@ release, boosters, held bonus and extra ball.
 
 - `PdRules`' machinery: hit rectangles, lanes, targets, event objects and their stack, lamps,
   countdown, roulette, messages and their effects.
-- `TableMusic`'s `ForeignModule`, and reading the sound lists.
+- `DreamsGame`'s tune and effects, and reading the sound lists (`DreamsData::sounds`).
 - The score: the rules are given the engine's score before each frame and it is read back.
-- The display: the rules keep the twenty characters, `DreamsTable` writes them over the engine's.
+- The display: the rules keep the twenty characters, `DreamsScreen` draws them.
 
 The handlers (objects' routine at +16h) are those Ignition uses; Steel Wheel needed no new
 ones. The referee prints `handlers met`.
@@ -42,7 +42,7 @@ ones. The referee prints `handlers met`.
 | the ball reset's own events | `resetBall` (Steel Wheel pushes one, `pd:42fb`) |
 | picture: palette, flippers' places, ramps or not | `layoutOf` in `DreamsData.cpp` |
 | ball: the flippers' four words and shape heights | `PdPhysics::setup` |
-| menu, best scores | `Front` (two banners fit a page), `App`, `TABLE5.HI`/`TABLE6.HI`, `Config` |
+| menu, best scores | `Menu`, `DreamsGame`, `App`, `TABLE5.HI` to `TABLE8.HI`, `Config` |
 
 The files end `.IGN`, `.STW`, `.BBX` and `.NTM`; the module is `LEVEL1.MOD` onwards. The sound
 lists, the music places and the clock all follow from the table's number: jingle and effect
@@ -83,7 +83,7 @@ With `t` the table's number:
 | tunes' places | the word at `3a2 + 2(t + 2)` |
 | effects' period | the word at `4baf + 2t`: `190`, `186`, `12c`, `190` |
 
-The effects' period is given to the module as it is (`ForeignModule::period`).
+The effects' period is given to the module as it is (`DreamsData::Sounds::period`).
 
 ## Differences already seen for table 3
 

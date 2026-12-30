@@ -314,6 +314,8 @@ class Engine : public Program {
   /// moves, three and four in turn, and its own way of telling a shake of the table from a push.
   /// Needs `stepsTogether`, and is set before `start`.
   bool amiga = false;
+  /// With `amiga`, an NTSC machine's: four moves in every frame of 60 a second (240 a second).
+  bool ntsc = false;
   /// This version's amendments to the tables' rules, each said where it is made. Without
   /// this the rules are the original's to the byte.
   bool amended = false;

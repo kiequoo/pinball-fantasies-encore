@@ -33,30 +33,32 @@ constexpr int kTitleWidth = 320, kTitleRows = 200, kBannerRows = 44, kBannerStep
 
 /// And the ball's picture: for each of the video card's four planes a count of rows, then each
 /// row as a skip, a count and that many bytes, every one a dot four along from the last.
-constexpr std::size_t kBallShape = 0x12724;
-constexpr int kBallSize = 15;
+constexpr std::size_t kBallShape = 0x12724, kPlungerShape = 0x12851;  ///< (ds:7d94 and ds:7ec1: the sprites at pd:7c4a and pd:7caa)
+constexpr int kBallSize = 15, kPlungerWidth = 9, kPlungerHeight = 22;
 
-BallSprite readBall(ByteView exe) {
+/// A sprite of the video card's four planes, as PD.EXE draws the ball (pd:4ec1) and the plunger: `width` by `height`
+/// dots, the dots it does not draw left clear.
+BallSprite readSprite(ByteView exe, std::size_t at, int width, int height) {
   BallSprite ball;
-  ball.width = ball.height = kBallSize;
-  ball.pixels.assign(kBallSize * kBallSize, 0);
-  ball.opaque.assign(kBallSize * kBallSize, 0);
-  std::size_t at = kBallShape;
+  ball.width = width;
+  ball.height = height;
+  ball.pixels.assign(static_cast<std::size_t>(width * height), 0);
+  ball.opaque.assign(static_cast<std::size_t>(width * height), 0);
   const auto next = [&] {
     if (at >= exe.size()) throw DataError("PD.EXE is too short");
     return exe[at++];
   };
   for (int plane = 0; plane < 4; ++plane) {
     const int rows = next();
-    if (rows != kBallSize) throw DataError("PD.EXE's ball is not where it should be");
+    if (rows != height) throw DataError("PD.EXE's sprite is not where it should be");
     for (int y = 0; y < rows; ++y) {
       const int skip = next(), count = next();
       for (int i = 0; i < count; ++i) {
         const int x = (skip + i) * 4 + plane;
         const u8 colour = next();
-        if (x >= kBallSize) throw DataError("PD.EXE's ball is not where it should be");
-        ball.pixels[static_cast<std::size_t>(y * kBallSize + x)] = colour;
-        ball.opaque[static_cast<std::size_t>(y * kBallSize + x)] = 1;
+        if (x >= width) throw DataError("PD.EXE's sprite is not where it should be");
+        ball.pixels[static_cast<std::size_t>(y * width + x)] = colour;
+        ball.opaque[static_cast<std::size_t>(y * width + x)] = 1;
       }
     }
   }
@@ -144,6 +146,32 @@ DreamsData DreamsData::load(const std::filesystem::path& dir, int table) {
   s.table_ = table;
   s.picture_.assign(static_cast<std::size_t>(kWidth) * kRows, 0);
   std::copy(art.begin(), art.end(), s.picture_.begin() + static_cast<std::ptrdiff_t>(kTop) * kWidth);
+  {
+    // The segments and letters are in the colours' segment. A segment is a group of a count, the
+    // bytes it takes and that many offsets into video memory (80 bytes a row), or a lone 0 for none;
+    // there are four sets of sixteen, one for each plane of the card: a byte's dot in plane p is the
+    // dot at 4 * byte + p.
+    constexpr std::size_t kLists = 0x1900, kLetters = 0x1ab8, kLetterCount = 63;
+    const std::size_t base = kHeader + kPaletteSegment;
+    if (exe.size() < base + kLetters + kLetterCount * 16) throw DataError("PD.EXE is too short");
+    std::size_t at = base + kLists;
+    for (std::size_t plane = 0; plane < 4; ++plane)
+      for (auto& dots : s.segments_.dots) {
+        const u16 n = rd16le(exe, at);
+        at += 2;
+        if (n == 0) continue;
+        at += 2;
+        for (u16 i = 0; i < n && at + 2 <= base + kLetters; ++i, at += 2) {
+          const u16 offset = rd16le(exe, at);
+          dots.push_back({static_cast<u8>((offset % 80) * 4 + plane), static_cast<u8>(offset / 80)});
+        }
+      }
+    for (std::size_t i = 0; i < kLetterCount; ++i) {
+      std::array<u8, 16> letter{};
+      std::copy_n(exe.data() + base + kLetters + i * 16, 16, letter.begin());
+      s.segments_.letters.push_back(letter);
+    }
+  }
   // As PD.EXE loads it (pd:CODE:2959): the table's colours, black up to 128, and the first 64
   // twice more.
   const u8* from = exe.data() + kHeader + kPaletteSegment + layout.palette;
@@ -199,7 +227,8 @@ DreamsData DreamsData::load(const std::filesystem::path& dir, int table) {
       dreams::PdPhysics::kUpperMap + s.upperMap_.size() > kMapSegmentSize)
     throw DataError("the collision maps are too long");
   s.memory_ = dreams::PdMemory::load(dir / "PD.EXE");
-  s.ball_ = readBall(exe);
+  s.ball_ = readSprite(exe, kBallShape, kBallSize, kBallSize);
+  s.plunger_ = readSprite(exe, kPlungerShape, kPlungerWidth, kPlungerHeight);
   if (exe.size() < kHeader + kSoundSegment + kSoundSize) throw DataError("PD.EXE is too short");
   const u8* sound = exe.data() + kHeader + kSoundSegment;
   const auto list = [&](std::size_t pointer, auto& into) {
@@ -252,93 +281,6 @@ DreamsData DreamsData::load(const std::filesystem::path& dir, int table) {
     s.axes_[static_cast<std::size_t>(side)] = {axis.x, axis.y - kTop};
   }
   return s;
-}
-
-void DreamsData::lay(Engine& e) const {
-  // nothing of Party Land's hides the ball
-  // (where the two maps are before start-up moves them: cs:69cb)
-  const std::size_t mask = static_cast<std::size_t>(kPitch) * kRows;
-  auto uncover = [&](u16 segment, u16 from) {
-    const u16 s = e.S(segment);
-    for (std::size_t i = 0; i < mask; ++i) e.farB(s, static_cast<u16>(from + i)) = 0;
-  };
-  uncover(at::coverGround, 0x580);
-  uncover(at::coverRamps, 0x480);
-  for (std::size_t i = 0; i < cover_.size(); ++i)
-    e.farB(e.S(at::coverGround), static_cast<u16>(0x580 + i)) = cover_[i];
-
-  // none of the places that set off Party Land's rules (the ball is PD.EXE's: PdPhysics)
-  for (u16 list : {at::rollTriggersGround, at::rollTriggersRamps, at::rollTriggersGroundTilted, at::rollTriggersRampsTilted,
-                   at::hitTriggerList})
-    e.nativeW(e.A(list)) = 0;
-
-  // Party Land's two lower flippers made into Ignition's: their places, what they turn about,
-  // and the shape the ball meets at each step of the swing, which is the level picture turned.
-  // (The box in which the ball is near one is as Party Land has it.) The upper one is taken away.
-  const u16 first = e.A(at::flippers);
-  for (int side = 0; side < 2; ++side) {
-    const u16 record = static_cast<u16>(first + side * flipperRec::size);
-    auto field = [&](u16 o) { return e.nativeW(static_cast<u16>(record + o)); };
-    const int pivotX = axes_[static_cast<std::size_t>(side)][0], pivotY = axes_[static_cast<std::size_t>(side)][1];
-    const int left = axes_[static_cast<std::size_t>(side)][0] - (side == 0 ? 9 : 48), top = kTop + axes_[static_cast<std::size_t>(side)][1] - 26;
-    field(flipperRec::x) = static_cast<u16>(left);
-    field(flipperRec::y) = static_cast<u16>(top);
-    field(flipperRec::originX) = static_cast<u16>(axes_[static_cast<std::size_t>(side)][0]);
-    field(flipperRec::originY) = static_cast<u16>(kTop + axes_[static_cast<std::size_t>(side)][1]);
-
-    const TableScreen::Bat& level = bats_[static_cast<std::size_t>(side)][kLevel];
-    const int bytes = field(flipperRec::width) * 2, rows = field(flipperRec::rows), steps = field(flipperRec::lastPicture) + 1;
-    const u16 masks = e.S(side == 0 ? at::leftFlipperMasks : at::rightFlipperMasks);
-    const float way = side == 0 ? 1.0f : -1.0f;  // the right one is the left one's mirror image
-    u16 to = 0;
-    for (int step = 0; step < steps; ++step) {
-      const float turn = kSwing - 2 * kSwing * static_cast<float>(step) / static_cast<float>(steps - 1);  // down is positive
-      const float c = std::cos(turn), sine = std::sin(turn);
-      for (int r = 0; r < rows; ++r)
-        for (int b = 0; b < bytes; ++b, ++to) {
-          u8 byte = 0;
-          for (int bit = 0; bit < 8; ++bit) {
-            const float u = way * static_cast<float>(left + b * 8 + bit - pivotX);
-            const float v = static_cast<float>(top + r - (kTop + pivotY));
-            const int x = pivotX + static_cast<int>(std::lround(way * (u * c + v * sine))) - level.x;
-            const int y = kTop + pivotY + static_cast<int>(std::lround(v * c - u * sine)) - level.y;
-            if (x >= 0 && y >= 0 && x < level.width && y < level.height && level.pixels[static_cast<std::size_t>(y) * level.width + x] != 0)
-              byte |= static_cast<u8>(0x80 >> bit);
-          }
-          e.farB(masks, to) = byte;
-        }
-    }
-  }
-  e.nativeB(static_cast<u16>(first + flipperRec::third * flipperRec::size)) = 0;
-}
-
-MenuBanner DreamsData::banner() const {
-  // Widened to the four tables' banners' width, a row to a row across, and each row twice down so
-  // the picture fills the height those take (88 of the 95 rows, in the middle) rather than
-  // floating in black. (A colour past the 240 is black, for what is round it.)
-  constexpr u8 kBlack = 255;
-  constexpr int kTall = 2;
-  constexpr int kAbove = (MenuBanner::kRows - kBannerRows * kTall) / 2;
-  MenuBanner banner;
-  banner.colours = titleColours_;
-  banner.dots.assign(static_cast<std::size_t>(MenuBanner::kWidth) * MenuBanner::kRows, kBlack);
-  for (int y = 0; y < kBannerRows * kTall; ++y)
-    for (int x = 0; x < MenuBanner::kWidth; ++x)
-      banner.dots[static_cast<std::size_t>(kAbove + y) * MenuBanner::kWidth + static_cast<std::size_t>(x)] =
-          title_[static_cast<std::size_t>(table_ * kBannerStep + y / kTall) * kTitleWidth + static_cast<std::size_t>(x * kTitleWidth / MenuBanner::kWidth)];
-  return banner;
-}
-
-void DreamsData::colour(Engine& e) const {
-  // Party Land's lamps are not in this picture: none of them is to colour anything.
-  for (u16 light = 1, lights = e.kw(at::lightCountInsn, 1); light <= lights; ++light) {
-    const u16 record = e.W(at::lightRecords, static_cast<u16>((light - 1) * 2));
-    e.nativeB(static_cast<u16>(record + lightRec::bytes)) = 0;
-  }
-  for (u16 i = 0; i < 768; ++i) {
-    e.CB(at::palette, i) = palette_[i];
-    e.colours()[i] = palette_[i];
-  }
 }
 
 }  // namespace encore

@@ -24,7 +24,7 @@ the larger features, then the build and release work.
     keyboard, and only a pad, without killing it.
 
 - [ ] **Show the high score table**
-  - *Why:* the menu has pages of best scores (`Front`'s `Showing::Scores`), but they are only
+  - *Why:* the menu has pages of best scores (`Menu`'s `View::Scores`), but they are only
     reached from the banners with the arrow keys, and it is not clear Pinball Dreams' tables show
     theirs the same way (check). They are easy to miss.
   - *Plan:* give the scores a visible place: an entry in the menu and in the pause menu, reachable
@@ -72,6 +72,117 @@ the larger features, then the build and release work.
     before promising all of them.
   - *Done when:* the tables play, with their rules and music, checked against the original, with a
     file check like `game-files.md`. Each table ticked in `illusions.md` (new, like `dreams.md`).
+
+- [ ] **Record and replay Dreams games**
+  - *Why:* the referee checks the native Dreams engine against PD.EXE on random play, which can reach
+    states a real game never does (the prize wheel's hangs on Beat Box, an event Deluxe pushes on
+    Water that reads garbage). Fantasies has kept real games in `tests/recordings` as a guard;
+    Dreams has none. `DreamsGame::playBack` is empty, `recording_` is never written, and `App`
+    skips saving a Dreams game.
+  - *Plan:* log the keys with their frames in `DreamsGame::key`, together with the release's rules
+    (1993 or Deluxe), the options that change play (ball speed, rules setting) and the random start;
+    implement `playBack`; save the game at its end into `replays/` (local only, nothing is sent);
+    let `encore-play --verify` play Dreams files, with a new recording format for them so Fantasies'
+    recordings and the online format stay as they are. Then keep a few real games per table and
+    release in `tests/recordings`, and add a replay mode to the referee that feeds the recorded keys
+    to PD.EXE's own routines and compares the data segment every frame.
+  - *Done when:* a Dreams game recorded on each table plays back to the same end on the 1993 and
+    the Deluxe rules, and the referee agrees with PD.EXE over those recorded games.
+
+- [ ] **Referee the rest of Dreams' game flow**
+  - *Why:* the serve, ball lost, locked ball, game over, tilt and attract mode are checked against PD.EXE
+    (`docs/dreams-flow.md`); these are not.
+  - *Plan:* pause (ours is the anthology's own UI, so check the state it leaves, not the screen), the quit
+    question (our wording differs from the original's on purpose), best-score name entry, and a new game
+    starting from the attract screen. Each as a stage of `tools/oracle/dreams.cpp`, on all four tables and
+    both releases.
+  - *Done when:* each stage shows no differences, or each difference is listed as deliberate in
+    `differences-from-the-original.md`.
+
+- [ ] **Deluxe's data layout as the engine's own**
+  - *Why:* the engine uses 1993's addresses and translates Deluxe's to them (`PdDeluxe.inc`); the GOG
+    release is the reference, so it should be the other way round.
+  - *Plan:* generate named address constants for Deluxe's layout from `PdDeluxe.inc` and the 1993
+    constants, replace the raw numbers mechanically, and make `PdMemory::load` translate a 1993 PD.EXE
+    into Deluxe's layout. Proof: identical memory traces before and after on both releases, and the referee.
+  - *Done when:* the referee agrees on both releases with Deluxe's layout native.
+
+- [ ] **Look at the HD Dreams art in the running game**
+  - *Why:* the redrawn pictures were made and mapped but never looked at on screen with the native Dreams
+    engine.
+  - *Done when:* screenshots of each table, normal and whole-table view, with and without HD art.
+
+- [ ] **Share what Dreams and Fantasies both do in the shell around the game**
+  - *Why:* the two engines have nothing in common in their rules and physics (Fantasies runs Party Land's
+    bytecode, about 24,000 lines in `src/engine/table`; Dreams is a port of PD.EXE, about 5,300 in
+    `src/engine/dreams`), but the shell around them may be written twice: the pause and quit screens with
+    their options, the dot display, scroll and camera, the high-resolution layer's mapping, high-score entry.
+    `TableScreen` still holds Dreams-specific lamp code (`DreamsLamps`).
+  - *Plan:* first list what `DreamsScreen`/`DreamsGame` and `TableScreen`/`TableGame` each implement, and
+    only then move the duplicates into shared code behind `PlayableTable`. Leave the rules and the physics
+    alone.
+  - *Risk:* Fantasies' recordings must keep replaying exactly (`kept_recordings_play_again_exactly`), so do
+    this after the Dreams recording item, which gives Dreams the same guard.
+  - *Done when:* no screen or option code is written twice, with the recordings and the referee unchanged.
+
+- [ ] **One interface for a table's rules, for every game**
+  - *Why:* both engines already take events in and give lamps, sound, display and score out (`PdRules`'
+    events and lamps; Fantasies' `Flow` and `Engine`), but each in its own shape, behind `PlayableTable` only
+    for what the app needs. Written down once, a third game (Pinball Illusions, which is only recognised
+    for now) or another table could plug in the same way.
+  - *Plan:* list what the two give the shell and take from it, after the item on sharing the shell, and
+    only then name the common part; the rules and the physics stay each game's own.
+  - *Risk:* the shape that suits one game may force the other's into something it is not. Keep what is
+    left over in each game, not in the interface.
+  - *Done when:* a table is added to the app through that interface alone, with both referees and the
+    recordings unchanged.
+
+- [ ] **(Long term) One data-driven format for tables, with each game's rules as data**
+  - *Why:* what the two games have in common may be more than the code shows: objects, events, lamps,
+    maps, a ball. One format would let a table be made, or a game's tables be played on another's physics
+    (see the item on Dreams on Fantasies' engine), without a port of a program for each.
+  - *Plan:* not before the items on sharing the shell, one interface for the rules, and the Amiga
+    comparison have shown what is really shared. Then describe one table of one game in the format, and
+    play it from that description beside the ported code.
+  - *Risk:* the biggest rewrite in this list, and the one that most risks what the ports are for: nothing
+    in it would be a direct port of the original, so nothing but the referee would say it is right. Each
+    game's ported engine stays as the reference it is checked against.
+  - *Done when:* a table played from the description agrees with its original as the ported one does
+    (the referee at 0 differences), or the idea is dropped with the reasons written here.
+
+- [ ] **Find out whether Amiga Dreams and Amiga Fantasies are the same engine**
+  - *Why:* the same small team made both, and one source says the sequel kept the first game's engine, yet
+    the PC versions are built differently (Dreams: one native `PD.EXE`; Fantasies: a bytecode interpreter
+    with a program per table). On the Amiga both games have one self-contained program per table, so
+    those may be closer. If they are, shared code between the two engines here (see the item on sharing
+    the shell) could go further than the screens, and Fantasies' physics options could apply to Dreams.
+  - *Plan:* compare Amiga Dreams' Ignition (`PDxA`, unpacked by `re/amiga/pdpp.py`) with Amiga Fantasies'
+    Party Land (`pa.c`, from `re/amiga/setup.sh`): the ball step, the bounce, the map lookup and their
+    constants first, then how objects and events are laid out. Write down what matches, what is
+    similar and what is different in `amiga-comparison.md`.
+  - *Done when:* a short verdict in `amiga-comparison.md`: same engine, related, or unrelated, with the
+    routines that show it.
+
+- [ ] **Play Dreams' tables on Fantasies' engine, as an option**
+  - *Why:* an option beside PD.EXE's own physics and rules (the faithful default, which the referee checks
+    against the GOG release, stays as it is). Fantasies' engine has no ball bounce in the plunger lane (PD.EXE's
+    ball rebounds about a dot every few frames) and serves a ball within about 5 frames, with no wait for the
+    new-ball jingle and message (PD.EXE's is about 6 s). One physics for both games, and the ball handling
+    Fantasies has.
+  - *Plan:* start from the trial in `cbae57b` (`--dreams-spike`): the picture, walls, gates, flippers, bumpers
+    and slingshots read from the player's Dreams files, laid into Fantasies' structures, with Fantasies'
+    ball, gravity, bounce and flipper strength. What the trial left out has to come from somewhere: Dreams'
+    rules (lamps, jackpots, bonus, locks, each table's events), sound and display. Fantasies' engine is its own
+    hand-written routines with each table's scripts and lists as data, and has nothing that runs PD.EXE's
+    per-table rules, so either they are called from `PdRules` with the ball's events passed in (as
+    `DreamsGame` passes them now), or they are rewritten. The first is far less work, and keeps the rules
+    the referee checks. Add it as a menu option like PHYSICS (PC, Amiga PAL, Amiga NTSC).
+  - *Risk:* the feel of Dreams changes (its tables were drawn for its own physics), and the referee cannot
+    check the option, since there is nothing to compare it with. Decide how a table is judged first (a
+    ball that never sticks, rails and ramps that work). Look at the Amiga item above first: if the two
+    engines are close, this gets much cheaper.
+  - *Done when:* each Dreams table can be played start to finish with the option on, with the ball steady in
+    the lane and served at once, and with it off the referee agrees as it does now.
 
 - [ ] **RetroAchievements**
   - *Why:* a goal list on each table gives the games something to chase; RetroAchievements is the
@@ -159,11 +270,10 @@ the larger features, then the build and release work.
     | Archives: zip | [x] |
 | Archives: 7z | [ ] |
 
-- [ ] **Play with only some of the games: only Dreams, only Fantasies, only Amiga**
-  - *Why:* the game must work with whatever the player owns. Today Fantasies' DOS files are
-    required and the game stops without them (`reportMissingGameData` in `DataLocator.cpp`),
-    while Dreams is optional and only looked for in a `DREAMS` folder beside `FANTASY`
-    (`App.cpp`). Someone with only Pinball Dreams, or only the Amiga disks, can't start it.
+- [ ] **Play with only some of the games: only Dreams, only Fantasies, only Amiga** (DOS: done; Amiga: open)
+  - *Why:* the game must work with whatever the player owns. **Done for DOS:** the game boots with
+    Fantasies only, Dreams only, or both (`Library`, `Menu`; Pinball Dreams' tables run on
+    `DreamsGame` and read nothing of Fantasies'). What is left is the Amiga data, and Illusions.
   - *Plan:*
     1. **A library of what is installed, not a fixed pair of folders.** On start, list each game
        and platform found (Fantasies, Dreams, later Illusions; DOS or Amiga), each with its

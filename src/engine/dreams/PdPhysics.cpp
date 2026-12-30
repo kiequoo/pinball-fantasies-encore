@@ -21,8 +21,8 @@ constexpr u16 kMapFlags = 0x9c13;
 constexpr u16 kParams = 0x9be2, kSurfaceVx = 0x9bec, kSurfaceVy = 0x9bee, kNudgePush = 0x9bf0, kKick = 0x9bf2;
 constexpr u16 kKicked = 0x9bf4, kKickScore = 0x9bf5, kKickObject = 0x9bf7, kTablePush = 0x9bf9;
 
-/// Speeds are kept within this either way (pd:26b5).
-constexpr u16 kFastest = 0x0fa0;
+/// Speeds are kept within this either way (pd:26b5); Deluxe's is lower, 0c80h (pd:2346).
+constexpr u16 kFastest93 = 0x0fa0, kFastestDeluxe = 0x0c80;
 
 /// A speed with a third byte for its sign, as the program adds to it.
 struct Wide {
@@ -40,7 +40,7 @@ void subtract(Wide& s, u16 v) {
   s.low = static_cast<u16>(s.low - v);
   s.high = static_cast<u8>(s.high - ((v & 0x8000) ? 0xff : 0) - borrow);
 }
-u16 clamped(const Wide& s) {
+u16 clamped(const Wide& s, u16 kFastest) {
   if (!(s.high & 0x80)) {
     const int borrow = s.low > kFastest;
     return (static_cast<u8>(0 - s.high - borrow) & 0x80) ? kFastest : s.low;
@@ -95,6 +95,8 @@ bool negativeDifference(u16 a, u16 b) { return (static_cast<u16>(a - b) & 0x8000
 
 }  // namespace
 
+u16 PdPhysics::fastest() const { return deluxe() ? kFastestDeluxe : kFastest93; }
+
 void PdPhysics::load(ByteView segment, ByteView lower, ByteView upper) {
   maps_.fill(0);
   std::copy(segment.begin(), segment.end(), maps_.begin());
@@ -102,15 +104,22 @@ void PdPhysics::load(ByteView segment, ByteView lower, ByteView upper) {
   std::copy(upper.begin(), upper.end(), maps_.begin() + kUpperMap);
 }
 
-void PdPhysics::setup(int table) {
+void PdPhysics::setup(int table, bool indexMaps) {
   // pd:07a9, pd:0901, pd:0a59 and pd:0bb7: the flippers' pictures' places, the mirror, how far down the
   // table they are, and the list of shape heights
   static constexpr struct { u16 pictures, mirror, down, heights; } kTables[4] = {
       {0x7ccc, 0x121, 0x4c, 0x80bf}, {0x7d30, 0x129, 0x4f, 0x80e1}, {0x7d30, 0x127, 0x4e, 0x80e1},
       {0x7d30, 0x129, 0x4f, 0x80e1}};
   const auto& t = kTables[table];
+  // pd:0731: the plunger's place (x 304, y 489, as 32 bits eight times over)
+  w(0x9237, 1);
+  w(0x9239, 0);
+  w(0x923b, 0x26);
+  w(0x923d, 0x2000);
+  w(0x923f, 0x3d);
   w(0x7cca, t.pictures);
-  w(kMirror, t.mirror);
+  // (Deluxe's Beat Box is a dot further across: found by the referee against its PD.EXE)
+  w(kMirror, static_cast<u16>(t.mirror + (m.deluxe && table == 2 ? 1 : 0)));
   w(0x9c24, t.down);
   // pd:0cfd: each shape's place, from the table's list of heights
   u16 heights = t.heights;
@@ -121,7 +130,7 @@ void PdPhysics::setup(int table) {
   // pd:1dba: each picture's shape, for a flipper to be looked for in
   u16 shape = w(0x80af);
   for (u16 i = 0; i < 0x11; ++i, shape = static_cast<u16>(shape + w(shape))) w(static_cast<u16>(kShapes + 2 * i), static_cast<u16>(shape + 2));
-  indexMap(w(0x80b3));
+  if (indexMaps) indexMap(w(0x80b3));
 }
 
 // --- the maps -------------------------------------------------------------------------------
@@ -162,7 +171,7 @@ bool PdPhysics::mapAt(Pos p, u8& surface_, u8& angle) const {
   u8 count = first;
   if (p.x & 0x100) {  // the right of the table: after the left's dots, angles and surfaces
     count = map(static_cast<u16>(at_ + 3));
-    const u8 skip = first ? first : u8{1};
+    const u8 skip = first || deluxe() ? first : u8{1};  // (Deluxe's pd:1bb7 has no 'at least one')
     bx = static_cast<u16>(row + skip + 2 * count);
   }
   if (count == 0) return false;
@@ -179,7 +188,7 @@ bool PdPhysics::mapAt(Pos p, u8& surface_, u8& angle) const {
 
 u8 PdPhysics::mapCode(u8 code) {
   switch (code) {
-    case 0xfc: w(kGravity, 0x11); return 0xff;
+    case 0xfc: w(kGravity, deluxe() ? 0x10 : 0x11); return 0xff;  // (pd:217a; Deluxe's pd:1e06)
     case 0xfb: w(kGravity, 9); return 0xff;
     case 0xfe:  // up onto the ramps
     case 0xfd: {
@@ -188,7 +197,7 @@ u8 PdPhysics::mapCode(u8 code) {
       w(at::lanesB, w(upper ? 0x8980 : 0x897e));
       w(at::hitRects, w(upper ? 0x8978 : 0x8976));
       indexMap(w(upper ? 0x80b7 : 0x80b3));
-      b(0x7c4b, upper ? 0xc0 : 0x80);
+      b(0x7c4b, upper ? (deluxe() ? 0xff : 0xc0) : 0x80);  // (pd:21a6; Deluxe pd:1e32)
       return 0xff;
     }
     default: return code;
@@ -202,7 +211,15 @@ bool PdPhysics::special(u8 code, u8 angle) {
     if (!(b(kMapFlags) & 1)) return false;
     b(kSurface, 6);
     u8 way = b(kSignX), across = angle;
-    if (code & 1) {
+    const auto ror = [](u8 v, int n) { return static_cast<u8>((v >> n) | (v << (8 - n))); };
+    if (deluxe()) {  // Deluxe goes by the angle of the line last hit (pd:1dc1), not by the way the ball moves
+      way = b(kHitAngle);
+      if (way >= 3) {
+        across = static_cast<u8>(across - 0x40);
+        way = ror(way, 2);
+      }
+      way = ror(way, 1);
+    } else if (code & 1) {
       across = static_cast<u8>(across - 0x40);
       way = b(kSignY);
     }
@@ -469,7 +486,9 @@ void PdPhysics::step() {
       }
       // (pd:23af: the diagonal's other dot, by the error's own second bit)
       const u8 by = b((code & 1) ? kStepY : kStepX);
-      b(kError, static_cast<u8>((b(kError) & 2) ? b(kError) - by : b(kError) + by));
+      // (Deluxe goes by the axis, not the error's bit: pd:204d tests the direction it has just made; 1993's xor there is dead)
+      const bool back = deluxe() ? ((((code >> 1) ^ ((code & 1) ? 2 : 0)) & 2) != 0) : (b(kError) & 2) != 0;
+      b(kError, static_cast<u8>(back ? b(kError) - by : b(kError) + by));
     }
     // a dot gone
     b(kError, static_cast<u8>((code & 1) ? b(kError) + b(kStepX) : b(kError) - b(kStepY)));
@@ -576,7 +595,7 @@ void PdPhysics::bounce(u8 code) {
   add(vx, w(kSurfaceVx));
   add(vy, w(kSurfaceVy));
   add(vy, w(kNudgePush));
-  const u16 x = clamped(vx), y = clamped(vy);
+  const u16 x = clamped(vx, fastest()), y = clamped(vy, fastest());
 
   const u16 along = static_cast<u16>(turn(x, sin_, a) + turn(y, cosine, a90));
   u16 across = static_cast<u16>(turn(y, sin_, a) - turn(x, cosine, a90));
@@ -628,10 +647,10 @@ void PdPhysics::bounce(u8 code) {
   Wide ny = quartered(backY);
   subtract(ny, w(kSurfaceVy));
   subtract(ny, w(kNudgePush));
-  w(kVy, clamped(ny));
+  w(kVy, clamped(ny, fastest()));
   Wide nx = quartered(backX);
   subtract(nx, w(kSurfaceVx));
-  const u16 last = clamped(nx);
+  const u16 last = clamped(nx, fastest());
   w(kVx, last ? last : u16{1});
 }
 
@@ -645,8 +664,9 @@ void PdPhysics::flipper(u16 at_, bool pressed) {
       b(0x8769, 3);  // the flipper's sound
       b(0x8f93, b(0x8f93) | 0x80);
     }
-    c = static_cast<u8>(b(at_) - 8);
-    if (static_cast<u8>(c + 0x64) & 0x80) c = 0x9c;
+    // (Deluxe's flippers swing faster: 9 a step to -115, 1993's 8 to -100; pd:24e8, the referee found it)
+    c = static_cast<u8>(b(at_) - (deluxe() ? 9 : 8));
+    if (static_cast<u8>(c + (deluxe() ? 0x73 : 0x64)) & 0x80) c = deluxe() ? 0x8d : 0x9c;
   } else {
     c = static_cast<u8>(b(at_) + 6);
   }
@@ -720,6 +740,11 @@ void PdPhysics::flippersAndGravity() {
 
 void PdPhysics::frame() {
   if (b(kKeys + 3) & 0x02) w(0x8f5f, 8);  // pause
+  if (deluxe()) {  // Deluxe clears three of the step's leftovers first (pd:1176; 1993 leaves them)
+    w(0x9bf5, 0);
+    b(0x9bf4, 0);
+    w(0x9bf7, 0);
+  }
   for (int i = 0; i < 3; ++i) step();
   picture();
 }

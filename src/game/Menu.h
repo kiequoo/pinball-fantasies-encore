@@ -1,0 +1,109 @@
+#pragma once
+// The menu the games are chosen from. It belongs to no game: its rows come from the library of
+// installed games (data/Library.h), so it shows Pinball Fantasies, Pinball Dreams or both, and a
+// game added later is a few lines in `gameList`. It is drawn in the app's own letters
+// (gfx/Letters.h), as the import screen is, and holds no file of any game.
+//
+// A table is named by its number as the app has it: 0 to 3 Pinball Fantasies', 4 to 7 Pinball Dreams'
+// (kDreamsFirst), which is what App::openTable, the high scores and the recordings use.
+#include <array>
+#include <string>
+#include <vector>
+
+#include "core/Keys.h"
+#include "core/PadMap.h"
+#include "data/Library.h"
+#include "game/Config.h"
+#include "gfx/Framebuffer.h"
+#include "gfx/Letters.h"
+
+namespace encore {
+
+constexpr int kDreamsFirst = 4;
+
+/// An installed game as the menu lists it.
+struct MenuGame {
+  GameId id;
+  std::string title;
+  int firstTable;                    ///< the app's number for its first table
+  std::array<std::string, 4> tables;
+};
+
+/// The games in `library`, in the order they are listed.
+std::vector<MenuGame> gameList(const Library& library);
+
+class Menu {
+ public:
+  static constexpr int kWidth = 640, kHeight = 480;
+
+  /// `returningFrom` is the table come back from, which the cursor starts on, or -1.
+  Menu(const Library& library, const Config& config, int returningFrom, PortableLock portableLock = PortableLock::None,
+       bool portableError = false);
+
+  /// What the player asked for; each is reported once, by frame().
+  struct Action {
+    enum class Kind { None, OpenTable, SaveOptions, Quit } kind = Kind::None;
+    int table = 0;
+    bool importFiles = false;  ///< IMPORT GAME FILES was chosen; it comes after any saving
+  };
+
+  enum class View { Main, Options, Scores, Credits };
+  View view() const { return view_; }
+
+  enum class Input { Up, Down, Left, Right, Take, Back };
+  void input(Input in);
+  /// The keys as the keyboard and (through PadMap) a controller give them. F1 to F8 play the
+  /// table of that number when its game is installed.
+  void key(Key key, bool down);
+  Action frame();
+
+  const Options& options() const { return options_; }
+  /// What the options page shows that the app changes elsewhere (keys, a failed move).
+  void setLooks(bool originalSound, bool originalPictures, DotMatrix dotMatrix, bool portable, PortableLock portableLock,
+                bool portableError);
+  bool portableErrorShown() const { return portableErrorShown_; }
+  void setPadText(PadStyle style) { pad_ = style != PadStyle::Keys; }
+
+  /// The table banners (440 by 95 dots at kBannerX, kBannerY) are drawn by the app, over the frame,
+  /// when it has their pictures: the main list then leaves their place free, and `bannerTable`
+  /// says which table's is shown, or -1 for none.
+  static constexpr int kBannerX = 100, kBannerY = 343, kBannerW = 440, kBannerH = 95;
+  void setBanners(bool on) { banners_ = on; }
+  int bannerTable() const;
+
+  /// Draws into `frame` (kWidth by kHeight) with `font`: banks 0x10 plain, 0x20 chosen, 0x30 dim,
+  /// and colour 1 for the arrow, as App::askPalette sets them.
+  void draw(Framebuffer& frame, const AskFont& font) const;
+
+  /// The options page's rows, for tests: label and value as shown.
+  struct Row {
+    std::string text, value;
+    int id = -1;           ///< a table's number, an option's, or a main row's (see Menu.cpp)
+    bool selectable = true;
+  };
+  const std::vector<Row>& rows() const { return rows_; }
+  int cursor() const { return at_; }
+
+ private:
+  void rebuild();
+  void move(int by);
+  void change(int option, int dir);
+  void leaveOptions(bool importToo);
+  void show(View view);
+  std::string valueOf(int option) const;
+
+  std::vector<MenuGame> games_;
+  const Config& config_;
+  Options options_;
+  View view_ = View::Main;
+  std::vector<Row> rows_;
+  int at_ = 0;
+  int scoresTable_ = 0;  ///< the table the scores page shows: an index into every table of every game listed
+  int mainAt_ = 0;       ///< where the cursor was in the main list, for coming back to it
+  bool quitArmed_ = false, dirty_ = false, pad_ = false, banners_ = false;
+  PortableLock portableLock_;
+  bool portableError_, portableErrorShown_ = false;
+  Action pending_;
+};
+
+}  // namespace encore
