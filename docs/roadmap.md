@@ -109,7 +109,7 @@ the larger features, then the build and release work.
     way). The commit keeps the working serve and play and lists the start's places; the next try starts from the lamp
     call counts (`ORACLE_CLOCK=1` prints them) and PD.EXE's Deluxe listing of `pd:00eb`, not 1993's `pd:01d1`.
   - *Still to do:* add games played by a person (the bot's games stop at the first stall and never reach every
-    corner). The script runs in CI (Linux x86_64) once the private test-data repository and its secrets exist.
+    corner). The script runs in CI on Linux x86_64 (`docs/building.md`, "The game files in CI").
   - *Done when:* the referee agrees with PD.EXE over every kept game, on the 1993 and the Deluxe rules.
 
 - [ ] **Referee the rest of Dreams' game flow**
@@ -372,21 +372,10 @@ the larger features, then the build and release work.
   - *Done when:* the macOS job is green on main and a release attaches a zip that starts on both
     an Apple Silicon and an Intel Mac. The README's macOS first-run notes are checked against it.
 
-- [ ] **Build setup with a private repo** (built and tried locally from an encrypted archive; waiting for the private repo and
-  its two secrets, `docs/building.md`, "The game files in CI")
-  - *Why:* the game files, and any art or tools that must not be public, need a home the build can
-    use without publishing them. The tests that play whole games already want the original files
-    (`ENCORE_REQUIRE_DATA=1` in CI).
-  - *Plan:* a private repository (or private release assets) holding what can't be public. CI fetches
-    it with a read-only deploy key or token stored as an Actions secret, and builds without it
-    when the secret isn't there (forks, pull requests from outside). Keep it out of the public
-    release: nothing from it may end up in a build artefact. Document the layout in
-    `building.md`.
-  - *Open question:* putting the original game's files in any hosted repository, even private,
-    is a licensing question of its own; settle that first and prefer keeping only checksums and
-    derived test data there.
-  - *Done when:* CI on main runs the full tests with the private data, and a fork's CI still passes
-    without it.
+- [x] **Build setup with a private repo**: the games' files are one encrypted archive in the private repository
+  `pinball-mirage-anthology-testdata`, fetched with a read-only deploy key; the Linux x86_64 job runs the whole-game tests on both
+  releases of Fantasies and the Dreams referee over every kept game, and without the secrets (forks) skips them
+  (`docs/building.md`, "The game files in CI"). Left: Windows and macOS do not get the files (the engine is the same code).
 
 ## Done
 
