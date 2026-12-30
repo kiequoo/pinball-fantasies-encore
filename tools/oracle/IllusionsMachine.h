@@ -327,6 +327,14 @@ class IllusionsMachine : public Bus {
       mem_[kImageBase + where] = s & 255;
       mem_[kImageBase + where + 1] = s >> 8;
     }
+    if (const char* t = std::getenv("ENCORE_TABLE")) {  // a test: what the game's own table-number routine (at a2c8) stores, for table 1 to 4
+      const int n = std::atoi(t);
+      forceTable_ = static_cast<u32>(n);
+      for (u32 at : {0xbbadu, 0x98ddu, 0x98f1u, 0x27927u, 0x28ce9u, 0x28e31u, 0x28e4bu, 0xb1a3u}) mem_[kImageBase + at] = static_cast<u8>('0' + n);
+      mem_[kImageBase + 0xcc22] = static_cast<u8>(n - 1);
+      mem_[kImageBase + 0xa311] = static_cast<u8>(n);
+      mem_[kImageBase + 0xa322] = static_cast<u8>(n);  // (what the game passes to that routine at start)
+    }
     flat_ = cpu.makeSelector(0, 0xffffffff, true, false);
     cpu.setSelector(Cpu32::CS, sels_[0]);
     for (int g : {Cpu32::DS, Cpu32::ES, Cpu32::FS, Cpu32::GS, Cpu32::SS}) cpu.setSelector(g, flat_);
@@ -336,6 +344,7 @@ class IllusionsMachine : public Bus {
     // Coverage: every address an instruction was run at.
     cpu.trace = [this](u16 sel, u32 eip) {
       covered_[eip] = 1;
+      if (forceTable_ && eip == 0xa32a) cpu.r[Cpu32::EAX] = (cpu.r[Cpu32::EAX] & ~0xffu) | forceTable_;  // ENCORE_TABLE: the table the game is told to open
       if (eip == 0xa0e && sel >= 0x6d0 && std::getenv("ENCORE_WHERE")) std::fprintf(stderr, "init stores fs=%x edi=%x ebx=%x eax=%x\n", cpu.sel[Cpu32::FS], cpu.r[Cpu32::EDI], cpu.r[Cpu32::EBX], cpu.r[Cpu32::EAX]);
       if (eip == 0 && sel >= 0x6d0 && std::getenv("ENCORE_WHERE")) std::fprintf(stderr, "entered %04x:0 eax=%x ebx=%x edi=%x fs=%x es=%x ds=%x\n", sel, cpu.r[Cpu32::EAX], cpu.r[Cpu32::EBX], cpu.r[Cpu32::EDI], cpu.sel[Cpu32::FS], cpu.sel[Cpu32::ES], cpu.sel[Cpu32::DS]);
       if (lastN_) {  // a ring of the last instructions with the stack pointer, for finding how a stack went wrong
@@ -509,6 +518,7 @@ class IllusionsMachine : public Bus {
   std::size_t lastN_ = 0;
   u32 watch_ = 0, watched_ = 0;
   u16 stubSel_ = 0;
+  u32 forceTable_ = 0;
   std::map<u32, u64> interrupted_;  ///< where the timer interrupt found the program: what it spends its time on
   unsigned keyIndex_ = 0;
 };
