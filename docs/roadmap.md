@@ -12,17 +12,6 @@ the larger features, then the build and release work.
 
 ### Small fixes and polish
 
-- [ ] **Can't quit the game without starting a table**
-  - *Why:* Esc in the menu quits, but there is a state (a table opened and not yet started, the
-    reported case) with no way out except closing the window. Players on a controller or a
-    handheld have no window to close. Reproduce it first and find the other states like it.
-  - *Plan:* list every screen and state the game can be in, and check each has a way out with the
-    keyboard and with a pad (the pad already quits by holding Back in the menu, `quitHeld_` in
-    `App.cpp`). Make Esc / Back on a table that has not been started go back to the menu, and from
-    the menu leave the game, with the same Y to confirm the table uses.
-  - *Done when:* from every screen, with no game started, the game can be left using only the
-    keyboard, and only a pad, without killing it.
-
 - [ ] **Show the high score table**
   - *Why:* the menu has pages of best scores (`Menu`'s `View::Scores`), but they are only
     reached from the banners with the arrow keys, and it is not clear Pinball Dreams' tables show
@@ -365,3 +354,6 @@ the larger features, then the build and release work.
   (the keys and their frames, the table, the release's rules, the balls and speed, the best scores), played
   again by dropping it on the program or with `encore-play --replay` and `--verify`, and eight bot games
   (each table, both releases) are kept in `tests/recordings/dreams` as a guard (`docs/dreams.md`).
+- [x] **Can't quit the game without starting a table**: every screen has a way out by keyboard and by pad
+  (the anthology menu's QUIT and Esc twice; a Fantasies table's own question, tested at many moments). Pinball
+  Dreams' tables left at once with no game on; they ask first now, as PD.EXE does, and name the pad's buttons.

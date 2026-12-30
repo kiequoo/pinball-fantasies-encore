@@ -181,11 +181,10 @@ The original key layout.
 
 | Key | What it does |
 | --- | --- |
-| <kbd>F1</kbd> – <kbd>F4</kbd>* | pick a table |
-| <kbd>F5</kbd>* | options |
-| <kbd>Esc</kbd> | quit |
-
-\* Or the number keys <kbd>1</kbd> – <kbd>5</kbd>.
+| <kbd>↑</kbd> <kbd>↓</kbd>, <kbd>Enter</kbd> | choose a table, BEST SCORES, OPTIONS, CREDITS or QUIT |
+| <kbd>F1</kbd> – <kbd>F4</kbd> | play a Pinball Fantasies table |
+| <kbd>F5</kbd> – <kbd>F8</kbd> | play a Pinball Dreams table |
+| <kbd>Esc</kbd> | back to the list; in the list, press twice to quit |
 
 **Playing**
 
@@ -198,7 +197,7 @@ The original key layout.
 | <kbd>Space</kbd> | nudge the table (too much and you tilt) |
 | <kbd>M</kbd> | music on or off (stays that way for the next games too) |
 | <kbd>P</kbd> | pause |
-| <kbd>Esc</kbd> | give up the game, with the ball still at the plunger. With no game on, leave the table (<kbd>Y</kbd> to confirm) |
+| <kbd>Esc</kbd> | give up the game, with the ball still at the plunger. With no game on, or over the final scores, leave the table (<kbd>Y</kbd> to confirm) |
 
 \* Or the number keys <kbd>1</kbd> – <kbd>8</kbd>.
 
@@ -245,9 +244,9 @@ The table below names buttons by where they are on an Xbox pad.
 
 | Where | Buttons |
 | --- | --- |
-| Menu | D-pad or left stick moves the cursor, A plays the table, Start or X opens the options, hold Back to quit |
+| Menu | D-pad or left stick moves the cursor, A chooses, B or Back goes back; in the list, press twice to quit |
 | Options | D-pad up and down, A changes, B leaves |
-| At a table | LB / LT and RB / RT flippers, A or D-pad down plunger, B or a flick of the right stick nudges, Start starts a game and then pauses it, Y adds a player before the first launch, Back gives up |
+| At a table | LB / LT and RB / RT flippers, A or D-pad down plunger, B or a flick of the right stick nudges, Start starts a game and then pauses it, Y adds a player before the first launch, Back gives up; with no game on, Back then A leaves the table |
 | Paused | Start opens a menu over the table: D-pad up and down choose, left and right (or A) change a setting, or A chooses RESUME, GIVE UP GAME or LEAVE TABLE; B, Y or Start resumes, Back gives up; LB / RB scroll the table |
 | Yes or no | A yes, B no |
 | Initials | D-pad chooses a letter, A enters it |

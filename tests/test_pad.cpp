@@ -72,21 +72,11 @@ TEST(pad_initials_are_chosen_letter_by_letter_round_through_a_space) {
   CHECK(pad.press(PadButton::B) == Outputs{});
 }
 
-TEST(pad_the_menu_has_a_cursor_and_back_quits_only_when_held) {
-  PadMap pad = on(PadContext::Menu);
-  CHECK(pad.press(PadButton::Right) == Outputs{command(PadCommand::CursorNext)});
-  CHECK(pad.press(PadButton::A) == Outputs{command(PadCommand::Launch)});
-  CHECK(pad.press(PadButton::Back) == Outputs{command(PadCommand::QuitHeld)});
-  CHECK(pad.release(PadButton::Back) == Outputs{command(PadCommand::QuitReleased)});
-}
-
-TEST(pad_back_held_quits_from_a_page_too_and_through_a_change_of_page) {
-  PadMap pad = on(PadContext::MenuPage);
-  CHECK(pad.press(PadButton::Back) == Outputs{command(PadCommand::QuitHeld)});
-  CHECK(pad.setContext(PadContext::Menu) == Outputs{});
-  CHECK(pad.release(PadButton::Back) == Outputs{command(PadCommand::QuitReleased)});
-  pad.press(PadButton::Back);
-  CHECK(pad.setContext(PadContext::Table) == Outputs{command(PadCommand::QuitReleased)});
+TEST(pad_the_menu_takes_b_and_back_as_escape) {
+  PadMap pad = on(PadContext::Options);
+  CHECK(pad.press(PadButton::B) == Outputs{down(Key::Escape)});
+  CHECK(pad.release(PadButton::B) == Outputs{up(Key::Escape)});
+  CHECK(pad.press(PadButton::Back) == Outputs{down(Key::Escape)});
 }
 
 TEST(pad_names_fit_where_the_game_says_y_or_n) {

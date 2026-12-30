@@ -82,17 +82,6 @@ Key PadMap::keyOf(PadButton b) const {
         case B::B: case B::Back: case B::Start: return Key::Escape;
         default: return Key::None;
       }
-    case PadContext::MenuPage:
-      switch (b) {
-        case B::A: case B::B: return Key::Space;
-        case B::Start: case B::X: return Key::F5;
-        default: return Key::None;
-      }
-    case PadContext::Menu:
-      switch (b) {
-        case B::Start: case B::X: return Key::F5;
-        default: return Key::None;
-      }
     case PadContext::Name:
       return b == B::Start ? Key::Enter : Key::None;
   }
@@ -115,21 +104,11 @@ void PadMap::step(int by, Outputs& out) {
 PadMap::Outputs PadMap::press(PadButton b) {
   using B = PadButton;
   Outputs out;
-  if (held_[at(b)] != Key::None || quitting_[at(b)]) return out;
+  if (held_[at(b)] != Key::None) return out;
   if (context_ != PadContext::Paused) {
     if (b == B::L3 && context_ != PadContext::Name) return {command(PadCommand::ToggleCrt)};
   }
   if (b == B::R3) return {command(PadCommand::ToggleArt)};
-  // held, Back quits from anywhere in the menu, its slides and pages among it
-  if (b == B::Back && (context_ == PadContext::Menu || context_ == PadContext::MenuPage)) {
-    quitting_[at(b)] = true;
-    return {command(PadCommand::QuitHeld)};
-  }
-  if (context_ == PadContext::Menu) {
-    if (b == B::Left || b == B::Up) return {command(PadCommand::CursorPrevious)};
-    if (b == B::Right || b == B::Down) return {command(PadCommand::CursorNext)};
-    if (b == B::A) return {command(PadCommand::Launch)};
-  }
   if (context_ == PadContext::PauseMenu) {
     switch (b) {
       case B::Up: return {command(PadCommand::MenuUp)};
@@ -152,7 +131,6 @@ PadMap::Outputs PadMap::press(PadButton b) {
 
 PadMap::Outputs PadMap::release(PadButton b) {
   Outputs out;
-  if (std::exchange(quitting_[at(b)], false)) out.push_back(command(PadCommand::QuitReleased));
   const Key key = std::exchange(held_[at(b)], Key::None);
   if (key != Key::None && --count_[static_cast<std::size_t>(key)] == 0) out.push_back({PadOutput::Kind::KeyUp, key});
   return out;
@@ -167,11 +145,7 @@ PadMap::Outputs PadMap::releaseAll() {
 
 PadMap::Outputs PadMap::setContext(PadContext context) {
   if (context == context_) return {};
-  const auto menu = [](PadContext c) { return c == PadContext::Menu || c == PadContext::MenuPage; };
-  const auto held = menu(context_) && menu(context) ? quitting_ : decltype(quitting_){};
-  if (menu(context_) && menu(context)) quitting_ = {};
   Outputs out = releaseAll();
-  if (menu(context_) && menu(context)) quitting_ = held;
   if (context == PadContext::Name) letter_ = 'A';
   context_ = context;
   return out;

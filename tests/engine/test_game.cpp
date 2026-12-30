@@ -9,6 +9,7 @@
 #include "GameDir.h"
 #include "Test.h"
 #include "core/File.h"
+#include "core/PadMap.h"
 #include "data/GameVersion.h"
 #include "engine/game/TableGame.h"
 
@@ -460,4 +461,105 @@ TEST(amiga_games_play_again_and_are_not_sent_online) {
   }
   // and it is another game: the same keys and seed come to another end
   CHECK(!(play(0, 60000, 9, Config::defaults().highScores[0], {}, {}, true).games == pc.games));
+}
+
+// A table with no game on can be left, whenever Escape is pressed: it asks, N stays, Y leaves.
+TEST(a_waiting_table_can_be_left_whenever_escape_is_pressed) {
+  if (!haveData()) return;
+  for (int table = 0; table < 4; ++table) {
+    const std::string n = std::to_string(table + 1);
+    const Bytes prg = read("TABLE" + n + ".PRG"), mod = read("TABLE" + n + ".MOD");
+    for (int when = 0; when <= 3000; when += 61) {
+      TableGame::Setup setup;
+      setup.picture = false;
+      TableGame game(prg, mod, table, setup);
+      auto run = [&](int frames) {
+        for (int f = 0; f < frames; ++f) game.frame(), game.noSound();
+      };
+      auto tap = [&](Key k) { game.key(k, true), run(2), game.key(k, false); };
+      auto asked = [&] {
+        for (int f = 0; f < 120 && !game.askingQuit(); ++f) run(1);
+        return game.askingQuit();
+      };
+      run(when);
+      tap(Key::Escape);
+      const bool first = asked();
+      run(600);  // (the question waits for an answer)
+      const bool stayed = game.askingQuit();
+      tap(Key::N);
+      run(30);
+      const bool back = !game.askingQuit() && game.waiting() && !game.left();
+      tap(Key::Escape);
+      const bool again = asked();
+      tap(Key::Y);
+      for (int f = 0; f < 400 && !game.left(); ++f) run(1);
+      if (!(first && stayed && back && again && game.left()))
+        std::printf("  table %d, Escape at frame %d: %d %d %d %d %d\n", table + 1, when, first, stayed, back, again, game.left());
+      CHECK(first && stayed && back && again && game.left());
+    }
+  }
+}
+
+// And after a game given up at the plunger.
+TEST(a_table_can_be_left_after_a_game_given_up) {
+  if (!haveData()) return;
+  for (int table = 0; table < 4; ++table) {
+    const std::string n = std::to_string(table + 1);
+    const Bytes prg = read("TABLE" + n + ".PRG"), mod = read("TABLE" + n + ".MOD");
+    for (const int when : {1, 10, 60, 200, 400, 1000}) {
+      TableGame::Setup setup;
+      setup.picture = false;
+      TableGame game(prg, mod, table, setup);
+      auto run = [&](int frames) {
+        for (int f = 0; f < frames; ++f) game.frame(), game.noSound();
+      };
+      auto tap = [&](Key k) { game.key(k, true), run(2), game.key(k, false); };
+      tap(Key::Enter);
+      run(600);  // (the ball at the plunger)
+      tap(Key::Escape);
+      run(when);
+      // Escape until it asks, as a player would
+      for (int tries = 0; tries < 10 && !game.askingQuit(); ++tries) tap(Key::Escape), run(60);
+      const bool asked = game.waiting() && game.askingQuit();
+      tap(Key::Y);
+      for (int f = 0; f < 400 && !game.left(); ++f) run(1);
+      if (!(asked && game.left())) std::printf("  table %d, %d frames after giving up: %d %d\n", table + 1, when, asked, game.left());
+      CHECK(asked && game.left());
+    }
+  }
+}
+
+// The same with a controller alone: Back asks, B stays, Back and then A leaves.
+TEST(a_waiting_table_can_be_left_with_a_controller) {
+  if (!haveData()) return;
+  for (int table = 0; table < 4; ++table) {
+    const std::string n = std::to_string(table + 1);
+    TableGame::Setup setup;
+    setup.picture = false;
+    TableGame game(read("TABLE" + n + ".PRG"), read("TABLE" + n + ".MOD"), table, setup);
+    PadMap pad;
+    auto run = [&](int frames) {
+      for (int f = 0; f < frames; ++f) game.frame(), game.noSound();
+    };
+    auto apply = [&](const PadMap::Outputs& out) {
+      for (const PadOutput& o : out)
+        if (o.kind != PadOutput::Kind::Command) game.key(o.key, o.kind == PadOutput::Kind::KeyDown);
+    };
+    auto press = [&](PadButton b) {  // (on the screen App::padContext() would say it is)
+      apply(pad.setContext(game.askingQuit() ? PadContext::Question : PadContext::Table));
+      apply(pad.press(b));
+      run(2);
+      apply(pad.release(b));
+      run(60);
+    };
+    run(100);
+    press(PadButton::Back);
+    CHECK(game.askingQuit());
+    press(PadButton::B);
+    CHECK(!game.askingQuit() && !game.left());
+    press(PadButton::Back);
+    press(PadButton::A);
+    run(400);
+    CHECK(game.left());
+  }
 }

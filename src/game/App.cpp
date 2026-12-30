@@ -964,11 +964,6 @@ void App::applyPad(const PadMap::Outputs& outputs) {
       case PadCommand::ToggleArt:
         if (renderer_.hasHdPictures()) setHd(!renderer_.hdEnabled());
         break;
-      case PadCommand::CursorPrevious:
-      case PadCommand::CursorNext:
-      case PadCommand::Launch: break;
-      case PadCommand::QuitHeld: quitHeld_ = std::chrono::steady_clock::now(); break;
-      case PadCommand::QuitReleased: quitHeld_.reset(); break;
       case PadCommand::Letter: break;  // (drawn from padMap_.letter())
       case PadCommand::MenuUp: if (pauseMenu_) pauseMenu_->move(-1); break;
       case PadCommand::MenuDown: if (pauseMenu_) pauseMenu_->move(1); break;
@@ -1835,10 +1830,6 @@ int App::run() {
         if (e.type == SDL_EVENT_GAMEPAD_REMOVED && pads_.none()) padText_ = false;
       }
       applyPad(padMap_.setContext(padContext()));
-      if (quitHeld_ && menu_ && std::chrono::steady_clock::now() - *quitHeld_ >= std::chrono::seconds(1)) {
-        quitHeld_.reset();
-        running_ = false;
-      }
       const auto nowT = clock::now();
       // Filming, every drawn frame is one of the game's, however long it takes; and what comes
       // before the part filmed is played through without being drawn.

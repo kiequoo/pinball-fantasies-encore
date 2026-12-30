@@ -412,3 +412,67 @@ TEST(dreamsrecording_refuses_what_is_not_one) {
   b.resize(b.size() - 3);
   CHECK(!DreamsRecording::load(b).has_value());
 }
+
+// With no game on, Escape asks first, as PD.EXE does: on a waiting table and over the final scores.
+TEST(dreamsgame_asks_before_a_table_is_left) {
+  const char* dreams = std::getenv("ENCORE_DREAMS");
+  if (!dreams) return;
+  for (int table = 0; table < 4; ++table) {
+    const DreamsData data = DreamsData::load(dreams, table);
+    DreamsGame game(data, setup());
+    const auto tap = [&](Key k) { game.key(k, true), game.key(k, false), run(game, 2); };
+    const auto leaves = [&] {
+      run(game, 200);
+      return game.left();
+    };
+    run(game, 100);
+    tap(Key::Escape);
+    CHECK(game.askingQuit() && !leaves());
+    CHECK(game.display().find("REALLY QUIT? Y OR N") != std::string::npos);
+    tap(Key::N);
+    CHECK(!game.askingQuit() && game.waiting() && !leaves());
+    game.padText = PadStyle::Xbox;
+    tap(Key::Escape);
+    CHECK(game.display().find("REALLY QUIT? A OR B") != std::string::npos);
+    tap(Key::Escape);  // (a second Escape is no, as in a game)
+    CHECK(!game.askingQuit() && !leaves());
+    game.padText = PadStyle::Keys;
+    tap(Key::Enter);
+    run(game, 5);
+    CHECK(!game.waiting());
+    DreamsGame other(data, setup());
+    run(other, 100);
+    other.key(Key::Escape, true), other.key(Key::Escape, false), run(other, 2);
+    other.key(Key::Y, true), other.key(Key::Y, false), run(other, 200);
+    CHECK(other.left());
+  }
+}
+
+TEST(dreamsgame_asks_before_a_table_is_left_over_the_final_scores) {
+  const char* dreams = std::getenv("ENCORE_DREAMS");
+  if (!dreams) return;
+  const DreamsData data = DreamsData::load(dreams, 0);
+  DreamsGame game(data, setup(3));
+  std::mt19937 rng(1);
+  game.key(Key::Enter, true), game.key(Key::Enter, false);
+  for (int frame = 0; frame < 60 * 60 * 25 && game.probe() != DreamsGame::Probe::Over; ++frame) {
+    if (frame % 90 == 0) game.key(Key::ArrowDown, true);
+    if (frame % 90 == 45) game.key(Key::ArrowDown, false);
+    if (rng() % 12 == 0) game.key(Key::ShiftLeft, rng() & 1);
+    if (rng() % 12 == 0) game.key(Key::ShiftRight, rng() & 1);
+    if (game.askingName())
+      for (const Key k : {Key::A, Key::B, Key::C, Key::Enter}) game.key(k, true), game.key(k, false);
+    run(game, 1);
+  }
+  CHECK(game.probe() == DreamsGame::Probe::Over);
+  const auto tap = [&](Key k) { game.key(k, true), game.key(k, false), run(game, 2); };
+  tap(Key::Escape);
+  run(game, 2000);  // (the scores wait with the question)
+  CHECK(game.askingQuit() && !game.left() && game.probe() == DreamsGame::Probe::Over);
+  tap(Key::N);
+  CHECK(!game.askingQuit() && !game.left());
+  tap(Key::Escape);
+  tap(Key::Y);
+  run(game, 200);
+  CHECK(game.left());
+}

@@ -33,9 +33,7 @@ PadStyle chosenStyle(PadStyle detected, u8 choice);
 
 /// Which screen the buttons are being pressed on.
 enum class PadContext : u8 {
-  Menu,      ///< the four tables' banners, with a cursor over them
-  MenuPage,  ///< the slides, and the pages shown in place of the banners
-  Options,
+  Options,   ///< the menu and its pages
   Table,     ///< a table, played or waiting for a game
   Paused,     ///< paused, with no menu open (the keyboard paused it): the buttons are the options' keys
   PauseMenu,  ///< paused with a controller: the menu over the table
@@ -50,8 +48,6 @@ enum class PadLayout : u8 { Shoulders, Classic };
 /// What is for this version itself and not a key of the game's.
 enum class PadCommand : u8 {
   ToggleCrt, ToggleArt,
-  CursorPrevious, CursorNext, Launch,
-  QuitHeld, QuitReleased,  ///< Back in the menu, which quits only when held
   Letter,                  ///< letter() has changed
   MenuUp, MenuDown, MenuLeft, MenuRight, MenuSelect,  ///< in the pause menu
 };
@@ -86,10 +82,9 @@ class PadMap {
   void hold(PadButton button, Key key, Outputs& out);
   void step(int by, Outputs& out);
 
-  PadContext context_ = PadContext::MenuPage;
+  PadContext context_ = PadContext::Options;
   u8 letter_ = 'A';
   std::array<Key, kPadButtons> held_{};        ///< the key each button is holding down
-  std::array<bool, kPadButtons> quitting_{};   ///< the button is being held to quit
   std::array<u8, 64> count_{};                 ///< how many buttons hold each key
 };
 
