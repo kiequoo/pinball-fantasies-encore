@@ -909,7 +909,12 @@ bool replayRun(const std::filesystem::path& dir, const Bytes& exe, const DreamsR
           game.probeFrame();
           ++frames;
           if (std::getenv("ORACLE_PLUNGE") && (mine.b(0x8f93) != lastRot || mine.b(0x8f95) != lastOff)) std::printf("  ours frame %d: 8f93 %02x, 8f95 %02x, flipper keys %02x %02x, left drawn %02x right drawn %02x\n", frames, mine.b(0x8f93), mine.b(0x8f95), mine.b(0x9b96), mine.b(0x9b97), mine.b(0x9c04), mine.b(0x9c0c)), lastRot = mine.b(0x8f93), lastOff = mine.b(0x8f95);
-          if (std::getenv("ORACLE_BALLTRACE") && frames >= 1 && frames <= 600)
+          if (const char* at = std::getenv("ORACLE_RAWAT"); at && frames == std::atoi(at)) {
+            std::printf("  ours raw at %d:", frames);
+            for (u16 i = 0x9bd0; i < 0x9c50; ++i) std::printf("%s%02x", (i & 15) == 0 ? "\n   " : " ", mine.b(i));
+            std::printf("\n");
+          }
+          if (std::getenv("ORACLE_BALLTRACE") && frames >= 1 && frames <= 3000)
             std::printf("  ours %d: x %04x y %04x vx %04x vy %04x pull %04x key %d plunger %02x%02x%02x surf %02x %02x %02x par %04x %04x %04x %04x %04x vs %04x %04x np %04x kick %04x\n", frames, mine.w(0x9c26), mine.w(0x9c29), mine.w(0x9c2e), mine.w(0x9c30), mine.w(0x9c2c), mine.b(0x9b9b) & 1, mine.b(0x923f), mine.b(0x923e), mine.b(0x923d), mine.b(0x9c3b), mine.b(0x9c3c), mine.b(0x9c3d), mine.w(0x9be2), mine.w(0x9be4), mine.w(0x9be6), mine.w(0x9be8), mine.w(0x9bea), mine.w(0x9bec), mine.w(0x9bee), mine.w(0x9bf0), mine.w(0x9bf2));
         }
         if (std::getenv("ORACLE_TRACE")) {
@@ -931,7 +936,18 @@ bool replayRun(const std::filesystem::path& dir, const Bytes& exe, const DreamsR
         pd.lampCalls = 0;
         pd.bus.ram[(kLoad << 4) + codeAt(0x4b3e)] = oracle::op::ret;
         hand(std::array<u8, 16>{});  // (the keys of the stage before are not held into this one)
-        pd.onWait = [&](int w) { if (std::getenv("ORACLE_BALLTRACE") && w >= 0 && w <= 600) std::printf("  PD  %d: x %04x y %04x vx %04x vy %04x pull %04x key %d surf %02x %02x %02x par %04x %04x %04x %04x %04x vs %04x %04x np %04x kick %04x\n", w, pd.data(0x9c26) | pd.data(0x9c27) << 8, pd.data(0x9c29) | pd.data(0x9c2a) << 8, pd.data(0x9c2e) | pd.data(0x9c2f) << 8, pd.data(0x9c30) | pd.data(0x9c31) << 8, pd.data(0x9c2c) | pd.data(0x9c2d) << 8, pd.data(0x9b9b) & 1, pd.data(0x9c3b), pd.data(0x9c3c), pd.data(0x9c3d), pd.data(0x9be2) | pd.data(0x9be3) << 8, pd.data(0x9be4) | pd.data(0x9be5) << 8, pd.data(0x9be6) | pd.data(0x9be7) << 8, pd.data(0x9be8) | pd.data(0x9be9) << 8, pd.data(0x9bea) | pd.data(0x9beb) << 8, pd.data(0x9bec) | pd.data(0x9bed) << 8, pd.data(0x9bee) | pd.data(0x9bef) << 8, pd.data(0x9bf0) | pd.data(0x9bf1) << 8, pd.data(0x9bf2) | pd.data(0x9bf3) << 8); if (!keysAt.empty()) { auto k = keysAt[std::min<std::size_t>(static_cast<std::size_t>(std::max(w + gShift, 0)), keysAt.size() - 1)]; { const u8 p = k[10], n = k[7], l = k[5], r = k[6]; k.fill(0); k[10] = p; k[7] = n; if (!std::getenv("ORACLE_NOFLIP")) k[5] = l, k[6] = r; } hand(k);  /* (the serve is one call of PD.EXE's, in which a nudge ends in a tilt that does not return here: only the plunger is given) */ } };
+        pd.onWait = [&](int w) { if (const char* at = std::getenv("ORACLE_MAPSAT"); at && w == std::atoi(at)) {
+            int n = 0;
+            for (std::size_t i = 0; i < kMapsSize; ++i)
+              if (game.probeBall().maps()[i] != pd.maps(static_cast<u16>(i)) && n++ < 24) std::printf("  maps at wait %d: [%04zx] ours %02x, PD.EXE %02x\n", w, i, game.probeBall().maps()[i], pd.maps(static_cast<u16>(i)));
+            std::printf("  maps at wait %d: %d places differ\n", w, n);
+          }
+          if (const char* at = std::getenv("ORACLE_RAWAT"); at && w == std::atoi(at)) {
+            std::printf("  PD raw at %d:", w);
+            for (u16 i = 0x9bd0; i < 0x9c50; ++i) std::printf("%s%02x", (i & 15) == 0 ? "\n   " : " ", pd.data(i));
+            std::printf("\n");
+          }
+          if (std::getenv("ORACLE_BALLTRACE") && w >= 0 && w <= 3000) std::printf("  PD  %d: x %04x y %04x vx %04x vy %04x pull %04x key %d surf %02x %02x %02x par %04x %04x %04x %04x %04x vs %04x %04x np %04x kick %04x\n", w, pd.data(0x9c26) | pd.data(0x9c27) << 8, pd.data(0x9c29) | pd.data(0x9c2a) << 8, pd.data(0x9c2e) | pd.data(0x9c2f) << 8, pd.data(0x9c30) | pd.data(0x9c31) << 8, pd.data(0x9c2c) | pd.data(0x9c2d) << 8, pd.data(0x9b9b) & 1, pd.data(0x9c3b), pd.data(0x9c3c), pd.data(0x9c3d), pd.data(0x9be2) | pd.data(0x9be3) << 8, pd.data(0x9be4) | pd.data(0x9be5) << 8, pd.data(0x9be6) | pd.data(0x9be7) << 8, pd.data(0x9be8) | pd.data(0x9be9) << 8, pd.data(0x9bea) | pd.data(0x9beb) << 8, pd.data(0x9bec) | pd.data(0x9bed) << 8, pd.data(0x9bee) | pd.data(0x9bef) << 8, pd.data(0x9bf0) | pd.data(0x9bf1) << 8, pd.data(0x9bf2) | pd.data(0x9bf3) << 8); if (!keysAt.empty()) { auto k = keysAt[std::min<std::size_t>(static_cast<std::size_t>(std::max(w + gShift, 0)), keysAt.size() - 1)]; { const u8 p = k[10], l = k[5], r = k[6]; u8 n = k[7]; k.fill(0); k[10] = p; k[7] = n; { const char* ns = std::getenv("ORACLE_NSHIFT"); /* (the nudge is the loop's last routine, pd:11d3: PD.EXE has read the key a frame before the ball is stepped with its push) */ n = keysAt[std::min<std::size_t>(static_cast<std::size_t>(std::max(w + gShift + (ns ? std::atoi(ns) : -1), 0)), keysAt.size() - 1)][7], k[7] = n; } if (!std::getenv("ORACLE_NOFLIP")) k[5] = l, k[6] = r; } hand(k);  /* (the serve is one call of PD.EXE's, in which a nudge ends in a tilt that does not return here: only the plunger is given) */ } };
         if (std::getenv("ORACLE_PLUNGE")) {  // when PD.EXE's plunger routine (pd:131e) runs, and the key it then sees
           const u16 at = codeAt(0x131e);
           auto before = std::make_shared<std::vector<u8>>(kCompared);
@@ -947,6 +963,39 @@ bool replayRun(const std::filesystem::path& dir, const Bytes& exe, const DreamsR
           };
           pd.onIp = [&, at, before, prev = pd.onIp](u16 ip) { if (prev) prev(ip); };
           if (false) pd.onIp = [&, at](u16 ip) { if (ip == at && pd.waits > 405 && pd.waits < 440) std::printf("  PD plunger routine: wait %d, key byte %02x, y %04x, plunger [923d] %02x%02x%02x pull %02x ballHeld %02x 8f61 %02x\n", pd.waits, pd.data(0x9b9b), pd.data(0x9c29) | pd.data(0x9c2a) << 8, pd.data(0x923f), pd.data(0x923e), pd.data(0x923d), pd.data(0x9c2c), pd.data(0x9c3b + 0), pd.data(0x8f61)); };
+        }
+        if (std::getenv("ORACLE_NUDGELOG")) {  // every entry of PD.EXE's nudge routine (pd:11d3) with its counters
+          const u16 entry = static_cast<u16>(codeAt(0x11d3));
+          pd.onIp = [&, entry](u16 ip) {
+            if (ip == entry && pd.waits >= 600) std::printf("  PD nudge routine in wait %d: 9bfc %02x 9bfd %02x 9bfe %02x 9c36 %02x key %02x\n", pd.waits, pd.data(0x9bfc), pd.data(0x9bfd), pd.data(0x9bfe), pd.data(0x9c36), pd.data(0x9b91 + 7));
+          };
+        }
+        if (const char* at = std::getenv("ORACLE_STEPSAT")) {  // PD.EXE's ball position at each entry of its step (pd:1f6b) in a wait
+          const int in = std::atoi(at);
+          const u16 entry = static_cast<u16>(codeAt(0x1f6b)), bounce = static_cast<u16>(codeAt(0x28a6));
+          pd.onIp = [&, in, entry, bounce](u16 ip) {
+            if (pd.waits == in && ip == bounce) { std::printf("PD BOUNCE"); for (u16 i = 0x9bd0; i < 0x9c50; ++i) std::printf("%s%02x", (i & 15) == 0 ? "\n " : " ", pd.data(i)); std::printf("\n"); }
+            if (pd.waits == in && ip == bounce) std::printf("  PD bounce (pd:28a6) in wait %d: vx %04x vy %04x hit angle %02x surface %02x\n", in, pd.data(0x9c2e) | pd.data(0x9c2f) << 8, pd.data(0x9c30) | pd.data(0x9c31) << 8, pd.data(0x9c3c), pd.data(0x9c1f));
+            if ((pd.waits == in || pd.waits == in + 1) && ip == entry)
+              std::printf("  PD probe bx %04x dx %04x in wait %d: x %04x y %04x vx %04x vy %04x push %04x\n", pd.cpu.r[oracle::Cpu::BX], pd.cpu.r[oracle::Cpu::DX], pd.waits, pd.data(0x9c26) | pd.data(0x9c27) << 8, pd.data(0x9c29) | pd.data(0x9c2a) << 8, pd.data(0x9c2e) | pd.data(0x9c2f) << 8, pd.data(0x9c30) | pd.data(0x9c31) << 8, pd.data(0x9bf0) | pd.data(0x9bf1) << 8);
+          };
+        }
+        if (const char* at = std::getenv("ORACLE_IPSAT")) {  // the routines of the ball's step PD.EXE runs in the wait after this one
+          const int from = std::atoi(at);
+          auto seen = std::make_shared<std::set<u16>>();
+          pd.onIp = [&, from, seen](u16 ip) {
+            if (pd.waits == from) seen->insert(ip);
+            else if (pd.waits == from + 1 && !seen->empty()) {
+              std::printf("  PD.EXE ran in wait %d:", from);
+              for (const u16 w : {0x1f6b, 0x1fd7, 0x1fe1, 0x2001, 0x200e, 0x2034, 0x204e, 0x2057, 0x2079, 0x20d1, 0x20e9, 0x2118, 0x2276, 0x1f00, 0x2124, 0x2106, 0x2168, 0x21a6, 0x2276, 0x2388, 0x23af, 0x2439, 0x24e8, 0x2668, 0x2713, 0x2755, 0x27bc, 0x2796}) {
+                int to = -1;
+                try { to = codeAt(static_cast<u16>(w)); } catch (const std::exception&) {}
+                if (to >= 0 && seen->count(static_cast<u16>(to))) std::printf(" %04x", w);
+              }
+              std::printf("\n");
+              seen->clear();
+            }
+          };
         }
         if (const char* at = std::getenv("ORACLE_IPAT")) {  // says the wait count when PD.EXE (Deluxe) is at an address
           const u16 want = static_cast<u16>(std::strtol(at, nullptr, 16));

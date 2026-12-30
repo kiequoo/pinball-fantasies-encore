@@ -514,12 +514,13 @@ void DreamsGame::pdFrame() {
       return;
     case Phase::Lane: {
       rollBall();
+      if (phase_ == Phase::Lane) memory_->b(0x9bfd, 0);  // (the lane's loop forgets the nudges it counted, pd:05aa)
       const bool out = !lost_ && phase_ == Phase::Lane && static_cast<i16>(memory_->w(kSpriteX)) < static_cast<i16>(memory_->w(0x8e94));
-      if (!(out && memory_->deluxe)) {  // (Deluxe's loop is left before its lamps in the frame the ball is out of the lane: the referee counts one lamp call fewer)
+      if (!(out && memory_->deluxe)) {  // (Deluxe's loop is left before its lamps and its message in the frame the ball is out of the lane: the referee counts one lamp call and one message fewer)
         rules_->lampsFrame();
         if (memory_->deluxe) rules_->rotateInLane();
+        serveMessage();
       }
-      serveMessage();
       // the ball is out of the lane (pd:05d3): the game is on
       if (out) {
         memory_->b(kExtraBall, 0);
@@ -548,11 +549,12 @@ void DreamsGame::rollBall(bool plunger) {
   giveKeys();
   if (rules_->busy()) return;
   if (plunger && !firstLane_) m.w(pd::clock, static_cast<u16>(m.w(pd::clock) + 1));  // (the loop's own: the frame before it does not tick, pd:0594)
+  const bool first = plunger && firstLane_;
   if (plunger) firstLane_ = false;
   if (hidden_ && !held_) return;
   ball_->picture();
-  ball_->nudge();
-  if (plunger) ball_->plunger();
+  if (plunger && !first) ball_->nudge();  // (the frame before the loop, pd:0594, has the ball only)
+  if (plunger && !first) ball_->plunger();  // (the first loop frame is merged with the frame before it, pd:0594, which has no plunger)
   if (m.w(kState) == kTiltState) {
     m.w(kState, 0);
     if (!tilted_) {
@@ -651,7 +653,7 @@ void DreamsGame::startGame(int players) {
   script_.clear();
   m.b(kJingleRequest, 0x80);  // the tune between balls ends
   if (!chosen) after(5, [this] { memory_->b(kJingleRequest, kStartJingle); });  // (a game chosen in the attract mode has had its own frames: the tune is asked for in them)
-  rules_->resetBall();  // (pd:0fe0 for the first ball, whose lamp frames wait for nothing: the serve's own then finds the targets up and moves no lamps)
+  if (chosen) rules_->resetBall();  // (pd:0fe0 for the first ball, whose lamp frames wait for nothing: the serve's own then finds the targets up and moves no lamps)
   beginBall();
 }
 
@@ -753,6 +755,7 @@ void DreamsGame::startLost() {
   rolled_ = 0;
   m.b(kJingleRequest, 0x80);
   m.b(0x8f95, 0xff);
+  after(0, [this] { memory_->w(0x9211, static_cast<u16>(memory_->w(0x9211) & 0xfffe)); });  // (the ball is not drawn: pd:1643, in the stage after the drain's own)
   until([this] { return rolled_ >= kRolls - 1; });  // (the last of them is this frame's own)
   after(0, [this] {
     const u16 record = memory_->w(pd::playerRecord);  // the bonus, kept for the count a held bonus makes twice

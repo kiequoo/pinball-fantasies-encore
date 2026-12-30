@@ -91,18 +91,31 @@ the larger features, then the build and release work.
     one time too many; (3) ours began the ball lost as soon as the ball drained and skipped that frame's rules, where
     PD.EXE runs the whole play frame (`1115, 11d3, 131e, 1476`) and sees the drain after it (`pd:069d`). With (2) and
     (3) mended, **play agrees with PD.EXE over every frame the referee reached on all four Deluxe games** (0 places
-    differ in play). Still open: the serve ends 1 or 2 frames apart from PD.EXE's, either way, once the plunger is
-    pulled in short presses (and 1172 against 641 once, Beat Box ball 2); after a ball lost, the plunger's key byte
-    `9b9b` PD.EXE keeps held makes the next serve not return in the oracle (three of four games stop there); and the
-    serve cannot be run with a nudge or flipper held, so only the plunger is given to it.
-    The serve, looked at (`ORACLE_BALLTRACE=1`, `ORACLE_PLUNGE=1`, `ORACLE_WATCHSERVE=<addr>`): the ball's path in the
-    lane is the same numbers on both sides, and the plunger's pull counter and sprite agree to a frame; but PD.EXE's ball
-    starts to fall about 7 waits *before* its pull counter starts (ours: in the pull's own frame), and no key is down then,
-    so something in PD.EXE's serve loop lets the ball go that ours does not model; shifting the keys handed to it
-    (`ORACLE_SHIFT`) changes nothing. Beat Box ball 2's 1172 against 641 frames is not a separate fault: `--all` has taken
-    PD.EXE's state after the serve before it, so ours no longer plays the recorded game and the recorded keys miss it.
-  - *Still to do:* settle each of those, run the 1993 rules on 1993's files (only Deluxe's are here), add games
-    played by a person, and then make it a check that fails (it is slow: about two minutes a game).
+    differ in play). The serve was then traced the same way (`ORACLE_PLUNGE`, `ORACLE_BALLTRACE`, `ORACLE_RAWAT`,
+    `ORACLE_IPAT`, `ORACLE_IPSAT`, `ORACLE_MAPSAT`) and gave, in ours: (4) the start jingle's `after(5)` delayed the serve of
+    a game chosen in the attract mode by five frames, because a script waits one step after another; (5) the first ball's
+    `pd:0fe0` is done twice, as PD.EXE does (the start's, then the serve's own), so the serve has no lead lamps to count;
+    (6) Deluxe's lane begins one frame earlier than ours did, and the frame before it does not step the ball (a 1-frame
+    offset in the ball's fall flipped whether a short pull launched it); (7) Deluxe's flippers are off in the lane from
+    its fifth frame until the ball is out (`pd:054b` to `pd:05b8`; 1993's are not), and its serve loop rotates the lamps;
+    (8) Deluxe's loop is left before its lamps and its message in the frame the ball is out of the lane (one lamp call
+    fewer, which was the whole of the inverted blink phases); (9) our first loop frame is also the frame before it
+    (`pd:0594`, which has the ball only), so the plunger ran one frame early whenever its key was held into the lane,
+    drawing one more pull (the cause of Beat Box ball 3 and Nightmare ball 2 serving 64 and 59 frames apart: the longer
+    pull launched the ball into the lane's wall differently) and the nudge ran once too often; (10) the lane's loop clears
+    `9bfd` after the nudge (`pd:05aa`); (11) the ball lost clears the ball's drawn bit (`9211`, `pd:1643`) in the stage
+    after the drain's own. The oracle also handed PD.EXE only the plunger in the serve; now it gets the nudge and flipper
+    bytes too, the nudge a frame earlier than the rest (it is the loop's last routine, `pd:11d3`; ours reads it before
+    the ball moves with its push), and the old random-play referee (`ORACLE_FLOW=1 ORACLE_SERVE=1`) still agrees on all
+    four tables. **Result:** on all four Deluxe games the serve, play, a ball lost and a tilt agree with PD.EXE on every
+    frame count and every byte compared (0 places differ). What the referee still lists is the *start* stage (14 to 77
+    places, the first ball's lamps and targets): ours has already done the serve's own `pd:0fe0` where PD.EXE's state 2
+    has done only the start's, and the serve stage that follows agrees to the byte, so these are the compare's timing,
+    not a difference in play. Diagnostics added to the oracle: `ORACLE_RAWAT`, `ORACLE_IPAT`, `ORACLE_IPSAT`,
+    `ORACLE_MAPSAT`, `ORACLE_STEPSAT`, `ORACLE_NUDGELOG`, `ORACLE_NSHIFT`.
+  - *Still to do:* run the 1993 rules on 1993's files (only Deluxe's are here), add games played by a person, make
+    the start stage compare after the serve's own `pd:0fe0`, and then make the replay a check that fails (it is slow:
+    about two minutes a game).
   - *Done when:* the referee agrees with PD.EXE over every kept game, on the 1993 and the Deluxe rules.
 
 - [ ] **Referee the rest of Dreams' game flow**
