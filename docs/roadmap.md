@@ -74,13 +74,21 @@ the larger features, then the build and release work.
     file check like `game-files.md`. Each table ticked in `illusions.md` (new, like `dreams.md`).
 
 - [ ] **Referee the recorded Dreams games**
-  - *Why:* a recorded game (below) shows that our engine plays the same game twice, not that it plays it
-    as PD.EXE does; only the referee can say that, and until now only on random play, which can reach states
-    a real game never does (the prize wheel's hangs on Beat Box, an event Deluxe pushes on Water that reads
-    garbage).
-  - *Plan:* a replay mode for `tools/oracle/dreams.cpp`: feed a recording's keys at their frames to
-    PD.EXE's own routines beside `DreamsGame`, and compare the data segment each frame. Then keep real
-    games, played by a person, beside the bot's in `tests/recordings/dreams`.
+  - *Why:* a recorded game shows that our engine plays the same game twice, not that it plays it as PD.EXE
+    does; only the referee can say that, and until now only on random play, which can reach states a real
+    game never does (the prize wheel's hangs on Beat Box, an event Deluxe pushes on Water that reads garbage).
+  - *Built:* `encore-oracle-dreams <folder> --replay [--all] <DREAMS-*.RPL>` (docs/dreams.md, "A recorded game
+    beside PD.EXE"): the game's keys, in PD.EXE's own frames, given to both; PD.EXE's state machine says which
+    stage is run (the serve and a ball lost at their ends, play a frame at a time); with `--all` ours takes
+    PD.EXE's value where they part and goes on, as Fantasies' referee does.
+  - *Found, to be settled:* on the four Deluxe games, play agrees for runs of hundreds of frames and then a few
+    places part (the ball's registers `9c3b..9c48`, the flippers' block `9be2..9be9`, a handful of the rules'
+    flags); the serve takes 1 or 2 frames fewer in PD.EXE than in ours (the first ball's lane begins 6 frames
+    earlier there: the start of a game from the attract mode is not refereed); and the serve cannot be run
+    with a nudge or flipper held (PD.EXE's tilt in it does not return in the oracle), so only the plunger is
+    given to it. Each is either a fault of ours, or of how the oracle runs PD.EXE; none is known yet.
+  - *Still to do:* settle each of those, run the 1993 rules on 1993's files (only Deluxe's are here), add games
+    played by a person, and then make it a check that fails (it is slow: about two minutes a game).
   - *Done when:* the referee agrees with PD.EXE over every kept game, on the 1993 and the Deluxe rules.
 
 - [ ] **Referee the rest of Dreams' game flow**

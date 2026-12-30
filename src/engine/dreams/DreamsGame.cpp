@@ -465,6 +465,7 @@ void DreamsGame::probeFrame() {
 
 /// One of PD.EXE's frames: what its main loop does in the state it is in.
 void DreamsGame::pdFrame() {
+  ++pdFrames_;
   const Mode modeBefore = mode_;
   const Phase phaseBefore = phase_;
   runScript();

@@ -197,6 +197,25 @@ game's resets. `DreamsGame`'s flow is checked by its own tests (`test_dreams_gam
 games on all four tables, name entry, tilt, the Amiga modes) and not yet by the referee. Extending
 the referee to the flow is still to do.
 
+### A recorded game beside PD.EXE
+
+    encore-oracle-dreams <PinballDreams dir> --replay [--all] <DREAMS-*.RPL> ...
+
+A recording (see Recordings above) is run through our engine and PD.EXE together. The keys are put in PD.EXE's own
+time first, by playing the game as it was played and noting the frame of PD.EXE's (`DreamsGame::pdFrames`) at which each
+came; then the game is begun in both, and PD.EXE's state (`ds:8f5f`) decides what is run, as its main loop does: the
+**serve** (state 3) and a **ball lost** (6) or a **tilt** (9) in one call of PD.EXE's with the waits counted, as the flow's
+stages above are, and compared at their end; **play** (5) a frame at a time, compared after each (`pd:0682` against
+`probeFrame`). What those stages do not compare (the record pointer, the sprites, the clock...) is made ours from PD.EXE's
+after each stage. With `--all` ours takes PD.EXE's value for each byte that differs and goes on, as the table referee
+does, and each place is said once, with the frame and the stage; the summary counts them by stage.
+
+Only a game by the rules of the program being run is checked (Deluxe's, with the GOG files), none on the Amiga's physics,
+and the game stops being followed where it is over (the names and the scores shown are the flow's). A key comes at the
+frame of PD.EXE's it had in the game as played, which can differ by one where a state ends. In the serve PD.EXE is given
+only the plunger's key: a nudge in it ends in a tilt that does not return in the oracle. About two minutes a game.
+What it has found is in the roadmap ("Referee the recorded Dreams games").
+
 ### The referee on Deluxe's `PD.EXE`
 
 `encore-oracle-dreams <the DREAMS1 folder of the GOG disc>` runs Deluxe's own program (it knows it by

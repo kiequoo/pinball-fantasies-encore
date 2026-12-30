@@ -88,6 +88,13 @@ class DreamsGame final : public PlayableTable {
   enum class Probe { Attract, Intro, Lane, Play, Lost, Over, Name };
   Probe probe() const;
   void probeStart(int players) { startGame(players); }
+  /// The referee runs the game a frame of PD.EXE's at a time (probeFrame), where each state ends where the next
+  /// begins; the game is told so before it starts (a game played to its end by probePlay is told so by that).
+  void probeOn() { probing_ = true; }
+  /// PD.EXE's frames the game has run, in whatever way, since it was made.
+  u64 pdFrames() const { return pdFrames_; }
+  /// The keys' bytes as the next frame will read them (what a frame's own start does), for the referee to hand on.
+  void probeKeys() { giveKeys(); }
   /// The ball out of the lane, as it is in play (the script of the serve is dropped).
   void probePlay(int player, int ballNumber, bool tilted);
   /// One of PD.EXE's frames: the ball's three steps and the flow's own.
@@ -253,6 +260,7 @@ class DreamsGame final : public PlayableTable {
     bool up = true;
   } camera_;
   u32 frames_ = 0;
+  u64 pdFrames_ = 0;
   std::array<u8, 3> namedBy1_{};  ///< the first player's initials, if they typed some
   std::array<int, 2> lastBats_{};
 };
