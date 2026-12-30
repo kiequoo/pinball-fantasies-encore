@@ -21,6 +21,11 @@ struct FlowState {
   bool mayJoin = false;   ///< another player may still be added (before the first ball is lost)
   int lockFrames = 0;     ///< frames a lock has waited to give a ball back or serve another
   int rolled = kRolls;    ///< frames the lost ball has run on
+  u16 keptBonus = 0;       ///< the record whose bonus a held one kept through the first pd:0fe0
+  int lead = 5;            ///< the frames pd:0fe0 takes: a lamps' frame for each target it stands up
+  int introEnd = 225;      ///< the intro's frames before the lamps and the message
+  int introFrames = 1000;  ///< frames of the serve's intro so far (the lamps move in its last 70)
+  bool firstLane = false;  ///< the lane's first frame is this frame before the loop and the loop's first together: one tick fewer
   u8 song = 0;            ///< the tune the table is on, which a jingle goes back to
 };
 

@@ -17,6 +17,7 @@
 #include <memory>
 
 #include "engine/dreams/DreamsData.h"
+#include "engine/dreams/BallFlow.h"
 #include "engine/dreams/BonusCount.h"
 #include "engine/dreams/DreamsRecording.h"
 #include "engine/dreams/DreamsScreen.h"
@@ -140,12 +141,7 @@ class DreamsGame final : public PlayableTable {
 
   void after(int frames, std::function<void()> run) { script_.after(frames, std::move(run)); }
   void until(std::function<bool()> run) { script_.until(std::move(run)); }
-  u16 keptBonus_ = 0;       ///< the record whose bonus a held one kept through the first pd:0fe0
-  int lead_ = 5;            ///< the frames pd:0fe0 takes: a lamps' frame for each target it stands up
-  int introEnd_ = 225;      ///< the intro's frames before the lamps and the message
-  int introFrames_ = 1000;  ///< frames of the serve's intro so far (the lamps move in its last 70)
   bool attractReady_ = false;
-  bool firstLane_ = false;
   bool overPending_ = false;
   bool probing_ = false;  ///< the referee is running the flow: a frame ends where PD.EXE's state ends
   void newMachine();
@@ -180,18 +176,12 @@ class DreamsGame final : public PlayableTable {
 
   // the game
   void startGame(int players);
-  void beginBall();
   void serveMessage();
-  void startLost();
-  void afterLost();
   void nextBall();
   void gameOver();
   void showPlayerScore(int player);
   void finish();
   void endGame();
-  bool lockedBallWaits() const;
-  void holdAndRelease();
-  void serveAfterLock();
   void leave();
 
   // names
@@ -228,6 +218,7 @@ class DreamsGame final : public PlayableTable {
   FlowState flow_;
   WaitScript script_;
   BonusCount bonus_{memory_, rules_, script_};
+  BallFlow ballFlow_{data_, memory_, rules_, ball_, script_, flow_, bonus_, {[this](bool plunger) { rollBall(plunger); }, [this] { nextBall(); }}};
   bool leftDown_ = false, rightDown_ = false, plungerDown_ = false, nudgeDown_ = false;
   bool up_ = false, down_ = false;
   int owed_ = 0, stepsDone_ = 0, laneFrames_ = 0;
