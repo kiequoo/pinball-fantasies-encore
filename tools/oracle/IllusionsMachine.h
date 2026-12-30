@@ -26,7 +26,7 @@ namespace detail {
 constexpr u32 kMemory = 64u << 20;  ///< the machine's memory
 constexpr u32 kImageBase = 0x100000;
 constexpr u32 kCommandLine = 0x80000;
-constexpr u64 kInstructionsPerSecond = 30'000'000;  ///< the machine's speed, as far as the timer goes
+constexpr u64 kInstructionsPerSecond = 18'000'000;  ///< the machine's speed, as far as the timer goes
 constexpr u32 kTransfer = 0x70000;  ///< the real-mode transfer buffer
 
 std::vector<u8> slurp(const std::string& path) {
@@ -302,14 +302,14 @@ class IllusionsMachine : public Bus {
     const auto main386 = library_->read("ILLUSION.386");
     if (!main386) throw CpuError("the library has no ILLUSION.386");
     const auto& file = *main386;
-    const u32 codeSize = le32(file, 4), nSeg = file[9], loadBytes = le32(file, 10), entry = le32(file, 0xe);
+    const u32 nSeg = file[9], loadBytes = le32(file, 10), entry = le32(file, 0xe);
     const unsigned nReloc = file[0x12] | file[0x13] << 8;
     const size_t imageAt = 0x14 + 8 * nSeg;
     std::memcpy(&mem_[kImageBase], &file[imageAt], loadBytes);
     // Selectors, in the order the stub makes them: the code, then each further segment of the table.
     sels_.push_back(cpu.makeSelector(kImageBase, 0xffffffff, true, true));  // (it also reaches the table programs it loads, which it calls as offsets from its own base)
     for (unsigned i = 0; i < nSeg; i++) {
-      const u32 off = le32(file, 0x14 + 8 * i), size = le32(file, 0x18 + 8 * i);
+      const u32 off = le32(file, 0x14 + 8 * i);
       // (the program's own data alias reaches all memory: it addresses blocks it loads as their linear address minus its own base)
       sels_.push_back(cpu.makeSelector(kImageBase + off, 0xffffffff, true, false));
     }
@@ -362,6 +362,41 @@ class IllusionsMachine : public Bus {
   /// Video frames since the start, for the keys.
   u64 frames(u64 t) const { return t / (1193182 / 70); }
   u64 now() const { return cpu.executed * 1193182 / kInstructionsPerSecond; }
+
+  /// The picture as the monitor shows it: width, height and RGB bytes. The game uses 16-colour planar mode for its chooser and an unchained
+  /// 256-colour mode (rows doubled, 448 lines, a split screen for the dot matrix) for the tables.
+  struct Picture { int width = 320, height = 200; std::vector<u8> rgb; };
+  Picture picture() const {
+    Picture out;
+    const int scan = (vga.crtc[9] & 0x1f) + 1;
+    const int lines = (((vga.crtc[7] >> 1) & 1) << 8 | ((vga.crtc[7] >> 6) & 1) << 9 | vga.crtc[0x12]) + 1;
+    std::vector<u8> index;
+    if ((vga.seq[4] & 4) == 0) {  // planar 16 colours, the attribute registers choosing the DAC colour
+      out.height = 200;
+      const std::size_t start = vga.startAddress(), pitch = vga.crtc[0x13] ? vga.crtc[0x13] * 2u : 40u;
+      for (int y = 0; y < out.height; y++)
+        for (int x = 0; x < out.width; x++) {
+          int colour = 0;
+          for (int pl = 0; pl < 4; pl++) colour |= ((vga.planes[static_cast<std::size_t>(pl)][(start + static_cast<std::size_t>(y) * pitch + static_cast<std::size_t>(x / 8)) & 0xffff] >> (7 - (x & 7))) & 1) << pl;
+          index.push_back(vga.attr[colour]);
+        }
+    } else {
+      const auto full = vga.picture(lines);
+      out.height = std::max(1, lines / scan);
+      for (int y = 0; y < out.height; y++)
+        index.insert(index.end(), full.begin() + static_cast<std::ptrdiff_t>(y * scan * 320), full.begin() + static_cast<std::ptrdiff_t>(y * scan * 320 + 320));
+    }
+    out.rgb.resize(index.size() * 3);
+    for (std::size_t p = 0; p < index.size(); p++)
+      for (std::size_t c = 0; c < 3; c++) out.rgb[p * 3 + c] = static_cast<u8>(vga.dac[index[p] * 3 + c] * 255 / 63);
+    return out;
+  }
+  /// Runs until the video frame `frame` (70 a second) has begun.
+  void runToFrame(u64 frame) {
+    while (frames(now()) < frame && !cpu.halted) run(2000);
+  }
+  u64 frame() const { return frames(now()); }
+  void summary() const { std::fprintf(stderr, "%llu instructions, %zu addresses covered, %llu timer ticks, frame %llu\n", static_cast<unsigned long long>(cpu.executed), covered_.size(), static_cast<unsigned long long>(ticks_), static_cast<unsigned long long>(frames(now()))); }
 
   /// Runs `limit` instructions in small slices, delivering the timer's interrupt (IRQ 0) when it is due, and the keys.
   void run(u64 limit) {
@@ -431,7 +466,7 @@ class IllusionsMachine : public Bus {
       for (size_t i = 0; i < top.size() && i < 6; i++) std::fprintf(stderr, "time spent at %08x: %llu ticks\n", top[i].second, static_cast<unsigned long long>(top[i].first));
     }
     if (false) std::fprintf(stderr, "last instructions:\n%s", cpu.history().c_str());
-    std::fprintf(stderr, "%llu instructions, %zu addresses covered, %llu timer ticks, frame %llu\n", static_cast<unsigned long long>(cpu.executed), covered_.size(), static_cast<unsigned long long>(ticks_), static_cast<unsigned long long>(frames(now())));
+    // (the totals are for the caller to print: see summary())
   }
 
   /// A key goes down or up (bit 7 set) at video frame `frame` (70 a second).

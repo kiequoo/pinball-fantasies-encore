@@ -30,6 +30,7 @@ int main(int argc, char** argv) {
           p = *end == ',' ? end + 1 : end;
         }
     machine.run(argc > 2 && argv[2][0] != '-' ? std::strtoull(argv[2], nullptr, 10) : 10'000'000);
+    machine.summary();
     if (std::getenv("ENCORE_WHERE")) {
       std::fprintf(stderr, "eflags %08x (IF %d) at %04x:%08x, pit armed %d\n", machine.cpu.eflags, (machine.cpu.eflags >> 9) & 1, machine.cpu.sel[1], machine.cpu.eip, 0);
       std::fprintf(stderr, "crtc:");
@@ -42,27 +43,9 @@ int main(int argc, char** argv) {
     }
     for (int i = 2; i + 1 < argc; i++)
       if (!std::strcmp(argv[i], "--png")) {
-        int width = 320, height = 400;
-        std::vector<encore::u8> index;
-        if (const char* o = std::getenv("ENCORE_OFFSET")) machine.vga.crtc[0x13] = static_cast<encore::u8>(std::atoi(o));  // to look at the memory with another row width
-        if ((machine.vga.seq[4] & 4) == 0 || std::getenv("ENCORE_PLANAR")) {  // chained or odd/even: the 16-colour planar layout  // 16 colours in four bit planes, 40 bytes a row; the attribute registers say which DAC colour
-          height = 200;
-          const auto& planes = machine.vga.planes;
-          const std::size_t start = machine.vga.startAddress();
-          const std::size_t pitch = machine.vga.crtc[0x13] ? machine.vga.crtc[0x13] * 2u : 40u;
-          for (int y = 0; y < height; y++)
-            for (int x = 0; x < width; x++) {
-              int colour = 0;
-              for (int p = 0; p < 4; p++) colour |= ((planes[static_cast<std::size_t>(p)][(start + static_cast<std::size_t>(y) * pitch + static_cast<std::size_t>(x / 8)) & 0xffff] >> (7 - (x & 7))) & 1) << p;
-              index.push_back(machine.vga.attr[colour]);
-            }
-        } else {
-          index = machine.vga.picture(height);
-        }
-        const auto& picture = index;
-        std::vector<encore::u8> rgb(static_cast<std::size_t>(width) * height * 3);
-        for (std::size_t p = 0; p < picture.size() && p * 3 < rgb.size(); p++)
-          for (int c = 0; c < 3; c++) rgb[p * 3 + static_cast<std::size_t>(c)] = static_cast<encore::u8>(machine.vga.dac[picture[p] * 3 + static_cast<std::size_t>(c)] * 255 / 63);
+        const auto pic = machine.picture();
+        const int width = pic.width, height = pic.height;
+        const auto& rgb = pic.rgb;
         encore::writeRgbPng(argv[i + 1], rgb.data(), width, height);
       }
   } catch (const std::exception& e) {
