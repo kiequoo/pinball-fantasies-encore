@@ -129,7 +129,13 @@ into `PIXELS` by row) are not understood yet.
 1. `MASK1`, `LINK`, `PIXELS` and `ANGLE`: sizes and shapes above; read them against the layers drawn (a list of points over the
    picture shows what they follow), and the sprite libraries (`ALLANIMS.MGL`, `LIGHTS.MGL`, `DROPS.MGL`: the lamps and animations)
    and `FLIPDAT1.M` (the flippers).
-2. Take apart `ILLUSION.386` and the `.BPC` files: what the loader gives a table (its calls), what a table gives it (the offsets at
+2. `T001.BPC` (73,728 bytes) starts with a table of about 45 dwords whose top two bits are flags (`c0`, `80`, or none) and whose low 30
+   bits are offsets inside the file; the first ones point at the file names it asks for (`data\s001\link1` at 0x149, `pixels1`
+   0x159, `link2` 0x16b, `pixels2` 0x17b, `mask1` 0x18d, `mask2` 0x4e5, `hide1.m` 0x83d, `hide2.m` 0x84f, `stage.m` 0x861,
+   `stage.c` 0x2673), so a name is followed by space the loader fills (mask1's is 856 bytes, stage.m's about 6 KB). `T001.REL`
+   has 1,707 dword offsets (4 bytes apart at first, then spread to 72,843), the places where the code is to be relocated. Next:
+   the offsets after the file names, and the code at them.
+   Then take apart `ILLUSION.386` and the `.BPC` files: what the loader gives a table (its calls), what a table gives it (the offsets at
    the start of `.BPC`), and so what a table's rules ask of the engine. `ILLUSION.386` unpacked is a flat 32-bit program; its
    strings name the files it loads.
 3. Show one table in the viewer (a page of its own in the menu, as Dreams has), with its music from the modules: playing nothing,
