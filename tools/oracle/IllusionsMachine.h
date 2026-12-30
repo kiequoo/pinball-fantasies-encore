@@ -13,6 +13,7 @@
 #include <map>
 #include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "Cpu32.h"
@@ -62,16 +63,33 @@ class IllusionsMachine : public Bus {
   }
   u32 portIn(u16 port, int size) override {
     if (size > 1) { u32 v = 0; for (int i = 0; i < size; i++) v |= portIn(static_cast<u16>(port + i), 1) << (8 * i); return v; }
+    if (port == 0x40) { const u32 v = latchRead_ == 0 ? latched_ & 0xff : latched_ >> 8; latchRead_ ^= 1; return v; }
+    if (port == 0x3da) { vga.portIn(port); return retraceStatus(); }  // (reading it also resets the attribute controller's flip-flop)
     if (port >= oracle::vgaPort::first && port <= oracle::vgaPort::last) return vga.portIn(port);
+    if (port == 0x60) return lastKey_;
+    if (port == 0x64) return 0;
     std::fprintf(stderr, "in  %04x\n", port);
     return 0xff;
   }
   void portOut(u16 port, u32 v, int size) override {
     if (size > 1) { for (int i = 0; i < size; i++) portOut(static_cast<u16>(port + i), (v >> (8 * i)) & 0xff, 1); return; }
-    if (port == 0x43) { pitHigh_ = false; return; }  // the timer's command: the next two writes to 40h are the divisor
+    if (port == 0x43) {  // the timer's command: channel 0 only. Access 0 latches the counter; else the mode, and the divisor's two bytes follow on 40h
+      if ((v >> 6) != 0) return;
+      if (((v >> 4) & 3) == 0) { latched_ = counter(); latchRead_ = 0; return; }
+      pitMode_ = (v >> 1) & 7;
+      if (pitMode_ >= 6) pitMode_ -= 4;
+      pitHigh_ = false;
+      return;
+    }
     if (port == 0x40) {
-      if (!pitHigh_) pitDivisor_ = (pitDivisor_ & 0xff00) | (v & 0xff); else pitDivisor_ = (pitDivisor_ & 0xff) | ((v & 0xff) << 8);
-      pitHigh_ = !pitHigh_;
+      if (!pitHigh_) { pitDivisor_ = (pitDivisor_ & 0xff00) | (v & 0xff); pitHigh_ = true; return; }
+      pitDivisor_ = (pitDivisor_ & 0xff) | ((v & 0xff) << 8);
+      pitHigh_ = false;
+      pitReload_ = pitDivisor_ ? pitDivisor_ : 65536;
+      pitLoad_ = now();
+      pitNext_ = pitLoad_ + pitReload_;
+      pitArmed_ = true;
+      if (std::getenv("ENCORE_WHERE")) { pitLog_.push_back("t=" + std::to_string(now()) + " mode " + std::to_string(pitMode_) + " reload " + std::to_string(pitReload_)); if (pitLog_.size() > 12) pitLog_.erase(pitLog_.begin()); }
       return;
     }
     if (port == 0x21 || port == 0xa1 || port == 0x20 || port == 0xa0 || port == 0x61) return;  // the interrupt controller and the speaker port: nothing to answer yet
@@ -147,9 +165,9 @@ class IllusionsMachine : public Bus {
       return true;
     }
     if (n == 0x92 && ah == 0x05) { log("free a segment"); return true; }
-    if (n == 0x93 && ah == 0x0c) {  // a selector over the first megabyte (the video memory is in it)
+    if (n == 0x93 && ah == 0x0c) {  // a flat selector over all memory (linear addresses; the BIOS data and the video memory are in it)
       log("selector of low memory");
-      if (!lowSel_) lowSel_ = cpu.makeSelector(0, 0xfffff, true, false);
+      if (!lowSel_) lowSel_ = cpu.makeSelector(0, 0xffffffff, true, false);
       r[Cpu32::EAX] = lowSel_;
       return true;
     }
@@ -165,7 +183,7 @@ class IllusionsMachine : public Bus {
       return true;
     }
     if (n == 0x10) {  // BIOS video: answered as if it all worked
-      if (ah == 0 && (r[Cpu32::EAX] & 255) == 0x13) vga.setMode(0x13);
+      if (ah == 0) { videoMode = static_cast<u8>(r[Cpu32::EAX] & 255); if (videoMode == 0x13) vga.setMode(0x13); }
       log(("video ax=" + hex(r[Cpu32::EAX] & 0xffff) + " bx=" + hex(r[Cpu32::EBX] & 0xffff)).c_str());
       if (ah == 0x4f) r[Cpu32::EAX] = 0x4f;
       if (ah == 0x0f) r[Cpu32::EAX] = (r[Cpu32::EAX] & ~0xffffu) | 0x5003;
@@ -192,7 +210,7 @@ class IllusionsMachine : public Bus {
       return true;
     }
     if (n == 0x92 && ah == 0x08) { log("interrupts held/released (bl)"); return true; }
-    if (n == 0x92 && (ah == 0x04 || ah == 0x0a)) {  // a block of ebx bytes with a selector of its own (named by esi if not 0): the selector in eax
+    if (n == 0x92 && (ah == 0x04 || ah == 0x07 || ah == 0x0a)) {  // a block of ebx bytes with a selector of its own (named by esi if not 0): the selector in eax
       const u32 at = allocate(r[Cpu32::EBX]);
       std::memset(&mem_[at], 0, r[Cpu32::EBX]);
       log(("block " + hex(r[Cpu32::EBX]) + " at " + hex(at)).c_str());
@@ -233,6 +251,14 @@ class IllusionsMachine : public Bus {
       if (ah == 0x03) { r[Cpu32::EDX] = handler_[irq].off; cpu.setSelector(Cpu32::ES, handler_[irq].sel ? handler_[irq].sel : cpu.sel[Cpu32::DS]); }
       else if (ah == 0x04) { handler_[irq] = {cpu.sel[Cpu32::ES], r[Cpu32::EDX]}; }
       log(("irq " + hex(irq) + (ah == 3 ? " handler read" : ah == 4 ? " handler set" : " enabled") + " " + hex(handler_[irq].sel) + ":" + hex(handler_[irq].off)).c_str());
+      return true;
+    }
+    if (n == 0x93 && ah == 0x14) {  // the segment in bx is changed in place to the access rights in cx (0x9a: code; 0x409a: 32-bit code)
+      const unsigned index = (r[Cpu32::EBX] & 0xffff) >> 3;
+      if (index >= cpu.gdt.size()) throw CpuError("93:14 of no segment");
+      cpu.gdt[index].code = (r[Cpu32::ECX] & 0x08) != 0;
+      cpu.gdt[index].big = (r[Cpu32::ECX] & 0x4000) != 0;
+      log(("segment " + hex(r[Cpu32::EBX] & 0xffff) + " becomes " + (cpu.gdt[index].big ? "32" : "16") + "-bit code").c_str());
       return true;
     }
     if (n == 0x92 && ah == 0x02) { log("free memory"); return true; }
@@ -288,27 +314,59 @@ class IllusionsMachine : public Bus {
     cpu.trace = [this](u16, u32 eip) { covered_[eip] = 1; };
   }
 
-  /// Runs `limit` instructions, delivering the timer's interrupt (IRQ 0) at the rate the program set it to, counting the
-  /// instructions as time: kInstructionsPerSecond of them a second, so a run is the same every time.
+  /// The machine's time in timer ticks (1,193,182 a second), from the instructions run: kInstructionsPerSecond of them a second, so a run
+  /// is the same every time. The VGA's retrace and the timer both follow it, which is what the sound driver measures the frame with.
+  /// The timer's channel 0 counter now: counting down from its divisor.
+  u32 counter() const {
+    if (!pitArmed_ && pitMode_ != 0) return 0;
+    const u64 elapsed = now() - pitLoad_;
+    return static_cast<u32>(pitMode_ == 0 ? (pitReload_ - elapsed) & 0xffff : pitReload_ - elapsed % pitReload_);
+  }
+  /// Input status 1 as the picture goes: a frame is 449 lines of 70 Hz, 400 of them shown, the retrace 3 lines long after 12 of blanking;
+  /// every line blanks for its last fifth. Bit 3 is the vertical retrace, bit 0 the display being off.
+  u32 retraceStatus() const {
+    const u64 frame = 1193182 / 70;
+    const u64 position = now() % frame;
+    const u64 line = position * 449 / frame;
+    const bool retrace = line >= 412 && line < 415;
+    const bool blank = line >= 400 || (position * 449 % frame) * 5 >= frame * 4;
+    return (retrace ? 8u : 0u) | (blank ? 1u : 0u);
+  }
+  /// Video frames since the start, for the keys.
+  u64 frames(u64 t) const { return t / (1193182 / 70); }
+  u64 now() const { return cpu.executed * 1193182 / kInstructionsPerSecond; }
+
+  /// Runs `limit` instructions in small slices, delivering the timer's interrupt (IRQ 0) when it is due, and the keys.
   void run(u64 limit) {
     try {
       u64 done = 0;
       while (done < limit && !cpu.halted) {
-        const u64 slice = std::min<u64>(2000, limit - done);
+        const u64 slice = std::min<u64>(100, limit - done);
         cpu.run(slice);
         done += slice;
-        timerClock_ += slice * 1193182;
-        const u64 period = static_cast<u64>(pitDivisor_ ? pitDivisor_ : 65536) * kInstructionsPerSecond;
-        while (timerClock_ >= period) {
-          timerClock_ -= period;
-          if (handler_[0].sel && cpu.flag(Cpu32::IF)) {
-            interrupted_[cpu.eip]++; cpu.callFar(handler_[0].sel, handler_[0].off, 5'000'000, true); ticks_++; }
+        const u64 t = now();
+        while (!keys_.empty() && keys_.front().first <= frames(t)) {  // a key: on port 60h for a program that polls it, and as IRQ 1 for one that has a handler
+          lastKey_ = keys_.front().second;
+          keys_.erase(keys_.begin());
+          if (handler_[1].sel && cpu.flag(Cpu32::IF)) cpu.callFar(handler_[1].sel, handler_[1].off, 5'000'000, true);
+          break;
+        }
+        if (pitArmed_ && t >= pitNext_ && !cpu.flag(Cpu32::IF)) noIf_++;
+        if (pitArmed_ && t >= pitNext_ && handler_[0].sel && cpu.flag(Cpu32::IF)) {
+          interrupted_[cpu.eip]++;
+          if (pitMode_ == 0) pitArmed_ = false;
+          else pitNext_ += pitReload_;
+          ticks_++;
+          cpu.callFar(handler_[0].sel, handler_[0].off, 5'000'000, true);
         }
       }
     } catch (const CpuError& e) {
       std::fprintf(stderr, "stopped: %s\nlast instructions:\n%s", e.what(), cpu.history().c_str());
     }
     if (std::getenv("ENCORE_WHERE")) {
+      for (const auto& l : pitLog_) std::fprintf(stderr, "pit: %s\n", l.c_str());
+      std::fprintf(stderr, "slices with an interrupt due but IF clear: %llu; handler %04x:%x\n", static_cast<unsigned long long>(noIf_), handler_[0].sel, handler_[0].off);
+      std::fprintf(stderr, "now %llu, next irq %llu armed %d\n", static_cast<unsigned long long>(now()), static_cast<unsigned long long>(pitNext_), pitArmed_);
       std::vector<std::pair<u64, u32>> top;
       for (auto& [at, n] : interrupted_) top.push_back({n, at});
       std::sort(top.rbegin(), top.rend());
@@ -318,8 +376,11 @@ class IllusionsMachine : public Bus {
     std::fprintf(stderr, "%llu instructions, %zu addresses covered, %llu timer ticks\n", static_cast<unsigned long long>(cpu.executed), covered_.size(), static_cast<unsigned long long>(ticks_));
   }
 
+  /// A key goes down or up (bit 7 set) at video frame `frame` (70 a second).
+  void key(u64 frame, u8 scancode) { keys_.push_back({frame, scancode}); }
   Cpu32 cpu{*this};
   oracle::Vga vga;
+  u8 videoMode = 3;  ///< the last mode the program set through the BIOS
 
  private:
   Config config_;
@@ -332,9 +393,13 @@ class IllusionsMachine : public Bus {
   u16 lowSel_ = 0, vramSel_ = 0, bufferSel_ = 0;
   struct Far { u16 sel = 0; u32 off = 0; };
   Far handler_[16];
-  u32 pitDivisor_ = 0;
-  bool pitHigh_ = false;
-  u64 timerClock_ = 0, ticks_ = 0;
+  u8 lastKey_ = 0;
+  std::vector<std::pair<u64, u8>> keys_;  ///< (video frame, scancode) still to come
+  u32 pitDivisor_ = 0, pitReload_ = 65536, pitMode_ = 2, latched_ = 0, latchRead_ = 0;
+  bool pitHigh_ = false, pitArmed_ = false;
+  u64 pitLoad_ = 0, pitNext_ = 0, ticks_ = 0;
+  std::vector<std::string> pitLog_;
+  u64 noIf_ = 0;
   std::map<u32, u64> interrupted_;  ///< where the timer interrupt found the program: what it spends its time on
   unsigned keyIndex_ = 0;
 };
