@@ -310,8 +310,7 @@ void TableGame::pausedKey(Key key) {
       if (!playback_) {
         options_.resolution = static_cast<Resolution>((static_cast<int>(options_.resolution) + 1) % 4);
         // the new size of screen looks where it is told to, or where the ball is
-        camera_.pos = static_cast<u16>(std::clamp(camera_.said ? *camera_.said : engine_->W(at::ballY).s() - cameraLead(), 0, cameraTop()));
-        camera_.raw = static_cast<i16>(camera_.pos << 4);
+        camera_.set(std::clamp(camera_.said ? *camera_.said : engine_->W(at::ballY).s() - ViewCamera::lead(options_), 0, cameraTop()));
       }
       engine_->write("RESOLUTION CHANGED");
       break;
@@ -325,9 +324,7 @@ void TableGame::pausedKey(Key key) {
 }
 
 int TableGame::screenHeight() const {
-  return wholeTable() ? TableData::kHeight + TableScreen::kDisplayRows
-                      : TableScreen::height(options_.resolution == Resolution::High) +
-                            (displaySideways ? TableScreen::kDisplayRows : 0);
+  return ViewCamera::screenHeight(options_, TableData::kHeight, displaySideways);
 }
 
 int TableGame::viewRows() const { return screenHeight() - TableScreen::kDisplayRows; }
@@ -337,10 +334,6 @@ int TableGame::viewTop() const {
   const int lift = engine_->W(at::nudgeLift).s();
   if (wholeTable()) return lift;
   return std::min<int>(camera_.pos, cameraTop()) + lift;
-}
-
-int TableGame::cameraLead() const {
-  return options_.resolution == Resolution::Normal ? 75 : options_.resolution == Resolution::High ? 130 : 0;
 }
 
 TableGame::Sight TableGame::look() const {
@@ -353,21 +346,11 @@ TableGame::Sight TableGame::look() const {
 void TableGame::aim(const Sight& s) {
   const u16 said = engine_->W(at::lookAt);
   if (engine_->isPaused()) {
-    if (!engine_->asksToQuit() && cameraTop() > 0 && up_ != down_) {
-      const int p = std::clamp(static_cast<int>(camera_.pos) + (down_ ? 4 : 0) - (up_ ? 4 : 0), 0, cameraTop());
-      camera_.pos = static_cast<u16>(p);
-      camera_.raw = static_cast<i16>(p << 4);
-    }
+    if (!engine_->asksToQuit()) camera_.byHand(up_, down_, cameraTop());
     return;
   }
   if (s.waiting) {
-    if (cameraTop() <= 0) camera_.pos = 0;
-    else {
-      if (camera_.pos == 0) camera_.up = false;
-      else if (camera_.pos >= cameraTop()) camera_.up = true;
-      camera_.pos = static_cast<u16>(camera_.up ? camera_.pos - 1 : camera_.pos + 1);
-      camera_.raw = static_cast<i16>(camera_.pos << 4);
-    }
+    camera_.drift(cameraTop());
     camera_.said.reset();
     saidBefore_ = said;
     return;
@@ -382,8 +365,7 @@ void TableGame::aim(const Sight& s) {
   }
   if (before == kNone || !camera_.said) camera_.said = camera_.pos + static_cast<i16>(said) - static_cast<i16>(s.shown);
   else camera_.said = *camera_.said + static_cast<i16>(said) - static_cast<i16>(before);
-  camera_.pos = static_cast<u16>(std::clamp(*camera_.said, 0, std::max(cameraTop(), 0)));
-  camera_.raw = static_cast<i16>(camera_.pos << 4);
+  camera_.set(std::clamp(*camera_.said, 0, std::max(cameraTop(), 0)));
 }
 
 /// The screen follows the ball, or the row the table says to follow instead (ds:3385): so
@@ -391,25 +373,14 @@ void TableGame::aim(const Sight& s) {
 /// ball is off the screen.
 void TableGame::follow(const Sight& s) {
   const int top = cameraTop();
-  if (top <= 0) {
-    camera_.pos = 0;
-    return;
-  }
-  const int lead = cameraLead();
-  int target = std::clamp(s.ballY - lead, 0, top);
-  if (camera_.said) target = std::clamp(*camera_.said, 0, top);
+  int target = std::clamp(s.ballY - ViewCamera::lead(options_), 0, std::max(top, 0));
+  if (camera_.said) target = std::clamp(*camera_.said, 0, std::max(top, 0));
   else if (s.follow != kNone) {
     // the Gameshow's wheel, or the bottom of the table when a ball is lost
     const int row = static_cast<i16>(s.follow);
-    target = row == 0x10e ? (options_.resolution == Resolution::High ? 220 : 270) : row >= 0x171 ? top : std::clamp(row, 0, top);
+    target = row == 0x10e ? (options_.resolution == Resolution::High ? 220 : 270) : row >= 0x171 ? top : std::clamp(row, 0, std::max(top, 0));
   }
-  const i16 speed = options_.scrollSpeed == ScrollSpeed::Hard ? 20 : options_.scrollSpeed == ScrollSpeed::Medium ? 11 : 9;
-  i16 delta = static_cast<i16>(target - (camera_.raw >> 4));
-  camera_.raw = static_cast<i16>(camera_.raw + ((delta * speed) >> 2));
-  delta = static_cast<i16>(target - (camera_.raw >> 4));
-  if (delta <= -lead) camera_.raw = static_cast<i16>(camera_.raw + ((delta + lead) << 4));
-  else if (delta >= lead + 40) camera_.raw = static_cast<i16>(camera_.raw + ((delta - lead - 40) << 4));
-  camera_.pos = static_cast<u16>(std::max(camera_.raw >> 4, 0));
+  camera_.follow(target, top, options_);
 }
 
 namespace {

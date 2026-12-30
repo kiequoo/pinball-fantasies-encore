@@ -20,6 +20,7 @@
 #include "engine/dreams/DreamsRecording.h"
 #include "engine/dreams/DreamsScreen.h"
 #include "engine/game/PlayableTable.h"
+#include "engine/game/ViewCamera.h"
 
 namespace encore {
 
@@ -157,7 +158,7 @@ class DreamsGame final : public PlayableTable {
   void overNames(int player);
   void overBegin();
   void overShow(int rounds, int player);
-  bool wholeTable() const { return options_.resolution == Resolution::Full || options_.resolution == Resolution::Tall; }
+  bool wholeTable() const { return ViewCamera::wholeTable(options_); }
   int viewTop() const;
   void pause(bool on);
   void escape();
@@ -176,8 +177,7 @@ class DreamsGame final : public PlayableTable {
   void camera();
   void aim();
   void follow(int ballY);
-  int cameraTop() const { return DreamsScreen::kRows - viewRows(); }
-  int cameraLead() const;
+  int cameraTop() const { return ViewCamera::top(DreamsScreen::kRows, viewRows()); }
   int lift() const;
   bool ballShown() const;
   bool stepping() const;
@@ -264,11 +264,7 @@ class DreamsGame final : public PlayableTable {
     bool done = false;
   } entry_;
 
-  struct Camera {
-    i16 raw = 0;
-    u16 pos = 0;
-    bool up = true;
-  } camera_;
+  ViewCamera camera_;
   u32 frames_ = 0;
   u64 pdFrames_ = 0;
   bool choosing_ = false, fromAttract_ = false;

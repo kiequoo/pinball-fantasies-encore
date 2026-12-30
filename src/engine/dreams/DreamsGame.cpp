@@ -335,8 +335,7 @@ void DreamsGame::pausedKey(Key key) {
       return;
     case Key::R: {
       options_.resolution = static_cast<Resolution>((static_cast<int>(options_.resolution) + 1) % 4);
-      camera_.pos = static_cast<u16>(std::clamp(static_cast<int>(camera_.pos), 0, std::max(cameraTop(), 0)));
-      camera_.raw = static_cast<i16>(camera_.pos << 4);
+      camera_.set(std::clamp(static_cast<int>(camera_.pos), 0, std::max(cameraTop(), 0)));
       say("RESOLUTION CHANGED");
       return;
     }
@@ -1159,11 +1158,8 @@ BoardGame DreamsGame::boardGame() const {
 }
 
 int DreamsGame::screenHeight() const {
-  return wholeTable() ? DreamsScreen::kRows + DreamsScreen::kDisplayRows
-                      : TableScreen::height(options_.resolution == Resolution::High) + (displaySideways ? DreamsScreen::kDisplayRows : 0);
+  return ViewCamera::screenHeight(options_, DreamsScreen::kRows, displaySideways);
 }
-
-int DreamsGame::cameraLead() const { return options_.resolution == Resolution::Normal ? 75 : options_.resolution == Resolution::High ? 130 : 0; }
 
 /// The table jumps a little when it is shaken.
 int DreamsGame::lift() const {
@@ -1189,28 +1185,16 @@ bool DreamsGame::ballShown() const {
 
 void DreamsGame::aim() {
   if (paused_) {
-    if (!asking_ && cameraTop() > 0 && up_ != down_) {
-      const int p = std::clamp(static_cast<int>(camera_.pos) + (down_ ? 4 : 0) - (up_ ? 4 : 0), 0, cameraTop());
-      camera_.pos = static_cast<u16>(p);
-      camera_.raw = static_cast<i16>(p << 4);
-    }
+    if (!asking_) camera_.byHand(up_, down_, cameraTop());
     return;
   }
   if (mode_ == Mode::Attract) {  // the program's own tour (pd:04c2, pd:0491) scrolls the screen: its place, in rows
     const u32 place = (static_cast<u32>(memory_->w(0x9bb0)) | static_cast<u32>(memory_->w(0x9bb2)) << 16) << 3 >> 16;
-    camera_.pos = static_cast<u16>(std::clamp<int>(static_cast<int>(place & 0x1ff), 0, std::max(cameraTop(), 0)));
-    camera_.raw = static_cast<i16>(camera_.pos << 4);
+    camera_.set(std::clamp<int>(static_cast<int>(place & 0x1ff), 0, std::max(cameraTop(), 0)));
     return;
   }
   if (mode_ != Mode::Game) {  // nobody plays: the screen drifts up and down the table
-    if (cameraTop() <= 0) {
-      camera_.pos = 0;
-      return;
-    }
-    if (camera_.pos == 0) camera_.up = false;
-    else if (camera_.pos >= cameraTop()) camera_.up = true;
-    camera_.pos = static_cast<u16>(camera_.up ? camera_.pos - 1 : camera_.pos + 1);
-    camera_.raw = static_cast<i16>(camera_.pos << 4);
+    camera_.drift(cameraTop());
     return;
   }
   const dreams::PdMemory& m = *memory_;
@@ -1218,23 +1202,10 @@ void DreamsGame::aim() {
   follow(hidden_ && !held_ ? kLaneBallY : (place(kBallY) >> 10) - kMiddle);
 }
 
-/// The screen follows the ball, so far each frame towards it as the scrolling option has it, and never so far
-/// behind that the ball is off the screen.
+/// The screen follows the ball (ViewCamera::follow).
 void DreamsGame::follow(int ballY) {
   const int top = cameraTop();
-  if (top <= 0) {
-    camera_.pos = 0;
-    return;
-  }
-  const int lead = cameraLead();
-  const int target = std::clamp(ballY - lead, 0, top);
-  const i16 speed = options_.scrollSpeed == ScrollSpeed::Hard ? 20 : options_.scrollSpeed == ScrollSpeed::Medium ? 11 : 9;
-  i16 delta = static_cast<i16>(target - (camera_.raw >> 4));
-  camera_.raw = static_cast<i16>(camera_.raw + ((delta * speed) >> 2));
-  delta = static_cast<i16>(target - (camera_.raw >> 4));
-  if (delta <= -lead) camera_.raw = static_cast<i16>(camera_.raw + ((delta + lead) << 4));
-  else if (delta >= lead + 40) camera_.raw = static_cast<i16>(camera_.raw + ((delta - lead - 40) << 4));
-  camera_.pos = static_cast<u16>(std::max(camera_.raw >> 4, 0));
+  camera_.follow(std::clamp(ballY - ViewCamera::lead(options_), 0, std::max(top, 0)), top, options_);
 }
 
 /// What the display says: the question, the pause's words in turn, what was said, the name being typed,
