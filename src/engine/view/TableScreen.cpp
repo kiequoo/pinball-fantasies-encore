@@ -116,11 +116,6 @@ void TableScreen::started(Engine& e) {
   buildCover(e);
   buildFlipperArt(e);
   buildLampAreas(e);
-  // (Pinball Dreams' lamps are its own, not Party Land's that its program has)
-  if (dreams_) {
-    lampAreas_ = dreams_->areas;
-    lamps_.clear();
-  }
 }
 
 void TableScreen::follow(Engine& e) {
@@ -632,19 +627,6 @@ void TableScreen::turnFlipper(Engine& e, Bytes& picture, u16 record, u16 was, u1
 void TableScreen::lampsLit(Engine& e, int lamps, std::array<bool, 256>& lit) const {
   lit.fill(false);
   const auto& dac = e.colours();
-  if (dreams_) {
-    // (a Dreams lamp is lit or out, and is the colour it is given: whichever it is nearer)
-    for (std::size_t l = 0; l < dreams_->unlit.size() / 3 && l + 1 < lit.size(); ++l) {
-      int toLit = 0, toUnlit = 0;
-      for (std::size_t part = 0; part < 3; ++part) {
-        const int now = dac[(0x40 + l) * 3 + part];
-        toLit += std::abs(now - (dreams_->lit[l * 3 + part] & 0x3f));
-        toUnlit += std::abs(now - (dreams_->unlit[l * 3 + part] & 0x3f));
-      }
-      lit[l + 1] = lamps == kLampsLit ? true : lamps == kLampsOut ? false : toLit < toUnlit;
-    }
-    return;
-  }
   for (std::size_t l = 0; l < lamps_.size(); ++l) {
     const u16 record = lamps_[l];
     const u16 colour = e.nativeB(static_cast<u16>(record + lightRec::firstColour));
@@ -694,9 +676,9 @@ void TableScreen::draw(Engine& e, u8* frame, const View& v, HdFrame* hd) const {
     // because the original's own edge is a staircase and a sharp reading of it would show
     // through as a jagged rim.
     hd->reset(kWidth, height);
-    const int slot = dreams_ ? dreams_->table : data_.index;
-    const auto off = static_cast<u16>(static_cast<int>(dreams_ ? HdPicture::DreamPlayfield1Off : HdPicture::Playfield1Off) + slot);
-    const auto on = static_cast<u16>(static_cast<int>(dreams_ ? HdPicture::DreamPlayfield1On : HdPicture::Playfield1On) + slot);
+    const int slot = data_.index;
+    const auto off = static_cast<u16>(static_cast<int>(HdPicture::Playfield1Off) + slot);
+    const auto on = static_cast<u16>(static_cast<int>(HdPicture::Playfield1On) + slot);
     hd->used |= (u64{1} << off) | (u64{1} << on);
     hd->size[off] = hd->size[on] = {static_cast<u16>(kWidth), static_cast<u16>(TableData::kHeight)};
     std::array<bool, 256> lampLit;
@@ -746,8 +728,7 @@ void TableScreen::draw(Engine& e, u8* frame, const View& v, HdFrame* hd) const {
     const int pull = static_cast<i8>((e.B(at::plungerPull) >> 1) - 3);
     const int down = pull < 0 ? 0 : pull, skip = pull < 0 ? -pull : 0;
     const auto plunger = static_cast<u16>(HdPicture::Plunger);
-    // (Pinball Dreams' plunger is its own, which there is no redrawn picture of)
-    const bool hdPlunger = hd && !dreams_;
+    const bool hdPlunger = hd != nullptr;
     if (hdPlunger) {
       hd->used |= u64{1} << plunger;
       hd->size[plunger] = {static_cast<u16>(width), static_cast<u16>(data_.plungerImage.size() / static_cast<std::size_t>(width))};
@@ -772,9 +753,7 @@ void TableScreen::draw(Engine& e, u8* frame, const View& v, HdFrame* hd) const {
       }
   }
   // the ball, but for the dots of it that something on the table passes over (cs:95b0)
-  // (with no game on, a Pinball Dreams table keeps its ball parked in the rows above the table:
-  // the HD pictures leave it out, and so do the originals' now)
-  if (ball_.valid() && !hd && !e.ballUnseen() && !(waiting && dreams_)) {
+  if (ball_.valid() && !hd && !e.ballUnseen()) {
     const u16 maps = e.S(at::coverGround);
     const u16 map = drawnOnRamps_ ? coverMap::ramps : coverMap::playfield;
     for (int y = 0; y < ball_.height; ++y)
