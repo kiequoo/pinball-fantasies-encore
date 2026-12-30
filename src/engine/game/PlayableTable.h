@@ -19,6 +19,8 @@
 
 namespace encore {
 
+struct DreamsRecording;
+
 class PlayableTable {
  public:
   virtual ~PlayableTable() = default;
@@ -52,6 +54,8 @@ class PlayableTable {
   /// What a game started from this table takes over from it.
   virtual Recording::Carry carryOver() const = 0;
   virtual const Recording& recording() const = 0;
+  /// A Pinball Dreams table's game as it is played (engine/dreams/DreamsRecording.h); the others have none.
+  virtual const DreamsRecording* dreamsRecording() const { return nullptr; }
   /// What has happened on the table since this was last asked.
   virtual Feel takeFeel() = 0;
 

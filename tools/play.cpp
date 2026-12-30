@@ -7,16 +7,19 @@
 //                                     (ENCORE_RECORD=<file> keeps the first game, and stops there)
 //   encore-play <the game's folder> --replay <file.RPL>
 //   encore-play <the game's folder> --verify <file.RPL>   (what a server makes of it, as JSON)
+// A Pinball Dreams game (DREAMS-*.RPL) is played, or checked, the same way, from Pinball Dreams' own folder.
 #include <algorithm>
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
 #include <exception>
+#include <optional>
 #include <string>
 #include <vector>
 
 #include "core/File.h"
 #include "core/Png.h"
+#include "engine/dreams/DreamsGame.h"
 #include "engine/game/TableGame.h"
 
 namespace {
@@ -30,8 +33,52 @@ std::string text(const Bcd& s) {
   return out.empty() ? "0" : out;
 }
 
+/// A Pinball Dreams recording, if the file is one.
+std::optional<DreamsRecording> dreamsFile(const std::filesystem::path& file) {
+  const auto data = file::readAll(file);
+  return data && data->size() <= 4 * 1024 * 1024 ? DreamsRecording::load(*data) : std::nullopt;
+}
+
+/// Plays a Pinball Dreams game again; 0 if it came out as it was played. With `json`, as a server would say it.
+int replayDreams(const std::filesystem::path& dir, const DreamsRecording& rec, bool json) {
+  DreamsData data;
+  try {
+    data = DreamsData::load(dir, rec.table);
+  } catch (const std::exception& e) {
+    std::printf(json ? "{\"ok\":false,\"reason\":\"cannot read the table's files\"}\n" : "cannot read the table's files: %s\n", e.what());
+    return 2;
+  }
+  const auto start = std::chrono::steady_clock::now();
+  const DreamsRecording again = replay(data, rec);
+  const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
+  const bool same = again.games == rec.games && again.events == rec.events && again.frames == rec.frames;
+  if (json) {
+    std::printf("{\"ok\":%s,\"table\":%d,\"frames\":%u,\"claimsMatch\":%s}\n", again.games.size() == 1 && !again.games[0].abandoned ? "true" : "false",
+                rec.table + 1, rec.frames, same ? "true" : "false");
+    return same ? 0 : 1;
+  }
+  std::printf("Pinball Dreams table %d, %u frames (%u:%02u), %zu keys\n", rec.table + 1, rec.frames, rec.frames / 3600, rec.frames / 60 % 60, rec.events.size());
+  for (std::size_t g = 0; g < std::max(rec.games.size(), again.games.size()); ++g) {
+    const auto line = [](const std::vector<Recording::Game>& games, std::size_t i) {
+      if (i >= games.size()) return std::string("(none)");
+      std::string s = "ended at frame " + std::to_string(games[i].endFrame) + (games[i].abandoned ? " (quit)" : "") + ":";
+      for (const Bcd& b : games[i].scores) s += " " + text(b);
+      return s;
+    };
+    std::printf("game %zu\n  played:   %s\n  replayed: %s\n", g + 1, line(rec.games, g).c_str(), line(again.games, g).c_str());
+  }
+  std::printf("%s, in %.0f ms\n", same ? "the same" : "DIFFERENT", ms);
+  if (!same && again.events != rec.events) {
+    std::size_t i = 0;
+    while (i < again.events.size() && i < rec.events.size() && again.events[i] == rec.events[i]) ++i;
+    std::printf("keys part at #%zu, frame %u\n", i, i < rec.events.size() ? rec.events[i].frame : 0);
+  }
+  return same ? 0 : 1;
+}
+
 /// Plays a recording again; 0 if it came out as it was played.
 int replayFile(const std::filesystem::path& dir, const std::filesystem::path& file) {
+  if (const auto dreams = dreamsFile(file)) return replayDreams(dir, *dreams, false);
   const auto data = file::readAll(file);
   const auto rec = data ? Recording::load(*data) : std::nullopt;
   if (!rec) {
@@ -75,6 +122,7 @@ int replayFile(const std::filesystem::path& dir, const std::filesystem::path& fi
 
 /// Checks a recording as the server would, and says so as JSON; 0 if it is believed.
 int verifyFile(const std::filesystem::path& dir, const std::filesystem::path& file) {
+  if (const auto dreams = dreamsFile(file)) return replayDreams(dir, *dreams, true);
   const auto data = file::readAll(file);
   const auto rec = data && data->size() <= 4 * 1024 * 1024 ? Recording::load(*data) : std::nullopt;
   if (!rec) {

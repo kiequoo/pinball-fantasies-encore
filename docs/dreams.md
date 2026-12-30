@@ -107,7 +107,18 @@ set apart at the edge). F5 to F8 play Ignition to Nightmare, and enter or a cont
 is on. With the redrawn pictures on, the banner of the table the cursor is on (`dream1.png` to `dream4.png`, made by
 `tools/dreams_ai_banner.py`, see the README; `table1.png` to `table4.png` for Fantasies) is shown under the list.
 Best scores are kept in `TABLE5.HI` (Ignition), `TABLE6.HI` (Steel Wheel), `TABLE7.HI`
-(Beat Box) and `TABLE8.HI` (Nightmare). No recording of any is kept or sent.
+(Beat Box) and `TABLE8.HI` (Nightmare).
+
+**Recordings.** A game is kept at its end in `replays/` as `DREAMS-<table>-<initials>-<score>-<when>.RPL` (in
+`engine/dreams/DreamsRecording.h`): the table, the balls, the ball's speed, which release's rules, the physics, the
+table's best scores and each key with its frame. It is made as Fantasies' are, but with its own file format, so that
+Fantasies' recordings and the online ones are as they were, and nothing is sent. A Dreams table has no seed (what PD.EXE
+makes random is its own frame clock, which the key timing fixes), and its music never decides what the game does, so
+neither is recorded; the pause menu's choices (scrolling, music, size of screen) change only what is seen and heard.
+Drop a file on the program, or `encore-play <Pinball Dreams' folder> --replay <file>` (`--verify` for JSON), to play it
+again. `tests/recordings/dreams` keeps eight games of a bot that presses keys at random (each table, 1993 and Deluxe rules,
+some ending in a name for a best score), made with `ENCORE_WRITE_DREAMS=<folder>`; `kept_dreams_recordings_play_again_exactly`
+plays them again and wants the same scores and end. They guard the engine against change; that it plays as PD.EXE does is the referee's.
 
 Steel Wheel, Beat Box and Nightmare have ramps: the ball goes up and comes down where the maps' sensor lines say, and
 is hidden under them on the way past below.
@@ -289,7 +300,7 @@ be placed.
 recorded game on both builds side by side (`kept_recordings_play_again_exactly` has the method).
 The sound lists and the ball would be found in the Deluxe program by structure, not by contents.
 It is a job of the size of the Fantasies one; the first piece worth doing is the tracer for
-Dreams, since there are no recordings of Dreams games kept yet to compare with.
+Dreams, for which there are now recordings (above) to compare with.
 
 ### How Deluxe plays
 

@@ -73,7 +73,7 @@ PORTABLE option moves everything between the two (`src/core/DataMove.h`).
 | Tool | Purpose |
 | --- | --- |
 | `encore-play <dir> <table> <frames> <seed> [out.png] [out.wav]` | plays games with no window by keys pressed at random, twice and from their recording, and says whether all three came out the same |
-| `encore-play <dir> --replay <file.RPL>`, `--verify <file.RPL>` | plays a recording again; or checks it, and answers in JSON |
+| `encore-play <dir> --replay <file.RPL>`, `--verify <file.RPL>` | plays a recording again; or checks it, and answers in JSON (a `DREAMS-*.RPL` from Pinball Dreams' folder) |
 | `encore-front <dir> <frames> <out prefix> [--menu <table>] [--keys ...]` | the slides and the menu with no window, frames of it written as pictures |
 | `encore-music <dir> <module> <seconds> <out.wav>` | a module of the game's played through the sound driver of ours, into a sound file |
 | `encore-extract <dir> <out>` | writes each table's playfield as the original draws it, with every lamp lit and with every lamp out |

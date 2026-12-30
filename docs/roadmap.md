@@ -73,21 +73,15 @@ the larger features, then the build and release work.
   - *Done when:* the tables play, with their rules and music, checked against the original, with a
     file check like `game-files.md`. Each table ticked in `illusions.md` (new, like `dreams.md`).
 
-- [ ] **Record and replay Dreams games**
-  - *Why:* the referee checks the native Dreams engine against PD.EXE on random play, which can reach
-    states a real game never does (the prize wheel's hangs on Beat Box, an event Deluxe pushes on
-    Water that reads garbage). Fantasies has kept real games in `tests/recordings` as a guard;
-    Dreams has none. `DreamsGame::playBack` is empty, `recording_` is never written, and `App`
-    skips saving a Dreams game.
-  - *Plan:* log the keys with their frames in `DreamsGame::key`, together with the release's rules
-    (1993 or Deluxe), the options that change play (ball speed, rules setting) and the random start;
-    implement `playBack`; save the game at its end into `replays/` (local only, nothing is sent);
-    let `encore-play --verify` play Dreams files, with a new recording format for them so Fantasies'
-    recordings and the online format stay as they are. Then keep a few real games per table and
-    release in `tests/recordings`, and add a replay mode to the referee that feeds the recorded keys
-    to PD.EXE's own routines and compares the data segment every frame.
-  - *Done when:* a Dreams game recorded on each table plays back to the same end on the 1993 and
-    the Deluxe rules, and the referee agrees with PD.EXE over those recorded games.
+- [ ] **Referee the recorded Dreams games**
+  - *Why:* a recorded game (below) shows that our engine plays the same game twice, not that it plays it
+    as PD.EXE does; only the referee can say that, and until now only on random play, which can reach states
+    a real game never does (the prize wheel's hangs on Beat Box, an event Deluxe pushes on Water that reads
+    garbage).
+  - *Plan:* a replay mode for `tools/oracle/dreams.cpp`: feed a recording's keys at their frames to
+    PD.EXE's own routines beside `DreamsGame`, and compare the data segment each frame. Then keep real
+    games, played by a person, beside the bot's in `tests/recordings/dreams`.
+  - *Done when:* the referee agrees with PD.EXE over every kept game, on the 1993 and the Deluxe rules.
 
 - [ ] **Referee the rest of Dreams' game flow**
   - *Why:* the serve, ball lost, locked ball, game over, tilt and attract mode are checked against PD.EXE
@@ -367,3 +361,7 @@ the larger features, then the build and release work.
 - [x] **Store the HD tables and make them downloadable**: art on the project's own GitHub Pages (#20)
 - [x] **AI upscaling for Dreams**: redrawn playfields, lamps, flippers and ball for all four tables (#13)
 - [x] **Remove the code that uploads scores**: nothing is sent anywhere (#20)
+- [x] **Record and replay Dreams games**: a game is saved at its end into `replays/` as `DREAMS-*.RPL`
+  (the keys and their frames, the table, the release's rules, the balls and speed, the best scores), played
+  again by dropping it on the program or with `encore-play --replay` and `--verify`, and eight bot games
+  (each table, both releases) are kept in `tests/recordings/dreams` as a guard (`docs/dreams.md`).
