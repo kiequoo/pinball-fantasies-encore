@@ -21,6 +21,11 @@ int main() {
     std::printf("\n");
     return 1;
   }
+  if (std::getenv("ENCORE_REQUIRE_DATA") && !test::haveDreams()) {
+    std::printf("Pinball Dreams' files are required (ENCORE_REQUIRE_DATA) but ENCORE_DREAMS is not a folder holding PD.EXE: %s\n",
+                test::dreamsDir().string().c_str());
+    return 1;
+  }
   // ENCORE_ONLY=<text> runs only the cases whose name holds the text
   const char* only = std::getenv("ENCORE_ONLY");
   int failedCases = 0;

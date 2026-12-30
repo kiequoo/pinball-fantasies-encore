@@ -17,9 +17,12 @@ ctest --test-dir build
 open "build/Pinball Mirage Anthology.app"
 ```
 
-The tests that play whole games need the game's files, from `ENCORE_DATA` or a `FANTASY` folder
-beside the project, and are skipped without them; `ENCORE_REQUIRE_DATA=1` makes their absence a
-failure instead, as CI has it (see [own-engine.md](own-engine.md#the-game)).
+The tests that play whole games need the game's files, from `ENCORE_DATA` (Fantasies) and `ENCORE_DREAMS`
+(Dreams) or a `FANTASY` folder beside the project, and are skipped without them; `ENCORE_REQUIRE_DATA=1` makes
+their absence a failure instead, as the Linux x86_64 job has it when it has the files (see
+[The game files in CI](#the-game-files-in-ci) and [own-engine.md](own-engine.md#the-game)).
+`tools/ci/run-data-tests.sh <build>` runs all of it: the tests on each release of Fantasies, then the recorded
+Dreams games beside PD.EXE (about four minutes).
 
 **Linux** (SDL3 from your distribution, or built from source, plus `libgl1-mesa-dev`):
 
@@ -98,6 +101,33 @@ deploy key in the secret `ART_DEPLOY_KEY`. The set's number is 1000 plus the com
 pictures' URLs in the manifest are the base given to `build-site.sh`, so build it with that
 base. `kArtFormat` (`src/game/Art.h`) can't be raised once released games exist: the static site
 has one set, which older games would then be given.
+
+## The game files in CI
+
+The tests that play whole games and the Dreams referee need the original games' files, which are not in this
+repository. They are kept as **one encrypted archive** (`testdata.tar.enc`, about 5 MB: Fantasies 1994 and Deluxe,
+Dreams Deluxe and 1993) in a private repository, `<this repository>-testdata`. The Linux x86_64 job fetches it
+(`tools/ci/fetch-testdata.sh`), runs `tools/ci/run-data-tests.sh` (the tests on both releases of Fantasies with the files'
+absence a failure, then the referee over every kept Dreams game) and deletes it again. The package step copies only named
+files from `build/`, so nothing of it reaches a release. Without the secrets (a fork, a pull request from outside) the
+fetch says so and does nothing, and the build runs the tests that need no files, as it always did.
+
+| Secret | What |
+| --- | --- |
+| `TESTDATA_KEY` | the passphrase of the archive (also in the maintainer's password manager) |
+| `TESTDATA_DEPLOY_KEY` | the private half of a read-only deploy key of the test-data repository |
+
+To make or change the archive, with the games imported into scratch folders (`XDG_DATA_HOME=<folder> "Pinball Mirage Anthology"
+--import <a game>` writes `FANTASY` and `DREAMS`, one release at a time):
+
+```bash
+TESTDATA_KEY=... tools/ci/pack-testdata.sh <Fantasies 1994> <Fantasies Deluxe> <Dreams Deluxe> <Dreams 1993> testdata.tar.enc
+# commit it in the test-data repository; to change the key, update the secret too
+```
+
+To try the fetching without GitHub: `TESTDATA_KEY=... TESTDATA_SOURCE=<folder holding testdata.tar.enc>
+tools/ci/fetch-testdata.sh <dest>` prints the variables `run-data-tests.sh` takes. Amiga disk images are not in it: nothing
+reads them yet (the Amiga tests use the Amiga physics on the DOS files).
 
 ## When the macOS build gets no runner
 
