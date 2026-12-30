@@ -168,46 +168,6 @@ Options DreamsGame::options() const { return options_; }
 // scripts
 // ---------------------------------------------------------------------------------------
 
-void DreamsGame::after(int frames, std::function<void()> run) {
-  if (waitLog_) waitLog_->push_back(frames);
-  Step step{frames, [run = std::move(run)] {
-              run();
-              return true;
-            }};
-  if (nested_) nested_->push_back(std::move(step));
-  else script_.push_back(std::move(step));
-}
-
-void DreamsGame::until(std::function<bool()> run) {
-  if (waitLog_) waitLog_->push_back(-1);
-  Step step{0, std::move(run)};
-  if (nested_) nested_->push_back(std::move(step));
-  else script_.push_back(std::move(step));
-}
-
-/// One step of the script at a time, as many as are due this frame. What a step adds goes in front of
-/// what was already waiting, so that a step can be a whole run of them.
-void DreamsGame::runScript() {
-  while (!script_.empty()) {
-    if (script_.front().wait > 0) {
-      --script_.front().wait;
-      return;
-    }
-    // (taken out first: a step may clear the script, as ending the game does)
-    Step step = std::move(script_.front());
-    script_.pop_front();
-    std::vector<Step> added;
-    nested_ = &added;
-    const bool done = step.run();
-    nested_ = nullptr;
-    if (!done) {
-      script_.push_front(std::move(step));
-      return;
-    }
-    script_.insert(script_.begin(), std::make_move_iterator(added.begin()), std::make_move_iterator(added.end()));
-  }
-}
-
 // ---------------------------------------------------------------------------------------
 // keys
 // ---------------------------------------------------------------------------------------
@@ -455,7 +415,7 @@ void DreamsGame::pdFrame() {
   ++pdFrames_;
   const Mode modeBefore = mode_;
   const Phase phaseBefore = phase_;
-  runScript();
+  script_.frame();
   // (a state of PD.EXE's ends where the next begins: the serve's frames, or the game over's, are the next state's)
   if (phaseBefore == Phase::Lost && phase_ == Phase::Play) return;  // (a locked ball is back: pd:1925 returns, and the next state's frames are the next ones)
   if (probing_ && ((modeBefore == Mode::Game && mode_ != modeBefore) || (mode_ == Mode::Game && phase_ == Phase::Intro && phaseBefore != Phase::Intro))) return;
@@ -610,7 +570,7 @@ void DreamsGame::chooseFrame() {
       choosing_ = false;
       fromAttract_ = true;
       startGame(chosenPlayers_);
-      runScript();  // (the serve's first wait counts this frame, as after a ball lost, where the script goes on into it)
+      script_.frame();  // (the serve's first wait counts this frame, as after a ball lost, where the script goes on into it)
       return;
     }
   }
@@ -913,7 +873,7 @@ void DreamsGame::gameOver() {
 void DreamsGame::probeOver() {
   if (!std::exchange(overPending_, false)) return;
   overNames(0);
-  runScript();  // (the last frame of the ball lost's own, where this state would have begun)
+  script_.frame();  // (the last frame of the ball lost's own, where this state would have begun)
 }
 
 void DreamsGame::overNames(int player) {

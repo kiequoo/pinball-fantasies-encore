@@ -19,6 +19,7 @@
 #include "engine/dreams/DreamsData.h"
 #include "engine/dreams/DreamsRecording.h"
 #include "engine/dreams/DreamsScreen.h"
+#include "engine/dreams/WaitScript.h"
 #include "engine/game/ChangeWatch.h"
 #include "engine/game/LeaveFade.h"
 #include "engine/game/PauseOptions.h"
@@ -106,7 +107,7 @@ class DreamsGame final : public PlayableTable {
   /// The game over's own state, after the ball lost's: names, then each player's score in turn.
   void probeOver();
   /// Every wait the script is given, in order (an `until` as -1).
-  void probeLog(std::vector<int>* waits) { waitLog_ = waits; }
+  void probeLog(std::vector<int>* waits) { script_.logTo(waits); }
   const dreams::PdPhysics& probeBall() const { return *ball_; }
   /// Whether the ball is on the screen now.
   bool ballDrawn() const { return ballShown(); }
@@ -135,14 +136,8 @@ class DreamsGame final : public PlayableTable {
   /// The music: where the module goes, asked by the sound card's thread (MusicDriver) and told by the game's.
   class Tune;
 
-  struct Step {
-    int wait = 0;                 ///< PD frames before it runs
-    std::function<bool()> run;    ///< true when done; false to be run again next frame
-  };
-  void after(int frames, std::function<void()> run);
-  void until(std::function<bool()> run);
-  void runScript();
-  std::vector<int>* waitLog_ = nullptr;
+  void after(int frames, std::function<void()> run) { script_.after(frames, std::move(run)); }
+  void until(std::function<bool()> run) { script_.until(std::move(run)); }
   u16 keptBonus_ = 0;       ///< the record whose bonus a held one kept through the first pd:0fe0
   int lead_ = 5;            ///< the frames pd:0fe0 takes: a lamps' frame for each target it stands up
   int introEnd_ = 225;      ///< the intro's frames before the lamps and the message
@@ -151,7 +146,6 @@ class DreamsGame final : public PlayableTable {
   bool firstLane_ = false;
   bool overPending_ = false;
   bool probing_ = false;  ///< the referee is running the flow: a frame ends where PD.EXE's state ends
-  std::vector<Step>* nested_ = nullptr;  ///< what a step running adds goes in front of what is waiting
   void newMachine();
   void putBest();  ///< the best scores into the program's table and the texts that show them (pd:0e45)
   void startName(int player, int rank);
@@ -239,7 +233,7 @@ class DreamsGame final : public PlayableTable {
 
   Mode mode_ = Mode::Attract;
   Phase phase_ = Phase::Intro;
-  std::deque<Step> script_;
+  WaitScript script_;
   int players_ = 1, player_ = 1, ballNumber_ = 1;
   bool tilted_ = false, lost_ = false, hidden_ = true, held_ = false, releasing_ = false, mayJoin_ = false;
   bool leftDown_ = false, rightDown_ = false, plungerDown_ = false, nudgeDown_ = false;
