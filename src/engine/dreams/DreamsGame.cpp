@@ -13,7 +13,7 @@ namespace pd = dreams::at;
 /// PD.EXE's data the flow reads and writes (docs/dreams-flow.md).
 constexpr u16 kState = 0x8f5f, kDrained = 0x8f94, kLevel = 0x7c4b, kKeys = 0x9b91;
 constexpr u16 kSoundRequest = 0x8769, kJingleRequest = 0x876a;
-constexpr u16 kLeftPicture = 0x9c04, kRightPicture = 0x9c0c, kPlungerPull = 0x9c2c;
+constexpr u16 kLeftPicture = 0x9c04, kRightPicture = 0x9c0c, kPlungerX = 0x7cac, kPlungerY = 0x7cae;
 constexpr u16 kBallX = 0x9c26, kBallY = 0x9c29, kSpriteX = 0x7c4c;
 constexpr u16 kTiltState = 9;       ///< the state too many nudges leave (pd:11ea)
 constexpr u16 kExtraBall = 0x8f6e, kBonusHeld = 0x8f6f, kMultiplier = 0x8f71;
@@ -1191,7 +1191,8 @@ void DreamsGame::draw(u8* frame, Rgb* colours, HdFrame* hd) const {
   scene.onRamps = m.b(kLevel) == 0xc0;
   scene.leftBat = m.b(kLeftPicture) >> 2;
   scene.rightBat = m.b(kRightPicture) >> 2;
-  scene.plungerPull = mode_ == Mode::Game ? static_cast<i16>(m.w(kPlungerPull)) : 0;
+  scene.plungerX = static_cast<i16>(m.w(kPlungerX));  // (the sprite pd:7caa, which pd:131e moves)
+  scene.plungerY = static_cast<i16>(m.w(kPlungerY));
   std::copy(line_.begin(), line_.end(), scene.line.begin());
   DreamsScreen::View view;
   view.height = screenHeight();

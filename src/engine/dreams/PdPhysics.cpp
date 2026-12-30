@@ -111,6 +111,12 @@ void PdPhysics::setup(int table, bool indexMaps) {
       {0x7ccc, 0x121, 0x4c, 0x80bf}, {0x7d30, 0x129, 0x4f, 0x80e1}, {0x7d30, 0x127, 0x4e, 0x80e1},
       {0x7d30, 0x129, 0x4f, 0x80e1}};
   const auto& t = kTables[table];
+  // pd:0731: the plunger's place (x 304, y 489, as 32 bits eight times over)
+  w(0x9237, 1);
+  w(0x9239, 0);
+  w(0x923b, 0x26);
+  w(0x923d, 0x2000);
+  w(0x923f, 0x3d);
   w(0x7cca, t.pictures);
   // (Deluxe's Beat Box is a dot further across: found by the referee against its PD.EXE)
   w(kMirror, static_cast<u16>(t.mirror + (m.deluxe && table == 2 ? 1 : 0)));

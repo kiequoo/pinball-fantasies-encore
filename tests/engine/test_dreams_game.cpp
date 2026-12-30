@@ -267,3 +267,23 @@ TEST(dreamsgame_draws_the_redrawn_pictures_where_the_original_draws_them) {
   CHECK(raised.sprites[0].angle < -0.5f);  // the left one's far end goes up
   CHECK(raised.sprites[1].angle > 0.5f);   // and the right one's
 }
+
+TEST(dreamsgame_plunger_is_pd_exes_spring_and_moves_down_as_it_is_drawn_back) {
+  const char* dreams = std::getenv("ENCORE_DREAMS");
+  if (!dreams) return;
+  for (int table = 0; table < 4; ++table) {
+    const DreamsData data = DreamsData::load(dreams, table);
+    CHECK_EQ(data.plunger().width, 9);  // (pd:7caa's sprite: 9 by 22 dots, from ds:7ec1)
+    CHECK_EQ(data.plunger().height, 22);
+    DreamsGame game(data, setup());
+    game.key(Key::F1, true);
+    game.key(Key::F1, false);
+    run(game, 380);
+    CHECK_EQ(game.memory().w(0x7cac), 304);  // (where pd:0731 puts it)
+    const int rest = game.memory().w(0x7cae);
+    game.key(Key::ArrowDown, true);
+    run(game, 24);
+    CHECK_EQ(game.memory().w(0x7cac), 304);
+    CHECK(game.memory().w(0x7cae) > rest);
+  }
+}

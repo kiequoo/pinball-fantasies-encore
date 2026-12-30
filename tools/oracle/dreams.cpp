@@ -32,6 +32,13 @@ int gSpeed = 1;  ///< Deluxe's ball speed setting (ORACLE_SPEED)
 bool gDeluxe = false;  ///< the program is Pinball Dreams Deluxe's: its own addresses, translated from 1993's
 constexpr u16 kLoad = 0x0100, kMaps93 = 0x1450, kMapsDx = 0x12a6;
 u16 kData = 0x0a59, kMaps = kMaps93;
+// The head of pd:0731, which the referee does not run whole (it calls the table's own part, below): the plunger's place.
+template <class P>
+void startObjects(P& pd) {
+  const auto word = [&](u16 at, u16 v) { pd.data(at) = static_cast<u8>(v), pd.data(static_cast<u16>(at + 1)) = static_cast<u8>(v >> 8); };
+  word(0x9237, 1), word(0x9239, 0), word(0x923b, 0x26), word(0x923d, 0x2000), word(0x923f, 0x3d);
+}
+
 /// Where a 1993 address is in the program being run (-1 where Deluxe has nothing like it).
 int dataAt(u16 a) {
   if (!gDeluxe) return a;
@@ -229,6 +236,7 @@ bool ballRun(const std::filesystem::path& dir, const Bytes& exe, int table, int 
   rules.setup(table);
   ball.setup(table);
   pd.data(pda::tableNumber) = static_cast<u8>(table);
+  startObjects(pd);
   pd.call(table == 0 ? 0x07a9 : table == 1 ? 0x0901 : table == 2 ? 0x0a59 : 0x0bb7);
   pd.call(0x0e08);
   pd.copyWord(mine, 0x6563, true);
@@ -365,7 +373,8 @@ bool flowRun(const std::filesystem::path& dir, const Bytes& exe, int table, int 
     pd.limit = 400000000;  // (a serve that is never launched would run a long time: it is not run for ever)
     for (std::size_t i = 0; i < kMapsSize; ++i) pd.maps(static_cast<u16>(i)) = game.probeBall().maps()[i];
     pd.data(pda::tableNumber) = static_cast<u8>(table);
-    pd.call(table == 0 ? 0x07a9 : table == 1 ? 0x0901 : table == 2 ? 0x0a59 : 0x0bb7);
+    startObjects(pd);
+  pd.call(table == 0 ? 0x07a9 : table == 1 ? 0x0901 : table == 2 ? 0x0a59 : 0x0bb7);
     pd.call(0x0e08);
     pd.copyWord(mine, 0x6563, true);
     pd.data(0x9c14) = mine.data[0x9c14];
@@ -731,7 +740,8 @@ int main(int argc, char** argv) {
     rules.setup(table);
     if (gDeluxe) PdPhysics(mine).setup(table, false);  // (Deluxe's set-up also places the flippers' shapes, which 1993's cfd skips here)
     pd.data(pda::tableNumber) = static_cast<u8>(table);
-    pd.call(table == 0 ? 0x07a9 : table == 1 ? 0x0901 : table == 2 ? 0x0a59 : 0x0bb7);
+    startObjects(pd);
+  pd.call(table == 0 ? 0x07a9 : table == 1 ? 0x0901 : table == 2 ? 0x0a59 : 0x0bb7);
     pd.call(0x0e08);
     pd.copyWord(mine, 0x6563, true);
     pd.data(0x9c14) = mine.data[0x9c14];

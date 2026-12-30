@@ -59,6 +59,8 @@ class DreamsData {
   const Bytes& cover() const { return cover_; }
   /// Ignition's ball, in its own colours.
   const BallSprite& ball() const { return ball_; }
+  /// The plunger's own picture (a coil spring), 9 by 22 dots, drawn where PD.EXE's sprite list has it.
+  const BallSprite& plunger() const { return plunger_; }
   /// Ignition's own pictures of its flippers, left then right, each from at rest to raised.
   const std::vector<std::vector<TableScreen::Bat>>& bats() const { return bats_; }
   /// Where a flipper turns about, in Dreams' dots (x, and y from the top of the picture), found
@@ -71,7 +73,7 @@ class DreamsData {
   TableScreen::DreamsLamps lamps_;
   std::array<u8, 768> palette_{};  ///< 6 bits a part, as the video card takes them
   dreams::PdMemory memory_;
-  BallSprite ball_;
+  BallSprite ball_, plunger_;
   Sounds sounds_;
   Bytes music_;
   Bytes title_;                         ///< PDTIT.VGA: the four tables' banners, one under another

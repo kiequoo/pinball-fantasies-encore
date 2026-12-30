@@ -33,30 +33,32 @@ constexpr int kTitleWidth = 320, kTitleRows = 200, kBannerRows = 44, kBannerStep
 
 /// And the ball's picture: for each of the video card's four planes a count of rows, then each
 /// row as a skip, a count and that many bytes, every one a dot four along from the last.
-constexpr std::size_t kBallShape = 0x12724;
-constexpr int kBallSize = 15;
+constexpr std::size_t kBallShape = 0x12724, kPlungerShape = 0x12851;  ///< (ds:7d94 and ds:7ec1: the sprites at pd:7c4a and pd:7caa)
+constexpr int kBallSize = 15, kPlungerWidth = 9, kPlungerHeight = 22;
 
-BallSprite readBall(ByteView exe) {
+/// A sprite of the video card's four planes, as PD.EXE draws the ball (pd:4ec1) and the plunger: `width` by `height`
+/// dots, the dots it does not draw left clear.
+BallSprite readSprite(ByteView exe, std::size_t at, int width, int height) {
   BallSprite ball;
-  ball.width = ball.height = kBallSize;
-  ball.pixels.assign(kBallSize * kBallSize, 0);
-  ball.opaque.assign(kBallSize * kBallSize, 0);
-  std::size_t at = kBallShape;
+  ball.width = width;
+  ball.height = height;
+  ball.pixels.assign(static_cast<std::size_t>(width * height), 0);
+  ball.opaque.assign(static_cast<std::size_t>(width * height), 0);
   const auto next = [&] {
     if (at >= exe.size()) throw DataError("PD.EXE is too short");
     return exe[at++];
   };
   for (int plane = 0; plane < 4; ++plane) {
     const int rows = next();
-    if (rows != kBallSize) throw DataError("PD.EXE's ball is not where it should be");
+    if (rows != height) throw DataError("PD.EXE's sprite is not where it should be");
     for (int y = 0; y < rows; ++y) {
       const int skip = next(), count = next();
       for (int i = 0; i < count; ++i) {
         const int x = (skip + i) * 4 + plane;
         const u8 colour = next();
-        if (x >= kBallSize) throw DataError("PD.EXE's ball is not where it should be");
-        ball.pixels[static_cast<std::size_t>(y * kBallSize + x)] = colour;
-        ball.opaque[static_cast<std::size_t>(y * kBallSize + x)] = 1;
+        if (x >= width) throw DataError("PD.EXE's sprite is not where it should be");
+        ball.pixels[static_cast<std::size_t>(y * width + x)] = colour;
+        ball.opaque[static_cast<std::size_t>(y * width + x)] = 1;
       }
     }
   }
@@ -225,7 +227,8 @@ DreamsData DreamsData::load(const std::filesystem::path& dir, int table) {
       dreams::PdPhysics::kUpperMap + s.upperMap_.size() > kMapSegmentSize)
     throw DataError("the collision maps are too long");
   s.memory_ = dreams::PdMemory::load(dir / "PD.EXE");
-  s.ball_ = readBall(exe);
+  s.ball_ = readSprite(exe, kBallShape, kBallSize, kBallSize);
+  s.plunger_ = readSprite(exe, kPlungerShape, kPlungerWidth, kPlungerHeight);
   if (exe.size() < kHeader + kSoundSegment + kSoundSize) throw DataError("PD.EXE is too short");
   const u8* sound = exe.data() + kHeader + kSoundSegment;
   const auto list = [&](std::size_t pointer, auto& into) {

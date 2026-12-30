@@ -30,7 +30,7 @@ class DreamsScreen {
     bool onRamps = false;  ///< and is above what stands over it on the lower level
     int ballX = 0, ballY = 0;  ///< its corner, in the table's dots
     int leftBat = 0, rightBat = 0;  ///< the pictures of the flippers, 0 at rest to 4 raised
-    int plungerPull = 0;           ///< how far the plunger is drawn back, 0 to 32
+    int plungerX = 0, plungerY = 0;  ///< the plunger's corner, in the table's dots (it moves down as it is drawn back)
     std::array<char, kLetters> line{};  ///< the display
   };
   struct View {
@@ -68,11 +68,10 @@ class DreamsScreen {
   const DreamsData& data_;
   Bytes picture_;  ///< the table's 320 by 512 dots
   std::array<std::vector<Bat>, 2> bats_;
-  BallSprite ball_;
+  BallSprite ball_, plunger_;
   Bytes covers_;  ///< per dot: stands over a ball on the lower level
   Bytes coverShare_;  ///< and how much of a ball it hides there, 0 to 255 (a dither is partly)
-  u8 lit_ = 0, unlit_ = 0, rod_ = 0, knob_ = 0;
-  std::array<int, 4> box_{};  ///< the plunger's housing: x, y, width, height
+  u8 lit_ = 0, unlit_ = 0;
 };
 
 }  // namespace encore

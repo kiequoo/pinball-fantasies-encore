@@ -10,7 +10,6 @@ namespace {
 
 /// Dreams' table stands at the bottom of Party Land's 576 rows in DreamsData: the rows above are empty.
 constexpr int kPad = 576 - DreamsScreen::kRows;
-constexpr int kBoxX = 309, kBoxY = 500;  ///< a dot of the plunger's dark housing, under the lane
 
 /// Letters, a dot five by seven (gfx/DotBoard.h), and the marks the display uses that it has no letter for.
 std::array<u8, 7> shape(char c) {
@@ -28,20 +27,9 @@ std::array<u8, 7> shape(char c) {
   }
 }
 
-u8 nearest(const std::array<u8, 768>& palette, int r, int g, int b) {
-  int best = 0, distance = 1 << 30;
-  for (int i = 0; i < 256; ++i) {
-    const int dr = (palette[static_cast<std::size_t>(i) * 3] << 2) - r, dg = (palette[static_cast<std::size_t>(i) * 3 + 1] << 2) - g,
-              db = (palette[static_cast<std::size_t>(i) * 3 + 2] << 2) - b;
-    const int d = dr * dr + dg * dg + db * db;
-    if (d < distance) distance = d, best = i;
-  }
-  return static_cast<u8>(best);
-}
-
 }  // namespace
 
-DreamsScreen::DreamsScreen(const DreamsData& data) : data_(data), ball_(data.ball()) {
+DreamsScreen::DreamsScreen(const DreamsData& data) : data_(data), ball_(data.ball()), plunger_(data.plunger()) {
   const Bytes& whole = data.picture();
   picture_.assign(whole.begin() + static_cast<std::ptrdiff_t>(kPad) * kWidth, whole.end());
   for (std::size_t side = 0; side < 2 && side < data.bats().size(); ++side)
@@ -93,18 +81,6 @@ DreamsScreen::DreamsScreen(const DreamsData& data) : data_(data), ball_(data.bal
     if (!used[static_cast<std::size_t>(i)]) spare[static_cast<std::size_t>(found++)] = static_cast<u8>(i);
   lit_ = spare[0];
   unlit_ = spare[1];
-  // (the housing: the black the plunger moves in, round a dot of it)
-  if (picture_[static_cast<std::size_t>(kBoxY) * kWidth + kBoxX] == 0) {
-    const auto black = [&](int x, int y) { return picture_[static_cast<std::size_t>(y) * kWidth + static_cast<std::size_t>(x)] == 0; };
-    int x0 = kBoxX, x1 = kBoxX, y0 = kBoxY, y1 = kBoxY;
-    while (x0 > 0 && black(x0 - 1, kBoxY)) --x0;
-    while (x1 < kWidth - 1 && black(x1 + 1, kBoxY)) ++x1;
-    while (y0 > 0 && black(kBoxX, y0 - 1)) --y0;
-    while (y1 < kRows - 1 && black(kBoxX, y1 + 1)) ++y1;
-    box_ = {x0, y0, x1 - x0 + 1, y1 - y0 + 1};
-  }
-  rod_ = nearest(data.palette(), 150, 150, 160);
-  knob_ = nearest(data.palette(), 230, 230, 235);
 }
 
 void DreamsScreen::colours(const dreams::PdMemory& m, Rgb* out, int lamps, bool mono) const {
@@ -150,14 +126,11 @@ void DreamsScreen::draw(const Scene& scene, u8* frame, const View& v) const {
       for (int x = 0; x < bat.width; ++x)
         if (const u8 colour = bat.pixels[static_cast<std::size_t>(y * bat.width + x)]) put(bat.x + x, bat.y + y, colour);
   }
-  // the plunger, drawn back as far as it is pulled: in its housing, a dark box under the lane
-  if (scene.plungerPull > 0 && box_[2] > 4) {
-    const int x0 = box_[0] + 2, width = box_[2] - 4, down = box_[1] + 1 + scene.plungerPull * (box_[3] - 8) / 32;
-    for (int y = down; y < box_[1] + box_[3] - 1; ++y)
-      for (int x = width / 3; x < width - width / 3; ++x) put(x0 + x, y + 4, rod_);
-    for (int y = 0; y < 4; ++y)
-      for (int x = 0; x < width; ++x) put(x0 + x, down + y, knob_);
-  }
+  // the plunger: its own picture, where PD.EXE's sprite list has it (it moves down the housing as it is drawn back)
+  if (plunger_.valid())
+    for (int y = 0; y < plunger_.height; ++y)
+      for (int x = 0; x < plunger_.width; ++x)
+        if (plunger_.covers(x, y)) put(scene.plungerX + x, scene.plungerY + y, plunger_.at(x, y));
   // the ball, but for the dots of it that something on the table stands over (on the lower level)
   if (scene.ball && ball_.valid()) {
     for (int y = 0; y < ball_.height; ++y)
@@ -265,13 +238,20 @@ void DreamsScreen::drawHd(const Scene& scene, const HdScene& extra, const dreams
       out[x] = {static_cast<u16>(x * 8), static_cast<u16>(hdRow * 8), static_cast<u16>(off | (lit << HdFrame::kLitShift)), 0};
     }
   }
-  // the plunger is shown in the original's dots
-  if (scene.plungerPull > 0 && box_[2] > 4)
-    for (int row = box_[1]; row < box_[1] + box_[3]; ++row) {
-      const int y = row - top;
-      if (y < 0 || y >= view) continue;
-      for (int x = box_[0]; x < box_[0] + box_[2]; ++x) hd.map[static_cast<std::size_t>(y) * kWidth + static_cast<std::size_t>(x)] = HdPixel{};
-    }
+  // the plunger: the redrawn picture (a coil spring) over the dots of the original's, which it is a little larger than
+  if (plunger_.valid()) {
+    constexpr int kPlungerW = 10, kPlungerH = 23;
+    constexpr auto id = static_cast<std::size_t>(HdPicture::Plunger);
+    hd.used |= u64{1} << id;
+    hd.size[id] = {kPlungerW, kPlungerH};
+    for (int py = 0; py < kPlungerH; ++py)
+      for (int px = 0; px < kPlungerW; ++px) {
+        const int x = scene.plungerX + px, y = scene.plungerY + py - top;
+        if (x < 0 || x >= kWidth || y < 0 || y >= view || scene.plungerY + py >= kRows) continue;
+        hd.map[static_cast<std::size_t>(y) * kWidth + static_cast<std::size_t>(x)] =
+            HdPixel{static_cast<u16>(px * 8), static_cast<u16>(py * 8), static_cast<u16>(id), 0};
+      }
+  }
   // the flippers, turned about their hinges: Ignition's picture is 64 by 53 dots, which the
   // flipper's pictures fit
   for (std::size_t side = 0; side < 2; ++side) {

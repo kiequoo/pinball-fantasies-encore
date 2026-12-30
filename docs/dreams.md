@@ -45,7 +45,7 @@ have given the lamps), the two flippers as sprites turned about `flipperAxis` as
 say, and the ball from the 24-bit place PD.EXE keeps (`9c26`/`9c29`) with what stands over it on the
 lower level and a trail of its last fourteen steps. It is drawn only when both flippers have a
 picture of their own (`dream_flipperN_left`/`right`); otherwise the original's dots are shown. The
-plunger and the dot display are always in the original's dots.
+dot display is always in the original's dots. The plunger is PD.EXE's own picture (a coil spring, 9 by 22 dots, `ds:7ec1`, read like the ball's) drawn at its sprite's place (`7cac`/`7cae`, which `pd:131e` moves down as it is drawn back, from the place `pd:0731` gives it); with the redrawn pictures it is `plunger.png`.
 
 The display is a grid of dots a dot wide with a dot between, 160 by 16 of them, at the places the
 application reads for the sideways positions (the even dots, from the third row of the strip).
