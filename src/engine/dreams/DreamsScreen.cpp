@@ -240,7 +240,9 @@ void DreamsScreen::drawHd(const Scene& scene, const HdScene& extra, const dreams
   }
   // the plunger: the redrawn picture (a coil spring) over the dots of the original's, which it is a little larger than
   if (plunger_.valid()) {
-    constexpr int kPlungerW = 10, kPlungerH = 23;
+    // (the picture is 50 by 116, five to a dot, its spring a little left of the middle: it is laid over the original's 9 by 22 dots,
+    // centred on them, so it fits the housing the original's sprite sits in)
+    constexpr int kPlungerW = 10, kPlungerH = 22, kCapRows = 3, kShiftX8 = 3;
     constexpr auto id = static_cast<std::size_t>(HdPicture::Plunger);
     hd.used |= u64{1} << id;
     hd.size[id] = {kPlungerW, kPlungerH};
@@ -248,12 +250,13 @@ void DreamsScreen::drawHd(const Scene& scene, const HdScene& extra, const dreams
       for (int px = 0; px < kPlungerW; ++px) {
         const int x = scene.plungerX + px, y = scene.plungerY + py - top;
         if (x < 0 || x >= kWidth || y < 0 || y >= view || scene.plungerY + py >= kRows) continue;
-        // (its picture has a black ground, which belongs to the housing: where the spring's dots are, or the housing's black
-        // is; the spring's top stands out of the housing a little, and there the playfield shows round it)
-        const bool spring = px < plunger_.width && py < plunger_.height && plunger_.covers(px, py);
-        if (!spring && picture_[static_cast<std::size_t>(scene.plungerY + py) * kWidth + static_cast<std::size_t>(x)] != 0) continue;
+        // (its picture has a black ground, which belongs to the housing: it is drawn where the housing's black is. The spring's
+        // cap stands out of the housing a little, and there, in its top rows, the playfield shows round it. Pulled down, the
+        // rest of it is behind the frame, which the original's sprite does not hide but the redrawn picture would show over)
+        const bool cap = py < kCapRows && px < plunger_.width && plunger_.covers(px, py);
+        if (!cap && picture_[static_cast<std::size_t>(scene.plungerY + py) * kWidth + static_cast<std::size_t>(x)] != 0) continue;
         hd.map[static_cast<std::size_t>(y) * kWidth + static_cast<std::size_t>(x)] =
-            HdPixel{static_cast<u16>(px * 8), static_cast<u16>(py * 8), static_cast<u16>(id), 0};
+            HdPixel{static_cast<u16>(px * 8 + kShiftX8), static_cast<u16>(py * 8), static_cast<u16>(id), 0};
       }
   }
   // the flippers, turned about their hinges: Ignition's picture is 64 by 53 dots, which the
