@@ -384,6 +384,13 @@ void Cpu::step() {
     op = fetch8();
   }
 
+  if (op == 0x0f) {  // (the 386's near conditional jumps, which a loader that is not 8086 code uses: 0f 80 to 0f 8f)
+    const u8 second = fetch8();
+    if (second < 0x80 || second > 0x8f) bad(second);
+    const i16 rel = static_cast<i16>(fetch16());
+    if (condition(second & 15)) ip = static_cast<u16>(ip + rel);
+    return;
+  }
   // The eight arithmetic operations in their six forms each.
   if (op < op::inc && (op & 7) < 6) {
     const int alu = op >> 3;

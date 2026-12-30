@@ -1,0 +1,93 @@
+# Pinball Illusions
+
+The survey for the roadmap item "Support for Pinball Illusions": what the files are, and what was found about how the program is
+made. Nothing of Illusions is ported yet. Like `dreams.md` it is to grow into the page of what is known and what is ported, table
+by table.
+
+## The release
+
+Pinball Illusions (Digital Illusions CE, 21st Century Entertainment, 1995). The only release at hand is GOG's (`game.gog`, a
+CD image in raw 2352-byte sectors, MODE2; the data of each sector is 2048 bytes from byte 24, which turns it into an ISO that
+7-Zip opens). `src/data/Releases.cpp` knows it ("illusions-gog", ILLUSION.EXE 49,171,271 bytes, sha256 `11a1494c...`) but only as
+*recognised*: it is not imported or played.
+
+The image holds two files, both dated August 1995: `ILLUSION.EXE` (49 MB) and `INSTALL.EXE` (59 KB). GOG's launcher runs
+`ILLUSION.EXE C:\ILLUSION.CFG` from the mounted image (`ILLUSION.BAT`); the config is the only other file, and there is a `MUSIC`
+folder of CD audio tracks.
+
+## What `ILLUSION.EXE` is
+
+Not Fantasies' engine and not a 16-bit program like PD.EXE: a 32-bit protected-mode game, started by **pMAX ver 1.30, a DOS
+extender by FrontLine Design** (the stub's own banner: "Assembling date: 95/08/15", "Syntax: PM [Filename]"). FrontLine Design
+is also who made the PC version of Illusions: it is described as a conversion of the Amiga's AGA-only game (see
+[this listing](https://forceforgood.co.uk/action/pinball-illusions/)), which is a lead for "Find out whether Amiga Dreams and
+Amiga Fantasies are the same engine" and its Illusions counterpart.
+
+| Part | Where | What |
+|---|---|---|
+| MZ header | 0 to 0x940 (148 paragraphs) | the splash text as ANSI codes ("PROUDLY PRESENTS PINBALL ... Pinball Illusions PC, (c) 1995 Digital Illusions CE, Licensed to 21st Century Entertainment ltd.") and the strings `illusion.386` and `cdadd.000`. A `SN94` mark follows the MZ fields at 0x1c |
+| pMAX stub | 0x940 to 0x5c50 (the MZ size, 23,632 bytes) | the extender, entry at CS:IP 001c:0000 (file offset 0xb00). **Scrambled on disk**: it unscrambles itself in the first 694,000 instructions (a loop), after which its code and strings are plain |
+| Overlay | 0x5c50 to the end (about 49 MB) | begins with a table of records and goes on to a second MZ (at 0x7f2b) whose bytes after the `MZ` are random-looking |
+
+Read from the stub once it has unscrambled itself (`tools/illusions/unpack-stub.cpp` runs it that far, in the oracle's CPU):
+
+- It looks for a memory manager and reports "XMS detected", "VCPI detected" or "DPMI detected" (and refuses a DPMI server that is not
+  32-bit, and warns about Windows), so it runs under any of them; its DPMI path uses `int 31h` (allocate descriptors and memory,
+  set interrupt vectors and exception handlers, simulate real-mode interrupts).
+- Its debugger strings give the pieces of a program it knows: "Main Program", ".386-File", "Descriptor List"; and "FATAL ERROR:
+  Main Program Not Found" when the main program (`illusion.386`) cannot be found.
+- It has a **resource library**: the strings "Resource library header", "Temporary decruncher dictionary" and "NLZW dictionary
+  table" say that what is packed after it is compressed with an LZW variant (NLZW), and it names `SOUND.CFG` and `RESERVED.CFG`.
+  So the overlay's table of records is most likely that library's header, with the files (the program, the tables' data) packed
+  behind it.
+
+## The resource library (decoded)
+
+The overlay is a library of 125 files, and its directory is read (`tools/illusions/library.py list <ILLUSION.EXE>` prints it):
+
+- It begins with two words: 125 files, and the header's length (3,839 bytes). The header follows: a record for each file, in the
+  order the files are stored: the name (with its path), **each byte rotated left by 3** (the stub's lookup rotates them back,
+  `ror ah,3`, and compares with the name asked for after folding it to capitals), ended by a zero, and three 32-bit numbers: where the
+  file is (from the library's start), its size unpacked, and the length of its packed stream.
+- Each file is a 32-bit size (the unpacked size again) and then the stream, so the next file is 4 bytes on from the last stream's
+  end. The last ends 4 bytes before the end of `ILLUSION.EXE`.
+- The streams are packed with the stub's NLZW. Their first byte is 0 or 1 (probably the method; a file of 8 bytes has it 1) and some
+  packed files are longer than they were (the method is not always a gain).
+
+What is in it:
+
+| Files | What they probably are |
+|---|---|
+| `DATA\S001` to `DATA\S004` | the four tables, each with: `STAGE.M` (230,400 bytes: a 320 by 720 picture) and `STAGE.C` (768: its palette), `ANIMS\ALLANIMS.MGL` and `MASKS\*.MGL` (sprite libraries: animations, lamps, drops, masks), `LINK1/2`, `MASK1/2`, `PIXELS1/2`, `HIDE1/2.M` and `ANGLE1/2` (the playfield's maps and the ball's angles, two layers each), `MUSIC.MOD` and `MUSIC2.MOD` (the music), `SPECIAL\VM_DATA.MGL`, and a big `FILE3` to `FILE6.DAT` |
+| `SOURCE\T001` to `T004` `.BPC` and `.REL` | the tables' programs (`.BPC` is 70 to 125 KB unpacked; `.REL` 6 to 7 KB: probably their relocations) |
+| `DATA\MISC` | fonts (`FONT*.M`), `FLIPDAT1.M` (155,136 bytes: the flippers' pictures) and `FILE2.DAT` (stored twice) |
+| `CHOOSER\`, `INTRO\` | the table chooser (`.RIX` pictures, `INFODATA.MGL`, `MOD.MUS`) and the intro (`INTROANI.ROY`, `INTROPIX.MGL`, `MOD.INT`, `.FLD`, `SCROLL.DLT`) |
+| `*.SDR`, `SETSOUND\SETSOUND.DAT` | the sound drivers by card (NOSOUND, INTERNAL, SBLASTER, SB20, SBPRO, SB16, GUS, PAS16, ADLIB, SM2, SNDSCAPE, THING): the same `.SDR` as Pinball Fantasies has, which says the two games' sound is one design |
+| `ILLUSION.386` | the main program (288,028 bytes unpacked, 169,168 packed) |
+
+## What this means for the port
+
+1. The data (pictures, maps, music, tables) is inside the 49 MB, packed with the program's own scheme, so the first work is to
+   find the unpacking: either by reading it from the program or by running the program until it has unpacked itself.
+2. The program is compiled 32-bit code. Dreams' referee runs the real PD.EXE in a small 16-bit real-mode machine
+   (`tools/oracle`); this one would need a protected-mode machine and whatever the extender does. That is a large piece of work of
+   its own, and the port should not wait for it: the data can be read before the code is.
+3. It is likely a third engine; the first check, whether it is Fantasies' (Party Land's bytecode) or not, can be made once the
+   data is out: Party Land's tables are bytecode in the program's data, which a pattern from `docs/engine-system.md` can be
+   looked for in.
+
+## Next steps, in order
+
+1. Write the NLZW decruncher from the stub's own. It is **not plain LZW**: the routine at 0x33c6 of the unscrambled stub starts a
+   dictionary of 256 nodes of 8 bytes (two words of `0xffff`, the symbol, a count of 1), and the code from 0x3475 to 0x3535 is an
+   arithmetic decoder (a low bound at 0x3361, a high bound at 0x335d, a total at 0x3369, the range scaled by `mul` and `div`),
+   fed by a reader that takes 0x7d00 bytes at a time (0x3447). So the packed stream is an adaptive arithmetic code over an
+   LZW-like dictionary: a few hundred lines of assembly to follow. To check it, unpack `STAGE.C` (768 bytes of palette, values
+   below 64) and `STAGE.M` (a picture to look at). The oracle's CPU would run the stub's own decruncher to compare with, once it
+   has the 32-bit operations that code uses (the 66h prefix: `mul`, `div`, `movzx` and the 32-bit moves).
+2. Take every file out, and write the unpacked sizes' check here (the header says what each must come to).
+3. Draw one table's picture in the viewer (`STAGE.M` with `STAGE.C`), which says whether the port is realistic.
+4. Look at `ILLUSION.386` (a 32-bit program) and the `.BPC` files, and say whether the tables are bytecode like Party Land's
+   (`docs/engine-system.md`) or compiled code; the `.SDR` files being Fantasies' suggests the same family.
+
+Each of these ends in this page: what was found, and how to check it.
