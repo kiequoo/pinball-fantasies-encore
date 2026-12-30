@@ -118,6 +118,17 @@ the larger features, then the build and release work.
     `tools/oracle/check-dreams-replays.sh <build> <Deluxe folder> <1993 folder>` plays them all together (about two
     minutes) and fails if any differs. Diagnostics: `ORACLE_RAWAT`, `ORACLE_IPAT`, `ORACLE_IPSAT`, `ORACLE_MAPSAT`,
     `ORACLE_STEPSAT`, `ORACLE_NUDGELOG`, `ORACLE_NSHIFT`.
+  - *The start stage, tried and not done:* splitting ours' first serve from the start (a probe flag that stops after the
+    start's own `pd:0fe0` so the compare is at PD.EXE's boundary) and giving ours the state's own steps shows what the
+    listed places are. Real differences: ours leaves `8e8d`/`8e8e` at 1/0 where PD.EXE's state has set `8e8d` to 0 before
+    its `pd:0d26` and `pd:0fe0` (`pd:02d6`); ours has not run the ball (`pd:1115`, which sets `9214..921a`, `9c45..9c49`
+    and the flippers' `9c01..9c0d`) or the maps (`pd:0e45`) by then, which PD.EXE's key-wait loop runs every frame. With
+    those three set the start differs in one byte (`3df0`, a lamp flag) on Steel Wheel and not at all on Beat Box, but the
+    serve then differs on Ignition and Steel Wheel (the tables whose first reset moves lamps inline, 5 and 8 of them) by up
+    to five steps of lamp counters: PD.EXE calls `pd:2c01` 66 and 69 times in the start there, ours 60 + 5 and 60 + 8, and
+    where the one call more goes is not found (adding a lamp frame to the state's first turn moves every counter the other
+    way). The commit keeps the working serve and play and lists the start's places; the next try starts from the lamp
+    call counts (`ORACLE_CLOCK=1` prints them) and PD.EXE's Deluxe listing of `pd:00eb`, not 1993's `pd:01d1`.
   - *Still to do:* add games played by a person (the bot's games stop at the first stall and never reach every
     corner), and run the script in CI once the game files can be there.
   - *Done when:* the referee agrees with PD.EXE over every kept game, on the 1993 and the Deluxe rules.
