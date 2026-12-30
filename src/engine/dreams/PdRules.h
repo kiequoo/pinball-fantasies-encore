@@ -133,6 +133,8 @@ class PdRules {
     m.w(0x654c, wait);
   }
   void lampsFrame() { ++lampFrames; lamps(); }
+  /// Deluxe's serve loop moves the lamps along as a flipper has asked, which 1993's only does in the rules' frame.
+  void rotateInLane() { rotateLamps(); }
   int lampFrames = 0;  ///< how often the lamps have been moved (for the referee)
   void lampsOut() { lampsOffPlayer(); }
   bool countStep() { return countdownStep(); }

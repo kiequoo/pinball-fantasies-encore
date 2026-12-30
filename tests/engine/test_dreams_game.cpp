@@ -267,6 +267,19 @@ TEST(dreamsgame_draws_the_redrawn_pictures_where_the_original_draws_them) {
   game.key(Key::ShiftLeft, true);
   game.key(Key::ShiftRight, true);
   run(game, 12);
+  HdFrame inLane;
+  inLane.ownSprites = 3;
+  game.draw(pixels.data(), colours.data(), &inLane);
+  CHECK(std::abs(inLane.sprites[0].angle) < 0.01f && std::abs(inLane.sprites[1].angle) < 0.01f);  // the flippers are off while the ball waits in the lane (pd:054b)
+  game.key(Key::ShiftLeft, false);
+  game.key(Key::ShiftRight, false);
+  game.key(Key::ArrowDown, true);  // the ball is let go, and the flippers work
+  run(game, 40);
+  game.key(Key::ArrowDown, false);
+  run(game, 200);
+  game.key(Key::ShiftLeft, true);
+  game.key(Key::ShiftRight, true);
+  run(game, 12);
   HdFrame raised;
   raised.ownSprites = 3;
   game.draw(pixels.data(), colours.data(), &raised);
@@ -396,11 +409,16 @@ TEST(dreamsgame_a_game_without_its_flipper_keys_plays_out_differently) {
   const char* dreams = std::getenv("ENCORE_DREAMS");
   if (!dreams) return;
   const DreamsData data = DreamsData::load(dreams, 1);
-  DreamsRecording played = botGame(data, setup(2), 21);
-  CHECK_EQ(played.games.size(), std::size_t{1});
-  std::erase_if(played.events, [](const Recording::Event& e) { return e.key() == Key::ShiftLeft || e.key() == Key::ShiftRight; });
-  const DreamsRecording again = replay(data, played);
-  CHECK(again.games.empty() || again.games[0].scores != played.games[0].scores || again.games[0].endFrame != played.games[0].endFrame);
+  bool differs = false;
+  for (unsigned seed = 21; seed < 27 && !differs; ++seed) {  // (a game whose flippers all come while the ball waits in the lane would play the same: they are off there)
+    DreamsRecording played = botGame(data, setup(2), seed);
+    CHECK_EQ(played.games.size(), std::size_t{1});
+    if (played.games.size() != 1) return;
+    std::erase_if(played.events, [](const Recording::Event& e) { return e.key() == Key::ShiftLeft || e.key() == Key::ShiftRight; });
+    const DreamsRecording again = replay(data, played);
+    differs = again.games.empty() || again.games[0].scores != played.games[0].scores || again.games[0].endFrame != played.games[0].endFrame;
+  }
+  CHECK(differs);
 }
 
 TEST(dreamsrecording_refuses_what_is_not_one) {

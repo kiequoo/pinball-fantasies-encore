@@ -281,7 +281,7 @@ void DreamsGame::key(Key key, bool down) {
     return;
   }
   const bool live = mode_ == Mode::Game && (phase_ == Phase::Lane || phase_ == Phase::Play) && !tilted_ && !lost_;
-  if (live && ((leftDown_ && !wasLeft) || (rightDown_ && !wasRight))) {
+  if (live && memory_->b(0x8f95) != 0xff && ((leftDown_ && !wasLeft) || (rightDown_ && !wasRight))) {  // (not where the flippers are off)
     effect(kFlipperEffect);
     feel_.flipper = true;
   }
@@ -514,11 +514,16 @@ void DreamsGame::pdFrame() {
       return;
     case Phase::Lane: {
       rollBall();
-      rules_->lampsFrame();
+      const bool out = !lost_ && phase_ == Phase::Lane && static_cast<i16>(memory_->w(kSpriteX)) < static_cast<i16>(memory_->w(0x8e94));
+      if (!(out && memory_->deluxe)) {  // (Deluxe's loop is left before its lamps in the frame the ball is out of the lane: the referee counts one lamp call fewer)
+        rules_->lampsFrame();
+        if (memory_->deluxe) rules_->rotateInLane();
+      }
       serveMessage();
       // the ball is out of the lane (pd:05d3): the game is on
-      if (!lost_ && phase_ == Phase::Lane && static_cast<i16>(memory_->w(kSpriteX)) < static_cast<i16>(memory_->w(0x8e94))) {
+      if (out) {
         memory_->b(kExtraBall, 0);
+        memory_->b(0x8f95, 0);  // the flippers work again (pd:05b8)
         memory_->b(kJingleRequest, kPlayJingle);
         mayJoin_ = false;
         phase_ = Phase::Play;
@@ -609,7 +614,8 @@ void DreamsGame::chooseFrame() {
       choose_ = {1, 0};
       return;
     case 1:
-      if (++choose_.count >= (m.deluxe ? 40 : 5)) choose_ = {2, 0};
+      if (++choose_.count == 5) m.b(kJingleRequest, kStartJingle);
+      if (choose_.count >= (m.deluxe ? 40 : 5)) choose_ = {2, 0};
       return;
     default: {
       rules_->lampsFrame();
@@ -620,6 +626,7 @@ void DreamsGame::chooseFrame() {
       choosing_ = false;
       fromAttract_ = true;
       startGame(chosenPlayers_);
+      runScript();  // (the serve's first wait counts this frame, as after a ball lost, where the script goes on into it)
       return;
     }
   }
@@ -629,7 +636,8 @@ void DreamsGame::startGame(int players) {
   players_ = std::clamp(players, 1, BoardGame::kMaxPlayers);
   player_ = 1;
   ballNumber_ = 1;
-  if (!fromAttract_) newMachine();  // (a game chosen in the attract mode goes on in what the attract mode left, as pd:01d1 does)
+  const bool chosen = fromAttract_;
+  if (!chosen) newMachine();  // (a game chosen in the attract mode goes on in what the attract mode left, as pd:01d1 does)
   fromAttract_ = false;
   rules_->newGame();
   dreams::PdMemory& m = *memory_;
@@ -642,7 +650,8 @@ void DreamsGame::startGame(int players) {
   bestAtStart_ = best_;
   script_.clear();
   m.b(kJingleRequest, 0x80);  // the tune between balls ends
-  after(5, [this] { memory_->b(kJingleRequest, kStartJingle); });
+  if (!chosen) after(5, [this] { memory_->b(kJingleRequest, kStartJingle); });  // (a game chosen in the attract mode has had its own frames: the tune is asked for in them)
+  rules_->resetBall();  // (pd:0fe0 for the first ball, whose lamp frames wait for nothing: the serve's own then finds the targets up and moves no lamps)
   beginBall();
 }
 
@@ -675,18 +684,18 @@ void DreamsGame::beginBall() {
   after(m.deluxe ? 180 : 130, [this] { memory_->b(kSoundRequest, kNewBallEffect); });
   after(45, [this] { memory_->b(kJingleRequest, kPlungerJingle); });
   after(70, [] {});
-  if (m.deluxe) after(16, [this] {  // (15 frames, the last of them the lane's first)
+  if (m.deluxe) after(15, [this] {  // (15 frames, the last of them the lane's first)
       // (the ball and the layers are drawn once the wait is over, pd:053a)
     memory_->w(0x9211, memory_->w(0x9211) | 1);
     memory_->b(0x7c4a, memory_->b(0x7c4a) | 3);
   });
   after(0, [this] {
     phase_ = Phase::Lane;
+    // (Deluxe's flippers are off from the loop's fifth frame until the ball is out of the lane, pd:054b to pd:05b8; 1993's are not)
+    if (memory_->deluxe) after(4, [this] { if (phase_ == Phase::Lane) memory_->b(0x8f95, 0xff); });
     firstLane_ = true;  // (this frame is the frame before the loop and the loop's first together: one tick fewer)
     for (int i = 0; i < 3; ++i) ball_->step();
     rollBall(false);  // (pd:0594: one more frame of the ball before the loop: the plunger is the loop's own, pd:131e)
-    if (memory_->deluxe)  // (Deluxe's lane begins in a frame of the wait before it, which has not stepped the ball)
-      for (int i = 0; i < 3; ++i) ball_->step();
   });
 }
 
