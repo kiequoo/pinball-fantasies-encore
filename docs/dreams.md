@@ -212,10 +212,13 @@ stages above are, and compared at their end; **play** (5) a frame at a time, com
 after each stage. With `--all` ours takes PD.EXE's value for each byte that differs and goes on, as the table referee
 does, and each place is said once, with the frame and the stage; the summary counts them by stage.
 
-Only a game by the rules of the program being run is checked (Deluxe's, with the GOG files), none on the Amiga's physics,
-and the game stops being followed where it is over (the names and the scores shown are the flow's). A key comes at the
-frame of PD.EXE's it had in the game as played, which can differ by one where a state ends. In the serve PD.EXE is given
-only the plunger's key: a nudge in it ends in a tilt that does not return in the oracle. About two minutes a game.
+Only a game by the rules of the program being run is checked (Deluxe's with the GOG files, 1993's with the files of
+the 1993 release), none on the Amiga's physics, and the game stops being followed where it is over or where the recording
+ends (the names and the scores shown are the flow's). A key comes at the frame of PD.EXE's it had in the game as played
+(the nudge a frame earlier, as it is the loop's last routine). In the serve PD.EXE is given the plunger, the nudge and the
+flippers. The start stage's places are listed but do not fail the run (ours has already done the serve's own `pd:0fe0`).
+The exit code is 1 if the serve, play, a ball lost or a tilt differs, and `tools/oracle/check-dreams-replays.sh <build>
+<Deluxe folder> <1993 folder>` runs every kept recording against the right program, together. About two minutes a game.
 What it has found is in the roadmap ("Referee the recorded Dreams games").
 
 ### The referee on Deluxe's `PD.EXE`

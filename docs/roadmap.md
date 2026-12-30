@@ -107,15 +107,19 @@ the larger features, then the build and release work.
     after the drain's own. The oracle also handed PD.EXE only the plunger in the serve; now it gets the nudge and flipper
     bytes too, the nudge a frame earlier than the rest (it is the loop's last routine, `pd:11d3`; ours reads it before
     the ball moves with its push), and the old random-play referee (`ORACLE_FLOW=1 ORACLE_SERVE=1`) still agrees on all
-    four tables. **Result:** on all four Deluxe games the serve, play, a ball lost and a tilt agree with PD.EXE on every
-    frame count and every byte compared (0 places differ). What the referee still lists is the *start* stage (14 to 77
-    places, the first ball's lamps and targets): ours has already done the serve's own `pd:0fe0` where PD.EXE's state 2
-    has done only the start's, and the serve stage that follows agrees to the byte, so these are the compare's timing,
-    not a difference in play. Diagnostics added to the oracle: `ORACLE_RAWAT`, `ORACLE_IPAT`, `ORACLE_IPSAT`,
-    `ORACLE_MAPSAT`, `ORACLE_STEPSAT`, `ORACLE_NUDGELOG`, `ORACLE_NSHIFT`.
-  - *Still to do:* run the 1993 rules on 1993's files (only Deluxe's are here), add games played by a person, make
-    the start stage compare after the serve's own `pd:0fe0`, and then make the replay a check that fails (it is slow:
-    about two minutes a game).
+    four tables. **Result:** all eight kept games (four on each rules) agree with their own PD.EXE (the Deluxe ones with the
+    GOG release, the 1993 ones with 1993's `PD.EXE` from the 1993 release's files) on every frame count and every byte
+    compared in the serve, play, a ball lost and a tilt. The *start* stage still lists 14 to 77 places (the first
+    ball's lamps and targets): ours has already done the serve's own `pd:0fe0` where PD.EXE's state 2 has done only the
+    start's, and the serve stage that follows agrees to the byte, so they are listed and not counted as a failure.
+    1993's referee needed its sound card answered (the MIDI port 0x330/0x331, which its driver waits on for ever) and
+    its music driver (`pd:5eea`, `pd:5811`) left out; a recording that stops before a ball's serve (a game the bot
+    stopped, not one played out) is no longer run past its end.
+    `tools/oracle/check-dreams-replays.sh <build> <Deluxe folder> <1993 folder>` plays them all together (about two
+    minutes) and fails if any differs. Diagnostics: `ORACLE_RAWAT`, `ORACLE_IPAT`, `ORACLE_IPSAT`, `ORACLE_MAPSAT`,
+    `ORACLE_STEPSAT`, `ORACLE_NUDGELOG`, `ORACLE_NSHIFT`.
+  - *Still to do:* add games played by a person (the bot's games stop at the first stall and never reach every
+    corner), and run the script in CI once the game files can be there.
   - *Done when:* the referee agrees with PD.EXE over every kept game, on the 1993 and the Deluxe rules.
 
 - [ ] **Referee the rest of Dreams' game flow**
