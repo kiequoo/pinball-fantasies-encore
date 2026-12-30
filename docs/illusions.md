@@ -83,7 +83,9 @@ What is in it:
 How it is known to be right: it uses every file's stream to within 3 bytes of the packed length for all the 80 files tried (the
 smaller ones, up to 59 KB packed; a decode that parted from the program's would not come to the end together with the stream), the
 5 bytes of `S003\SPECIAL\VM_DATA.MGL` come out as the text `EMPTY`, `CHOOSER\TUBE.RIX` begins `RIX3` (ColoRIX, a known picture
-format) and `CHOOSER\MOD.MUS` begins with a module's title. `library.py extract <ILLUSION.EXE> <folder>` unpacks the whole library.
+format) and `CHOOSER\MOD.MUS` begins with a module's title. `library.py extract <ILLUSION.EXE> <folder>` unpacks the whole library. All 125 files unpack with no error (about ten minutes in Python:
+the bit reader is the slow part, and a C++ one will be needed in the app). `ILLUSION.386` unpacked begins with its own memory
+messages ("... has failed to load due to a lack of free memory. You need ... 3,0 Mb").
 
 ## What this means for the port
 
