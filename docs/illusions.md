@@ -119,8 +119,10 @@ row, 25,200 bytes, high bit leftmost), the table's area at 7/8 of the picture's 
 silhouette (the board, with the lanes and ramps cut out), and `HIDE2.M` and `MASK2` are the ramps and the habitrail lane with their
 walls, the mask drawn as outlines: so they are the layers the ball is hidden by while it is on a ramp, and the collision shapes.
 `MASK1` (34,416 bytes) is not that size and is not drawn yet. `ANGLE1/2` are 3,150 bytes = 42 by 75, the same area in cells of 8 dots,
-so probably a coarse map of surface angles; `LINK1/2` (4,800) and `PIXELS1/2` (42,930 and 22,780; `PIXELS` begins with pairs such as
-`0a 0d 0b 0d 0c 0d`, a column and a constant 13, so lists of points) are not understood yet.
+so probably a coarse map of surface angles; `LINK1/2` (4,800) and `PIXELS1/2` (42,930 and 22,780; `PIXELS` is pairs of bytes such as
+`0a 0d 0b 0d 0c 0d`: tried as (x, y) points, and as 16-bit offsets into a 336-wide layer, and neither draws anything; the second byte is
+small and repeats, 13 in a quarter of them, and `LINK2` is 600 rows of 4 words that are mostly multiples of 256, so likely an index
+into `PIXELS` by row) are not understood yet.
 
 ## Next steps, in order
 
