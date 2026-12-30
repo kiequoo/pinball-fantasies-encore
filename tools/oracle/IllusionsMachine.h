@@ -44,6 +44,7 @@ class IllusionsMachine : public Bus {
   /// The app's own options, which the original asks its set-up utility for.
   struct Config {
     std::string soundDriver = "NOSOUND";  ///< the sound driver of the library to load (NOSOUND, SB16, ...)
+    int table = 0;                         ///< 1 to 4: the table to open at once, as the chooser would say (0: the game asks)
   };
 
   IllusionsMachine(const std::filesystem::path& gameDir, const Config& config) : config_(config), mem_(kMemory) {
@@ -335,8 +336,9 @@ class IllusionsMachine : public Bus {
       mem_[kImageBase + where] = s & 255;
       mem_[kImageBase + where + 1] = s >> 8;
     }
-    if (const char* t = std::getenv("ENCORE_TABLE")) {  // a test: what the game's own table-number routine (at a2c8) stores, for table 1 to 4
-      const int n = std::atoi(t);
+    const char* envTable = std::getenv("ENCORE_TABLE");
+    if (envTable || config_.table > 0) {  // what the game's own table-number routine (at a2c8) stores, for table 1 to 4
+      const int n = envTable ? std::atoi(envTable) : config_.table;
       forceTable_ = static_cast<u32>(n);
       for (u32 at : {0xbbadu, 0x98ddu, 0x98f1u, 0x27927u, 0x28ce9u, 0x28e31u, 0x28e4bu, 0xb1a3u}) mem_[kImageBase + at] = static_cast<u8>('0' + n);
       mem_[kImageBase + 0xcc22] = static_cast<u8>(n - 1);

@@ -1156,6 +1156,11 @@ void App::update(double dt) {
       switch (a.kind) {
         case Kind::OpenTable:
           config_.options = menu_->options();
+          if (a.table >= kIllusionsFirst) {  // not ours to play: the app ends and the original program is run (main)
+            illusionsRequest_ = a.table - kIllusionsFirst + 1;
+            running_ = false;
+            return;
+          }
           openTable(a.table);
           return;
         case Kind::SaveOptions: config_.options = menu_->options(); saveMenuOptions(); break;

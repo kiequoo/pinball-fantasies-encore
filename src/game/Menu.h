@@ -20,6 +20,7 @@
 namespace encore {
 
 constexpr int kDreamsFirst = 4;
+constexpr int kIllusionsFirst = 8;  ///< Pinball Illusions' four: run as the original program, not by the engine
 
 /// An installed game as the menu lists it.
 struct MenuGame {

@@ -270,6 +270,7 @@ for Illusions that is 288 KB of engine and 70-100 KB of rules a table, so this o
 - **Sound**: the library's SB20 driver, mixing in software, plays through a Sound Blaster 2.0 the machine has (DSP, DMA, mixer, IRQ 2;
   `SoundBlaster.h`); 8-bit mono at 16 kHz, as that driver does. `ENCORE_SOUND=NOSOUND` is silent, `SB16` and the other drivers are not
   supported by the card yet. The CD's own music (Red Book tracks the original played by MSCDEX) is not played.
-- **Not done**: a menu entry, saving high scores to disk (the game asks the extender, which says it is done), a gamepad, our options
+- **Menu**: with an ILLUSIONS folder (ILLUSION.EXE in it) in the preferences folder, the app's menu lists PINBALL ILLUSIONS and its four tables. Choosing one ends the app's window and runs the original program on that table (the game's own table chooser is skipped; `Config::table`). Quitting the game quits the program.
+- **Not done**: saving high scores to disk (the game asks the extender, which says it is done), a gamepad, our options
   screen (the CRT look, HD pictures), the fullscreen toggle, a pause when the window loses focus.
 - A test, `illusions_machine_plays_the_first_table` (ENCORE_ILLUSIONS), runs the game to a table with a ball in play.

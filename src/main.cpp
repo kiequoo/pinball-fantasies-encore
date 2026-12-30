@@ -11,11 +11,13 @@
 #include <cstdlib>
 #include <cstring>
 #include <filesystem>
+#include <optional>
 #include <string>
 #include <utility>
 
 #include "core/Log.h"
 #include "game/App.h"
+#include "data/Library.h"
 #include "game/IllusionsPlayer.h"
 #include "platform/DataLocator.h"
 
@@ -103,5 +105,14 @@ int main(int argc, char** argv) {
     }
     else { usage(); return 2; }
   }
-  return encore::App(std::move(options)).run();
+  int illusions = 0;
+  const std::optional<std::filesystem::path> illusionsDir = encore::findIllusions(encore::preferencesDir());
+  {
+    encore::App app(std::move(options));
+    const int rc = app.run();
+    illusions = app.illusionsRequest();
+    if (!illusions) return rc;
+  }
+  // (the app has closed its window: a table of Pinball Illusions was chosen, and that is the original program)
+  return encore::playIllusions(*illusionsDir, illusions);
 }

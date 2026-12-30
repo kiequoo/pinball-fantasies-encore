@@ -9,14 +9,18 @@
 
 namespace encore {
 
-enum class GameId : unsigned char { Fantasies, Dreams };
+enum class GameId : unsigned char { Fantasies, Dreams, Illusions };
 
 struct Library {
   std::optional<GameFiles> fantasies;           ///< Pinball Fantasies' 1994 files (FANTASY)
   std::optional<std::filesystem::path> dreams;  ///< Pinball Dreams' folder (DREAMS)
+  /// Pinball Illusions' folder (ILLUSIONS, with ILLUSION.EXE): not played by the engine but run as the original program (game/IllusionsPlayer).
+  std::optional<std::filesystem::path> illusions;
 
-  bool has(GameId game) const { return game == GameId::Fantasies ? fantasies.has_value() : dreams.has_value(); }
-  bool empty() const { return !fantasies && !dreams; }
+  bool has(GameId game) const {
+    return game == GameId::Fantasies ? fantasies.has_value() : game == GameId::Dreams ? dreams.has_value() : illusions.has_value();
+  }
+  bool empty() const { return !fantasies && !dreams && !illusions; }
 };
 
 /// Pinball Dreams' folder: `explicitDir` (--dreams) as given, else a DREAMS folder holding PD.EXE
@@ -24,6 +28,9 @@ struct Library {
 std::optional<std::filesystem::path> findDreams(const std::optional<std::filesystem::path>& explicitDir,
                                                 const std::filesystem::path& fantasiesDir,
                                                 const std::filesystem::path& preferences);
+
+/// Pinball Illusions' folder: an ILLUSIONS folder holding ILLUSION.EXE in `preferences`.
+std::optional<std::filesystem::path> findIllusions(const std::filesystem::path& preferences);
 
 /// Every game found: Fantasies in `fantasiesDir` when it holds a release the engine plays (the
 /// caller has looked: platform/DataLocator), Dreams by findDreams.

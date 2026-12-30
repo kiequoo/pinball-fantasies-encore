@@ -41,11 +41,12 @@ unsigned pcScancode(SDL_Scancode k) {
 
 namespace encore {
 
-int playIllusions(const std::filesystem::path& folder) {
+int playIllusions(const std::filesystem::path& folder, int table) {
   try {
     oracle32::IllusionsMachine::Config config;
     if (const char* d = std::getenv("ENCORE_SOUND")) config.soundDriver = d;
     if (!std::getenv("ENCORE_SOUND")) config.soundDriver = "SB20";  // a Sound Blaster, which the machine has: the sound is the original driver's own mixing  // a driver of the library: SB20, SB16, ...
+    config.table = table;
     oracle32::IllusionsMachine machine(folder, config);
     machine.load();
     if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO | SDL_INIT_GAMEPAD)) { std::fprintf(stderr, "SDL: %s\n", SDL_GetError()); return 1; }
