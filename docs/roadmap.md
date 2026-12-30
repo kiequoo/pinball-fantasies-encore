@@ -174,6 +174,9 @@ the larger features, then the build and release work.
     for now) or another table could plug in the same way.
   - *Plan:* list what the two give the shell and take from it, after the item on sharing the shell, and
     only then name the common part; the rules and the physics stay each game's own.
+  - *Done so far:* the survey is `docs/rules-interface.md`: what each game gives and takes, what is the same in different
+    forms, a small `TableStatus` / `TableInput` sketch, and an order (Dreams' flow out of `DreamsGame` first, which is the large
+    step) that keeps the referee and the recordings unchanged.
   - *Risk:* the shape that suits one game may force the other's into something it is not. Keep what is
     left over in each game, not in the interface.
   - *Done when:* a table is added to the app through that interface alone, with both referees and the
