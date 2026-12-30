@@ -17,6 +17,7 @@
 #include <vector>
 
 #include "Cpu32.h"
+#include "SoundBlaster.h"
 #include "Vga.h"
 #include "data/PmaxLibrary.h"
 
@@ -46,6 +47,8 @@ class IllusionsMachine : public Bus {
   };
 
   IllusionsMachine(const std::filesystem::path& gameDir, const Config& config) : config_(config), mem_(kMemory) {
+    sb.clock = [this] { return now(); };
+    sb.memory = [this](u32 a) -> u8 { return a < mem_.size() ? mem_[a] : 0; };
     auto lib = encore::PmaxLibrary::open(gameDir);
     if (!lib) throw CpuError("no ILLUSION.EXE with its library in " + gameDir.string());
     library_ = std::move(*lib);
@@ -70,6 +73,7 @@ class IllusionsMachine : public Bus {
     if (port == 0x40) { const u32 v = latchRead_ == 0 ? latched_ & 0xff : latched_ >> 8; latchRead_ ^= 1; return v; }
     if (port == 0x3da) { vga.portIn(port); return retraceStatus(); }  // (reading it also resets the attribute controller's flip-flop)
     if (port >= oracle::vgaPort::first && port <= oracle::vgaPort::last) return vga.portIn(port);
+    if (sb.handles(port)) return sb.portIn(port);
     if (port == 0x60) return lastKey_;
     if (port == 0x64) return 0;
     std::fprintf(stderr, "in  %04x\n", port);
@@ -77,6 +81,8 @@ class IllusionsMachine : public Bus {
   }
   void portOut(u16 port, u32 v, int size) override {
     if (size > 1) { for (int i = 0; i < size; i++) portOut(static_cast<u16>(port + i), (v >> (8 * i)) & 0xff, 1); return; }
+    if (port == 0x87 && std::getenv("ENCORE_WHERE")) { std::fprintf(stderr, "page register 87 <- %x; steps:", v); for (const auto& st : ring_) std::fprintf(stderr, " %x", st.eip); std::fprintf(stderr, "\n"); }
+    if (sb.handles(port)) { sb.portOut(port, v); return; }
     if (port == 0x43) {  // the timer's command: channel 0 only. Access 0 latches the counter; else the mode, and the divisor's two bytes follow on 40h
       if ((v >> 6) != 0) return;
       if (((v >> 4) & 3) == 0) { latched_ = counter(); latchRead_ = 0; return; }
@@ -422,6 +428,7 @@ class IllusionsMachine : public Bus {
           keys_.erase(keys_.begin());
           if (handler_[1].sel) cpu.callFar(handler_[1].sel, handler_[1].off, 5'000'000, true);
         }
+        if (handler_[2].sel && handler_[2].sel != stubSel_ && cpu.flag(Cpu32::IF) && sb.interruptDue()) cpu.callFar(handler_[2].sel, handler_[2].off, 5'000'000, true);  // the card's interrupt (IRQ 2)
         if (pitArmed_ && t >= pitNext_ && !cpu.flag(Cpu32::IF)) noIf_++;
         if (pitArmed_ && t >= pitNext_ && handler_[0].sel && cpu.flag(Cpu32::IF)) {
           interrupted_[cpu.eip]++;
@@ -476,6 +483,7 @@ class IllusionsMachine : public Bus {
   }
   Cpu32 cpu{*this};
   oracle::Vga vga;
+  SoundBlaster sb;  ///< the card the SB drivers of the library find at 220h (IRQ 2, DMA 0)
   u8 videoMode = 3;  ///< the last mode the program set through the BIOS
 
  private:
@@ -485,7 +493,7 @@ class IllusionsMachine : public Bus {
   std::vector<u16> sels_;
   u16 flat_ = 0;
   std::map<u32, u8> covered_;
-  u32 heap_ = 0x1000000;
+  u32 heap_ = 0x200000;
   u16 lowSel_ = 0, vramSel_ = 0, bufferSel_ = 0;
   struct Far { u16 sel = 0; u32 off = 0; };
   Far handler_[16];

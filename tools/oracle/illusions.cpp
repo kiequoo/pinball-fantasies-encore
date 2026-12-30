@@ -17,7 +17,9 @@ int main(int argc, char** argv) {
     return 2;
   }
   try {
-    oracle32::IllusionsMachine machine(argv[1], {});
+    oracle32::IllusionsMachine::Config config;
+    if (const char* d = std::getenv("ENCORE_SOUND")) config.soundDriver = d;  // a driver of the library: SB20, SB16, ...
+    oracle32::IllusionsMachine machine(argv[1], config);
     machine.load();
     for (int i = 2; i + 1 < argc; i++)
       if (!std::strcmp(argv[i], "--keys"))  // ticks and scancodes (hex, bit 7 set for a key going up), as the other referees take them
@@ -29,6 +31,30 @@ int main(int argc, char** argv) {
           machine.key(tick, static_cast<encore::u8>(code));
           p = *end == ',' ? end + 1 : end;
         }
+    const char* wavPath = nullptr;
+    for (int i = 2; i + 1 < argc; i++)
+      if (!std::strcmp(argv[i], "--wav")) wavPath = argv[i + 1];  // the sound card's output, 8-bit mono, to a WAV file
+    if (wavPath) {
+      std::vector<encore::u8> samples;
+      unsigned rate = 16000;
+      const encore::u64 last = std::getenv("ENCORE_FRAMES") ? std::strtoull(std::getenv("ENCORE_FRAMES"), nullptr, 10) : 1000;
+      for (encore::u64 f = 1; f <= last && !machine.cpu.halted; f++) {
+        machine.runToFrame(f);
+        if (machine.sb.playing()) rate = machine.sb.rate();
+        const auto got = machine.sb.drain();
+        samples.insert(samples.end(), got.begin(), got.end());
+      }
+      if (FILE* w = std::fopen(wavPath, "wb")) {
+        auto le32 = [&](unsigned v) { for (int k = 0; k < 4; k++) std::fputc(static_cast<int>((v >> (8 * k)) & 255), w); };
+        auto le16 = [&](unsigned v) { std::fputc(static_cast<int>(v & 255), w); std::fputc(static_cast<int>((v >> 8) & 255), w); };
+        std::fwrite("RIFF", 1, 4, w); le32(static_cast<unsigned>(36 + samples.size())); std::fwrite("WAVEfmt ", 1, 8, w);
+        le32(16); le16(1); le16(1); le32(rate); le32(rate); le16(1); le16(8);
+        std::fwrite("data", 1, 4, w); le32(static_cast<unsigned>(samples.size()));
+        std::fwrite(samples.data(), 1, samples.size(), w);
+        std::fclose(w);
+      }
+      std::fprintf(stderr, "%zu sound bytes at %u Hz\n", samples.size(), rate);
+    } else
     machine.run(argc > 2 && argv[2][0] != '-' ? std::strtoull(argv[2], nullptr, 10) : 10'000'000);
     machine.summary();
     if (std::getenv("ENCORE_WHERE")) {

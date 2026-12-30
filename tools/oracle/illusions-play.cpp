@@ -45,12 +45,17 @@ int main(int argc, char** argv) {
     return 2;
   }
   try {
-    oracle32::IllusionsMachine machine(argv[1], {});
+    oracle32::IllusionsMachine::Config config;
+    if (const char* d = std::getenv("ENCORE_SOUND")) config.soundDriver = d;
+    if (!std::getenv("ENCORE_SOUND")) config.soundDriver = "SB20";  // a Sound Blaster, which the machine has: the sound is the original driver's own mixing  // a driver of the library: SB20, SB16, ...
+    oracle32::IllusionsMachine machine(argv[1], config);
     machine.load();
-    if (!SDL_Init(SDL_INIT_VIDEO)) { std::fprintf(stderr, "SDL: %s\n", SDL_GetError()); return 1; }
+    if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO)) { std::fprintf(stderr, "SDL: %s\n", SDL_GetError()); return 1; }
     SDL_Window* window = nullptr;
     SDL_Renderer* renderer = nullptr;
     if (!SDL_CreateWindowAndRenderer("Pinball Illusions", 960, 700, SDL_WINDOW_RESIZABLE, &window, &renderer)) { std::fprintf(stderr, "SDL: %s\n", SDL_GetError()); return 1; }
+    SDL_AudioStream* audio = nullptr;
+    unsigned audioRate = 0;
     SDL_Texture* texture = nullptr;
     int texW = 0, texH = 0;
     using Clock = std::chrono::steady_clock;
@@ -72,6 +77,16 @@ int main(int argc, char** argv) {
         }
       }
       machine.runToFrame(machine.frame() + 1);
+      {  // the sound card's output of this frame to the speakers (8-bit mono; the rate is the one the game set the card to)
+        const auto sound = machine.sb.drain();
+        if (machine.sb.playing() && machine.sb.rate() != audioRate) {
+          audioRate = machine.sb.rate();
+          SDL_AudioSpec spec{SDL_AUDIO_U8, 1, static_cast<int>(audioRate)};
+          if (!audio) { audio = SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &spec, nullptr, nullptr); if (audio) SDL_ResumeAudioStreamDevice(audio); }
+          else SDL_SetAudioStreamFormat(audio, &spec, nullptr);
+        }
+        if (audio && !sound.empty() && SDL_GetAudioStreamQueued(audio) < static_cast<int>(audioRate / 4)) SDL_PutAudioStreamData(audio, sound.data(), static_cast<int>(sound.size()));
+      }
       const auto pic = machine.picture();
       if (!texture || pic.width != texW || pic.height != texH) {
         if (texture) SDL_DestroyTexture(texture);
