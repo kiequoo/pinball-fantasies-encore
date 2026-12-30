@@ -54,6 +54,7 @@ add_library(encore_core STATIC
   src/data/IffImage.cpp
   src/data/GameFiles.cpp
   src/data/Library.cpp
+  src/data/PmaxLibrary.cpp
   src/core/Sha256.cpp
   src/core/PadMap.cpp
   src/game/PauseMenu.cpp
@@ -209,7 +210,10 @@ add_executable(encore-tests
   tests/test_pad.cpp
   tests/test_pause_menu.cpp
   tests/test_menu.cpp
+  tests/test_cpu32.cpp
+  tools/oracle/Cpu32.cpp
 )
+target_include_directories(encore-tests PRIVATE tools/oracle)
 target_compile_definitions(encore-tests PRIVATE ENCORE_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
 target_link_libraries(encore-tests PRIVATE encore_core)
 add_test(NAME unit COMMAND encore-tests)
@@ -246,6 +250,10 @@ target_link_libraries(encore-extract PRIVATE encore_engine)
 add_executable(encore-music tools/music.cpp)
 target_link_libraries(encore-music PRIVATE encore_engine)
 
+
+add_executable(encore-oracle-illusions tools/oracle/illusions.cpp tools/oracle/Cpu32.cpp tools/oracle/Cpu.cpp tools/oracle/Vga.cpp)
+target_include_directories(encore-oracle-illusions PRIVATE tools/oracle)
+target_link_libraries(encore-oracle-illusions PRIVATE encore_core)
 
 add_executable(encore-oracle-table tools/oracle/table.cpp tools/oracle/Cpu.cpp tools/oracle/Vga.cpp tools/oracle/Machine.cpp)
 target_include_directories(encore-oracle-table PRIVATE tools/oracle)

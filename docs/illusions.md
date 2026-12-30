@@ -124,22 +124,123 @@ so probably a coarse map of surface angles; `LINK1/2` (4,800) and `PIXELS1/2` (4
 small and repeats, 13 in a quarter of them, and `LINK2` is 600 rows of 4 words that are mostly multiples of 256, so likely an index
 into `PIXELS` by row) are not understood yet.
 
+## A table's program (`T001.BPC`)
+
+73,728 bytes, relocatable (`T001.REL` has 1,707 dword offsets, 4 bytes apart at first, spread to 72,843). It starts with a table of
+about 45 dwords whose top two bits are flags (`c0`, `80`, or none) and whose low 30 bits are offsets inside the file. The first ones
+point at the file names it asks for (`data\s001\link1` at 0x149, `pixels1` 0x159, `link2` 0x16b, `pixels2` 0x17b, `mask1` 0x18d,
+`mask2` 0x4e5, `hide1.m` 0x83d, `hide2.m` 0x84f, `stage.m` 0x861, `stage.c` 0x2673); a name is followed by space the loader fills
+(mask1's is 856 bytes, stage.m's about 6 KB). Its code is not yet read (see the way below: the referee comes first).
+`ILLUSION.386` prints a hex string with `int 0fdh`, `ah=3`, the character in `bl`.
+
+## What the program is, and how it is loaded (read from the stub)
+
+The stub is **pMAX**, and `int 92h`, `93h` and `94h` are **pMAX's own services**: the stub calls them itself (`ah=1` of 94h loads
+the "Main Program" file from the library, 92h's `ah=1`, `6` and `8` get memory and segments), and `ILLUSION.386` calls them too (88,
+64 and 54 times). `int 31h` (DPMI) is what the stub uses when pMAX is running under DPMI instead; `int 0fdh` `ah=3` prints a character.
+So there are two things to put in place of the extender: its services, and the protected-mode processor.
+
+`ILLUSION.386` (pMAX's ".386-file") is laid out, from the stub's loader (stub 0x1310 to 0x1555):
+
+| at | what |
+|---|---|
+| 0x00 | dword 0: where the first segment begins in the loaded block |
+| 0x04 | dword: that segment's size, 0x46480 |
+| 0x08 | byte 1; byte 9: the number of further segments (2) |
+| 0x0a | dword: the bytes of image to load, 0x46480 |
+| 0x0e | dwords 0x2a3 and 0x18: not yet read (start address? stack?) |
+| 0x14 | the segment table: 8 bytes each, (offset, size): (0, 0x46480) and (0x46480, 0) |
+| 0x24 | the image (0x46480 bytes), then 156 bytes: 5-byte records (a dword and a byte) that start `a5 02 00 00 00`, `91 61 00 00 00` |
+
+Segment 0 is made a 32-bit code segment (access 0x9a, 0x40 in its flags) and the rest data segments (access 0x92). The program is
+therefore **segmented 386 code** with far calls and selectors (`ljmp`, `retf`, `lds`, `arpl` are in it), not a flat program, so the
+referee's processor must have descriptors, 16-bit and 32-bit segments and a selector for each.
+
+The code is also hard to read as a straight listing (a straight sweep gives 111,966 "instructions" of which most are data: runs of
+`add [eax],al`). Fantasies and Dreams were read by the way `docs/own-engine.md` says: run the program in a referee, mark every
+address an instruction was run at, and disassemble from those and from the jumps and calls they lead to (`re/disasm.py`). That
+is the way here too, so **the first thing to build is the referee for this engine**.
+
+## The referee, so far (`tools/oracle`, as for the other two games)
+
+It is built the way the Fantasies and Dreams referees are (`docs/own-engine.md`): a target of the build, `encore-oracle-illusions
+<game folder>`, that takes the game's own folder (the one with `ILLUSION.EXE`) and reads the library itself
+(`src/data/PmaxLibrary`, with the NLZW unpacker in C++: all 125 files in about a second, tested in
+`tests/engine/test_illusions_library.cpp` with `ENCORE_ILLUSIONS`, and skipped without it). The machine, `IllusionsMachine`, takes the
+options the original asks its own set-up utility for from a `Config` of ours (the sound driver; the app's options screen will fill it
+in), and never runs that utility.
+
+`Cpu32` is a 386 for segmented protected-mode programs (selectors are the machine's own table; all the integer instructions, no
+x87 or system instructions yet: an unknown opcode throws, naming where). Unit tests in `tests/test_cpu32.cpp`; it was also checked
+against Unicorn on about 14,000 random instructions (`tools/oracle/test/cpu32-diff.py`; the only differences left are flags the
+manual calls undefined). The machine loads `ILLUSION.386` as the stub does (code selector, the two data selectors, the 24 selector
+relocations), starts it at its entry (0x2a3) and logs every service it cannot answer yet. What the services are, as found from the
+stub's own use of them and from the program's callers (`int 92h` memory and segments, `93h` the program's environment and
+selectors, `94h` the library):
+
+| call | does | done |
+|---|---|---|
+| 92:0b | four memory figures that must add up to over 3.1 MB (the program refuses to run otherwise) | yes |
+| 92:01, 06 | a block of ebx bytes, named by esi: its linear address in eax | yes |
+| 92:04, 07, 0a | the same, but with a selector of its own, returned in eax | yes |
+| 92:02, 05 | free a block / a segment | no-ops |
+| 92:08 | holds or releases interrupts (bl) | no-op |
+| 93:11 | the command line: selector in eax, offset in edx, text ending in 0 | yes (empty) |
+| 93:15 | a two-letter id the program branches on (`VS`, `GR`, `GS`: not yet known what of) | `VS` |
+| 93:03, 04, 09 | the handler of a hardware interrupt (bl = the IRQ): get, set, unmask | yes (IRQ 0 and 1 are delivered) |
+| 93:05, 06, 07 | selectors over the video memory (A0000) and the text screens | yes |
+| 93:08 | a new selector for the segment in bx with the access rights in dx (0x409a: 32-bit code): a loaded driver or table made callable | yes |
+| 93:0b | the linear address a selector starts at | yes |
+| 93:0c | a flat selector over all memory | yes |
+| 93:13 | the real-mode transfer buffer (selector in eax, segment in bx) for BIOS and DOS calls | yes |
+| 93:14 | changes a segment's access rights in place: the game builds code at run time and makes it executable | yes |
+| 94:01 | loads a library file (named at ds:edx; esi says what it is for) whole into a segment of its own: its selector in ax, carry if missing (41 uses) | yes |
+| 94:05 | writes the sound driver's file name at ds:edx, as the sound set-up would have saved it | yes, from our `Config` |
+| 94:07, 08 | the program's own file name, from the command line | stub: ok |
+| 94:03, 04, 06 | load a sound driver by its 4-letter id, write the config, read | not needed so far |
+
+Also answered: BIOS video (`int 10h`: mode set; the VESA probe fails so the game stays on VGA), the keyboard (port 60h and IRQ 1),
+MSCDEX (one CD drive; its requests are answered "done": the original played its music as CD audio), and `int 21h` print and exit.
+
+**The sound driver.** The game loads the driver (`NOSOUND.SDR`, a 32-bit pMAX program too), makes it code with 93:08 and calls it
+through a far pointer: function 0 initialises it, handing it a table of the game's own wrappers around the pMAX services (so the
+driver allocates memory through the game). Function 0x0e registers the game's per-frame callback (`4C85`, which adds one to the
+frame counter the game waits on) and another that sets the screen's start address. The driver's timer interrupt (IRQ 0) calls them:
+it first **measures the video frame against the timer** (it syncs to the retrace, latches the counter at several points, with
+the status port's bits 0 and 3 and the timer's latch) and then programs the timer to fall at chosen scanlines. So the referee has
+one timeline: time is counted in timer ticks from the instructions run (30 million a second, so a run is the same each time),
+the timer counts down from it (with latch, reload and the modes the driver uses), and port 3DA's retrace and blanking bits
+come from the same time (70 Hz, 449 lines, 400 shown).
+
+**Status.** `encore-oracle-illusions <game folder> [instructions] [--keys <frame>:<scancode>,...] [--png <file>]` runs the intro:
+the Pinball Dreams logo and the credits ("Pinball Illusions, Concept & Design, Digital Illusions") are drawn by the original's own
+code. The planar 16-colour mode (`0Dh`) the chooser uses has a renderer; the 256-colour unchained mode's still needs its row doubling
+sorted out (the picture comes out twice). Past the intro (Esc), then the credits (Space), the game loads the first table's program (`T001.BPC` and its relocation table, which it patches itself) and **draws the table: the playfield with the dot-matrix display** (about 8.8 billion instructions). Later in the run the original's own code drew every pixel. Not yet: the chooser, the ball, the flippers (keys), sound.
+
+Lessons from getting there: a pMAX program addresses everything it loads as the block's linear address minus its own base, so its code and data segments reach all memory; `94:01` returns the size in `edx`; `93:08` with access 0 is a plain alias; an IRQ nobody set must answer with a harmless handler (the driver restores what it read); the driver's timer interrupt measures the frame against the retrace, so one timeline serves the timer, the retrace and the keys.
+
+## The way to playing it
+
+1. **Referee** (`tools/illusions/`, a new machine as `tools/oracle` is for the 16-bit games): a 386 with selectors and 16/32-bit
+   segments, the x87 instructions the code uses, memory, pMAX's services (92h, 93h, 94h; 31h for what the stub asks of DPMI),
+   DOS and BIOS calls (21h, 10h, 16h), the video card (the game sets its own mode; VESA calls will show), the keyboard, the timer,
+   and the silent sound driver (`NOSOUND.SDR`, in the library). Coverage as in `docs/own-engine.md`.
+2. **Read the engine** from that: disassemble from the covered addresses, name the pMAX services and the engine's own entry points,
+   and see what a table (`T00n.BPC`) is given and gives (`int` services? a call table?).
+3. **A table running in the referee**, drawn and played with keys: the first time it can be played, and the reference all later
+   work is checked against.
+4. **Decide the shape of the port.** Either rewrite the engine and the rules by hand as C++ (as Dreams and Fantasies are, written
+   from the listing and checked against the referee frame by frame), or let the app run the original machine code in a processor
+   of its own. The rule in `docs/own-engine.md` is the first: the referee is never part of the game. The engine is 288 KB of code
+   and a table's rules 70 to 100 KB each, so this is the largest piece of work of the project; the data side (pictures, layers,
+   music, the other tables' files) can go into the app long before it.
+
 ## Next steps, in order
 
-1. `MASK1`, `LINK`, `PIXELS` and `ANGLE`: sizes and shapes above; read them against the layers drawn (a list of points over the
-   picture shows what they follow), and the sprite libraries (`ALLANIMS.MGL`, `LIGHTS.MGL`, `DROPS.MGL`: the lamps and animations)
-   and `FLIPDAT1.M` (the flippers).
-2. `T001.BPC` (73,728 bytes) starts with a table of about 45 dwords whose top two bits are flags (`c0`, `80`, or none) and whose low 30
-   bits are offsets inside the file; the first ones point at the file names it asks for (`data\s001\link1` at 0x149, `pixels1`
-   0x159, `link2` 0x16b, `pixels2` 0x17b, `mask1` 0x18d, `mask2` 0x4e5, `hide1.m` 0x83d, `hide2.m` 0x84f, `stage.m` 0x861,
-   `stage.c` 0x2673), so a name is followed by space the loader fills (mask1's is 856 bytes, stage.m's about 6 KB). `T001.REL`
-   has 1,707 dword offsets (4 bytes apart at first, then spread to 72,843), the places where the code is to be relocated. Next:
-   the offsets after the file names, and the code at them.
-   Then take apart `ILLUSION.386` and the `.BPC` files: what the loader gives a table (its calls), what a table gives it (the offsets at
-   the start of `.BPC`), and so what a table's rules ask of the engine. `ILLUSION.386` unpacked is a flat 32-bit program; its
-   strings name the files it loads.
-3. Show one table in the viewer (a page of its own in the menu, as Dreams has), with its music from the modules: playing nothing,
-   but there.
-4. Decide how the rules are to be had: a 32-bit machine to run the `.BPC` code, or the rules written again from it, as Dreams'.
+1. More of the referee: past the intro to the chooser and a table (the keys the intro waits for), the 256-colour picture's row
+   doubling, then x87 where the code uses it. After that, disassembly from the covered addresses (`re/disasm.py`'s way).
+2. Then 2 to 4 above.
+3. In parallel, what does not wait for the code: the sprite libraries (`ALLANIMS.MGL`, `LIGHTS.MGL`, `DROPS.MGL`), the unread
+   layer files (`MASK1`, `LINK`, `PIXELS`, `ANGLE`) and `FLIPDAT1.M`.
 
 Each of these ends in this page: what was found, and how to check it.

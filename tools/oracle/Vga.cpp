@@ -155,15 +155,15 @@ std::vector<u8> Vga::picture(int height) const {
   const int scan = (crtc[crtcReg::maxScanLine] & 0x1f) + 1;  // screen lines per picture row
   u32 start = startAddress();
   const u32 pitch = crtc[crtcReg::offset] ? crtc[crtcReg::offset] * 2u : 80u;  // bytes of each plane per row
-  int row = 0;
+  int first = 0;  // the screen line the current memory start begins at
   bool below = false;
-  for (int y = 0; y < height; ++y, ++row) {
-    if (!below && y * scan > split) {  // below the split, memory restarts at 0
+  for (int y = 0; y < height; ++y) {
+    if (!below && y > split) {  // below the split, memory restarts at 0
       below = true;
       start = 0;
-      row = 0;
+      first = y;
     }
-    const u32 base = start + static_cast<u32>(row) * pitch;
+    const u32 base = start + static_cast<u32>((y - first) / scan) * pitch;
     for (int x = 0; x < 320; ++x) out[static_cast<std::size_t>(y * 320 + x)] = planes[x & 3][(base + x / 4) & 0xffff];
   }
   return out;
