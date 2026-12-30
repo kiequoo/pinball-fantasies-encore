@@ -41,11 +41,29 @@ Read from the stub once it has unscrambled itself (`tools/illusions/unpack-stub.
   So the overlay's table of records is most likely that library's header, with the files (the program, the tables' data) packed
   behind it.
 
-The records at the start of the overlay (`7d 00 ff 0e` first: 0x7d is 125) each have an 8-byte mark that is the same in all of
-them (`1a 42 7a 7a 9a 2a 92 e2`), a string whose letters are scrambled the same way as the mark, a zero, and three little-endian
-32-bit numbers; one of them (`0x5c3a`) is in many records, just short of the stub's size. Probably the names, sizes and offsets of
-the library's files. Not decoded: the code that reads them is in the stub, near the "Resource library header" string (0x2a48 of the
-unscrambled stub) and the NLZW decruncher (0x33a7).
+## The resource library (decoded)
+
+The overlay is a library of 125 files, and its directory is read (`tools/illusions/library.py list <ILLUSION.EXE>` prints it):
+
+- It begins with two words: 125 files, and the header's length (3,839 bytes). The header follows: a record for each file, in the
+  order the files are stored: the name (with its path), **each byte rotated left by 3** (the stub's lookup rotates them back,
+  `ror ah,3`, and compares with the name asked for after folding it to capitals), ended by a zero, and three 32-bit numbers: where the
+  file is (from the library's start), its size unpacked, and the length of its packed stream.
+- Each file is a 32-bit size (the unpacked size again) and then the stream, so the next file is 4 bytes on from the last stream's
+  end. The last ends 4 bytes before the end of `ILLUSION.EXE`.
+- The streams are packed with the stub's NLZW. Their first byte is 0 or 1 (probably the method; a file of 8 bytes has it 1) and some
+  packed files are longer than they were (the method is not always a gain).
+
+What is in it:
+
+| Files | What they probably are |
+|---|---|
+| `DATA\S001` to `DATA\S004` | the four tables, each with: `STAGE.M` (230,400 bytes: a 320 by 720 picture) and `STAGE.C` (768: its palette), `ANIMS\ALLANIMS.MGL` and `MASKS\*.MGL` (sprite libraries: animations, lamps, drops, masks), `LINK1/2`, `MASK1/2`, `PIXELS1/2`, `HIDE1/2.M` and `ANGLE1/2` (the playfield's maps and the ball's angles, two layers each), `MUSIC.MOD` and `MUSIC2.MOD` (the music), `SPECIAL\VM_DATA.MGL`, and a big `FILE3` to `FILE6.DAT` |
+| `SOURCE\T001` to `T004` `.BPC` and `.REL` | the tables' programs (`.BPC` is 70 to 125 KB unpacked; `.REL` 6 to 7 KB: probably their relocations) |
+| `DATA\MISC` | fonts (`FONT*.M`), `FLIPDAT1.M` (155,136 bytes: the flippers' pictures) and `FILE2.DAT` (stored twice) |
+| `CHOOSER\`, `INTRO\` | the table chooser (`.RIX` pictures, `INFODATA.MGL`, `MOD.MUS`) and the intro (`INTROANI.ROY`, `INTROPIX.MGL`, `MOD.INT`, `.FLD`, `SCROLL.DLT`) |
+| `*.SDR`, `SETSOUND\SETSOUND.DAT` | the sound drivers by card (NOSOUND, INTERNAL, SBLASTER, SB20, SBPRO, SB16, GUS, PAS16, ADLIB, SM2, SNDSCAPE, THING): the same `.SDR` as Pinball Fantasies has, which says the two games' sound is one design |
+| `ILLUSION.386` | the main program (288,028 bytes unpacked, 169,168 packed) |
 
 ## What this means for the port
 
@@ -60,12 +78,12 @@ unscrambled stub) and the NLZW decruncher (0x33a7).
 
 ## Next steps, in order
 
-1. Read the unscrambled stub (`ndisasm -b16` on the dump, from offset 0x10100) where it opens the overlay and reads the library
-   header: it says how the names are scrambled and what the three numbers are. The 32-bit parts need a 32-bit disassembler
-   (`ndisasm -b32`), and the stub's own 32-bit code is the NLZW decruncher.
-2. Write the decoder (a short script first), list the files, and write the list down here.
-3. Write the NLZW decruncher, and take the files out: `illusion.386` and the data.
-4. Say which of the files are the tables' pictures, maps and music, in the formats of `docs/file-formats.md` where they match.
-5. Draw one table's picture in the viewer, which says whether the port is realistic.
+1. Write the NLZW decruncher from the stub's own (the 32-bit code near 0x33a7 and the "Temporary decruncher dictionary" at 0x2a60 of
+   the unscrambled stub; `ndisasm -b16` shows it, with the 66h prefix for 32-bit operations). Check it by unpacking `STAGE.C` (768
+   bytes of palette, values below 64) and `STAGE.M` (a picture to look at).
+2. Take every file out, and write the unpacked sizes' check here (the header says what each must come to).
+3. Draw one table's picture in the viewer (`STAGE.M` with `STAGE.C`), which says whether the port is realistic.
+4. Look at `ILLUSION.386` (a 32-bit program) and the `.BPC` files, and say whether the tables are bytecode like Party Land's
+   (`docs/engine-system.md`) or compiled code; the `.SDR` files being Fantasies' suggests the same family.
 
 Each of these ends in this page: what was found, and how to check it.
