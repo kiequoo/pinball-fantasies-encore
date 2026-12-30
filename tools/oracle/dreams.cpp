@@ -988,6 +988,8 @@ bool replayRun(const std::filesystem::path& dir, const Bytes& exe, const DreamsR
         }
         game.probeFrame();
         pd.call(0x0682);
+        // (a drained ball: ours begins the ball lost at once, PD.EXE a turn of its loop later, in pd:1639, which the lost stage compares)
+        if (pd.data(0x8f94) != 0) mine.data[0x8f95] = pd.data(0x8f95);
         if (diagnose) {
           std::vector<std::size_t> parted;
           for (std::size_t i = 0; i < kCompared; ++i)

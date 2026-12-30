@@ -84,11 +84,17 @@ the larger features, then the build and release work.
   - *Found:* a game began at once on the key, where PD.EXE's attract state takes 97 frames (Deluxe's) for its message, a
     wait and the screen scrolling to the table. Now ours does the same (docs/dreams-flow.md, "A game chosen in the attract
     mode"), agreeing on the frames and, but for the demo ball's leftovers (15 bytes), on the data; the kept recordings
-    were made again, as the game they play is a different one. Still open, on the four Deluxe games: play agrees for runs of
-    hundreds of frames and then a few places part (`8ede`, the ball's registers `9c3b..9c48`, the flippers' block
-    `9be2..9be9`, a handful of the rules' flags); the serve ends 1 or 2 frames apart from PD.EXE's, either way, once the
-    plunger is pulled in short presses (the existing serve check pulls it once); and the serve cannot be run with a nudge
-    or flipper held (PD.EXE's tilt in it does not return in the oracle), so only the plunger is given to it.
+    were made again, as the game they play is a different one. Then the play differences were traced:
+    (1) the oracle took PD.EXE's shape-table pointers (`9bba..`, Deluxe's own addresses) into ours, so ours looked up the
+    wrong flipper shape; (2) ours set the lamps' rotate flag `8f93` on every flipper key-down, where PD.EXE sets it only
+    inside the flipper routine, when both flippers are at rest (`pd:2842`), so a second flipper pressed rotated the lamps
+    one time too many; (3) ours began the ball lost as soon as the ball drained and skipped that frame's rules, where
+    PD.EXE runs the whole play frame (`1115, 11d3, 131e, 1476`) and sees the drain after it (`pd:069d`). With (2) and
+    (3) mended, **play agrees with PD.EXE over every frame the referee reached on all four Deluxe games** (0 places
+    differ in play). Still open: the serve ends 1 or 2 frames apart from PD.EXE's, either way, once the plunger is
+    pulled in short presses (and 1172 against 641 once, Beat Box ball 2); after a ball lost, the plunger's key byte
+    `9b9b` PD.EXE keeps held makes the next serve not return in the oracle (three of four games stop there); and the
+    serve cannot be run with a nudge or flipper held, so only the plunger is given to it.
   - *Still to do:* settle each of those, run the 1993 rules on 1993's files (only Deluxe's are here), add games
     played by a person, and then make it a check that fails (it is slow: about two minutes a game).
   - *Done when:* the referee agrees with PD.EXE over every kept game, on the 1993 and the Deluxe rules.

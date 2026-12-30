@@ -165,6 +165,7 @@ class DreamsGame final : public PlayableTable {
   void chooseGame(int players);
   void chooseFrame();
   void ruleFrame();
+  void seeDrain();
   void giveKeys();
   void camera();
   void aim();

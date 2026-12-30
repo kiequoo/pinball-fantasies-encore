@@ -284,7 +284,6 @@ void DreamsGame::key(Key key, bool down) {
   if (live && ((leftDown_ && !wasLeft) || (rightDown_ && !wasRight))) {
     effect(kFlipperEffect);
     feel_.flipper = true;
-    memory_->b(0x8f93, 0xff);  // a flipper moves the lamps along
   }
 }
 
@@ -531,6 +530,7 @@ void DreamsGame::pdFrame() {
       if (phase_ != Phase::Play) return;
       if (tilted_) rules_->tiltFrame();  // (pd:126d's loop: the rules are not run)
       else ruleFrame();
+      seeDrain();
       return;
   }
 }
@@ -556,11 +556,15 @@ void DreamsGame::rollBall(bool plunger) {
       feel_.tilt = true;
     }
   }
-  if (m.b(kDrained) == 0xff && !lost_) {
-    lost_ = true;
-    feel_.drain = true;
-    startLost();
-  }
+  if (phase_ != Phase::Play) seeDrain();  // (in play the rules run first: pd:0682 looks after them, pd:069d)
+}
+
+/// The frame saw the ball drained: the ball lost begins (as pd:069d sets that state).
+void DreamsGame::seeDrain() {
+  if (memory_->b(kDrained) != 0xff || lost_) return;
+  lost_ = true;
+  feel_.drain = true;
+  startLost();
 }
 
 void DreamsGame::ruleFrame() {
