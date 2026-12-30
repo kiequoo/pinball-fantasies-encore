@@ -58,6 +58,7 @@ class DreamsGame final : public PlayableTable {
   PadStyle buttons() const override { return chosenStyle(padText, options_.buttonNames); }
 
   int screenHeight() const override;
+  bool dotGridDisplay() const override { return displaySideways; }  // (the letters in segments are not on the even dots)
   int viewRows() const override { return screenHeight() - DreamsScreen::kDisplayRows; }
   void draw(u8* frame, Rgb* colours, HdFrame* hd) const override;
   // (the flippers' own redrawn pictures are drawn by the app; without them none are drawn at all)

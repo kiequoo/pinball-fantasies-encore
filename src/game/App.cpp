@@ -495,7 +495,7 @@ DotMatrix App::placeDotMatrix() {
 /// The frame made as big as the table's screen is now, and the renderer told where its display goes.
 void App::resizeTableFrame() {
   const DotMatrix place = placeDotMatrix();
-  resizeFrame(320, table_->screenHeight(), tablePixelAspect(*table_), encore::TableScreen::kDisplayRows, place);
+  resizeFrame(320, table_->screenHeight(), tablePixelAspect(*table_), encore::TableScreen::kDisplayRows, place, table_->dotGridDisplay());
 }
 
 void App::showLooks() {
@@ -519,10 +519,10 @@ void App::setBallTrail(bool on) {
   log::info(std::string("ball trail ") + (on ? "on" : "off"));
 }
 
-void App::resizeFrame(int width, int height, double pixelAspect, int displayRows, DotMatrix place) {
+void App::resizeFrame(int width, int height, double pixelAspect, int displayRows, DotMatrix place, bool displayGrid) {
   if (frame_.width() != width || frame_.height() != height) frame_ = Framebuffer(width, height);
   renderer_.setPixelAspect(options_.squarePixels ? 1.0 : pixelAspect);
-  renderer_.setDisplay(displayRows, place);
+  renderer_.setDisplay(displayRows, place, displayGrid);
 }
 
 /// Pinball Dreams, where its folder is beside this game's: a page of its own in the menu.

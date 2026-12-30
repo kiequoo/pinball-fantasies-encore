@@ -61,6 +61,9 @@ class PlayableTable {
   /// The screen: 320 across and this many rows, each dot one of 256 colours.
   virtual int screenHeight() const = 0;
   virtual int viewRows() const = 0;
+  /// The display's rows are a grid of dots on every second dot (the renderer draws them round); false when they are
+  /// drawn dot by dot, as Pinball Dreams' sixteen segments are, and are shown as they are.
+  virtual bool dotGridDisplay() const { return true; }
   /// `hd`: also what the pictures drawn again at high resolution need (gfx/HdLayer.h).
   virtual void draw(u8* frame, Rgb* colours, HdFrame* hd = nullptr) const = 0;
   virtual std::vector<Cutout> flipperPictures() const = 0;

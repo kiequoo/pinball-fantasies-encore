@@ -129,7 +129,8 @@ class App {
   /// (escape, then Y), the questions answered as they come.
   void stepLeave();
   /// The frame's size, and how many of its last rows are a table's dot display (0: none).
-  void resizeFrame(int width, int height, double pixelAspect, int displayRows = 0, DotMatrix place = DotMatrix::Bottom);
+  void resizeFrame(int width, int height, double pixelAspect, int displayRows = 0, DotMatrix place = DotMatrix::Bottom,
+                   bool displayGrid = true);
   void setCrt(bool on);
   void loadHdPictures();
   /// `dreams`: which of Pinball Dreams' tables (0 to 3) is open, or -1 for one of the four.
