@@ -461,6 +461,8 @@ TEST(dreamsgame_asks_before_a_table_is_left) {
     game.padText = PadStyle::Keys;
     tap(Key::Enter);
     run(game, 5);
+    CHECK(game.waiting());  // (a game chosen in the attract mode begins after its message, as PD.EXE's does: docs/dreams-flow.md)
+    run(game, 150);
     CHECK(!game.waiting());
     DreamsGame other(data, setup());
     run(other, 100);
