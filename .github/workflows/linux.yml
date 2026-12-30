@@ -76,6 +76,26 @@ jobs:
       - name: Test
         run: ctest --test-dir build --output-on-failure
 
+      # The tests that play whole games, and the referee, need the original games' files, which are not in this repository
+      # (docs/building.md, "The game files in CI"): they are one encrypted archive in a private repository. With the secrets
+      # (not on a fork, nor on a pull request from outside) it is fetched and everything runs with their absence a failure;
+      # without them this step does nothing and the build goes on as before. Only on x86_64: the engine is the same code.
+      - name: Fetch the games' files for the tests
+        if: matrix.arch == 'x86_64'
+        env:
+          TESTDATA_KEY: ${{ secrets.TESTDATA_KEY }}
+          TESTDATA_DEPLOY_KEY: ${{ secrets.TESTDATA_DEPLOY_KEY }}
+          TESTDATA_REPO: ${{ format('{0}-testdata', github.repository) }}
+        run: tools/ci/fetch-testdata.sh "$RUNNER_TEMP/testdata"
+
+      - name: Tests with the games' files, and the recorded Dreams games beside PD.EXE
+        if: matrix.arch == 'x86_64' && env.TESTDATA_FOUND == '1'
+        run: tools/ci/run-data-tests.sh build
+
+      - name: Remove the games' files
+        if: always() && matrix.arch == 'x86_64'
+        run: rm -rf "$RUNNER_TEMP/testdata"
+
       - name: Check what was built
         run: |
           test -x "build/Pinball Mirage Anthology"

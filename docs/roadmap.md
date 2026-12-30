@@ -109,7 +109,7 @@ the larger features, then the build and release work.
     way). The commit keeps the working serve and play and lists the start's places; the next try starts from the lamp
     call counts (`ORACLE_CLOCK=1` prints them) and PD.EXE's Deluxe listing of `pd:00eb`, not 1993's `pd:01d1`.
   - *Still to do:* add games played by a person (the bot's games stop at the first stall and never reach every
-    corner), and run the script in CI once the game files can be there.
+    corner). The script runs in CI (Linux x86_64) once the private test-data repository and its secrets exist.
   - *Done when:* the referee agrees with PD.EXE over every kept game, on the 1993 and the Deluxe rules.
 
 - [ ] **Referee the rest of Dreams' game flow**
@@ -372,7 +372,8 @@ the larger features, then the build and release work.
   - *Done when:* the macOS job is green on main and a release attaches a zip that starts on both
     an Apple Silicon and an Intel Mac. The README's macOS first-run notes are checked against it.
 
-- [ ] **Build setup with a private repo**
+- [ ] **Build setup with a private repo** (built and tried locally from an encrypted archive; waiting for the private repo and
+  its two secrets, `docs/building.md`, "The game files in CI")
   - *Why:* the game files, and any art or tools that must not be public, need a home the build can
     use without publishing them. The tests that play whole games already want the original files
     (`ENCORE_REQUIRE_DATA=1` in CI).
