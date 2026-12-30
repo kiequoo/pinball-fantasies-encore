@@ -282,6 +282,14 @@ class IllusionsMachine : public Bus {
       log(("segment " + hex(r[Cpu32::EBX] & 0xffff) + " becomes " + (cpu.gdt[index].big ? "32" : "16") + "-bit code").c_str());
       return true;
     }
+    if (n == 0x93 && ah == 0x12) {  // the DOS environment: a flat selector in eax and the offset of its strings in edx (an empty one: the list ends at once)
+      if (!lowSel_) lowSel_ = cpu.makeSelector(0, 0xffffffff, true, false);
+      if (!envAt_) { envAt_ = allocate(16); std::memset(&mem_[envAt_], 0, 16); }
+      r[Cpu32::EAX] = lowSel_;
+      r[Cpu32::EDX] = envAt_;
+      log("environment");
+      return true;
+    }
     if (n == 0x93 && ah == 0x0d) { log("release a selector (the sound driver's: it is shut down)"); return true; }
     if (n == 0x92 && ah == 0x02) { log("free memory"); return true; }
     (void)carry;
@@ -518,7 +526,7 @@ class IllusionsMachine : public Bus {
   std::size_t lastN_ = 0;
   u32 watch_ = 0, watched_ = 0;
   u16 stubSel_ = 0;
-  u32 forceTable_ = 0;
+  u32 forceTable_ = 0, envAt_ = 0;
   std::map<u32, u64> interrupted_;  ///< where the timer interrupt found the program: what it spends its time on
   unsigned keyIndex_ = 0;
 };
