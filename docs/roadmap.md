@@ -125,6 +125,31 @@ the larger features, then the build and release work.
     this after the Dreams recording item, which gives Dreams the same guard.
   - *Done when:* no screen or option code is written twice, with the recordings and the referee unchanged.
 
+- [ ] **One interface for a table's rules, for every game**
+  - *Why:* both engines already take events in and give lamps, sound, display and score out (`PdRules`'
+    events and lamps; Fantasies' `Flow` and `Engine`), but each in its own shape, behind `PlayableTable` only
+    for what the app needs. Written down once, a third game (Pinball Illusions, which is only recognised
+    for now) or another table could plug in the same way.
+  - *Plan:* list what the two give the shell and take from it, after the item on sharing the shell, and
+    only then name the common part; the rules and the physics stay each game's own.
+  - *Risk:* the shape that suits one game may force the other's into something it is not. Keep what is
+    left over in each game, not in the interface.
+  - *Done when:* a table is added to the app through that interface alone, with both referees and the
+    recordings unchanged.
+
+- [ ] **(Long term) One data-driven format for tables, with each game's rules as data**
+  - *Why:* what the two games have in common may be more than the code shows: objects, events, lamps,
+    maps, a ball. One format would let a table be made, or a game's tables be played on another's physics
+    (see the item on Dreams on Fantasies' engine), without a port of a program for each.
+  - *Plan:* not before the items on sharing the shell, one interface for the rules, and the Amiga
+    comparison have shown what is really shared. Then describe one table of one game in the format, and
+    play it from that description beside the ported code.
+  - *Risk:* the biggest rewrite in this list, and the one that most risks what the ports are for: nothing
+    in it would be a direct port of the original, so nothing but the referee would say it is right. Each
+    game's ported engine stays as the reference it is checked against.
+  - *Done when:* a table played from the description agrees with its original as the ported one does
+    (the referee at 0 differences), or the idea is dropped with the reasons written here.
+
 - [ ] **Find out whether Amiga Dreams and Amiga Fantasies are the same engine**
   - *Why:* the same small team made both, and one source says the sequel kept the first game's engine, yet
     the PC versions are built differently (Dreams: one native `PD.EXE`; Fantasies: a bytecode interpreter
