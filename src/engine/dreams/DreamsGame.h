@@ -22,6 +22,7 @@
 #include "engine/dreams/DreamsRecording.h"
 #include "engine/dreams/DreamsScreen.h"
 #include "engine/dreams/FlowState.h"
+#include "engine/dreams/GameOver.h"
 #include "engine/dreams/NameEntry.h"
 #include "engine/dreams/WaitScript.h"
 #include "engine/game/ChangeWatch.h"
@@ -109,7 +110,7 @@ class DreamsGame final : public PlayableTable {
   /// One of PD.EXE's frames: the ball's three steps and the flow's own.
   void probeFrame(const std::function<void()>& afterStep = {});  ///< `afterStep` is told after each of the ball's steps (the referee, to find which parted)
   /// The game over's own state, after the ball lost's: names, then each player's score in turn.
-  void probeOver();
+  void probeOver() { over_.probeOver(); }
   /// Every wait the script is given, in order (an `until` as -1).
   void probeLog(std::vector<int>* waits) { script_.logTo(waits); }
   const dreams::PdPhysics& probeBall() const { return *ball_; }
@@ -142,14 +143,9 @@ class DreamsGame final : public PlayableTable {
   void after(int frames, std::function<void()> run) { script_.after(frames, std::move(run)); }
   void until(std::function<bool()> run) { script_.until(std::move(run)); }
   bool attractReady_ = false;
-  bool overPending_ = false;
   bool probing_ = false;  ///< the referee is running the flow: a frame ends where PD.EXE's state ends
   void newMachine();
   void putBest();  ///< the best scores into the program's table and the texts that show them (pd:0e45)
-  void startName(int player, int rank);
-  void overNames(int player);
-  void overBegin();
-  void overShow(int rounds, int player);
   bool wholeTable() const { return ViewCamera::wholeTable(options_); }
   int viewTop() const;
   void pause(bool on);
@@ -177,8 +173,6 @@ class DreamsGame final : public PlayableTable {
   // the game
   void startGame(int players);
   void serveMessage();
-  void nextBall();
-  void gameOver();
   void showPlayerScore(int player);
   void finish();
   void endGame();
@@ -218,7 +212,13 @@ class DreamsGame final : public PlayableTable {
   FlowState flow_;
   WaitScript script_;
   BonusCount bonus_{memory_, rules_, script_};
-  BallFlow ballFlow_{data_, memory_, rules_, ball_, script_, flow_, bonus_, {[this](bool plunger) { rollBall(plunger); }, [this] { nextBall(); }}};
+  GameOver over_{memory_, rules_, script_, flow_, best_, entry_, probing_,
+                 {[this](int player) { return score(player); }, [this] { putBest(); },
+                  [this](int player, const std::array<u8, 3>& letters) {
+                    if (player == 0 && played_.games.empty()) namedBy1_ = letters;
+                  },
+                  [this] { finish(); }}};
+  BallFlow ballFlow_{data_, memory_, rules_, ball_, script_, flow_, bonus_, {[this](bool plunger) { rollBall(plunger); }, [this] { over_.begin(); }}};
   bool leftDown_ = false, rightDown_ = false, plungerDown_ = false, nudgeDown_ = false;
   bool up_ = false, down_ = false;
   int owed_ = 0, stepsDone_ = 0, laneFrames_ = 0;

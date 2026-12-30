@@ -625,108 +625,12 @@ void DreamsGame::serveMessage() {
 
 
 
-/// The next player, the next ball, or the end of the game (pd:1844).
-void DreamsGame::nextBall() {
-  dreams::PdMemory& m = *memory_;
-  if (m.b(kExtraBall) == 0) {
-    const u8 next = static_cast<u8>(m.b(pd::playerIndex) + 1);
-    m.b(pd::playerBit, static_cast<u8>(m.b(pd::playerBit) << 1));
-    m.b(pd::playerIndex, next);
-    if (m.b(kLastPlayer) < next) {  // every player has had this ball
-      m.b(kBallIndex, static_cast<u8>(m.b(kBallIndex) + 1));
-      m.b(kBallsLeft, static_cast<u8>(m.b(kBallsLeft) - 1));
-      if (m.b(kBallIndex) == m.b(kBallsInGame)) return gameOver();
-      m.b(pd::playerIndex, 0);
-      m.b(pd::playerBit, 1);
-    }
-  }
-  flow_.player = m.b(pd::playerIndex) + 1;
-  flow_.ballNumber = m.b(kBallIndex) + 1;
-  if (flow_.ballNumber > 1 || flow_.player > 1) flow_.mayJoin = false;
-  ballFlow_.begin();
-  if (!m.deluxe) {  // (1993's pd:1867 draws the ball and all the layers again; Deluxe's pd:17c0 does not)
-    m.w(0x9211, m.w(0x9211) | 1);
-    m.b(0x7c4a, m.b(0x7c4a) | 3);
-  }
-}
 
-/// The game is over (pd:1926): the names of those who beat a best score are asked for, one after the other
-/// (pd:1a64), and then each player's score is shown, the last player first, for 70 frames and the next text
-/// for 17, four times round, before the attract mode.
-void DreamsGame::gameOver() {
-  flow_.mode = Mode::Over;
-  flow_.mayJoin = false;
-  flow_.hidden = true;
-  memory_->b(kJingleRequest, kGameOverJingle);
-  if (probing_) {  // (the referee runs PD.EXE's next state, the game over, as a step of its own)
-    overPending_ = true;
-    return;
-  }
-  overNames(0);
-}
 
-void DreamsGame::probeOver() {
-  if (!std::exchange(overPending_, false)) return;
-  overNames(0);
-  script_.frame();  // (the last frame of the ball lost's own, where this state would have begun)
-}
 
-void DreamsGame::overNames(int player) {
-  if (player >= flow_.players) return overBegin();
-  if (const int rank = bestRank(best_, score(player)); rank >= 0) startName(player, rank);
-  after(0, [this, player] { overNames(player + 1); });
-}
 
-void DreamsGame::overBegin() {
-  dreams::PdMemory& m = *memory_;
-  putBest();  // (pd:0e45)
-  rules_->gameOverReset();
-  m.b(0x8f5e, static_cast<u8>(flow_.players - 1));
-  m.b(pd::playerCount, 0xff);  // no game is on
-  m.w(0x8f5a, 4);
-  flow_.mode = Mode::Over;
-  overShow(4, flow_.players - 1);
-}
 
-void DreamsGame::overShow(int rounds, int player) {
-  dreams::PdMemory& m = *memory_;
-  const u16 record = static_cast<u16>(pd::players + player * pd::playerSize);
-  m.w(pd::playerRecord, record);
-  m.b(0x6645 + 7, static_cast<u8>('1' + player));
-  rules_->showTextAt(0x6645);
-  rules_->showNumberAt(record, 8, 6);
-  const auto frames = [this](int n) {  // (each time round pd:1998's loop begins with the picture's wait)
-    after(1, [] {});
-    until([n]() mutable { return --n <= 0; });  // (the lamps move each frame of this mode as it is)
-  };
-  frames(0x46);
-  after(0, [this] { rules_->showTextAt(memory_->w(0x89ae)); });
-  frames(0x11);
-  after(0, [this, rounds, player] {
-    if (player > 0) return overShow(rounds, player - 1);
-    if (rounds > 1) return overShow(rounds - 1, flow_.players - 1);
-    finish();
-  });
-}
 
-void DreamsGame::startName(int player, int rank) {
-  entry_ = NameEntry(player, rank);
-  flow_.mode = Mode::Name;
-  memory_->b(kJingleRequest, 1);
-  until([this] {
-    if (!entry_.done()) return false;
-    const Bcd s = score(entry_.player());
-    if (const int rank = bestRank(best_, s); rank >= 0) {
-      for (int i = static_cast<int>(best_.size()) - 1; i > rank; --i) best_[static_cast<std::size_t>(i)] = best_[static_cast<std::size_t>(i - 1)];
-      best_[static_cast<std::size_t>(rank)].score = s;
-      best_[static_cast<std::size_t>(rank)].name = entry_.letters();
-      putBest();
-    }
-    if (entry_.player() == 0 && played_.games.empty()) namedBy1_ = entry_.letters();
-    flow_.mode = Mode::Over;
-    return true;
-  });
-}
 
 /// Back to the tune that plays while no game is.
 void DreamsGame::finish() {
