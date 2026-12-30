@@ -59,6 +59,10 @@ class IllusionsMachine : public Bus {
   void write(u32 a, u8 v) override {
     if (a >= 0xa0000 && a < 0xb0000) { vga.write(a - 0xa0000, v); return; }
     if (a >= mem_.size()) throw CpuError("memory write outside");
+    if (watch_ && a >= watch_ && a < watch_ + 4 && mem_[a] != v) {  // ENCORE_WATCH: who writes this place
+      std::fprintf(stderr, "write %x: %02x -> %02x by %04x:%08x ds %04x es %04x fs %04x gs %04x(base %x) edi %x ebx %x esi %x\n", a, mem_[a], v, cpu.sel[Cpu32::CS], cpu.startEip(), cpu.sel[Cpu32::DS], cpu.sel[Cpu32::ES], cpu.sel[Cpu32::FS], cpu.sel[Cpu32::GS], cpu.desc[Cpu32::GS].base, cpu.r[Cpu32::EDI], cpu.r[Cpu32::EBX], cpu.r[Cpu32::ESI]);
+      if (v == 0x25) for (const auto& st : ring_) std::fprintf(stderr, "  step %04x:%08x esp %08x\n", st.sel, st.eip, st.esp);
+    }
     mem_[a] = v;
   }
   u32 portIn(u16 port, int size) override {
@@ -160,7 +164,8 @@ class IllusionsMachine : public Bus {
       if (!data) { carry(true); return true; }
       const u32 at = allocate(static_cast<u32>(data->size()));
       std::memcpy(&mem_[at], data->data(), data->size());
-      r[Cpu32::EAX] = cpu.makeSelector(at, static_cast<u32>(data->size()) - 1, true, false);
+      r[Cpu32::EAX] = cpu.makeSelector(at, ((static_cast<u32>(data->size()) + 0xfff) & ~0xfffu) - 1, true, false);
+      log(("  its selector " + hex(r[Cpu32::EAX])).c_str());
       carry(false);
       return true;
     }
@@ -214,7 +219,8 @@ class IllusionsMachine : public Bus {
       const u32 at = allocate(r[Cpu32::EBX]);
       std::memset(&mem_[at], 0, r[Cpu32::EBX]);
       log(("block " + hex(r[Cpu32::EBX]) + " at " + hex(at)).c_str());
-      r[Cpu32::EAX] = cpu.makeSelector(at, r[Cpu32::EBX] - 1, true, false);
+      r[Cpu32::EAX] = cpu.makeSelector(at, ((r[Cpu32::EBX] + 0xfff) & ~0xfffu) - 1, true, false);
+      log(("  its selector " + hex(r[Cpu32::EAX])).c_str());
       return true;
     }
     if (n == 0x93 && ah == 0x05) {  // a selector over the video memory at A0000 (64 KB)
@@ -235,8 +241,9 @@ class IllusionsMachine : public Bus {
       if (index >= cpu.gdt.size()) throw CpuError("93:08 of no segment");
       const Descriptor d = cpu.gdt[index];
       const bool code = (r[Cpu32::EDX] & 0x08) != 0;
-      log(("make selector " + hex(r[Cpu32::EBX] & 0xffff) + " access " + hex(r[Cpu32::EDX] & 0xffff)).c_str());
-      r[Cpu32::EAX] = cpu.makeSelector(d.base, d.limit, (r[Cpu32::EDX] & 0x4000) != 0, code);
+      log(("make selector " + hex(r[Cpu32::EBX] & 0xffff) + " access " + hex(r[Cpu32::EDX] & 0xffff) + " (base " + hex(d.base) + ", " + (d.big ? "32" : "16") + "-bit)").c_str());
+      // access 0: a plain alias of the segment (the program makes one of its own code to jump through)
+      r[Cpu32::EAX] = (r[Cpu32::EDX] & 0xffff) == 0 ? cpu.makeSelector(d.base, d.limit, d.big, d.code) : cpu.makeSelector(d.base, d.limit, (r[Cpu32::EDX] & 0x4000) != 0, code);
       return true;
     }
     if (n == 0x93 && ah == 0x0b) {  // the linear address a selector (bx) starts at, in eax
@@ -261,6 +268,7 @@ class IllusionsMachine : public Bus {
       log(("segment " + hex(r[Cpu32::EBX] & 0xffff) + " becomes " + (cpu.gdt[index].big ? "32" : "16") + "-bit code").c_str());
       return true;
     }
+    if (n == 0x93 && ah == 0x0d) { log("release a selector (the sound driver's: it is shut down)"); return true; }
     if (n == 0x92 && ah == 0x02) { log("free memory"); return true; }
     (void)carry;
     return false;
@@ -311,7 +319,17 @@ class IllusionsMachine : public Bus {
     mem_[0x463] = 0xd4; mem_[0x464] = 0x03;  // BIOS data: the colour video card's port
     cpu.eip = entry;
     // Coverage: every address an instruction was run at.
-    cpu.trace = [this](u16, u32 eip) { covered_[eip] = 1; };
+    cpu.trace = [this](u16 sel, u32 eip) {
+      covered_[eip] = 1;
+      if (eip == 0xa0e && sel >= 0x6d0 && std::getenv("ENCORE_WHERE")) std::fprintf(stderr, "init stores fs=%x edi=%x ebx=%x eax=%x\n", cpu.sel[Cpu32::FS], cpu.r[Cpu32::EDI], cpu.r[Cpu32::EBX], cpu.r[Cpu32::EAX]);
+      if (eip == 0 && sel >= 0x6d0 && std::getenv("ENCORE_WHERE")) std::fprintf(stderr, "entered %04x:0 eax=%x ebx=%x edi=%x fs=%x es=%x ds=%x\n", sel, cpu.r[Cpu32::EAX], cpu.r[Cpu32::EBX], cpu.r[Cpu32::EDI], cpu.sel[Cpu32::FS], cpu.sel[Cpu32::ES], cpu.sel[Cpu32::DS]);
+      if (lastN_) {  // a ring of the last instructions with the stack pointer, for finding how a stack went wrong
+        ring_.push_back({sel, eip, cpu.r[Cpu32::ESP]});
+        if (ring_.size() > lastN_) ring_.erase(ring_.begin());
+      }
+    };
+    if (const char* w = std::getenv("ENCORE_WATCH")) { watch_ = static_cast<u32>(std::strtoul(w, nullptr, 16)); std::memcpy(&watched_, &mem_[watch_], 4); }
+    if (const char* n = std::getenv("ENCORE_LAST")) lastN_ = static_cast<std::size_t>(std::atoi(n));
   }
 
   /// The machine's time in timer ticks (1,193,182 a second), from the instructions run: kInstructionsPerSecond of them a second, so a run
@@ -344,6 +362,14 @@ class IllusionsMachine : public Bus {
         const u64 slice = std::min<u64>(100, limit - done);
         cpu.run(slice);
         done += slice;
+        if (watch_) {  // a four-byte place in memory is watched: where did it change (at the slice's granularity)
+          u32 v; std::memcpy(&v, &mem_[watch_], 4);
+          if (v != watched_) {
+            std::fprintf(stderr, "watch: %08x -> %08x by %04x:%08x gs %04x base %x limit %x edi %x ebx %x esi %x\n", watched_, v, cpu.sel[Cpu32::CS], cpu.eip, cpu.sel[Cpu32::GS], cpu.desc[Cpu32::GS].base, cpu.desc[Cpu32::GS].limit, cpu.r[Cpu32::EDI], cpu.r[Cpu32::EBX], cpu.r[Cpu32::ESI]);
+            for (const auto& st : ring_) std::fprintf(stderr, "  step %04x:%08x esp %08x\n", st.sel, st.eip, st.esp);
+            watched_ = v;
+          }
+        }
         const u64 t = now();
         while (!keys_.empty() && keys_.front().first <= frames(t)) {  // a key: on port 60h for a program that polls it, and as IRQ 1 for one that has a handler
           lastKey_ = keys_.front().second;
@@ -362,6 +388,28 @@ class IllusionsMachine : public Bus {
       }
     } catch (const CpuError& e) {
       std::fprintf(stderr, "stopped: %s\nlast instructions:\n%s", e.what(), cpu.history().c_str());
+      for (const auto& st : ring_) std::fprintf(stderr, "step %04x:%08x esp %08x\n", st.sel, st.eip, st.esp);
+      if (const char* path = std::getenv("ENCORE_DUMP")) {  // the code segment it stopped in, whole, and the stack's top
+        if (FILE* f = std::fopen(path, "wb")) {
+          const auto& d = cpu.desc[Cpu32::CS];
+          for (u32 i = 0; i <= d.limit && i < 0x100000; i++) std::fputc(cpu.read8(Cpu32::CS, i), f);
+          std::fclose(f);
+        }
+        try {
+          std::fprintf(stderr, "fs %04x base %x limit %x; fs:ebp(%x) =", cpu.sel[Cpu32::FS], cpu.desc[Cpu32::FS].base, cpu.desc[Cpu32::FS].limit, cpu.r[Cpu32::EBP]);
+          for (u32 i = 0; i < 48; i++) std::fprintf(stderr, " %02x", cpu.read8(Cpu32::FS, cpu.r[Cpu32::EBP] - 16 + i));
+          std::fprintf(stderr, "\n");
+        } catch (...) {}
+        std::fprintf(stderr, "esp %08x ss %04x stack:", cpu.r[Cpu32::ESP], cpu.sel[Cpu32::SS]);
+        for (u32 i = 0; i < 64; i += 4) std::fprintf(stderr, " %08x", cpu.read32(Cpu32::SS, cpu.r[Cpu32::ESP] + i));
+        std::fprintf(stderr, "\n");
+      }
+      if (std::getenv("ENCORE_WHERE")) {  // the bytes around where it stopped, for a disassembler
+        const u32 from = cpu.eip > 0x40 ? cpu.eip - 0x40 : 0;
+        std::fprintf(stderr, "code at %04x:%08x:", cpu.sel[Cpu32::CS], from);
+        try { for (u32 i = 0; i < 0x80; i++) std::fprintf(stderr, "%02x", cpu.read8(Cpu32::CS, from + i)); } catch (...) {}
+        std::fprintf(stderr, "\n");
+      }
     }
     if (std::getenv("ENCORE_WHERE")) {
       for (const auto& l : pitLog_) std::fprintf(stderr, "pit: %s\n", l.c_str());
@@ -400,6 +448,10 @@ class IllusionsMachine : public Bus {
   u64 pitLoad_ = 0, pitNext_ = 0, ticks_ = 0;
   std::vector<std::string> pitLog_;
   u64 noIf_ = 0;
+  struct Step { u16 sel; u32 eip, esp; };
+  std::vector<Step> ring_;
+  std::size_t lastN_ = 0;
+  u32 watch_ = 0, watched_ = 0;
   std::map<u32, u64> interrupted_;  ///< where the timer interrupt found the program: what it spends its time on
   unsigned keyIndex_ = 0;
 };

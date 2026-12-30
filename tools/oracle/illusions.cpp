@@ -44,14 +44,16 @@ int main(int argc, char** argv) {
       if (!std::strcmp(argv[i], "--png")) {
         int width = 320, height = 400;
         std::vector<encore::u8> index;
-        if (machine.videoMode == 0x0d) {  // 16 colours in four bit planes, 40 bytes a row; the attribute registers say which DAC colour
+        if (const char* o = std::getenv("ENCORE_OFFSET")) machine.vga.crtc[0x13] = static_cast<encore::u8>(std::atoi(o));  // to look at the memory with another row width
+        if ((machine.vga.seq[4] & 4) == 0 || std::getenv("ENCORE_PLANAR")) {  // chained or odd/even: the 16-colour planar layout  // 16 colours in four bit planes, 40 bytes a row; the attribute registers say which DAC colour
           height = 200;
           const auto& planes = machine.vga.planes;
           const std::size_t start = machine.vga.startAddress();
+          const std::size_t pitch = machine.vga.crtc[0x13] ? machine.vga.crtc[0x13] * 2u : 40u;
           for (int y = 0; y < height; y++)
             for (int x = 0; x < width; x++) {
               int colour = 0;
-              for (int p = 0; p < 4; p++) colour |= ((planes[static_cast<std::size_t>(p)][start + static_cast<std::size_t>(y * 40 + x / 8)] >> (7 - (x & 7))) & 1) << p;
+              for (int p = 0; p < 4; p++) colour |= ((planes[static_cast<std::size_t>(p)][(start + static_cast<std::size_t>(y) * pitch + static_cast<std::size_t>(x / 8)) & 0xffff] >> (7 - (x & 7))) & 1) << p;
               index.push_back(machine.vga.attr[colour]);
             }
         } else {

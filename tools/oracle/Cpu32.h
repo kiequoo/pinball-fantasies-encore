@@ -90,6 +90,7 @@ class Cpu32 {
 
   std::string where() const;
   std::string history() const;
+  u32 startEip() const { return startEip_; }  ///< where the instruction being run began
 
  private:
   struct Operand {
