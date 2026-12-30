@@ -1282,7 +1282,8 @@ void App::drawWaiting(double seconds, std::string_view line, std::string_view de
   constexpr double kRadius = 44.0;
   frame_.clear(0);
   palette_[0] = Rgb{0x10, 0x10, 0x18};
-  for (std::size_t i = 0; i < askFont_.colors.size(); ++i) palette_[0x10 + i] = askFont_.colors[i];
+  // (the font's first colour fills a letter's cell: it is the screen's own, as askPalette has it, or each letter would sit in a black box)
+  for (std::size_t i = 0; i < askFont_.colors.size(); ++i) palette_[0x10 + i] = i == 0 ? palette_[0] : askFont_.colors[i];
   putTextCentred(frame_, askFont_, line, frame_.height() / 2 - 3 * kLetterH);
   const int cx = frame_.width() / 2, cy = frame_.height() / 2 + kLetterH;
   for (int i = 0; i < kDots; ++i) {
