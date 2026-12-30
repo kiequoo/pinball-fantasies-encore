@@ -286,7 +286,6 @@ void DreamsGame::key(Key key, bool down) {
 }
 
 void DreamsGame::escape() {
-  if (mode_ == Mode::Attract || mode_ == Mode::Over) return leave();
   if (!paused_) {
     pause(true);
     asking_ = true;
@@ -1171,7 +1170,8 @@ void DreamsGame::composeLine() {
   std::string text;
   if (paused_) {
     if (asking_) {
-      text = "REALLY QUIT? Y OR N";
+      const PadNames& n = padNames(buttons());
+      text = buttons() == PadStyle::Keys ? std::string("REALLY QUIT? Y OR N") : "REALLY QUIT? " + std::string(n.south) + " OR " + std::string(n.east);
     } else if (saidFrames_ > 0) {
       text = said_;
     } else if (menuShown) {  // (the menu says what the buttons do: the display only the state)

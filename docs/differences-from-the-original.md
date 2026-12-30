@@ -169,5 +169,5 @@ These do not change a score or the ball's path:
 |---|---|
 | A locked ball given back clears the drained flag (`8f94`), as Deluxe does. | 1993's `pd:189b` leaves it set, so its next play frame loses the ball again (looks like a bug of 1993's). |
 | Pause has its own screen: texts that cycle, the pad's names, `P` or `N` to go on and other keys that change the options. | "GAME  PAUSED"; any key goes on. |
-| The quit question reads "REALLY QUIT? Y OR N". | "REALLY QUIT <Y=N> ". |
+| The quit question reads "REALLY QUIT? Y OR N", or with a controller names its buttons ("A OR B"). | "REALLY QUIT <Y=N> ". |
 | Options the original does not have: physics (PC or Amiga), ball speed, and which release's rules (from the files, 1993 or Deluxe). | None. |

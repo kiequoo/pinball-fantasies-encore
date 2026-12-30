@@ -66,7 +66,7 @@ data segment `08bd`; **its state variable is `ds:8a8a`**, not `8f5f`). Deluxe's 
 | 4 | `04fb` | `041f` | a ball put back at its start (a locked ball released): it settles, then as 3 |
 | 5 | `0682` | `0653` | **play**, a frame: a tick (`9bb8`), `13b2`, ball (`1115`), nudge (`11d3`), plunger (`131e`), rules (`1476`), the draw; the ball drained (`8f94`) to state 6; Esc to the pause |
 | 6 | `1639` | `15f4` | **ball lost**: the ball's last frames (16 of `1115` and the draw), the player's bonus counted (`17d5`: bonus x multiplier counted down on the display, one jingle step each), then the next ball (`185f`: `0fe0`) or the next player, or after the last of the last player state 7 |
-| 7 | `1926` | `1883` | **game over**: each player's score shown in turn (`1a64`, `1964`), best-score check and name entry (`0e45`, `1c48`), then state 2 (or 0 on Esc) |
+| 7 | `1926` | `1883` | **game over**: each player's score shown in turn (`1a64`, `1964`), best-score check and name entry (`0e45`, `1c48`), then state 2. Esc asks to quit here too, as in the attract mode (Deluxe's `2a6`, called from `1917` and `195f`), then state 0 |
 | 8 | `12dd` | `1338` | **pause**: waits until a key is pressed, then back to 5 (Esc asks to quit) |
 | 9 | `126d` | `12cd` | **tilt**: the ball runs on with the flippers dead until it drains (`8f94`), then state 6 |
 | 10 | `1ac9` | `1a34` | leaves the program |
