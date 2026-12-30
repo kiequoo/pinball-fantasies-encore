@@ -215,7 +215,9 @@ come from the same time (70 Hz, 449 lines, 400 shown).
 **Status.** `encore-oracle-illusions <game folder> [instructions] [--keys <frame>:<scancode>,...] [--png <file>]` runs the intro:
 the Pinball Dreams logo and the credits ("Pinball Illusions, Concept & Design, Digital Illusions") are drawn by the original's own
 code. The planar 16-colour mode (`0Dh`) the chooser uses has a renderer; the 256-colour unchained mode's still needs its row doubling
-sorted out (the picture comes out twice). Not yet: a way past the intro to the table chooser and a table.
+sorted out (the picture comes out twice). Past the intro (Esc), then the credits (Space), the game loads the first table's program (`T001.BPC` and its relocation table, which it patches itself) and **draws the table: the playfield with the dot-matrix display** (about 8.8 billion instructions). Later in the run the original's own code drew every pixel. Not yet: the chooser, the ball, the flippers (keys), sound.
+
+Lessons from getting there: a pMAX program addresses everything it loads as the block's linear address minus its own base, so its code and data segments reach all memory; `94:01` returns the size in `edx`; `93:08` with access 0 is a plain alias; an IRQ nobody set must answer with a harmless handler (the driver restores what it read); the driver's timer interrupt measures the frame against the retrace, so one timeline serves the timer, the retrace and the keys.
 
 ## The way to playing it
 

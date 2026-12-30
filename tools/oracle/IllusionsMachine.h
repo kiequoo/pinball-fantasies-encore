@@ -162,9 +162,10 @@ class IllusionsMachine : public Bus {
       const auto data = file(name);
       log(("load '" + name + "' as '" + cstr(Cpu32::DS, r[Cpu32::ESI]) + "'" + (data ? "" : " (not found)")).c_str());
       if (!data) { carry(true); return true; }
-      const u32 at = allocate(static_cast<u32>(data->size()));
+      const u32 at = allocate(static_cast<u32>(data->size()) + 0x1000);
       std::memcpy(&mem_[at], data->data(), data->size());
-      r[Cpu32::EAX] = cpu.makeSelector(at, ((static_cast<u32>(data->size()) + 0xfff) & ~0xfffu) - 1, true, false);
+      r[Cpu32::EAX] = cpu.makeSelector(at, ((static_cast<u32>(data->size()) + 0xfff) & ~0xfffu) + 0xfff, true, false);
+      r[Cpu32::EDX] = static_cast<u32>(data->size());  // (and the file's size in edx)
       log(("  its selector " + hex(r[Cpu32::EAX])).c_str());
       carry(false);
       return true;
@@ -207,8 +208,8 @@ class IllusionsMachine : public Bus {
       r[Cpu32::EAX] = cpu.makeSelector(ah == 6 ? 0xb0000 : 0xb8000, 0x7fff, true, false);
       return true;
     }
-    if (n == 0x92 && (ah == 0x01 || ah == 0x06)) {  // a block of memory, ebx bytes, named by the text at ds:esi: its linear address in eax
-      const u32 at = allocate(r[Cpu32::EBX]);
+    if (n == 0x92 && (ah == 0x01 || ah == 0x06 || ah == 0x09)) {  // a block of memory, ebx bytes, named by the text at ds:esi: its linear address in eax
+      const u32 at = allocate(r[Cpu32::EBX] + 0x1000);  // (a page of slack: the program reads a little past the end of what it asked for)
       std::memset(&mem_[at], 0, r[Cpu32::EBX]);
       log(("memory " + hex(r[Cpu32::EBX]) + " '" + cstr(Cpu32::DS, r[Cpu32::ESI]) + "' at " + hex(at)).c_str());
       r[Cpu32::EAX] = at;
@@ -216,10 +217,10 @@ class IllusionsMachine : public Bus {
     }
     if (n == 0x92 && ah == 0x08) { log("interrupts held/released (bl)"); return true; }
     if (n == 0x92 && (ah == 0x04 || ah == 0x07 || ah == 0x0a)) {  // a block of ebx bytes with a selector of its own (named by esi if not 0): the selector in eax
-      const u32 at = allocate(r[Cpu32::EBX]);
+      const u32 at = allocate(r[Cpu32::EBX] + 0x1000);  // (a page of slack: the program reads a little past the end of what it asked for)
       std::memset(&mem_[at], 0, r[Cpu32::EBX]);
       log(("block " + hex(r[Cpu32::EBX]) + " at " + hex(at)).c_str());
-      r[Cpu32::EAX] = cpu.makeSelector(at, ((r[Cpu32::EBX] + 0xfff) & ~0xfffu) - 1, true, false);
+      r[Cpu32::EAX] = cpu.makeSelector(at, ((r[Cpu32::EBX] + 0xfff) & ~0xfffu) + 0xfff, true, false);
       log(("  its selector " + hex(r[Cpu32::EAX])).c_str());
       return true;
     }
@@ -255,7 +256,14 @@ class IllusionsMachine : public Bus {
     if (n == 0x93 && (ah == 0x03 || ah == 0x04 || ah == 0x09)) {  // the handler of a hardware interrupt (bl: the IRQ): 3 gets it into es:edx, 4 sets it from es:edx, 9 unmasks it
       const unsigned irq = r[Cpu32::EBX] & 0xff;
       if (irq >= 16) throw CpuError("an IRQ above 15");
-      if (ah == 0x03) { r[Cpu32::EDX] = handler_[irq].off; cpu.setSelector(Cpu32::ES, handler_[irq].sel ? handler_[irq].sel : cpu.sel[Cpu32::DS]); }
+      if (ah == 0x03) {  // (one never set is the system's own: here a stub that sends the end of interrupt and returns, which a program may put back later)
+        if (!handler_[irq].sel) {
+          if (!stubSel_) { const u32 at = allocate(16); const u8 code[] = {0x50, 0xb0, 0x20, 0xe6, 0x20, 0x58, 0xcf}; std::memcpy(&mem_[at], code, sizeof code); stubSel_ = cpu.makeSelector(at, 15, true, true); }
+          handler_[irq] = {stubSel_, 0};
+        }
+        r[Cpu32::EDX] = handler_[irq].off;
+        cpu.setSelector(Cpu32::ES, handler_[irq].sel);
+      }
       else if (ah == 0x04) { handler_[irq] = {cpu.sel[Cpu32::ES], r[Cpu32::EDX]}; }
       log(("irq " + hex(irq) + (ah == 3 ? " handler read" : ah == 4 ? " handler set" : " enabled") + " " + hex(handler_[irq].sel) + ":" + hex(handler_[irq].off)).c_str());
       return true;
@@ -299,10 +307,11 @@ class IllusionsMachine : public Bus {
     const size_t imageAt = 0x14 + 8 * nSeg;
     std::memcpy(&mem_[kImageBase], &file[imageAt], loadBytes);
     // Selectors, in the order the stub makes them: the code, then each further segment of the table.
-    sels_.push_back(cpu.makeSelector(kImageBase, codeSize - 1, true, true));
+    sels_.push_back(cpu.makeSelector(kImageBase, 0xffffffff, true, true));  // (it also reaches the table programs it loads, which it calls as offsets from its own base)
     for (unsigned i = 0; i < nSeg; i++) {
       const u32 off = le32(file, 0x14 + 8 * i), size = le32(file, 0x18 + 8 * i);
-      sels_.push_back(cpu.makeSelector(kImageBase + off, size ? size - 1 : 0xffffffff, true, false));
+      // (the program's own data alias reaches all memory: it addresses blocks it loads as their linear address minus its own base)
+      sels_.push_back(cpu.makeSelector(kImageBase + off, 0xffffffff, true, false));
     }
     for (unsigned i = 0; i < nReloc; i++) {
       const size_t at = imageAt + loadBytes + 5 * i;
@@ -452,6 +461,7 @@ class IllusionsMachine : public Bus {
   std::vector<Step> ring_;
   std::size_t lastN_ = 0;
   u32 watch_ = 0, watched_ = 0;
+  u16 stubSel_ = 0;
   std::map<u32, u64> interrupted_;  ///< where the timer interrupt found the program: what it spends its time on
   unsigned keyIndex_ = 0;
 };
