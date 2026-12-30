@@ -147,8 +147,9 @@ the larger features, then the build and release work.
   - *Plan:* start from the trial in `cbae57b` (`--dreams-spike`): the picture, walls, gates, flippers, bumpers
     and slingshots read from the player's Dreams files, laid into Fantasies' structures, with Fantasies'
     ball, gravity, bounce and flipper strength. What the trial left out has to come from somewhere: Dreams'
-    rules (lamps, jackpots, bonus, locks, each table's events), sound and display. Fantasies' bytecode cannot
-    run PD.EXE's x86 rules, so either they are called from `PdRules` with the ball's events passed in (as
+    rules (lamps, jackpots, bonus, locks, each table's events), sound and display. Fantasies' engine is its own
+    hand-written routines with each table's scripts and lists as data, and has nothing that runs PD.EXE's
+    per-table rules, so either they are called from `PdRules` with the ball's events passed in (as
     `DreamsGame` passes them now), or they are rewritten. The first is far less work, and keeps the rules
     the referee checks. Add it as a menu option like PHYSICS (PC, Amiga PAL, Amiga NTSC).
   - *Risk:* the feel of Dreams changes (its tables were drawn for its own physics), and the referee cannot
