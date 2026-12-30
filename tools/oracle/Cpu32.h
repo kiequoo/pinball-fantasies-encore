@@ -9,7 +9,11 @@
 #include <string>
 #include <vector>
 
-namespace ill {
+#if defined(__GNUC__)
+#pragma GCC diagnostic ignored "-Wconversion"
+#endif
+
+namespace oracle32 {
 
 using u8 = std::uint8_t;
 using u16 = std::uint16_t;
@@ -127,4 +131,4 @@ class Cpu32 {
   u32 stopAt_ = 0xffffffff;      ///< callFar's return address
 };
 
-}  // namespace ill
+}  // namespace oracle32

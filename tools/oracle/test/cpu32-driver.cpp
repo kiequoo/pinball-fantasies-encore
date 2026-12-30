@@ -6,7 +6,7 @@
 #include <sstream>
 #include <vector>
 #include "Cpu32.h"
-using namespace ill;
+using namespace oracle32;
 struct M : Bus {
   std::vector<u8> mem = std::vector<u8>(0x100000);
   u8 read(u32 a) override { if (a >= mem.size()) throw CpuError("unmapped"); return mem[a]; }

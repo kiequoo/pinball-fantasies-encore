@@ -161,15 +161,22 @@ The code is also hard to read as a straight listing (a straight sweep gives 111,
 address an instruction was run at, and disassemble from those and from the jumps and calls they lead to (`re/disasm.py`). That
 is the way here too, so **the first thing to build is the referee for this engine**.
 
-## The referee, so far (`tools/illusions/`)
+## The referee, so far (`tools/oracle`, as for the other two games)
+
+It is built the way the Fantasies and Dreams referees are (`docs/own-engine.md`): a target of the build, `encore-oracle-illusions
+<game folder>`, that takes the game's own folder (the one with `ILLUSION.EXE`) and reads the library itself
+(`src/data/PmaxLibrary`, with the NLZW unpacker in C++: all 125 files in about a second, tested in
+`tests/engine/test_illusions_library.cpp` with `ENCORE_ILLUSIONS`, and skipped without it). The machine, `IllusionsMachine`, takes the
+options the original asks its own set-up utility for from a `Config` of ours (the sound driver; the app's options screen will fill it
+in), and never runs that utility.
 
 `Cpu32` is a 386 for segmented protected-mode programs (selectors are the machine's own table; all the integer instructions, no
-x87 or system instructions yet: an unknown opcode throws, naming where). It was checked against Unicorn on about 14,000 random
-instructions (`test/cpu32-diff.py`, `test/cpu32-driver.cpp`; the only differences left are flags the manual calls undefined).
-`referee.cpp` loads `ILLUSION.386` as the stub does (code selector, the two data selectors, the 24 selector relocations), starts it
-at its entry (0x2a3) and logs every service. It gets through the start-up as far as the sound setup. What the services are, as
-found from the stub's own use of them and from the program's callers (`int 92h` memory and segments, `93h` the program's
-environment and selectors, `94h` the library):
+x87 or system instructions yet: an unknown opcode throws, naming where). Unit tests in `tests/test_cpu32.cpp`; it was also checked
+against Unicorn on about 14,000 random instructions (`tools/oracle/test/cpu32-diff.py`; the only differences left are flags the
+manual calls undefined). The machine loads `ILLUSION.386` as the stub does (code selector, the two data selectors, the 24 selector
+relocations), starts it at its entry (0x2a3) and logs every service it cannot answer yet. What the services are, as found from the
+stub's own use of them and from the program's callers (`int 92h` memory and segments, `93h` the program's environment and
+selectors, `94h` the library):
 
 | call | does | done |
 |---|---|---|
@@ -186,9 +193,10 @@ environment and selectors, `94h` the library):
 | 94:03, 04, 06 | load a sound driver by its 4-letter id, write the config, read | no |
 
 The program begins by checking the sound set-up. Its first run asks what sound card there is: this is the "FLD Sound Driver
-Setup Utility V2.01 (c) 1995 FrontLine Design" that is part of the program, using VESA calls and the keyboard. So the referee has
-to answer `94:05` with a good record (what the set-up would have saved, choosing `NOSOUND.SDR`), or be given the keys to run the
-set-up once and keep what it writes with `94:04`. Then comes the game proper: it loads the table's program (`94:01`), makes it code
+Setup Utility V2.01 (c) 1995 FrontLine Design" that is part of the program, using VESA calls and the keyboard. The app has its own
+options (as for the other games), so the machine answers `94:05` with the record a finished set-up would have left (the game only
+checks that its first dword is not -1, and hands it back to `94:01` to load the driver), and the utility never runs. Then comes
+the game proper: it loads the table's program (`94:01`), makes it code
 (`93:08`), and calls it.
 
 ## The way to playing it

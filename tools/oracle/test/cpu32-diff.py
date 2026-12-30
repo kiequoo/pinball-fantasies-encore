@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # Differential test of Cpu32 against Unicorn (pip install unicorn): python3 cpu32-diff.py <seed> <cases>, with ./driver built from cpu32-driver.cpp
-# (g++ -std=c++20 -O1 -I.. ../Cpu32.cpp cpu32-driver.cpp -o driver). Flag-only differences (the flags the manual calls undefined) are not counted.
+# (g++ -std=c++20 -O1 -I.. ../Cpu32.cpp cpu32-driver.cpp -o driver, from tools/oracle/test). Flag-only differences (the flags the manual calls undefined) are not counted.
 import random,subprocess,sys
 from unicorn import *
 from unicorn.x86_const import *

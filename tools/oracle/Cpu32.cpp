@@ -1,16 +1,22 @@
 #include "Cpu32.h"
 
+#include <bit>
 #include <cstdio>
 #include <cstring>
 
-namespace ill {
+// (the code mixes sizes the way the processor does, so the conversions are meant)
+#if defined(__GNUC__)
+#pragma GCC diagnostic ignored "-Wconversion"
+#endif
+
+namespace oracle32 {
 
 namespace {
 constexpr u32 maskOf(int size) { return size == 1 ? 0xffu : size == 2 ? 0xffffu : 0xffffffffu; }
 constexpr u32 signOf(int size) { return size == 1 ? 0x80u : size == 2 ? 0x8000u : 0x80000000u; }
 constexpr int bitsOf(int size) { return size * 8; }
 i32 sx(u32 v, int size) { return size == 1 ? static_cast<i8>(v) : size == 2 ? static_cast<i16>(v) : static_cast<i32>(v); }
-bool parity(u8 v) { return !(__builtin_popcount(v) & 1); }
+bool parity(u8 v) { return !(std::popcount(v) & 1); }
 constexpr u16 kSentinelSel = 0xfff8;
 constexpr u32 kSentinelEip = 0xfffffff0;
 }  // namespace
@@ -371,7 +377,7 @@ void Cpu32::twoByte() {
   }
   if (op >= 0x90 && op <= 0x9f) { const Operand o = modrm(fetch8()); set(o, 1, condition(op & 15)); return; }
   if (op >= 0x40 && op <= 0x4f) { const u8 m = fetch8(); const Operand o = modrm(m); const u32 v = get(o, size); if (condition(op & 15)) setReg((m >> 3) & 7, size, v); return; }
-  if (op >= 0xc8 && op <= 0xcf) { const u32 v = r[op & 7]; r[op & 7] = __builtin_bswap32(v); return; }
+  if (op >= 0xc8 && op <= 0xcf) { const u32 v = r[op & 7]; r[op & 7] = (v >> 24) | (v >> 8 & 0xff00) | (v << 8 & 0xff0000) | (v << 24); return; }
   switch (op) {
     case 0xa0: pushSeg(FS); return;
     case 0xa1: loadSegment(FS, static_cast<u16>(pop(size))); return;
@@ -408,7 +414,7 @@ void Cpu32::twoByte() {
       const u8 m = fetch8(); const Operand o = modrm(m); const u32 v = get(o, size) & maskOf(size);
       if (!v) { setFlag(ZF, true); return; }
       setFlag(ZF, false);
-      setReg((m >> 3) & 7, size, op == 0xbc ? __builtin_ctz(v) : 31 - __builtin_clz(v)); return; }
+      setReg((m >> 3) & 7, size, op == 0xbc ? std::countr_zero(v) : 31 - std::countl_zero(v)); return; }
     case 0xb2: case 0xb4: case 0xb5: {
       const u8 m = fetch8(); const Operand o = modrm(m);
       if (o.isReg) bad("lseg with a register at", op);
@@ -614,4 +620,4 @@ void Cpu32::callFar(u16 selector, u32 offset, u64 limit, bool iret) {
   throw CpuError("callFar is not written yet");
 }
 
-}  // namespace ill
+}  // namespace oracle32
