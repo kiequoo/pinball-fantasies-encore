@@ -84,6 +84,10 @@ if(NOT ENCORE_TOOLS_ONLY)
 # ---------------------------------------------------------------------------
 add_executable(pinball-mirage-anthology WIN32 MACOSX_BUNDLE
   src/main.cpp
+  src/game/IllusionsPlayer.cpp
+  tools/oracle/Cpu32.cpp
+  tools/oracle/Cpu.cpp
+  tools/oracle/Vga.cpp
   src/platform/Window.cpp
   src/platform/DataLocator.cpp
   src/platform/AudioDevice.cpp
@@ -117,6 +121,7 @@ if(WIN32)
   set_source_files_properties(packaging/windows/pinball.rc PROPERTIES OBJECT_DEPENDS
     "${CMAKE_SOURCE_DIR}/packaging/windows/pinball.ico")
 endif()
+target_include_directories(pinball-mirage-anthology PRIVATE tools/oracle)
 target_link_libraries(pinball-mirage-anthology PRIVATE encore_engine encore_core SDL3::SDL3 OpenGL::GL)
 # Fetching a set of pictures uses what the platform already has, so there is nothing to
 # install: libcurl ships with macOS and every Linux, WinHTTP is part of Windows.
@@ -211,7 +216,10 @@ add_executable(encore-tests
   tests/test_pause_menu.cpp
   tests/test_menu.cpp
   tests/test_cpu32.cpp
+  tests/test_illusions_machine.cpp
   tools/oracle/Cpu32.cpp
+  tools/oracle/Cpu.cpp
+  tools/oracle/Vga.cpp
 )
 target_include_directories(encore-tests PRIVATE tools/oracle)
 target_compile_definitions(encore-tests PRIVATE ENCORE_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
@@ -256,8 +264,8 @@ target_include_directories(encore-oracle-illusions PRIVATE tools/oracle)
 target_link_libraries(encore-oracle-illusions PRIVATE encore_core)
 
 # Pinball Illusions played in a window: the original's program run by the same machine (docs/illusions.md).
-add_executable(encore-illusions-play tools/oracle/illusions-play.cpp tools/oracle/Cpu32.cpp tools/oracle/Cpu.cpp tools/oracle/Vga.cpp)
-target_include_directories(encore-illusions-play PRIVATE tools/oracle)
+add_executable(encore-illusions-play tools/oracle/illusions-play.cpp src/game/IllusionsPlayer.cpp tools/oracle/Cpu32.cpp tools/oracle/Cpu.cpp tools/oracle/Vga.cpp)
+target_include_directories(encore-illusions-play PRIVATE tools/oracle src)
 target_link_libraries(encore-illusions-play PRIVATE encore_core SDL3::SDL3)
 
 add_executable(encore-oracle-table tools/oracle/table.cpp tools/oracle/Cpu.cpp tools/oracle/Vga.cpp tools/oracle/Machine.cpp)

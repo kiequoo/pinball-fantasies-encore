@@ -1,120 +1,12 @@
-// Pinball Illusions, played: the original's own program run by the machine of the referee (Cpu32 and IllusionsMachine), in a window.
-//
-//   encore-illusions-play <game folder>
-//
-// The keys are the PC's own, sent to the game's keyboard handler as the scancodes it expects: F1 to F8 or Enter starts a game,
-// Enter plunges, Space is the table menu, Esc quits. Run this way it is the original game, not our engine (see docs/illusions.md).
-#include <SDL3/SDL.h>
-
-#include <algorithm>
-#include <chrono>
+// encore-illusions-play <game folder>: Pinball Illusions' original program in a window (src/game/IllusionsPlayer.cpp), without the rest of the app.
 #include <cstdio>
-#include <cstdlib>
-#include <thread>
 
-#include "IllusionsMachine.h"
-
-namespace {
-
-/// The PC's set 1 scancode of a key, with 0x100 added if it is one of the grey keys (sent after 0xe0); 0 for a key the game never had.
-unsigned pcScancode(SDL_Scancode k) {
-  static const struct { SDL_Scancode k; unsigned code; } table[] = {
-      {SDL_SCANCODE_ESCAPE, 0x01}, {SDL_SCANCODE_1, 0x02}, {SDL_SCANCODE_2, 0x03}, {SDL_SCANCODE_3, 0x04}, {SDL_SCANCODE_4, 0x05},
-      {SDL_SCANCODE_5, 0x06}, {SDL_SCANCODE_6, 0x07}, {SDL_SCANCODE_7, 0x08}, {SDL_SCANCODE_8, 0x09}, {SDL_SCANCODE_9, 0x0a},
-      {SDL_SCANCODE_0, 0x0b}, {SDL_SCANCODE_BACKSPACE, 0x0e}, {SDL_SCANCODE_TAB, 0x0f}, {SDL_SCANCODE_Q, 0x10}, {SDL_SCANCODE_W, 0x11},
-      {SDL_SCANCODE_E, 0x12}, {SDL_SCANCODE_R, 0x13}, {SDL_SCANCODE_T, 0x14}, {SDL_SCANCODE_Y, 0x15}, {SDL_SCANCODE_U, 0x16},
-      {SDL_SCANCODE_I, 0x17}, {SDL_SCANCODE_O, 0x18}, {SDL_SCANCODE_P, 0x19}, {SDL_SCANCODE_RETURN, 0x1c}, {SDL_SCANCODE_LCTRL, 0x1d},
-      {SDL_SCANCODE_A, 0x1e}, {SDL_SCANCODE_S, 0x1f}, {SDL_SCANCODE_D, 0x20}, {SDL_SCANCODE_F, 0x21}, {SDL_SCANCODE_G, 0x22},
-      {SDL_SCANCODE_H, 0x23}, {SDL_SCANCODE_J, 0x24}, {SDL_SCANCODE_K, 0x25}, {SDL_SCANCODE_L, 0x26}, {SDL_SCANCODE_LSHIFT, 0x2a},
-      {SDL_SCANCODE_Z, 0x2c}, {SDL_SCANCODE_X, 0x2d}, {SDL_SCANCODE_C, 0x2e}, {SDL_SCANCODE_V, 0x2f}, {SDL_SCANCODE_B, 0x30},
-      {SDL_SCANCODE_N, 0x31}, {SDL_SCANCODE_M, 0x32}, {SDL_SCANCODE_COMMA, 0x33}, {SDL_SCANCODE_PERIOD, 0x34}, {SDL_SCANCODE_SLASH, 0x35},
-      {SDL_SCANCODE_RSHIFT, 0x36}, {SDL_SCANCODE_LALT, 0x38}, {SDL_SCANCODE_SPACE, 0x39}, {SDL_SCANCODE_F1, 0x3b}, {SDL_SCANCODE_F2, 0x3c},
-      {SDL_SCANCODE_F3, 0x3d}, {SDL_SCANCODE_F4, 0x3e}, {SDL_SCANCODE_F5, 0x3f}, {SDL_SCANCODE_F6, 0x40}, {SDL_SCANCODE_F7, 0x41},
-      {SDL_SCANCODE_F8, 0x42}, {SDL_SCANCODE_F9, 0x43}, {SDL_SCANCODE_F10, 0x44}, {SDL_SCANCODE_UP, 0x148}, {SDL_SCANCODE_LEFT, 0x14b},
-      {SDL_SCANCODE_RIGHT, 0x14d}, {SDL_SCANCODE_DOWN, 0x150}, {SDL_SCANCODE_RCTRL, 0x11d}, {SDL_SCANCODE_RALT, 0x138}};
-  for (const auto& e : table)
-    if (e.k == k) return e.code;
-  return 0;
-}
-
-}  // namespace
+#include "game/IllusionsPlayer.h"
 
 int main(int argc, char** argv) {
   if (argc < 2) {
     std::fprintf(stderr, "usage: encore-illusions-play <folder with ILLUSION.EXE>\n");
     return 2;
   }
-  try {
-    oracle32::IllusionsMachine::Config config;
-    if (const char* d = std::getenv("ENCORE_SOUND")) config.soundDriver = d;
-    if (!std::getenv("ENCORE_SOUND")) config.soundDriver = "SB20";  // a Sound Blaster, which the machine has: the sound is the original driver's own mixing  // a driver of the library: SB20, SB16, ...
-    oracle32::IllusionsMachine machine(argv[1], config);
-    machine.load();
-    if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO)) { std::fprintf(stderr, "SDL: %s\n", SDL_GetError()); return 1; }
-    SDL_Window* window = nullptr;
-    SDL_Renderer* renderer = nullptr;
-    if (!SDL_CreateWindowAndRenderer("Pinball Illusions", 960, 700, SDL_WINDOW_RESIZABLE, &window, &renderer)) { std::fprintf(stderr, "SDL: %s\n", SDL_GetError()); return 1; }
-    SDL_AudioStream* audio = nullptr;
-    unsigned audioRate = 0;
-    SDL_Texture* texture = nullptr;
-    int texW = 0, texH = 0;
-    using Clock = std::chrono::steady_clock;
-    const auto frameTime = std::chrono::microseconds(1'000'000 / 70);
-    auto next = Clock::now();
-    bool running = true;
-    auto reportAt = Clock::now();
-    encore::u64 reportFrame = 0;
-    while (running && !machine.cpu.halted) {
-      SDL_Event e;
-      while (SDL_PollEvent(&e)) {
-        if (e.type == SDL_EVENT_QUIT) running = false;
-        if ((e.type == SDL_EVENT_KEY_DOWN || e.type == SDL_EVENT_KEY_UP) && !e.key.repeat) {
-          const unsigned code = pcScancode(e.key.scancode);
-          if (!code) continue;
-          const bool up = e.type == SDL_EVENT_KEY_UP;
-          if (code & 0x100) machine.key(machine.frame(), 0xe0);
-          machine.key(machine.frame(), static_cast<encore::u8>((code & 0x7f) | (up ? 0x80 : 0)));
-        }
-      }
-      machine.runToFrame(machine.frame() + 1);
-      {  // the sound card's output of this frame to the speakers (8-bit mono; the rate is the one the game set the card to)
-        const auto sound = machine.sb.drain();
-        if (machine.sb.playing() && machine.sb.rate() != audioRate) {
-          audioRate = machine.sb.rate();
-          SDL_AudioSpec spec{SDL_AUDIO_U8, 1, static_cast<int>(audioRate)};
-          if (!audio) { audio = SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &spec, nullptr, nullptr); if (audio) SDL_ResumeAudioStreamDevice(audio); }
-          else SDL_SetAudioStreamFormat(audio, &spec, nullptr);
-        }
-        if (audio && !sound.empty() && SDL_GetAudioStreamQueued(audio) < static_cast<int>(audioRate / 4)) SDL_PutAudioStreamData(audio, sound.data(), static_cast<int>(sound.size()));
-      }
-      const auto pic = machine.picture();
-      if (!texture || pic.width != texW || pic.height != texH) {
-        if (texture) SDL_DestroyTexture(texture);
-        texture = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_RGB24, SDL_TEXTUREACCESS_STREAMING, pic.width, pic.height);
-        SDL_SetTextureScaleMode(texture, SDL_SCALEMODE_NEAREST);
-        texW = pic.width;
-        texH = pic.height;
-        SDL_SetRenderLogicalPresentation(renderer, pic.width, pic.height, SDL_LOGICAL_PRESENTATION_LETTERBOX);
-      }
-      SDL_UpdateTexture(texture, nullptr, pic.rgb.data(), pic.width * 3);
-      SDL_RenderClear(renderer);
-      SDL_RenderTexture(renderer, texture, nullptr, nullptr);
-      SDL_RenderPresent(renderer);
-      if (Clock::now() - reportAt > std::chrono::seconds(5)) {  // how fast it really goes: 70 is the original's pace
-        const double secs = std::chrono::duration<double>(Clock::now() - reportAt).count();
-        std::fprintf(stderr, "%.1f frames a second (frame %llu)\n", static_cast<double>(machine.frame() - reportFrame) / secs, static_cast<unsigned long long>(machine.frame()));
-        reportAt = Clock::now();
-        reportFrame = machine.frame();
-      }
-      next += frameTime;
-      const auto now = Clock::now();
-      if (next > now) std::this_thread::sleep_until(next);
-      else next = now;  // behind: do not try to catch up
-    }
-    SDL_Quit();
-  } catch (const std::exception& e) {
-    std::fprintf(stderr, "error: %s\n", e.what());
-    return 1;
-  }
-  return 0;
+  return encore::playIllusions(argv[1]);
 }

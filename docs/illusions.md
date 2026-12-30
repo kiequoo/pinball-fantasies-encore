@@ -253,3 +253,23 @@ Each of these ends in this page: what was found, and how to check it.
 screen, **Space** the credits (Space on a table is the table menu, Esc quits), **F1-F8 or Enter** "begins play" (a key has to be held for a
 few dozen frames: the game polls a table of key states its keyboard handler fills, so a short tap is lost), **Enter** is
 the plunger. The keyboard handler is the game's own (IRQ 1, port 60h): a key is down in a byte table at `d984`.
+
+## Playing it (`--illusions`)
+
+`pinball-mirage-anthology --illusions [folder]` (or the small `encore-illusions-play <folder>`) plays the game: the original's program
+run by the referee's machine (`src/game/IllusionsPlayer.cpp`, with `tools/oracle/Cpu32`, `Vga` and `IllusionsMachine.h`) in a window.
+The folder has ILLUSION.EXE in it (the GOG one, extracted: `game.gog` is a disc image, 7z reads it); by default `ILLUSIONS` beside `DREAMS`.
+This is **not our engine**: the game's own code does the tables, the physics, the sound mixing and the display, so all four tables play
+exactly as the original does. It is the other road the project allowed for (docs/own-engine.md describes the one that rewrites a game;
+for Illusions that is 288 KB of engine and 70-100 KB of rules a table, so this one comes first).
+
+- **Keys** are the PC's: F1-F8 or Enter begins play, Left and Right Shift are the flippers (Left Ctrl too), Enter plunges, Space is the
+  table menu, P pauses, Esc quits. They go to the game's own keyboard handler as scancodes.
+- **Speed**: the machine runs 18 million instructions a second on the game's clock, which is the 70 frames a second of the original (it
+  keeps that on a laptop of today; a slow computer drops frames, and the game goes slower).
+- **Sound**: the library's SB20 driver, mixing in software, plays through a Sound Blaster 2.0 the machine has (DSP, DMA, mixer, IRQ 2;
+  `SoundBlaster.h`); 8-bit mono at 16 kHz, as that driver does. `ENCORE_SOUND=NOSOUND` is silent, `SB16` and the other drivers are not
+  supported by the card yet. The CD's own music (Red Book tracks the original played by MSCDEX) is not played.
+- **Not done**: a menu entry, saving high scores to disk (the game asks the extender, which says it is done), a gamepad, our options
+  screen (the CRT look, HD pictures), the fullscreen toggle, a pause when the window loses focus.
+- A test, `illusions_machine_plays_the_first_table` (ENCORE_ILLUSIONS), runs the game to a table with a ball in play.

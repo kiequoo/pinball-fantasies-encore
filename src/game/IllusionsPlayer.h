@@ -1,0 +1,11 @@
+#pragma once
+#include <filesystem>
+
+namespace encore {
+
+/// Pinball Illusions, played: the original's own program run by the machine of tools/oracle (a 386 with the pMAX extender's services,
+/// a VGA and a Sound Blaster), in a window of its own. `folder` has ILLUSION.EXE in it. Returns when the window is closed or the
+/// game quits (0), or 1 with a message on stderr if it cannot start. See docs/illusions.md.
+int playIllusions(const std::filesystem::path& folder);
+
+}  // namespace encore
