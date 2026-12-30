@@ -98,7 +98,7 @@ class DreamsGame final : public PlayableTable {
   /// The ball out of the lane, as it is in play (the script of the serve is dropped).
   void probePlay(int player, int ballNumber, bool tilted);
   /// One of PD.EXE's frames: the ball's three steps and the flow's own.
-  void probeFrame();
+  void probeFrame(const std::function<void()>& afterStep = {});  ///< `afterStep` is told after each of the ball's steps (the referee, to find which parted)
   /// The game over's own state, after the ball lost's: names, then each player's score in turn.
   void probeOver();
   /// Every wait the script is given, in order (an `until` as -1).

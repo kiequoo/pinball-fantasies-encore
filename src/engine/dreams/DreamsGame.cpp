@@ -458,9 +458,12 @@ void DreamsGame::probePlay(int player, int ballNumber, bool tilted) {
   startLost();
 }
 
-void DreamsGame::probeFrame() {
+void DreamsGame::probeFrame(const std::function<void()>& afterStep) {
   for (int i = 0; i < 3; ++i)
-    if (stepping()) ball_->step();
+    if (stepping()) {
+      ball_->step();
+      if (afterStep) afterStep();
+    }
   pdFrame();
   playRequests();
   composeLine();
