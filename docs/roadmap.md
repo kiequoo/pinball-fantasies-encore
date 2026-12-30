@@ -49,7 +49,8 @@ the larger features, then the build and release work.
   - *Done so far:* the survey, `docs/illusions.md` (the files; `ILLUSION.EXE` is a 32-bit program under FrontLine Design's pMAX extender, its
     data in a 49 MB compressed resource library; `tools/illusions/unpack-stub.cpp` runs the scrambled stub until it shows its own code);
     the library's directory and the NLZW packing are decoded (`tools/illusions/library.py`, `nlzw.py`), so all 125 files can be unpacked;
-    what is left is to tell what each is, starting with how a table's picture, `STAGE.M`, is laid out. The tables' programs (`.BPC`) are
+    a table's picture is read (`tools/illusions/stage.py`: 8 interleaved bitplanes, 384 by 600, with the palette `STAGE.C`; City Jail, Babewatch, Extreme
+    Sports and Vikings); what is left is to tell what the other files are (masks, layers, sprite libraries, the flippers), then the rules. The tables' programs (`.BPC`) are
     relocatable native 386 code: a third engine, not Fantasies' bytecode.
   - *Risk:* the largest item here by far, and the first thing to check is whether the engine of
     Illusions is the Fantasies one or a third. Cut it into a first step that only plays one table

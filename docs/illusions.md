@@ -93,13 +93,14 @@ messages ("... has failed to load due to a lack of free memory. You need ... 3,0
    are modules; `.SDR` are the sound drivers (Fantasies has the same); `.MGL`, `.M`, `.BPC`, `.REL`, `.DAT` are the game's own.
 2. **The music is already playable**: each table's `MUSIC.MOD` and `MUSIC2.MOD` are standard ProTracker modules (`M.K.` at byte
    1080, titles `music` and `law&just_jingels2`), which the module player Dreams' `LEVEL*.MOD` use reads as they are.
-3. `STAGE.C` is a 768-byte palette of 8-bit values (the first colours' components are steps of 16: 4-bit colours, as an Amiga's).
-   `STAGE.M` (230,400 bytes) is **not** a plain 320 by 720 picture with 8 bits a dot, and neither plain 8-bit planes in rows nor
-   whole planes one after another gave a picture (tried, both as noise with a faint structure in the first). Also tried, with no
-   picture: each byte as two 4-bit dots (640 or 320 wide), a row added to the row before it or xor'd with it, a dot added to the dot
-   before it, and column by column. The size is also
-   8 planes of 40 bytes by 720 rows, which fits a game made from the Amiga's; it may be a further transform (e.g. each row against
-   the one before it) or a different order of the planes.
+3. **A table's picture is read** (`tools/illusions/stage.py` draws all four): `DATA\S00n\STAGE.M` is an Amiga bitmap, **384 dots
+   across and 600 rows, 8 bitplanes**, each row's planes one after another (48 bytes a plane), the first plane the lowest bit of a
+   dot's colour and the high bit of a byte the leftmost dot; `STAGE.C` is the palette, 256 colours of 3 bytes (8-bit: the first
+   colours' components are steps of 16, 4-bit colours as an Amiga's). The tables are, in order, City Jail ("Law 'n' Justice"),
+   Babewatch, Extreme Sports and Vikings ("The Tales"). It was found by looking at the file as 1 bit a dot at several row widths
+   (48 bytes gave shapes) and then trying 8 planes: a plane at a time gave noise, a row at a time gave the table. (A game made from
+   the Amiga's would have its bitmaps so; the PC game does not turn them to chunky dots on disk.)
+   The other `.M` files (`HIDE1/2.M`, `FONT*.M`, `FLIPDAT1.M`) are probably the same kind of bitmap (1 bit a dot: masks, fonts).
 4. The program is compiled 32-bit code (`ILLUSION.386`, 288,028 bytes unpacked). Dreams' referee runs the real PD.EXE in a small
    16-bit real-mode machine (`tools/oracle`); this one would need a protected-mode machine. The port should not wait for it: the
    data can be read before the code is.
@@ -113,11 +114,15 @@ messages ("... has failed to load due to a lack of free memory. You need ... 3,0
 
 ## Next steps, in order
 
-1. Work out `STAGE.M`'s layout: read how `ILLUSION.386` draws a table (it has to turn the 8 planes, or whatever it is, to dots) and
-   try the layouts of an Amiga's AGA bitmaps and of the `.MGL` libraries. The picture should show a table when it is right.
-2. Do the same for the others: the masks, `HIDE`, `LINK`, `PIXELS` and `ANGLE` files that make a table's collision maps and layers.
-3. Take apart `ILLUSION.386` and the `.BPC` files: what the loader gives a table (its calls), what a table gives it (the offsets at
-   the start of `.BPC`), and so what a table's rules ask of the engine.
-4. Draw one table's picture in the viewer, which says whether the port is realistic.
+1. The other files that make a table's picture and play: the layers and masks (`HIDE`, `MASK`, `LINK`, `PIXELS`, `ANGLE`: sizes
+   25,200 and 34,416 and 3,150 bytes; `HIDE1.M` begins with runs of `ff`, so a 1-bit mask), the sprite libraries (`ALLANIMS.MGL`,
+   `LIGHTS.MGL`, `DROPS.MGL`: the lamps and animations) and `FLIPDAT1.M` (the flippers). Say for each what the numbers are, as
+   was done for `STAGE.M`.
+2. Take apart `ILLUSION.386` and the `.BPC` files: what the loader gives a table (its calls), what a table gives it (the offsets at
+   the start of `.BPC`), and so what a table's rules ask of the engine. `ILLUSION.386` unpacked is a flat 32-bit program; its
+   strings name the files it loads, and say it is "2.9 Megz pure assembly language source code, 60 Kb of C and 7917 bytes of BASIC".
+3. Show one table in the viewer (a page of its own in the menu, as Dreams has), with its music from the modules: playing nothing,
+   but there.
+4. Decide how the rules are to be had: a 32-bit machine to run the `.BPC` code, or the rules written again from it, as Dreams'.
 
 Each of these ends in this page: what was found, and how to check it.
