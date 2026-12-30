@@ -1,4 +1,5 @@
 #include "engine/game/TableGame.h"
+#include "engine/game/PauseOptions.h"
 
 #include <algorithm>
 
@@ -93,17 +94,6 @@ namespace angles {
 constexpr int low = 0, high = 1, higher = 2;
 }  // namespace angles
 
-bool same(const Options& a, const Options& b) {
-  return a.balls == b.balls && a.angle == b.angle && a.scrollSpeed == b.scrollSpeed && a.resolution == b.resolution &&
-         a.noMusic == b.noMusic && a.mono == b.mono;
-}
-
-bool same(const HighScores& a, const HighScores& b) {
-  for (std::size_t i = 0; i < 4; ++i)
-    if (a[i].score != b[i].score || a[i].name != b[i].name) return false;
-  return true;
-}
-
 }  // namespace
 
 TableGame::TableGame(ByteView prg, ByteView module, int table, const Setup& setup)
@@ -165,8 +155,8 @@ TableGame::TableGame(ByteView prg, ByteView module, int table, const Setup& setu
   recording_.highScores = setup.highScores;
   recording_.carry = carry;
   recording_.carry.balls = engine_->B(at::balls);
-  bestAtStart_ = savedScores_ = highScores();
-  saved_ = options();
+  bestAtStart_ = highScores();
+  watch_.begin(options(), bestAtStart_);
   link_->give();
 }
 
@@ -227,8 +217,8 @@ Options TableGame::options() const {
   return o;
 }
 
-bool TableGame::optionsChanged() { return std::exchange(optionsChanged_, false); }
-bool TableGame::highScoresChanged() { return std::exchange(scoresChanged_, false); }
+bool TableGame::optionsChanged() { return watch_.optionsChanged(); }
+bool TableGame::highScoresChanged() { return watch_.scoresChanged(); }
 
 Recording::Carry TableGame::carryOver() const {
   Recording::Carry c;
@@ -297,9 +287,9 @@ void TableGame::pausedKey(Key key) {
       engine_->write(engine_->angle() == angles::low ? "ANGLE LOW" : engine_->angle() == angles::higher ? "ANGLE HIGHER" : "ANGLE HIGH");
       break;
     case Key::S:
-      options_.scrollSpeed = static_cast<ScrollSpeed>((static_cast<int>(options_.scrollSpeed) + 1) % 3);
+      options_.scrollSpeed = nextScrollSpeed(options_.scrollSpeed);
       engine_->setScrolling(static_cast<u8>(options_.scrollSpeed));
-      engine_->write(options_.scrollSpeed == ScrollSpeed::Hard ? "SCROLLING HARD" : options_.scrollSpeed == ScrollSpeed::Soft ? "SCROLLING SOFT" : "SCROLLING MEDIUM");
+      engine_->write(scrollingText(options_.scrollSpeed));
       break;
     case Key::M:
       engine_->toggleMusic();
@@ -308,15 +298,14 @@ void TableGame::pausedKey(Key key) {
     case Key::R:
       // (a recording played back keeps to the viewer's size of screen, whatever its player chose)
       if (!playback_) {
-        options_.resolution = static_cast<Resolution>((static_cast<int>(options_.resolution) + 1) % 4);
+        options_.resolution = nextResolution(options_.resolution);
         // the new size of screen looks where it is told to, or where the ball is
-        camera_.pos = static_cast<u16>(std::clamp(camera_.said ? *camera_.said : engine_->W(at::ballY).s() - cameraLead(), 0, cameraTop()));
-        camera_.raw = static_cast<i16>(camera_.pos << 4);
+        camera_.set(std::clamp(camera_.said ? *camera_.said : engine_->W(at::ballY).s() - ViewCamera::lead(options_), 0, cameraTop()));
       }
-      engine_->write("RESOLUTION CHANGED");
+      engine_->write(kResolutionChanged);
       break;
     case Key::F7:
-      lamps_ = (lamps_ + 1) % 3;
+      lamps_ = nextLamps(lamps_);
       return;
     default: return;
   }
@@ -325,9 +314,7 @@ void TableGame::pausedKey(Key key) {
 }
 
 int TableGame::screenHeight() const {
-  return wholeTable() ? TableData::kHeight + TableScreen::kDisplayRows
-                      : TableScreen::height(options_.resolution == Resolution::High) +
-                            (displaySideways ? TableScreen::kDisplayRows : 0);
+  return ViewCamera::screenHeight(options_, TableData::kHeight, displaySideways);
 }
 
 int TableGame::viewRows() const { return screenHeight() - TableScreen::kDisplayRows; }
@@ -337,10 +324,6 @@ int TableGame::viewTop() const {
   const int lift = engine_->W(at::nudgeLift).s();
   if (wholeTable()) return lift;
   return std::min<int>(camera_.pos, cameraTop()) + lift;
-}
-
-int TableGame::cameraLead() const {
-  return options_.resolution == Resolution::Normal ? 75 : options_.resolution == Resolution::High ? 130 : 0;
 }
 
 TableGame::Sight TableGame::look() const {
@@ -353,21 +336,11 @@ TableGame::Sight TableGame::look() const {
 void TableGame::aim(const Sight& s) {
   const u16 said = engine_->W(at::lookAt);
   if (engine_->isPaused()) {
-    if (!engine_->asksToQuit() && cameraTop() > 0 && up_ != down_) {
-      const int p = std::clamp(static_cast<int>(camera_.pos) + (down_ ? 4 : 0) - (up_ ? 4 : 0), 0, cameraTop());
-      camera_.pos = static_cast<u16>(p);
-      camera_.raw = static_cast<i16>(p << 4);
-    }
+    if (!engine_->asksToQuit()) camera_.byHand(up_, down_, cameraTop());
     return;
   }
   if (s.waiting) {
-    if (cameraTop() <= 0) camera_.pos = 0;
-    else {
-      if (camera_.pos == 0) camera_.up = false;
-      else if (camera_.pos >= cameraTop()) camera_.up = true;
-      camera_.pos = static_cast<u16>(camera_.up ? camera_.pos - 1 : camera_.pos + 1);
-      camera_.raw = static_cast<i16>(camera_.pos << 4);
-    }
+    camera_.drift(cameraTop());
     camera_.said.reset();
     saidBefore_ = said;
     return;
@@ -382,8 +355,7 @@ void TableGame::aim(const Sight& s) {
   }
   if (before == kNone || !camera_.said) camera_.said = camera_.pos + static_cast<i16>(said) - static_cast<i16>(s.shown);
   else camera_.said = *camera_.said + static_cast<i16>(said) - static_cast<i16>(before);
-  camera_.pos = static_cast<u16>(std::clamp(*camera_.said, 0, std::max(cameraTop(), 0)));
-  camera_.raw = static_cast<i16>(camera_.pos << 4);
+  camera_.set(std::clamp(*camera_.said, 0, std::max(cameraTop(), 0)));
 }
 
 /// The screen follows the ball, or the row the table says to follow instead (ds:3385): so
@@ -391,25 +363,14 @@ void TableGame::aim(const Sight& s) {
 /// ball is off the screen.
 void TableGame::follow(const Sight& s) {
   const int top = cameraTop();
-  if (top <= 0) {
-    camera_.pos = 0;
-    return;
-  }
-  const int lead = cameraLead();
-  int target = std::clamp(s.ballY - lead, 0, top);
-  if (camera_.said) target = std::clamp(*camera_.said, 0, top);
+  int target = std::clamp(s.ballY - ViewCamera::lead(options_), 0, std::max(top, 0));
+  if (camera_.said) target = std::clamp(*camera_.said, 0, std::max(top, 0));
   else if (s.follow != kNone) {
     // the Gameshow's wheel, or the bottom of the table when a ball is lost
     const int row = static_cast<i16>(s.follow);
-    target = row == 0x10e ? (options_.resolution == Resolution::High ? 220 : 270) : row >= 0x171 ? top : std::clamp(row, 0, top);
+    target = row == 0x10e ? (options_.resolution == Resolution::High ? 220 : 270) : row >= 0x171 ? top : std::clamp(row, 0, std::max(top, 0));
   }
-  const i16 speed = options_.scrollSpeed == ScrollSpeed::Hard ? 20 : options_.scrollSpeed == ScrollSpeed::Medium ? 11 : 9;
-  i16 delta = static_cast<i16>(target - (camera_.raw >> 4));
-  camera_.raw = static_cast<i16>(camera_.raw + ((delta * speed) >> 2));
-  delta = static_cast<i16>(target - (camera_.raw >> 4));
-  if (delta <= -lead) camera_.raw = static_cast<i16>(camera_.raw + ((delta + lead) << 4));
-  else if (delta >= lead + 40) camera_.raw = static_cast<i16>(camera_.raw + ((delta - lead - 40) << 4));
-  camera_.pos = static_cast<u16>(std::max(camera_.raw >> 4, 0));
+  camera_.follow(target, top, options_);
 }
 
 namespace {
@@ -431,8 +392,7 @@ void TableGame::frame() {
   if (recording_.games.empty()) recording_.frames = frames_;
   if (engine_->exited()) {
     // cs:3a11: the table is left: its picture and its music fade away, in 128 frames
-    leaving_ -= 2;
-    if (leaving_ >= 0 && (leaving_ & 0x0f) == 0) music_.volume(static_cast<u16>(leaving_));
+    leaving_.step(music_);
     return;
   }
   // where the screen looks is worked out from the table as the frame begins (the ball where
@@ -515,14 +475,7 @@ void TableGame::frame() {
   }
   playing_ = now;
 
-  if (const Options o = options(); !same(o, saved_)) {
-    saved_ = o;
-    optionsChanged_ = true;
-  }
-  if (const HighScores h = highScores(); !same(h, savedScores_)) {
-    savedScores_ = h;
-    scoresChanged_ = true;
-  }
+  watch_.look(options(), highScores());
 }
 
 void TableGame::draw(u8* frame, Rgb* colours, HdFrame* hd) const {
@@ -542,15 +495,7 @@ void TableGame::draw(u8* frame, Rgb* colours, HdFrame* hd) const {
   else
     screen_->draw(*engine_, frame, view, hd);
   screen_->colours(*engine_, colours, lamps_);
-  if (engine_->exited()) {  // cs:4f3c: every colour by how bright the table still is
-    const int level = std::max(leaving_, 0);
-    for (std::size_t i = 0; i < 256; ++i)
-      colours[i] = Rgb{static_cast<u8>(colours[i].r * level >> 8), static_cast<u8>(colours[i].g * level >> 8), static_cast<u8>(colours[i].b * level >> 8)};
-    if (hd) {
-      hd->fade.fill(static_cast<float>(level) / static_cast<float>(0x100));
-      hd->spriteTint = static_cast<float>(level) / static_cast<float>(0x100);
-    }
-  }
+  if (engine_->exited()) leaving_.dim(colours, hd);  // cs:4f3c
 }
 
 void TableGame::sound(float* out, int frames) {

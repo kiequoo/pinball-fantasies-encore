@@ -146,6 +146,15 @@ the larger features, then the build and release work.
     alone.
   - *Risk:* Fantasies' recordings must keep replaying exactly (`kept_recordings_play_again_exactly`), so do
     this after the Dreams recording item, which gives Dreams the same guard.
+  - *Done so far (the survey, then the first four, each behind the same tests and recordings):* what `TableGame` and
+    `DreamsGame` both wrote is now in `engine/game`: `ViewCamera.h` (the screen following the ball, drifting, moved by hand,
+    its height and lead), `LeaveFade.h` (the fade of a table that is left; it now also dims Dreams' redrawn pictures, which it
+    did not), `ChangeWatch.h` (options and best scores changed, told once) and `PauseOptions.h` (the pause keys' cycling and
+    wording for scrolling, screen size and lamps).
+  - *Left:* `TableScreen` still holds Dreams' lamp code (`DreamsLamps`); the pause's display texts and timing
+    (`composeLine` and `TableGame::frame`'s `pauseFrames_`), the quit question's state (`asking_` / `asksToQuit`) and the name
+    entry are written twice, but are tied to each game's own display (the original's program in one, ours in the other), so
+    they need the interface item first.
   - *Done when:* no screen or option code is written twice, with the recordings and the referee unchanged.
 
 - [ ] **One interface for a table's rules, for every game**

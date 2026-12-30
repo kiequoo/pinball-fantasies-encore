@@ -19,7 +19,11 @@
 #include "engine/audio/MusicDriver.h"
 #include "engine/game/PlayableTable.h"
 #include "engine/game/Recording.h"
+#include "engine/game/ChangeWatch.h"
+#include "engine/game/LeaveFade.h"
+#include "engine/game/PauseOptions.h"
 #include "engine/game/TableMusic.h"
+#include "engine/game/ViewCamera.h"
 #include "engine/table/Engine.h"
 #include "engine/view/TableScreen.h"
 #include "game/Config.h"
@@ -57,7 +61,7 @@ class TableGame : public PlayableTable {
   bool startsGame(Key key) const override;
   bool paused() const override { return engine_->isPaused(); }
   /// The table was left: back to the menu.
-  bool left() const override { return (engine_->exited() && leaving_ <= 0) || !failure_.empty(); }
+  bool left() const override { return (engine_->exited() && leaving_.done()) || !failure_.empty(); }
   /// What went wrong, if the table stopped because something did.
   const std::string& failure() const { return failure_; }
   int players() const { return engine_->B(at::players); }
@@ -103,7 +107,7 @@ class TableGame : public PlayableTable {
   /// The screen: 320 across and this many rows, each dot one of 256 colours.
   int screenHeight() const override;
   /// The whole table on the screen at once, which then never scrolls (Full and Tall).
-  bool wholeTable() const { return options_.resolution == Resolution::Full || options_.resolution == Resolution::Tall; }
+  bool wholeTable() const { return ViewCamera::wholeTable(options_); }
   /// The rows of the table on it: how many, and the first.
   int viewRows() const override;
   int viewTop() const;
@@ -163,21 +167,12 @@ class TableGame : public PlayableTable {
   Recording recording_;
   std::string failure_;
   // what this version adds
-  Options saved_;             ///< as last told to whoever keeps them
-  HighScores savedScores_{};
-  bool optionsChanged_ = false, scoresChanged_ = false;
-  int leaving_ = 0x100;  ///< the table being left: how bright it still is, of 256 (cs:3a11)
+  ChangeWatch watch_;         ///< the options and best scores, as last told to whoever keeps them
+  LeaveFade leaving_;  ///< the table being left
   int lamps_ = 0;             ///< 0 as the game has them, 1 all lit, 2 all out
-  /// Where the screen looks: this version's own following of the ball, the same for every
-  /// size of screen (the table's own, cs:4018, is for its one size and is left to the rules).
-  struct Camera {
-    i16 raw = 0;                ///< the first row shown, in sixteenths
-    u16 pos = 0;                ///< and whole
-    std::optional<int> said;    ///< a place the table said to look at instead of the ball
-    bool up = true;             ///< which way the table drifts while nobody plays
-  } camera_;
-  int cameraTop() const { return TableData::kHeight - viewRows(); }  ///< the last row it can start at
-  int cameraLead() const;      ///< how far down the screen the ball is kept
+  /// Where the screen looks (ViewCamera.h; the table's own, cs:4018, is for its one size and is left to the rules).
+  ViewCamera camera_;
+  int cameraTop() const { return ViewCamera::top(TableData::kHeight, viewRows()); }  ///< the last row it can start at
   int pauseFrames_ = 0;       ///< how long the pause's display has shown what it shows
   bool wasPaused_ = false;
   bool up_ = false, down_ = false;
