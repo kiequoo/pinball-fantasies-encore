@@ -1735,8 +1735,19 @@ void App::render() {
   }
   else if (menu_) {
     askPalette();
+    menu_->setBanners(hd != nullptr);
     menu_->draw(frame_, askFont_);
-    hd_.reset(Menu::kWidth, Menu::kHeight);  // (no redrawn pictures yet: nothing of the frame is replaced)
+    hd_.reset(Menu::kWidth, Menu::kHeight);  // (nothing of the frame is replaced but the table's banner)
+    if (const int t = menu_->bannerTable(); t >= 0) {
+      const HdPicture is = static_cast<HdPicture>(static_cast<int>(t < kDreamsFirst ? HdPicture::Table1 : HdPicture::Dream1) + t % kDreamsFirst);
+      const auto id = static_cast<std::size_t>(is);
+      for (int y = 0; y < Menu::kBannerH; ++y)
+        for (int x = 0; x < Menu::kBannerW; ++x)
+          hd_.map[static_cast<std::size_t>(Menu::kBannerY + y) * Menu::kWidth + static_cast<std::size_t>(Menu::kBannerX + x)] =
+              HdPixel{static_cast<u16>(x * 8), static_cast<u16>(y * 8), static_cast<u16>(id), 0};
+      hd_.used |= u64{1} << id;
+      hd_.size[id] = {Menu::kBannerW, Menu::kBannerH};
+    }
     for (std::size_t i = 0; i < colors.size(); ++i) colors[i] = palette_[i];
   }
   palette_.set(0, std::vector<Rgb>(colors.begin(), colors.end()));

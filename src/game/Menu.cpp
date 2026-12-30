@@ -50,9 +50,11 @@ void Menu::rebuild() {
   switch (view_) {
     case View::Main:
       for (const MenuGame& g : games_) {
+        if (!rows_.empty()) rows_.push_back({"", "", kHeader, false});
         rows_.push_back({g.title, "", kHeader, false});
         for (int t = 0; t < 4; ++t) rows_.push_back({g.tables[static_cast<std::size_t>(t)], "", g.firstTable + t, true});
       }
+      rows_.push_back({"", "", kHeader, false});
       rows_.push_back({"BEST SCORES", "", kScores, true});
       rows_.push_back({"OPTIONS", "", kOptions, true});
       rows_.push_back({"CREDITS", "", kCredits, true});
@@ -246,6 +248,12 @@ void Menu::key(Key k, bool down) {
   }
 }
 
+int Menu::bannerTable() const {
+  if (!banners_ || view_ != View::Main || at_ < 0 || at_ >= static_cast<int>(rows_.size())) return -1;
+  const int id = rows_[static_cast<std::size_t>(at_)].id;
+  return id >= 0 && id < 8 ? id : -1;
+}
+
 Menu::Action Menu::frame() {
   const Action a = pending_;
   pending_ = {};
@@ -256,7 +264,8 @@ void Menu::draw(Framebuffer& frame, const AskFont& font) const {
   frame.clear(0);
   putTextCentred(frame, font, "PINBALL MIRAGE ANTHOLOGY", 8, 0x20);
   constexpr int kTop = 52, kStep = kLetterH + 2;
-  const int visible = (kHeight - kTop - 40) / kStep;
+  const int bottom = banners_ && view_ == View::Main ? kBannerY - 8 : kHeight - 40;
+  const int visible = (bottom - kTop) / kStep;
   const auto hint = [&](std::string_view text) { putTextCentred(frame, font, text, kHeight - 34, 0x30); };
 
   if (view_ == View::Credits) {
@@ -300,7 +309,7 @@ void Menu::draw(Framebuffer& frame, const AskFont& font) const {
       putText(frame, font, r.text, 24, y, 0x30);
       continue;
     }
-    const int x = view_ == View::Main ? 60 : 40;
+    const int x = view_ == View::Main ? (r.id >= 0 && r.id < 8 ? 80 : 24) : 40;  // (tables stand in under their game's name; the rest is at the edge)
     putText(frame, font, r.text, x, y, chosen ? 0x20 : 0x10);
     if (!r.value.empty()) putText(frame, font, r.value, 40 + 20 * kLetterW, y, chosen ? 0x20 : 0x10);
     if (chosen) putArrow(frame, x - kLetterW - 6, y + kLetterH / 2 - 10, 1);

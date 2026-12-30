@@ -64,6 +64,13 @@ class Menu {
   bool portableErrorShown() const { return portableErrorShown_; }
   void setPadText(PadStyle style) { pad_ = style != PadStyle::Keys; }
 
+  /// The table banners (440 by 95 dots at kBannerX, kBannerY) are drawn by the app, over the frame,
+  /// when it has their pictures: the main list then leaves their place free, and `bannerTable`
+  /// says which table's is shown, or -1 for none.
+  static constexpr int kBannerX = 100, kBannerY = 343, kBannerW = 440, kBannerH = 95;
+  void setBanners(bool on) { banners_ = on; }
+  int bannerTable() const;
+
   /// Draws into `frame` (kWidth by kHeight) with `font`: banks 0x10 plain, 0x20 chosen, 0x30 dim,
   /// and colour 1 for the arrow, as App::askPalette sets them.
   void draw(Framebuffer& frame, const AskFont& font) const;
@@ -93,7 +100,7 @@ class Menu {
   int at_ = 0;
   int scoresTable_ = 0;  ///< the table the scores page shows: an index into every table of every game listed
   int mainAt_ = 0;       ///< where the cursor was in the main list, for coming back to it
-  bool quitArmed_ = false, dirty_ = false, pad_ = false;
+  bool quitArmed_ = false, dirty_ = false, pad_ = false, banners_ = false;
   PortableLock portableLock_;
   bool portableError_, portableErrorShown_ = false;
   Action pending_;

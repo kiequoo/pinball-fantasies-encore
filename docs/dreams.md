@@ -101,14 +101,12 @@ the rules score is added to the engine's score. At each new ball the targets, la
 put right as PD.EXE does it; a locked ball brings a new one to the plunger and comes back in
 place of the next to drain; a held bonus is counted twice; an extra ball is played.
 
-With Pinball Dreams' folder (`DREAMS`) beside `FANTASY`, the menu has a page of its own for
-it, reached from the banners with the left and right arrows: two banners to a page as the four tables
-have, Pinball Dreams' own, from `PDTIT.VGA`, the screen its tables are chosen on. Two more
-make a second page: space turns to it, and a controller's cursor goes on to it past the second
-banner. On the tall screens (full, tall) all four are shown at once. F1 to F4 play Ignition to
-Nightmare, wherever they are, as they do the four on the first page; enter or a controller's button
-plays the one the cursor is on. The banners' HD pictures are `dream1.png` to `dream4.png`, made by
-`tools/dreams_ai_banner.py` (see the README), with the key's label (F1 to F4) drawn on each. While Dreams' page is up the side panel is `dreams_left.png`: the menu's panel with Pinball Dreams' own logo (`PINBALL.VGA`, upscaled by hand and cut out by colour) in place of Fantasies'. The round of pages (best scores, credits) ends with Dreams' banners. Best scores are kept in `TABLE5.HI` (Ignition), `TABLE6.HI` (Steel Wheel), `TABLE7.HI`
+With Pinball Dreams' folder (`DREAMS`) beside `FANTASY`, the anthology menu (`game/Menu`) lists its four tables under
+their own heading, after Pinball Fantasies' (tables indented under the game's name; best scores, options and so on
+set apart at the edge). F5 to F8 play Ignition to Nightmare, and enter or a controller's button plays the one the cursor
+is on. With the redrawn pictures on, the banner of the table the cursor is on (`dream1.png` to `dream4.png`, made by
+`tools/dreams_ai_banner.py`, see the README; `table1.png` to `table4.png` for Fantasies) is shown under the list.
+Best scores are kept in `TABLE5.HI` (Ignition), `TABLE6.HI` (Steel Wheel), `TABLE7.HI`
 (Beat Box) and `TABLE8.HI` (Nightmare). No recording of any is kept or sent.
 
 Steel Wheel, Beat Box and Nightmare have ramps: the ball goes up and comes down where the maps' sensor lines say, and
