@@ -161,6 +161,36 @@ The code is also hard to read as a straight listing (a straight sweep gives 111,
 address an instruction was run at, and disassemble from those and from the jumps and calls they lead to (`re/disasm.py`). That
 is the way here too, so **the first thing to build is the referee for this engine**.
 
+## The referee, so far (`tools/illusions/`)
+
+`Cpu32` is a 386 for segmented protected-mode programs (selectors are the machine's own table; all the integer instructions, no
+x87 or system instructions yet: an unknown opcode throws, naming where). It was checked against Unicorn on about 14,000 random
+instructions (`test/cpu32-diff.py`, `test/cpu32-driver.cpp`; the only differences left are flags the manual calls undefined).
+`referee.cpp` loads `ILLUSION.386` as the stub does (code selector, the two data selectors, the 24 selector relocations), starts it
+at its entry (0x2a3) and logs every service. It gets through the start-up as far as the sound setup. What the services are, as
+found from the stub's own use of them and from the program's callers (`int 92h` memory and segments, `93h` the program's
+environment and selectors, `94h` the library):
+
+| call | does | done |
+|---|---|---|
+| 92:0b | four memory figures that must add up to over 3.1 MB (the program refuses to run otherwise) | yes |
+| 92:05 | frees a segment (selector in bx) | no-op |
+| 92:01, 02, 06, 08 | memory blocks (named by esi) and selector tables (seen in the stub) | no |
+| 93:11 | the command line: selector in eax, offset in edx, text ending in 0 | yes (empty) |
+| 93:15 | a two-letter id the program branches on (`VS`, `GR`, `GS`: not yet known what of) | `VS` |
+| 93:08 | makes a segment from a selector with given access (bx = selector, dx = 0x409a for 32-bit code): used to turn a loaded `.BPC` into code | no |
+| 93:0c | a selector (probably of the first megabyte, for the video memory) | no |
+| 94:01 | loads a library file whole into a segment of its own: name in esi, the selector returned in ax, carry if missing (used 41 times) | yes |
+| 94:05 | resolves or prepares a file record at ds:edx (the program checks a dword of it for -1 afterwards) | stub: carry |
+| 94:07, 08 | the program's own file name, taken from the command line | stub: ok |
+| 94:03, 04, 06 | load a sound driver by its 4-letter id, write the config, read | no |
+
+The program begins by checking the sound set-up. Its first run asks what sound card there is: this is the "FLD Sound Driver
+Setup Utility V2.01 (c) 1995 FrontLine Design" that is part of the program, using VESA calls and the keyboard. So the referee has
+to answer `94:05` with a good record (what the set-up would have saved, choosing `NOSOUND.SDR`), or be given the keys to run the
+set-up once and keep what it writes with `94:04`. Then comes the game proper: it loads the table's program (`94:01`), makes it code
+(`93:08`), and calls it.
+
 ## The way to playing it
 
 1. **Referee** (`tools/illusions/`, a new machine as `tools/oracle` is for the 16-bit games): a 386 with selectors and 16/32-bit
@@ -179,8 +209,8 @@ is the way here too, so **the first thing to build is the referee for this engin
 
 ## Next steps, in order
 
-1. The referee's processor (a new `Cpu32`), then pMAX's services, until `ILLUSION.386` runs to the point where it asks for a
-   video mode.
+1. More of the referee: the services above, a valid sound config, then the video (VESA mode calls, the screen's memory), the
+   keyboard and the timer; until a table is on the screen. Then x87 where the code uses it.
 2. Then 2 to 4 above.
 3. In parallel, what does not wait for the code: the sprite libraries (`ALLANIMS.MGL`, `LIGHTS.MGL`, `DROPS.MGL`), the unread
    layer files (`MASK1`, `LINK`, `PIXELS`, `ANGLE`) and `FLIPDAT1.M`.
