@@ -3,14 +3,19 @@
 
     library.py list <ILLUSION.EXE>
     library.py raw  <ILLUSION.EXE> <name> <out file>     the file's packed stream, as it is stored (NLZW, not unpacked)
+    library.py extract <ILLUSION.EXE> <folder>            every file, unpacked (tools/illusions/nlzw.py), under its own path
 
 The library begins where the DOS stub ends (the MZ size, 0x5c50 here): a word with the number of files, a word with the length of the
 header, and then the header's records: a name of bytes rotated left by 3 and ended by a zero, and three 32-bit numbers: where the file
 is (from the library's start), its size unpacked, and the length of its packed stream. Each file is stored as a 32-bit size (the unpacked
 one again) and then the stream.
 """
+import os
 import struct
 import sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import nlzw  # noqa: E402
 
 
 def read_library(path):
@@ -47,6 +52,16 @@ def main(argv):
                 open(argv[4], 'wb').write(data[start + offset + 4:start + offset + 4 + packed])
                 return
         raise SystemExit('no such file: ' + argv[3])
+    elif len(argv) == 4 and argv[1] == 'extract':
+        data, start, entries = read_library(argv[2])
+        for name, offset, size, packed in entries:
+            stream = data[start + offset + 4:start + offset + 4 + packed]
+            unpacked = nlzw.unpack(stream, size)
+            target = os.path.join(argv[3], *name.replace('\\', '/').split('/'))
+            os.makedirs(os.path.dirname(target), exist_ok=True)
+            with open(target, 'wb') as out:
+                out.write(unpacked)
+            print('%-34s %9d bytes' % (name, len(unpacked)), flush=True)
     else:
         raise SystemExit(__doc__)
 

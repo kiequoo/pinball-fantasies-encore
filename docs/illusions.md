@@ -65,29 +65,50 @@ What is in it:
 | `*.SDR`, `SETSOUND\SETSOUND.DAT` | the sound drivers by card (NOSOUND, INTERNAL, SBLASTER, SB20, SBPRO, SB16, GUS, PAS16, ADLIB, SM2, SNDSCAPE, THING): the same `.SDR` as Pinball Fantasies has, which says the two games' sound is one design |
 | `ILLUSION.386` | the main program (288,028 bytes unpacked, 169,168 packed) |
 
+## The NLZW packing (decoded)
+
+`tools/illusions/nlzw.py` unpacks it, from the stub's own routine (0x378a to 0x38c6 of the unscrambled stub, with the coder at 0x34ed,
+0x3475 and 0x3552). It is an LZW over a dictionary of 256 one-byte strings, whose **codes are written with an arithmetic coder**:
+
+- The coder is the textbook 32-bit one (low, high and code registers; the range is scaled with `mul` and `div`; bits are shifted in
+  as the leading bits of low and high agree, and the "close to a half" case takes off as many bits as it can at once, with the top
+  bits of the three registers turned over). The stream's bits are read in 16-bit words, big end first, and the first 32 bits are
+  the code at the start. The 4 bytes before a packed stream (the unpacked size) are not part of it.
+- Every code is as likely as any other, so a code is just the scaled count: the range is divided into as many parts as there are
+  codes the dictionary could have, which is its size plus one (the plus one is the string that repeats its own first byte).
+- The first code of a block is a plain byte (the dictionary is empty, the total 256). After each code the total grows by one and
+  a string (the last code's string and the first byte of this one) is added. When the dictionary has 7,999 strings it is made again
+  and the next code is a plain byte; the coder's state is kept.
+
+How it is known to be right: it uses every file's stream to within 3 bytes of the packed length for all the 80 files tried (the
+smaller ones, up to 59 KB packed; a decode that parted from the program's would not come to the end together with the stream), the
+5 bytes of `S003\SPECIAL\VM_DATA.MGL` come out as the text `EMPTY`, `CHOOSER\TUBE.RIX` begins `RIX3` (ColoRIX, a known picture
+format) and `CHOOSER\MOD.MUS` begins with a module's title. `library.py extract <ILLUSION.EXE> <folder>` unpacks the whole library.
+
 ## What this means for the port
 
-1. The data (pictures, maps, music, tables) is inside the 49 MB, packed with the program's own scheme, so the first work is to
-   find the unpacking: either by reading it from the program or by running the program until it has unpacked itself.
-2. The program is compiled 32-bit code. Dreams' referee runs the real PD.EXE in a small 16-bit real-mode machine
-   (`tools/oracle`); this one would need a protected-mode machine and whatever the extender does. That is a large piece of work of
-   its own, and the port should not wait for it: the data can be read before the code is.
-3. It is likely a third engine; the first check, whether it is Fantasies' (Party Land's bytecode) or not, can be made once the
-   data is out: Party Land's tables are bytecode in the program's data, which a pattern from `docs/engine-system.md` can be
-   looked for in.
+1. The data is out. What is left is to know what each file is. Not all of it is a known format: `.RIX` is ColoRIX; `.MUS`, `.MOD`
+   are modules; `.SDR` are the sound drivers (Fantasies has the same); `.MGL`, `.M`, `.BPC`, `.REL`, `.DAT` are the game's own.
+2. **The music is already playable**: each table's `MUSIC.MOD` and `MUSIC2.MOD` are standard ProTracker modules (`M.K.` at byte
+   1080, titles `music` and `law&just_jingels2`), which the module player Dreams' `LEVEL*.MOD` use reads as they are.
+3. `STAGE.C` is a 768-byte palette of 8-bit values (the first colours' components are steps of 16: 4-bit colours, as an Amiga's).
+   `STAGE.M` (230,400 bytes) is **not** a plain 320 by 720 picture with 8 bits a dot, and neither plain 8-bit planes in rows nor
+   whole planes one after another gave a picture (tried, both as noise with a faint structure in the first). The size is also
+   8 planes of 40 bytes by 720 rows, which fits a game made from the Amiga's; it may be a further transform (e.g. each row against
+   the one before it) or a different order of the planes.
+4. The program is compiled 32-bit code (`ILLUSION.386`, 288,028 bytes unpacked). Dreams' referee runs the real PD.EXE in a small
+   16-bit real-mode machine (`tools/oracle`); this one would need a protected-mode machine. The port should not wait for it: the
+   data can be read before the code is.
+5. It is likely a third engine; whether it is Fantasies' (Party Land's bytecode) can be told from `ILLUSION.386` and the `.BPC`
+   files, now they are out.
 
 ## Next steps, in order
 
-1. Write the NLZW decruncher from the stub's own. It is **not plain LZW**: the routine at 0x33c6 of the unscrambled stub starts a
-   dictionary of 256 nodes of 8 bytes (two words of `0xffff`, the symbol, a count of 1), and the code from 0x3475 to 0x3535 is an
-   arithmetic decoder (a low bound at 0x3361, a high bound at 0x335d, a total at 0x3369, the range scaled by `mul` and `div`),
-   fed by a reader that takes 0x7d00 bytes at a time (0x3447). So the packed stream is an adaptive arithmetic code over an
-   LZW-like dictionary: a few hundred lines of assembly to follow. To check it, unpack `STAGE.C` (768 bytes of palette, values
-   below 64) and `STAGE.M` (a picture to look at). The oracle's CPU would run the stub's own decruncher to compare with, once it
-   has the 32-bit operations that code uses (the 66h prefix: `mul`, `div`, `movzx` and the 32-bit moves).
-2. Take every file out, and write the unpacked sizes' check here (the header says what each must come to).
-3. Draw one table's picture in the viewer (`STAGE.M` with `STAGE.C`), which says whether the port is realistic.
-4. Look at `ILLUSION.386` (a 32-bit program) and the `.BPC` files, and say whether the tables are bytecode like Party Land's
-   (`docs/engine-system.md`) or compiled code; the `.SDR` files being Fantasies' suggests the same family.
+1. Work out `STAGE.M`'s layout: read how `ILLUSION.386` draws a table (it has to turn the 8 planes, or whatever it is, to dots) and
+   try the layouts of an Amiga's AGA bitmaps and of the `.MGL` libraries. The picture should show a table when it is right.
+2. Do the same for the others: the masks, `HIDE`, `LINK`, `PIXELS` and `ANGLE` files that make a table's collision maps and layers.
+3. Take apart `ILLUSION.386` and the `.BPC` and `.REL` files, and say whether the tables are bytecode like Party Land's
+   (`docs/engine-system.md`) or compiled code.
+4. Draw one table's picture in the viewer, which says whether the port is realistic.
 
 Each of these ends in this page: what was found, and how to check it.
