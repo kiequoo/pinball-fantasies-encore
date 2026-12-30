@@ -99,16 +99,21 @@ format) and `CHOOSER\MOD.MUS` begins with a module's title. `library.py extract 
 4. The program is compiled 32-bit code (`ILLUSION.386`, 288,028 bytes unpacked). Dreams' referee runs the real PD.EXE in a small
    16-bit real-mode machine (`tools/oracle`); this one would need a protected-mode machine. The port should not wait for it: the
    data can be read before the code is.
-5. It is likely a third engine; whether it is Fantasies' (Party Land's bytecode) can be told from `ILLUSION.386` and the `.BPC`
-   files, now they are out.
+5. **It is a third engine, not Fantasies'**: a table's program, `SOURCE\T001.BPC`, is **relocatable native 386 code**, not
+   bytecode like Party Land's. It begins with a table of 32-bit offsets (some with the top bits set), names the data files it loads
+   (`data\s001\link1`, `pixels1`, `link2`, `pixels2`, `mask1`, `mask2`, `hide1.m`, `hide2.m`, `stage.m`, `stage.c`, `angle1`,
+   `angle2`) and holds the table's texts ("COMBOS", "BONUS", "TOTAL BONUS", "NO BONUS", "PINBALL ILLUSIONS") and compiled code
+   (`push eax/ecx/esi/edi` prologues). `T001.REL` is a list of dword offsets (0, 4, 8, ...): its relocations. So a table's rules
+   are machine code to be disassembled or run, as PD.EXE's are, but 32-bit, and written for another game's loader
+   (`ILLUSION.386`).
 
 ## Next steps, in order
 
 1. Work out `STAGE.M`'s layout: read how `ILLUSION.386` draws a table (it has to turn the 8 planes, or whatever it is, to dots) and
    try the layouts of an Amiga's AGA bitmaps and of the `.MGL` libraries. The picture should show a table when it is right.
 2. Do the same for the others: the masks, `HIDE`, `LINK`, `PIXELS` and `ANGLE` files that make a table's collision maps and layers.
-3. Take apart `ILLUSION.386` and the `.BPC` and `.REL` files, and say whether the tables are bytecode like Party Land's
-   (`docs/engine-system.md`) or compiled code.
+3. Take apart `ILLUSION.386` and the `.BPC` files: what the loader gives a table (its calls), what a table gives it (the offsets at
+   the start of `.BPC`), and so what a table's rules ask of the engine.
 4. Draw one table's picture in the viewer, which says whether the port is realistic.
 
 Each of these ends in this page: what was found, and how to check it.
