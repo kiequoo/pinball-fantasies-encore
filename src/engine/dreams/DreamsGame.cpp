@@ -46,13 +46,6 @@ Bcd bcdAt(const dreams::PdMemory& m, u16 from) {
 
 int fromBcd(u16 value) { return (value >> 12 & 15) * 1000 + (value >> 8 & 15) * 100 + (value >> 4 & 15) * 10 + (value & 15); }
 
-std::string padOptions(PadStyle style) {
-  if (style == PadStyle::Keys) return "ASMRD FOR OPTIONS";
-  const PadNames& n = padNames(style);
-  const std::string buttons = std::string(n.west) + " " + std::string(n.east) + " " + std::string(n.south);
-  return buttons + (buttons.size() > 8 ? " OPTIONS" : " FOR OPTIONS");  // (the display is 20 letters wide)
-}
-
 dreams::PdMemory initial(const DreamsData& data) {
   dreams::PdMemory m = data.memory();
   m.b(kSoundRequest, 0xff);  // nothing asked for yet (pd:0026)
@@ -1210,7 +1203,7 @@ void DreamsGame::composeLine() {
       text = "GAME PAUSED";
     } else {
       const int phase = pauseFrames_ % 360;
-      text = phase < 120 ? "GAME PAUSED" : phase < 240 ? (buttons() != PadStyle::Keys ? std::string(padNames(buttons()).start) + " UNPAUSES" : std::string("P TO UNPAUSE")) : padOptions(buttons());
+      text = phase < 120 ? "GAME PAUSED" : phase < 240 ? unpauseText(buttons()) : padOptionsText(buttons());
     }
   } else if (saidFrames_ > 0) {
     text = said_;
