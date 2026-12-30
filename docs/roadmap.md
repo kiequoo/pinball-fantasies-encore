@@ -12,26 +12,16 @@ the larger features, then the build and release work.
 
 ### Small fixes and polish
 
-- [ ] **Show the high score table**
-  - *Why:* the menu has pages of best scores (`Menu`'s `View::Scores`), but they are only
-    reached from the banners with the arrow keys, and it is not clear Pinball Dreams' tables show
-    theirs the same way (check). They are easy to miss.
-  - *Plan:* give the scores a visible place: an entry in the menu and in the pause menu, reachable
-    with a pad. Show all eight tables (four Fantasies, four Dreams), and after a game that makes
-    the list, show the table with the new entry marked.
-  - *Done when:* a new player can find their scores within a few seconds, from keyboard or pad,
-    for every table of both games.
-
-- [ ] **Keep more than 5 high scores**
-  - *Why:* each table keeps five, in the DOS game's own format (`TABLEn.HI`, `Config.h`).
-  - *Plan:* the original file format has room for five, so more can't go in it unchanged. Keep the
+- [ ] **Keep more than 4 high scores**
+  - *Why:* each table keeps four, in the DOS game's own format (`TABLEn.HI`, `Config.h`).
+  - *Plan:* the original file format has room for four, so more can't go in it unchanged. Keep the
     DOS files as they are, for compatibility and for the portable folder, and add a longer list
     beside them (for instance 20 or 50 per table, with name, score and date), which the screen
-    shows by scrolling. Read the old files into it on first run. The menu pages stay at five; the
-    full list is the new screen above.
+    shows by scrolling. Read the old files into it on first run. The game's own
+    best-score pages stay at four; the full list is shown under the menu's BEST SCORES.
   - *Open question:* whether the scores of the Amiga-physics games are kept apart from the
     others (they are different games, and comparing them is unfair).
-  - *Done when:* the sixth best score of a table is still there after restarting, and an old
+  - *Done when:* the fifth best score of a table is still there after restarting, and an old
     `TABLEn.HI` is carried over without losing a score.
 
 - [ ] **Use the gyro for tilt and nudge**
@@ -325,6 +315,9 @@ the larger features, then the build and release work.
     newer run exists, except for a release); the macOS workflow can be run by hand with a `tag` to
     build that release and attach the zip; and docs-only changes no longer start the three
     builds. Then attach the zip to v0.1.0.
+  - *For now (2026-12-30):* a run for `v0.1.0` stayed queued with no runner, so the macOS workflow is
+    disabled on GitHub (`gh workflow enable macos.yml` turns it back on) and the README has no macOS
+    download or badge. Put both back once a release has the zip.
   - *Still to check:* the zip on a real Apple Silicon and a real Intel Mac, which no CI run shows.
   - *Done when:* the macOS job is green on main and a release attaches a zip that starts on both
     an Apple Silicon and an Intel Mac. The README's macOS first-run notes are checked against it.
@@ -357,3 +350,5 @@ the larger features, then the build and release work.
 - [x] **Can't quit the game without starting a table**: every screen has a way out by keyboard and by pad
   (the anthology menu's QUIT and Esc twice; a Fantasies table's own question, tested at many moments). Pinball
   Dreams' tables left at once with no game on; they ask first now, as PD.EXE does, and name the pad's buttons.
+- [x] **Show the high score table**: BEST SCORES on the anthology menu shows each installed table's, by keyboard
+  or pad. A pause-menu entry and showing the table after a game with the new score marked were dropped.

@@ -2,7 +2,6 @@
 
 # Pinball Mirage Anthology
 
-[![macOS](https://github.com/kiequoo/pinball-mirage-anthology/actions/workflows/macos.yml/badge.svg)](https://github.com/kiequoo/pinball-mirage-anthology/actions/workflows/macos.yml)
 [![Linux](https://github.com/kiequoo/pinball-mirage-anthology/actions/workflows/linux.yml/badge.svg)](https://github.com/kiequoo/pinball-mirage-anthology/actions/workflows/linux.yml)
 [![Windows](https://github.com/kiequoo/pinball-mirage-anthology/actions/workflows/windows.yml/badge.svg)](https://github.com/kiequoo/pinball-mirage-anthology/actions/workflows/windows.yml)
 
@@ -52,13 +51,13 @@ affiliated with them, and none of their files are included.
 ## Download
 
 <p align="center">
-<a href="https://github.com/kiequoo/pinball-mirage-anthology/releases/latest/download/pinball-mirage-anthology-macos-universal.zip"><img src="https://img.shields.io/badge/macOS-Universal-66a8c2?style=for-the-badge&labelColor=14232b&color=66a8c2&logoColor=white&logo=apple" alt="Download for macOS (Universal)"></a>
 <a href="https://github.com/kiequoo/pinball-mirage-anthology/releases/latest/download/pinball-mirage-anthology-windows-x64.zip"><img src="https://img.shields.io/badge/Windows-x64-66a8c2?style=for-the-badge&labelColor=14232b&color=66a8c2&logoColor=white&logo=data%3Aimage%2Fsvg%2Bxml%3Bbase64%2CPHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0id2hpdGUiPjxwYXRoIGQ9Ik0yIDMuNWw4LjUtMS4ydjguM0gyek0xMS41IDIuMkwyMiAuOHY5LjhIMTEuNXpNMiAxMS42aDguNXY4LjNMMiAxOC43ek0xMS41IDExLjZIMjJ2OS43bC0xMC41LTEuNHoiLz48L3N2Zz4%3D" alt="Download for Windows (x64)"></a>
 <a href="https://github.com/kiequoo/pinball-mirage-anthology/releases/latest/download/pinball-mirage-anthology-linux-x86_64.tar.gz"><img src="https://img.shields.io/badge/Linux-x86__64-66a8c2?style=for-the-badge&labelColor=14232b&color=66a8c2&logoColor=white&logo=linux" alt="Download for Linux (x86_64)"></a>
 <a href="https://github.com/kiequoo/pinball-mirage-anthology/releases/latest/download/pinball-mirage-anthology-linux-arm64.tar.gz"><img src="https://img.shields.io/badge/Linux-arm64-66a8c2?style=for-the-badge&labelColor=14232b&color=66a8c2&logoColor=white&logo=linux" alt="Download for Linux (arm64)"></a>
 </p>
 
 Unzip it and run it, there's nothing to install.
+There is no macOS download for now; on a Mac, [build it from source](docs/building.md).
 
 - **macOS and Windows:** the game isn't signed, so the first time your system will warn you
   before opening it. See [first run on macOS and Windows](#first-run-on-macos-and-windows) below.
