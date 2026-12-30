@@ -48,7 +48,7 @@ int playIllusions(const std::filesystem::path& folder) {
     if (!std::getenv("ENCORE_SOUND")) config.soundDriver = "SB20";  // a Sound Blaster, which the machine has: the sound is the original driver's own mixing  // a driver of the library: SB20, SB16, ...
     oracle32::IllusionsMachine machine(folder, config);
     machine.load();
-    if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO)) { std::fprintf(stderr, "SDL: %s\n", SDL_GetError()); return 1; }
+    if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO | SDL_INIT_GAMEPAD)) { std::fprintf(stderr, "SDL: %s\n", SDL_GetError()); return 1; }
     SDL_Window* window = nullptr;
     SDL_Renderer* renderer = nullptr;
     if (!SDL_CreateWindowAndRenderer("Pinball Illusions", 960, 700, SDL_WINDOW_RESIZABLE, &window, &renderer)) { std::fprintf(stderr, "SDL: %s\n", SDL_GetError()); return 1; }
@@ -60,18 +60,50 @@ int playIllusions(const std::filesystem::path& folder) {
     const auto frameTime = std::chrono::microseconds(1'000'000 / 70);
     auto next = Clock::now();
     bool running = true;
+    bool fullscreen = false, leftTrigger = false, rightTrigger = false;
+    auto press = [&](unsigned code, bool up) {  // a PC key to the game: the grey ones are sent after 0xe0
+      if (code & 0x100) machine.key(machine.frame(), 0xe0);
+      machine.key(machine.frame(), static_cast<encore::u8>((code & 0x7f) | (up ? 0x80 : 0)));
+    };
     auto reportAt = Clock::now();
     encore::u64 reportFrame = 0;
     while (running && !machine.cpu.halted) {
       SDL_Event e;
       while (SDL_PollEvent(&e)) {
         if (e.type == SDL_EVENT_QUIT) running = false;
+        if (e.type == SDL_EVENT_KEY_DOWN && !e.key.repeat && (e.key.scancode == SDL_SCANCODE_F11 || (e.key.scancode == SDL_SCANCODE_RETURN && (e.key.mod & SDL_KMOD_ALT)))) {
+          fullscreen = !fullscreen;  // (ours, not the game's)
+          SDL_SetWindowFullscreen(window, fullscreen);
+          continue;
+        }
         if ((e.type == SDL_EVENT_KEY_DOWN || e.type == SDL_EVENT_KEY_UP) && !e.key.repeat) {
           const unsigned code = pcScancode(e.key.scancode);
-          if (!code) continue;
-          const bool up = e.type == SDL_EVENT_KEY_UP;
-          if (code & 0x100) machine.key(machine.frame(), 0xe0);
-          machine.key(machine.frame(), static_cast<encore::u8>((code & 0x7f) | (up ? 0x80 : 0)));
+          if (code) press(code, e.type == SDL_EVENT_KEY_UP);
+        }
+        if (e.type == SDL_EVENT_GAMEPAD_AXIS_MOTION && (e.gaxis.axis == SDL_GAMEPAD_AXIS_LEFT_TRIGGER || e.gaxis.axis == SDL_GAMEPAD_AXIS_RIGHT_TRIGGER)) {  // the triggers flip too
+          const bool left = e.gaxis.axis == SDL_GAMEPAD_AXIS_LEFT_TRIGGER;
+          bool& held = left ? leftTrigger : rightTrigger;
+          const bool now = e.gaxis.value > 12000;
+          if (now != held) { held = now; press(left ? 0x2a : 0x36, !now); }
+        }
+        if (e.type == SDL_EVENT_GAMEPAD_ADDED) SDL_OpenGamepad(e.gdevice.which);
+        if (e.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN || e.type == SDL_EVENT_GAMEPAD_BUTTON_UP) {  // the shoulders flip, A plunges, Start begins play, Back is the table menu, the pad nudges
+          unsigned code = 0;
+          switch (e.gbutton.button) {
+            case SDL_GAMEPAD_BUTTON_LEFT_SHOULDER: code = 0x2a; break;
+            case SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER: code = 0x36; break;
+            case SDL_GAMEPAD_BUTTON_SOUTH: code = 0x1c; break;
+            case SDL_GAMEPAD_BUTTON_START: code = 0x3b; break;
+            case SDL_GAMEPAD_BUTTON_BACK: code = 0x39; break;
+            case SDL_GAMEPAD_BUTTON_EAST: code = 0x01; break;
+            case SDL_GAMEPAD_BUTTON_DPAD_LEFT: code = 0x14b; break;
+            case SDL_GAMEPAD_BUTTON_DPAD_RIGHT: code = 0x14d; break;
+            case SDL_GAMEPAD_BUTTON_DPAD_UP: code = 0x148; break;
+            case SDL_GAMEPAD_BUTTON_DPAD_DOWN: code = 0x150; break;
+            case SDL_GAMEPAD_BUTTON_WEST: code = 0x19; break;  // P: pause
+            default: break;
+          }
+          if (code) press(code, e.type == SDL_EVENT_GAMEPAD_BUTTON_UP);
         }
       }
       machine.runToFrame(machine.frame() + 1);
