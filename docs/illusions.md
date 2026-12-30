@@ -93,7 +93,9 @@ format) and `CHOOSER\MOD.MUS` begins with a module's title. `library.py extract 
    1080, titles `music` and `law&just_jingels2`), which the module player Dreams' `LEVEL*.MOD` use reads as they are.
 3. `STAGE.C` is a 768-byte palette of 8-bit values (the first colours' components are steps of 16: 4-bit colours, as an Amiga's).
    `STAGE.M` (230,400 bytes) is **not** a plain 320 by 720 picture with 8 bits a dot, and neither plain 8-bit planes in rows nor
-   whole planes one after another gave a picture (tried, both as noise with a faint structure in the first). The size is also
+   whole planes one after another gave a picture (tried, both as noise with a faint structure in the first). Also tried, with no
+   picture: each byte as two 4-bit dots (640 or 320 wide), a row added to the row before it or xor'd with it, a dot added to the dot
+   before it, and column by column. The size is also
    8 planes of 40 bytes by 720 rows, which fits a game made from the Amiga's; it may be a further transform (e.g. each row against
    the one before it) or a different order of the planes.
 4. The program is compiled 32-bit code (`ILLUSION.386`, 288,028 bytes unpacked). Dreams' referee runs the real PD.EXE in a small
