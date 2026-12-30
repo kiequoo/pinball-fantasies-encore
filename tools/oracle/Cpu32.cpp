@@ -615,9 +615,27 @@ void Cpu32::run(u64 limit) {
   for (u64 i = 0; i < limit && !halted; i++) step();
 }
 
-void Cpu32::callFar(u16 selector, u32 offset, u64 limit, bool iret) {
-  (void)selector; (void)offset; (void)limit; (void)iret;
-  throw CpuError("callFar is not written yet");
+u32 Cpu32::callFar(u16 selector, u32 offset, u64 limit, bool iret) {
+  const u32 savedR[8] = {r[0], r[1], r[2], r[3], r[4], r[5], r[6], r[7]};
+  const u16 savedSel[6] = {sel[0], sel[1], sel[2], sel[3], sel[4], sel[5]};
+  const Descriptor savedDesc[6] = {desc[0], desc[1], desc[2], desc[3], desc[4], desc[5]};
+  const u32 savedEip = eip, savedFlags = eflags;
+  const bool savedHalt = halted;
+  if (iret) push(eflags, 4);
+  push(kSentinelSel, 4);
+  push(kSentinelEip, 4);
+  loadSegment(CS, selector);
+  eip = offset;
+  const u64 start = executed;
+  while (!(sel[CS] == kSentinelSel && eip == kSentinelEip)) {
+    if (executed - start > limit) throw CpuError("a called routine did not return");
+    step();
+  }
+  const u32 result = r[EAX];
+  for (int i = 0; i < 8; i++) r[i] = savedR[i];
+  for (int i = 0; i < 6; i++) { sel[i] = savedSel[i]; desc[i] = savedDesc[i]; }
+  eip = savedEip; eflags = savedFlags; halted = savedHalt;
+  return result;
 }
 
 }  // namespace oracle32

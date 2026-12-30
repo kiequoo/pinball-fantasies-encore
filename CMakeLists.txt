@@ -251,7 +251,7 @@ add_executable(encore-music tools/music.cpp)
 target_link_libraries(encore-music PRIVATE encore_engine)
 
 
-add_executable(encore-oracle-illusions tools/oracle/illusions.cpp tools/oracle/Cpu32.cpp)
+add_executable(encore-oracle-illusions tools/oracle/illusions.cpp tools/oracle/Cpu32.cpp tools/oracle/Cpu.cpp tools/oracle/Vga.cpp)
 target_include_directories(encore-oracle-illusions PRIVATE tools/oracle)
 target_link_libraries(encore-oracle-illusions PRIVATE encore_core)
 
