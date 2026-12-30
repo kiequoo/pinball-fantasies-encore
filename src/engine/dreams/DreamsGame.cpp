@@ -397,6 +397,9 @@ bool DreamsGame::stepping() const {
 std::array<float, 2> DreamsGame::fineBall() const {
   const dreams::PdMemory& m = *memory_;
   const auto place = [&](u16 at) { return static_cast<i32>(m.w(at) | (static_cast<u32>(m.b(static_cast<u16>(at + 2))) << 16)) << 8 >> 8; };
+  // Waiting in the lane the plunger's spring moves the ball by a third of a dot and back, which PD.EXE's whole dots hide:
+  // drawn finely it would shake. So it is drawn on its whole dot there, as the original draws it.
+  if (phase_ == Phase::Lane) return {static_cast<float>(place(kBallX) >> 10) - kMiddle, static_cast<float>(place(kBallY) >> 10) - kMiddle};
   return {static_cast<float>(place(kBallX)) / 1024.0f - kMiddle - 0.5f, static_cast<float>(place(kBallY)) / 1024.0f - kMiddle - 0.5f};
 }
 

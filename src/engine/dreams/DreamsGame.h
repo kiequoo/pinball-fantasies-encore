@@ -106,6 +106,8 @@ class DreamsGame final : public PlayableTable {
   const dreams::PdPhysics& probeBall() const { return *ball_; }
   /// Whether the ball is on the screen now.
   bool ballDrawn() const { return ballShown(); }
+  /// The ball's corner to a fraction of a dot, as the redrawn picture has it.
+  std::array<float, 2> fineBall() const;
 
   int players() const { return players_; }
   int player() const { return player_; }
@@ -177,7 +179,6 @@ class DreamsGame final : public PlayableTable {
   int lift() const;
   bool ballShown() const;
   bool stepping() const;
-  std::array<float, 2> fineBall() const;
 
   // the game
   void startGame(int players);

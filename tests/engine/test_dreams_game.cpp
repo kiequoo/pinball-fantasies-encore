@@ -516,3 +516,21 @@ TEST(dreamsgame_draws_the_served_ball_only_when_the_intro_is_over) {
   CHECK(game.probe() == DreamsGame::Probe::Lane);
   CHECK(game.ballDrawn());
 }
+
+// Waiting in the lane the plunger's spring moves the ball a third of a dot and back; PD.EXE draws whole dots, so nothing
+// shakes there, and neither may the redrawn ball.
+TEST(dreamsgame_does_not_shake_the_ball_waiting_in_the_lane) {
+  const char* dreams = std::getenv("ENCORE_DREAMS");
+  if (!dreams) return;
+  const DreamsData data = DreamsData::load(dreams, 0);
+  DreamsGame game(data, setup());
+  game.probeStart(1);
+  for (int f = 0; f < 900 && game.probe() != DreamsGame::Probe::Lane; ++f) run(game, 1);
+  CHECK(game.probe() == DreamsGame::Probe::Lane);
+  run(game, 60);
+  const auto still = game.fineBall();
+  for (int f = 0; f < 120; ++f) {
+    run(game, 1);
+    CHECK(game.fineBall() == still);
+  }
+}
