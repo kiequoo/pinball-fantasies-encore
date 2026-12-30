@@ -181,23 +181,41 @@ selectors, `94h` the library):
 | call | does | done |
 |---|---|---|
 | 92:0b | four memory figures that must add up to over 3.1 MB (the program refuses to run otherwise) | yes |
-| 92:05 | frees a segment (selector in bx) | no-op |
-| 92:01, 02, 06, 08 | memory blocks (named by esi) and selector tables (seen in the stub) | no |
+| 92:01, 06 | a block of ebx bytes, named by esi: its linear address in eax | yes |
+| 92:04, 07, 0a | the same, but with a selector of its own, returned in eax | yes |
+| 92:02, 05 | free a block / a segment | no-ops |
+| 92:08 | holds or releases interrupts (bl) | no-op |
 | 93:11 | the command line: selector in eax, offset in edx, text ending in 0 | yes (empty) |
 | 93:15 | a two-letter id the program branches on (`VS`, `GR`, `GS`: not yet known what of) | `VS` |
-| 93:08 | makes a segment from a selector with given access (bx = selector, dx = 0x409a for 32-bit code): used to turn a loaded `.BPC` into code | no |
-| 93:0c | a selector (probably of the first megabyte, for the video memory) | no |
-| 94:01 | loads a library file whole into a segment of its own: name in esi, the selector returned in ax, carry if missing (used 41 times) | yes |
-| 94:05 | resolves or prepares a file record at ds:edx (the program checks a dword of it for -1 afterwards) | stub: carry |
-| 94:07, 08 | the program's own file name, taken from the command line | stub: ok |
-| 94:03, 04, 06 | load a sound driver by its 4-letter id, write the config, read | no |
+| 93:03, 04, 09 | the handler of a hardware interrupt (bl = the IRQ): get, set, unmask | yes (IRQ 0 and 1 are delivered) |
+| 93:05, 06, 07 | selectors over the video memory (A0000) and the text screens | yes |
+| 93:08 | a new selector for the segment in bx with the access rights in dx (0x409a: 32-bit code): a loaded driver or table made callable | yes |
+| 93:0b | the linear address a selector starts at | yes |
+| 93:0c | a flat selector over all memory | yes |
+| 93:13 | the real-mode transfer buffer (selector in eax, segment in bx) for BIOS and DOS calls | yes |
+| 93:14 | changes a segment's access rights in place: the game builds code at run time and makes it executable | yes |
+| 94:01 | loads a library file (named at ds:edx; esi says what it is for) whole into a segment of its own: its selector in ax, carry if missing (41 uses) | yes |
+| 94:05 | writes the sound driver's file name at ds:edx, as the sound set-up would have saved it | yes, from our `Config` |
+| 94:07, 08 | the program's own file name, from the command line | stub: ok |
+| 94:03, 04, 06 | load a sound driver by its 4-letter id, write the config, read | not needed so far |
 
-The program begins by checking the sound set-up. Its first run asks what sound card there is: this is the "FLD Sound Driver
-Setup Utility V2.01 (c) 1995 FrontLine Design" that is part of the program, using VESA calls and the keyboard. The app has its own
-options (as for the other games), so the machine answers `94:05` with the record a finished set-up would have left (the game only
-checks that its first dword is not -1, and hands it back to `94:01` to load the driver), and the utility never runs. Then comes
-the game proper: it loads the table's program (`94:01`), makes it code
-(`93:08`), and calls it.
+Also answered: BIOS video (`int 10h`: mode set; the VESA probe fails so the game stays on VGA), the keyboard (port 60h and IRQ 1),
+MSCDEX (one CD drive; its requests are answered "done": the original played its music as CD audio), and `int 21h` print and exit.
+
+**The sound driver.** The game loads the driver (`NOSOUND.SDR`, a 32-bit pMAX program too), makes it code with 93:08 and calls it
+through a far pointer: function 0 initialises it, handing it a table of the game's own wrappers around the pMAX services (so the
+driver allocates memory through the game). Function 0x0e registers the game's per-frame callback (`4C85`, which adds one to the
+frame counter the game waits on) and another that sets the screen's start address. The driver's timer interrupt (IRQ 0) calls them:
+it first **measures the video frame against the timer** (it syncs to the retrace, latches the counter at several points, with
+the status port's bits 0 and 3 and the timer's latch) and then programs the timer to fall at chosen scanlines. So the referee has
+one timeline: time is counted in timer ticks from the instructions run (30 million a second, so a run is the same each time),
+the timer counts down from it (with latch, reload and the modes the driver uses), and port 3DA's retrace and blanking bits
+come from the same time (70 Hz, 449 lines, 400 shown).
+
+**Status.** `encore-oracle-illusions <game folder> [instructions] [--keys <frame>:<scancode>,...] [--png <file>]` runs the intro:
+the Pinball Dreams logo and the credits ("Pinball Illusions, Concept & Design, Digital Illusions") are drawn by the original's own
+code. The planar 16-colour mode (`0Dh`) the chooser uses has a renderer; the 256-colour unchained mode's still needs its row doubling
+sorted out (the picture comes out twice). Not yet: a way past the intro to the table chooser and a table.
 
 ## The way to playing it
 
@@ -217,8 +235,8 @@ the game proper: it loads the table's program (`94:01`), makes it code
 
 ## Next steps, in order
 
-1. More of the referee: the services above, a valid sound config, then the video (VESA mode calls, the screen's memory), the
-   keyboard and the timer; until a table is on the screen. Then x87 where the code uses it.
+1. More of the referee: past the intro to the chooser and a table (the keys the intro waits for), the 256-colour picture's row
+   doubling, then x87 where the code uses it. After that, disassembly from the covered addresses (`re/disasm.py`'s way).
 2. Then 2 to 4 above.
 3. In parallel, what does not wait for the code: the sprite libraries (`ALLANIMS.MGL`, `LIGHTS.MGL`, `DROPS.MGL`), the unread
    layer files (`MASK1`, `LINK`, `PIXELS`, `ANGLE`) and `FLIPDAT1.M`.
