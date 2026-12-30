@@ -373,16 +373,6 @@ void TableGame::follow(const Sight& s) {
   camera_.follow(target, top, options_);
 }
 
-namespace {
-/// The pause's three options (the angle, the scrolling, the size of screen), by what is pressed.
-std::string padOptionsText(PadStyle style) {
-  if (style == PadStyle::Keys) return "ASMRD FOR OPTIONS";
-  const PadNames& n = padNames(style);
-  const std::string buttons = std::string(n.west) + " " + std::string(n.east) + " " + std::string(n.south);
-  return buttons + (buttons.size() > 8 ? " OPTIONS" : " FOR OPTIONS");  // (the display is 20 letters wide)
-}
-}  // namespace
-
 void TableGame::frame() {
   if (left()) return;
   syncMusic();
@@ -430,7 +420,7 @@ void TableGame::frame() {
       ++pauseFrames_;
       if (menuShown) {  // (the menu says what the buttons do: the display only the state)
         if (pauseFrames_ == 120) engine_->write("GAME PAUSED");
-      } else if (pauseFrames_ == 120) engine_->write(buttons() != PadStyle::Keys ? std::string(padNames(buttons()).start) + " UNPAUSES" : std::string("P TO UNPAUSE"));
+      } else if (pauseFrames_ == 120) engine_->write(unpauseText(buttons()));
       else if (pauseFrames_ == 240) engine_->write(padOptionsText(buttons()));
       else if (pauseFrames_ == 360 && buttons() == PadStyle::Keys) engine_->write("TAB FOR MENU");
       else if (pauseFrames_ >= 360 && (pauseFrames_ == 480 || buttons() != PadStyle::Keys)) {

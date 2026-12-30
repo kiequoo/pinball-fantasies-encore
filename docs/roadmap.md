@@ -159,8 +159,9 @@ the larger features, then the build and release work.
     `DreamsGame` both wrote is now in `engine/game`: `ViewCamera.h` (the screen following the ball, drifting, moved by hand,
     its height and lead), `LeaveFade.h` (the fade of a table that is left; it now also dims Dreams' redrawn pictures, which it
     did not), `ChangeWatch.h` (options and best scores changed, told once) and `PauseOptions.h` (the pause keys' cycling and
-    wording for scrolling, screen size and lamps).
-  - *Left:* `TableScreen` still holds Dreams' lamp code (`DreamsLamps`); the pause's display texts and timing
+    wording for scrolling, screen size and lamps, and now the two lines the pause's display says in turn about the options and
+    how to go on).
+  - *Left:* `TableScreen` still holds Dreams' lamp code (`DreamsLamps`); the pause's timing
     (`composeLine` and `TableGame::frame`'s `pauseFrames_`), the quit question's state (`asking_` / `asksToQuit`) and the name
     entry are written twice, but are tied to each game's own display (the original's program in one, ours in the other), so
     they need the interface item first.
