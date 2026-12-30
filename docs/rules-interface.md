@@ -1,0 +1,93 @@
+# What a table's rules give the shell, and take from it
+
+A survey for the roadmap item "One interface for a table's rules, for every game". Nothing here is changed yet: it lists what the
+two engines do, where they already agree, and where a common interface would force one of them into a shape it does not have.
+
+## The layers today
+
+    app  ──  PlayableTable  ──  TableGame  ──  Flow / Engine / Party Land's bytecode        (Pinball Fantasies)
+                            └─  DreamsGame ──  PdRules + PdPhysics + the flow in DreamsGame  (Pinball Dreams)
+
+`PlayableTable` (`engine/game/PlayableTable.h`) is the interface the *app* uses and is already common. What is not common is
+what is under it. The shell code that both games needed has been moved to `engine/game` (`ViewCamera`, `LeaveFade`, `ChangeWatch`,
+`PauseOptions`); the rest is tied to the way each game is built:
+
+| | Fantasies (`TableGame` over `Engine`) | Dreams (`DreamsGame` over `PdRules`) |
+|---|---|---|
+| What runs the rules | Party Land's bytecode, run by the engine as the original's program | PD.EXE's routines rewritten in C++ (`PdRules`), with its data segment as the state |
+| Where the *flow* is (serve, ball lost, bonus, next ball, game over, names) | in the bytecode (`Flow`, nearly the same for the four tables) | in `DreamsGame` itself, as a script of waits (`Step`, `after`, `until`) |
+| The shell (pause, quit, camera, options) | `TableGame` | `DreamsGame`: the same class as the flow |
+| Physics | the engine's, per table | `PdPhysics`, which `DreamsGame` calls step by step |
+
+So Fantasies has the shell and the rules in two classes already, and Dreams has them in one. That is the first thing a common
+interface needs: Dreams' flow taken out of `DreamsGame` into a class of its own, as `Flow` is for Fantasies.
+
+## What the shell takes from the rules, game by game
+
+| What | Fantasies | Dreams |
+|---|---|---|
+| The display | 33 rows of the video card's memory (4 planes), drawn by the program | a line of 20 characters (`PdRules::line()`), drawn by `DreamsScreen` in 16 segments |
+| The lamps | in the picture: the program draws them into video memory | `lampColours` in PD.EXE's memory, three bytes a lamp, drawn as the table's colours (`TableScreen::DreamsLamps`, used only by `DreamsScreen`) |
+| The ball | `Engine::shown()` (place, on the ramps, flippers' pictures) | `fineBall()`, `ballShown()`, `ballOnRamps()` and the level byte, from `DreamsGame` |
+| The flippers | `Shown::flipper`, a picture each | up or down (`leftDown_`, `rightDown_`) |
+| The score | `Engine::score(p)` (BCD in the program's data) | `DreamsGame::score(p)` (PD.EXE's player records) |
+| Whose turn, which ball, how many | `B(at::player)`, `B(at::ball)`, `B(at::balls)` | `player_`, `ballNumber_`, `players_` |
+| The sound | the program's own driver (`SoundDriver`: effect, jump, volume) | `playRequests`: effect and jingle numbers left in memory, played from the table's module |
+| Best scores | the program's table of 4, read and written by the shell | `PdRules::setBestScores`, written by `putBest` |
+| What state the table is in | `waiting()`, `asksToQuit()`, `isPaused()`, `exited()` | `Mode` (Attract, Game, Over, Name), `Phase` (Intro, Lane, Play, Lost), `paused_`, `asking_`, `exited_` |
+| How the player acts | `Engine::key(scancode)`: the program's own keyboard handler | `key()` sets `leftDown_`, `rightDown_`, `plungerDown_`, `nudgeDown_`; `giveKeys()` writes them to the memory |
+
+## What the shell gives to the rules
+
+Both take: a frame (a sixtieth of a second), the keys, the options (angle, scrolling speed, music, balls), and the best scores
+as they were. Fantasies' rules also take the *screen's row* back (the shell says where it looks, and the program draws what is
+there); Dreams' rules do not (the shell draws the whole table and the camera is its own).
+
+## What is the same, in different forms
+
+1. **A game's phases**: waiting for a game, a ball served and waiting, the ball in play, the ball lost, the bonus, the game over,
+   the name being typed. Both have all of them; Fantasies keeps them as the bytecode's state, Dreams as `Mode` and `Phase`.
+2. **The text on the display**: an options line, the question, "GAME PAUSED", the tilt, the name being typed. Both say it; the
+   words are shared since `PauseOptions.h`, but are put where the display wants them in two ways.
+3. **The numbers the shell reads**: players, player, ball, the balls there are, each player's score, the best scores.
+4. **A recording's events**: key down and up, by frame (`Recording`, `DreamsRecording`), kept in two shapes.
+
+## What is not the same, and should stay each game's
+
+- How the display draws (video memory against segments) and how the lamps are drawn.
+- How the ball is hit, the physics, the tables' objects, the rules and the scores they give. The referee and the kept recordings
+  hold these, and nothing is to change them.
+- The sound's source (a program's driver against numbers left in memory).
+- The recordings, which need each game's own state.
+
+## What a common interface could be
+
+Small, read from the shell's side, and filled in by each game:
+
+    struct TableStatus {          // what the shell reads, a frame at a time
+      Phase phase;                // Waiting, Serving, Playing, Lost, Bonus, Over, Name, Left
+      int players, player, ball, balls;
+      std::array<Bcd, 4> scores;
+      bool tilted;
+      std::string_view line;      // the display's words, if it has a line of text (Dreams), else empty
+    };
+
+and, to the rules, a `TableInput` (the flippers, the plunger, the nudges and the tilt, by frame; options and best scores at
+start). With those, the quit question, the name entry and the pause's timing, which both write now, could be one class that
+asks a `TableStatus` where it is and a `TableInput` to act. The picture, the lamps and the sound stay behind each game's own
+screen and driver.
+
+## An order that keeps the referee and the recordings unchanged
+
+1. Move Dreams' flow out of `DreamsGame` into its own class (`DreamsFlow`), whose only public surface is what the shell reads
+   above. `DreamsGame` keeps the shell. Done when the referee is "same" for all 8 kept games and the engine tests pass.
+2. Name `TableStatus` and `TableInput` from the two, with `TableGame` filling `TableStatus` from the engine's memory.
+3. Move the quit question, the name entry and the pause's timing behind them (the roadmap's "Left" in the shell item).
+4. Then move `DreamsLamps` out of `TableScreen` into `dreams/` (it is only `DreamsScreen` that uses it).
+5. A third game (Pinball Illusions) or Dreams 2 then writes a flow and a screen, and gets the shell as it is.
+
+## Risks
+
+- Step 1 is the large one: `DreamsGame` is about 1,300 lines (and its header 285), and its script of waits is what the referee holds frame by frame.
+  Do it in small moves, each run against `tools/oracle/check-dreams-replays.sh`.
+- `TableStatus` is a guess from two games. If Illusions does not fit it, it is the guess that changes, not the game.
