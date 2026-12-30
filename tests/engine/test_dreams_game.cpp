@@ -42,7 +42,11 @@ TEST(dreamsgame_waits_for_a_game_and_shows_its_texts) {
   CHECK(game.display().find_first_not_of(' ') != std::string::npos);  // the table's texts, after a while
   game.key(Key::Enter, true);
   game.key(Key::Enter, false);
-  run(game, 1);
+  // (PD.EXE's attract state takes a moment to begin the game: its message, a wait and the screen scrolling to the table, 97 frames of
+  // Deluxe's, referee: ORACLE start)
+  int waited = 0;
+  while (game.waiting() && waited < 400) run(game, 1), ++waited;
+  CHECK(waited > 60 && waited < 400);
   CHECK(!game.waiting());
   CHECK_EQ(game.players(), 1);
   CHECK_EQ(game.ball(), 1);
@@ -280,7 +284,7 @@ TEST(dreamsgame_plunger_is_pd_exes_spring_and_moves_down_as_it_is_drawn_back) {
     DreamsGame game(data, setup());
     game.key(Key::F1, true);
     game.key(Key::F1, false);
-    run(game, 380);
+    run(game, 380 + 120);  // (the game begins a moment after the key: its message and the screen scrolling to the table)
     CHECK_EQ(game.memory().w(0x7cac), 304);  // (where pd:0731 puts it)
     const int rest = game.memory().w(0x7cae);
     game.key(Key::ArrowDown, true);

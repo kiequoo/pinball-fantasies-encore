@@ -160,6 +160,10 @@ class DreamsGame final : public PlayableTable {
   void advance();
   void pdFrame();
   void rollBall(bool plunger = true);
+  /// A game chosen in the attract mode (pd:01d1, Deluxe's pd:00eb): its message, a wait, the screen scrolling to the table's
+  /// start and then four frames, before the game is begun (pd:0d26, pd:0fe0).
+  void chooseGame(int players);
+  void chooseFrame();
   void ruleFrame();
   void giveKeys();
   void camera();
@@ -261,6 +265,11 @@ class DreamsGame final : public PlayableTable {
   } camera_;
   u32 frames_ = 0;
   u64 pdFrames_ = 0;
+  bool choosing_ = false, fromAttract_ = false;
+  int chosenPlayers_ = 1;
+  struct Choose {
+    int stage = 0, count = 0;
+  } choose_;
   std::array<u8, 3> namedBy1_{};  ///< the first player's initials, if they typed some
   std::array<int, 2> lastBats_{};
 };

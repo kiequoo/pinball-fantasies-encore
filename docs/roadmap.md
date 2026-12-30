@@ -81,12 +81,14 @@ the larger features, then the build and release work.
     beside PD.EXE"): the game's keys, in PD.EXE's own frames, given to both; PD.EXE's state machine says which
     stage is run (the serve and a ball lost at their ends, play a frame at a time); with `--all` ours takes
     PD.EXE's value where they part and goes on, as Fantasies' referee does.
-  - *Found, to be settled:* on the four Deluxe games, play agrees for runs of hundreds of frames and then a few
-    places part (the ball's registers `9c3b..9c48`, the flippers' block `9be2..9be9`, a handful of the rules'
-    flags); the serve takes 1 or 2 frames fewer in PD.EXE than in ours (the first ball's lane begins 6 frames
-    earlier there: the start of a game from the attract mode is not refereed); and the serve cannot be run
-    with a nudge or flipper held (PD.EXE's tilt in it does not return in the oracle), so only the plunger is
-    given to it. Each is either a fault of ours, or of how the oracle runs PD.EXE; none is known yet.
+  - *Found:* a game began at once on the key, where PD.EXE's attract state takes 97 frames (Deluxe's) for its message, a
+    wait and the screen scrolling to the table. Now ours does the same (docs/dreams-flow.md, "A game chosen in the attract
+    mode"), agreeing on the frames and, but for the demo ball's leftovers (15 bytes), on the data; the kept recordings
+    were made again, as the game they play is a different one. Still open, on the four Deluxe games: play agrees for runs of
+    hundreds of frames and then a few places part (`8ede`, the ball's registers `9c3b..9c48`, the flippers' block
+    `9be2..9be9`, a handful of the rules' flags); the serve ends 1 or 2 frames apart from PD.EXE's, either way, once the
+    plunger is pulled in short presses (the existing serve check pulls it once); and the serve cannot be run with a nudge
+    or flipper held (PD.EXE's tilt in it does not return in the oracle), so only the plunger is given to it.
   - *Still to do:* settle each of those, run the 1993 rules on 1993's files (only Deluxe's are here), add games
     played by a person, and then make it a check that fails (it is slow: about two minutes a game).
   - *Done when:* the referee agrees with PD.EXE over every kept game, on the 1993 and the Deluxe rules.

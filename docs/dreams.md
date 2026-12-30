@@ -201,7 +201,9 @@ the referee to the flow is still to do.
 
     encore-oracle-dreams <PinballDreams dir> --replay [--all] <DREAMS-*.RPL> ...
 
-A recording (see Recordings above) is run through our engine and PD.EXE together. The keys are put in PD.EXE's own
+A recording (see Recordings above) is run through our engine and PD.EXE together. It begins at the start: PD.EXE's own
+attract state (`pd:01d1`) is given the start key at the frame the game's was, and ours is run to where its game begins (the
+two are compared on frames and on the data, "A game chosen in the attract mode" in dreams-flow.md). The keys are put in PD.EXE's own
 time first, by playing the game as it was played and noting the frame of PD.EXE's (`DreamsGame::pdFrames`) at which each
 came; then the game is begun in both, and PD.EXE's state (`ds:8f5f`) decides what is run, as its main loop does: the
 **serve** (state 3) and a **ball lost** (6) or a **tilt** (9) in one call of PD.EXE's with the waits counted, as the flow's

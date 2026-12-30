@@ -147,7 +147,8 @@ DreamsGame::~DreamsGame() { music_.conductor = nullptr; }
 
 void DreamsGame::newMachine() {
   attractReady_ = false;
-  memory_ = std::make_unique<dreams::PdMemory>(start_);
+  if (memory_) *memory_ = dreams::PdMemory(start_);  // (in place: the referee holds it)
+  else memory_ = std::make_unique<dreams::PdMemory>(start_);
   if (options_.dreamsRules != 0) memory_->deluxe = options_.dreamsRules == 2;  // (else the rules of the file's own release)
   memory_->ballSpeed = static_cast<u8>(std::clamp<int>(options_.ballSpeed, 1, 3));
   rules_ = std::make_unique<dreams::PdRules>(*memory_);
@@ -266,7 +267,9 @@ void DreamsGame::key(Key key, bool down) {
   if (starts) {
     const int asked = key == Key::Enter ? 1 : key >= Key::Digit1 && key <= Key::Digit8 ? static_cast<int>(key) - static_cast<int>(Key::Digit1) + 1
                                                                                          : static_cast<int>(key) - static_cast<int>(Key::F1) + 1;
-    if (mode_ == Mode::Attract || mode_ == Mode::Over) {  // (also while the scores are shown after a game: pd:0313)
+    if (mode_ == Mode::Attract && choosing_) return;  // (a game is chosen already)
+    if (mode_ == Mode::Attract) return chooseGame(asked);
+    if (mode_ == Mode::Over) {  // (also while the scores are shown after a game: pd:0313)
       startGame(asked);
       return;
     }
@@ -480,6 +483,7 @@ void DreamsGame::pdFrame() {
     }
     if (!attractReady_) rules_->attractBegin();
     attractReady_ = true;
+    if (choosing_) return chooseFrame();
     rules_->attractFrame();  // the objects lit with their messages, the screen scrolling about the table, the lamps' tour
     return;
   }
@@ -575,11 +579,51 @@ void DreamsGame::giveKeys() {
 // the game
 // ---------------------------------------------------------------------------------------
 
+void DreamsGame::chooseGame(int players) {
+  choosing_ = true;
+  chosenPlayers_ = std::clamp(players, 1, BoardGame::kMaxPlayers);
+  choose_ = {};
+  memory_->b(0x64df, static_cast<u8>(chosenPlayers_ - 1));
+}
+
+/// What pd:01d1 does after a game is chosen, a frame of it at a time. Its loop's turn that sees the key is finished as ever;
+/// then the message and the wait (5 frames, and Deluxe's 35 more), the scroll loop (each turn a frame of the lamps and a step
+/// of the scroll, pd:13fa; Deluxe's pd:1467 takes 0xc000 a turn to 1993's 0x4000) until it is at the table's start, and four
+/// more moves of the lamps, which are no frames.
+void DreamsGame::chooseFrame() {
+  dreams::PdMemory& m = *memory_;
+  switch (choose_.stage) {
+    case 0:
+      rules_->attractFrame();
+      m.b(0x8e92, 0);
+      rules_->showTextAt(0x6659);
+      m.w(0x9bb4, m.deluxe ? 0xc000 : 0x4000);
+      m.w(0x9bb6, 0);
+      choose_ = {1, 0};
+      return;
+    case 1:
+      if (++choose_.count >= (m.deluxe ? 40 : 5)) choose_ = {2, 0};
+      return;
+    default: {
+      rules_->lampsFrame();
+      rules_->scrollStep(static_cast<int>(m.w(0x9bb4)));
+      const i32 pos = static_cast<i32>(m.w(0x9bb0) | static_cast<u32>(m.w(0x9bb2)) << 16);
+      if (pos < 0x29e000) return;
+      for (int i = 0; i < 4; ++i) rules_->lampsFrame();  // (four more frames of them, which wait for nothing)
+      choosing_ = false;
+      fromAttract_ = true;
+      startGame(chosenPlayers_);
+      return;
+    }
+  }
+}
+
 void DreamsGame::startGame(int players) {
   players_ = std::clamp(players, 1, BoardGame::kMaxPlayers);
   player_ = 1;
   ballNumber_ = 1;
-  newMachine();
+  if (!fromAttract_) newMachine();  // (a game chosen in the attract mode goes on in what the attract mode left, as pd:01d1 does)
+  fromAttract_ = false;
   rules_->newGame();
   dreams::PdMemory& m = *memory_;
   m.b(kLastPlayer, static_cast<u8>(players_ - 1));

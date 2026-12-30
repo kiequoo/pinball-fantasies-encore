@@ -54,7 +54,7 @@ u16 codeAt(u16 a) {
   // (the routines the line-up cannot tell from their neighbours: found by hand, docs/dreams-flow.md)
   static const std::map<u16, u16> kByHand = {{0x07a9, 0x0788}, {0x0901, 0x08ec}, {0x0a59, 0x0a50}, {0x0bb7, 0x0bba}, {0x1115, 0x1164},
                                               {0x11d3, 0x1233}, {0x131e, 0x1387}, {0x1476, 0x14f9}, {0x0fe0, 0x0ff2},
-                                              {0x2276, 0x1f02}, {0x1b57, 0x2864}, {0x1dba, 0x1a45}, {0x1dda, 0x1a68}, {0x2a9e, 0x4aa0}, {0x2a2c, 0x4a55}, {0x2a14, 0x4a55}, {0x1926, 0x1883}, {0x03ce, 0x02d7}, {0x1c48, 0x294e}};  // (Deluxe's waits are one routine, 4a55)
+                                              {0x2276, 0x1f02}, {0x1b57, 0x2864}, {0x1dba, 0x1a45}, {0x1dda, 0x1a68}, {0x2a9e, 0x4aa0}, {0x2a2c, 0x4a55}, {0x2a14, 0x4a55}, {0x1926, 0x1883}, {0x03ce, 0x02d7}, {0x1c48, 0x294e}, {0x01d1, 0x00eb}};  // (Deluxe's waits are one routine, 4a55)
   if (const auto it = kByHand.find(a); it != kByHand.end()) return it->second;
   const int to = deluxeCodeAddress(a);
   if (to < 0) throw std::runtime_error("no such routine in Deluxe's PD.EXE: " + std::to_string(a));
@@ -89,6 +89,7 @@ struct Flat : oracle::Bus {
 struct Original {
   Flat bus;
   oracle::Cpu cpu{bus};
+  std::function<void(u16)> onIp;    ///< told each instruction's place in the code, if set (to see what a routine does)
   std::function<void(int)> onWait;  ///< told the frames waited so far, as they move (to press keys)
   int leadLamps = -1;              ///< the lamps' calls before the first wait of the serve
   bool countBalls = true;          ///< count each ball frame (pd:1115) as a frame (the ball lost's, which wait on nothing else)
@@ -190,6 +191,7 @@ struct Original {
     const u16 draw = codeAt(0x2a9e), waitAt = codeAt(0x2a14), waitOne = codeAt(0x2a2c), ballAt = codeAt(0x1115), lampsAt = codeAt(0x2c01), drawsAt = codeAt(0x4b3e);
     for (long i = 0; cpu.ip != kBack; ++i) {
       if (i > limit) throw std::runtime_error("PD.EXE did not return from " + std::to_string(routine) + " (1993) at " + cpu.where());
+      if (onIp && cpu.s[oracle::Cpu::CS] == kLoad) onIp(cpu.ip);
       if (cpu.s[oracle::Cpu::CS] == kLoad) {
         // (1993's pd:2a14 waits as many frames as AX says, pd:2a2c one; Deluxe's one routine, pd:4a55, one, and a count of them is its pd:4a47)
         if (!gDeluxe && cpu.ip == waitAt) waits += cpu.r[oracle::Cpu::AX], trace.push_back(cpu.r[oracle::Cpu::AX]), callers.push_back(retAddr());
@@ -741,6 +743,8 @@ bool replayRun(const std::filesystem::path& dir, const Bytes& exe, const DreamsR
   struct Press { u64 at; Key key; bool down; };
   std::vector<Press> presses;
   int players = 1;
+  Key startKey = Key::Enter;
+  u64 keyFrame = 0;  ///< the attract mode's frames before the key that began the game
   u64 length = 0;
   {
     DreamsGame played(data, setup);
@@ -754,7 +758,8 @@ bool replayRun(const std::filesystem::path& dir, const Bytes& exe, const DreamsR
         const bool start = k == Key::Enter || (k >= Key::F1 && k <= Key::F8) || (k >= Key::Digit1 && k <= Key::Digit8);
         if (!started && down && start) {
           started = true;
-          base = played.pdFrames();
+          startKey = k;
+          base = keyFrame = played.pdFrames();
           players = k == Key::Enter ? 1 : k >= Key::Digit1 && k <= Key::Digit8 ? static_cast<int>(k) - static_cast<int>(Key::Digit1) + 1 : static_cast<int>(k) - static_cast<int>(Key::F1) + 1;
         } else if (started && !start && k != Key::P && k != Key::Escape && played.probe() != DreamsGame::Probe::Over && played.probe() != DreamsGame::Probe::Name) {
           presses.push_back({played.pdFrames() - base, k, down});
@@ -776,8 +781,6 @@ bool replayRun(const std::filesystem::path& dir, const Bytes& exe, const DreamsR
     presses = {{static_cast<u64>(from), Key::ArrowDown, true}, {static_cast<u64>(from + hold), Key::ArrowDown, false}};
   }
   DreamsGame game(data, setup);
-  game.probeOn();
-  game.probeStart(players);
   PdMemory& mine = game.memory();
   Original pd(exe);
   pd.limit = std::getenv("ORACLE_LIMIT") ? std::atol(std::getenv("ORACLE_LIMIT")) : 60000000;  // (a stage that does not end is not run for ever)
@@ -796,20 +799,43 @@ bool replayRun(const std::filesystem::path& dir, const Bytes& exe, const DreamsR
   pd.call(0x1dba);
   pd.cpu.r[oracle::Cpu::BX] = static_cast<u16>(dataAt(0x80b3));
   pd.call(0x1dda);
-  pd.call(0x0d26);  // a new game
-  const auto put = [&](u16 where, u8 v) { mine.b(where, v), pd.data(where) = v; };
-  put(0x64df, static_cast<u8>(players - 1));
-  put(0x64fd, rec.balls);
-  put(0x9be0, rec.balls);
-  pd.call(0x0fe0);  // the first ball
-  for (u16 k = 0; k < 4 * 9; ++k) pd.data(static_cast<u16>(0x86d5 + table * 0x24 + k)) = mine.b(static_cast<u16>(0x86d5 + table * 0x24 + k));
-  PdRules(mine).bestScoresText();
-  pd.call(0x0e45);
-
-  const auto skipped = [](std::size_t i) {
-    return i == 0x64e0 || i == 0x64e1 || (i >= 0x7c30 && i < 0x7d00) || i == 0x8769 || i == 0x876a || i == 0x8f5f || (i >= 0x9baa && i < 0x9bbb) || i == 0x9bfc || i == 0x8f76 || i == 0x8f77;
-  };
   const auto state = [&] { return pd.data(0x8f5f) | pd.data(0x8f60) << 8; };
+  for (u16 k = 0; k < 4 * 9; ++k) pd.data(static_cast<u16>(0x86d5 + table * 0x24 + k)) = mine.b(static_cast<u16>(0x86d5 + table * 0x24 + k));
+  pd.call(0x0e45);
+  int stageFrames = 0;
+  {  // the start: the key in the attract mode, PD.EXE's own state 2 (pd:01d1) from there to the first ball
+    pd.data(0x8f5f) = 2, pd.data(0x8f60) = 0;
+    pd.waits = 0;
+    bool chosen = false;
+    const int pressAt = static_cast<int>(keyFrame);
+    pd.onWait = [&](int w) {
+      if (w >= pressAt && !chosen) pd.data(0x64df) = static_cast<u8>(players - 1), chosen = true;
+    };
+    pd.onIp = [&](u16 ip) {
+      if (std::getenv("ORACLE_STARTTRACE") && (ip == 0x19b || ip == 0x1bd || ip == 0x1f9))
+        std::printf("  PD.EXE at %03x after %d waits: scroll %04x:%04x, delta %04x\n", ip, pd.waits, pd.data(0x9bb2) | pd.data(0x9bb3) << 8, pd.data(0x9bb0) | pd.data(0x9bb1) << 8, pd.data(0x9bb4) | pd.data(0x9bb5) << 8);
+    };
+    pd.call(0x01d1);
+    pd.onIp = nullptr;
+    pd.onWait = nullptr;
+    int frames = 0;
+    for (; frames < 4000 && !(game.probe() != DreamsGame::Probe::Attract); ++frames) {
+      if (frames == pressAt) game.key(startKey, true), game.key(startKey, false);
+      if (std::getenv("ORACLE_STARTTRACE") && frames >= pressAt && frames % 10 == 0) std::printf("  ours frame %d: scroll %04x:%04x\n", frames, mine.w(0x9bb2), mine.w(0x9bb0));
+      game.probeFrame();
+    }
+    stageFrames = frames - pressAt;
+    if (frames != pd.waits) std::printf("replay (the start): frames: ours %d, PD.EXE %d (the key at %d)\n", frames, pd.waits, pressAt);
+    const auto put = [&](u16 where, u8 v) { mine.b(where, v), pd.data(where) = v; };
+    put(0x64fd, rec.balls);
+    put(0x9be0, rec.balls);
+    pd.waits = 0;
+  }
+  game.probeOn();  // (from here each state ends where the next begins)
+  const auto skipped = [](std::size_t i) {
+    return i == 0x64e0 || i == 0x64e1 || (i >= 0x7c30 && i < 0x7d00) || i == 0x8769 || i == 0x876a || i == 0x8f5f || (i >= 0x9baa && i < 0x9bbb) || i == 0x9bfc || i == 0x8f76 || i == 0x8f77 || i < 0x100;  // (the low bytes: the program's own text, which 1993's layout has and Deluxe's buffers reuse)
+  };
+
   const auto adopt = [&] {  // what is not compared is the program's
     for (std::size_t i = 0; i < kCompared; ++i)
       if (skipped(i) && i != 0x64e0 && i != 0x64e1 && dataAt(static_cast<u16>(i)) >= 0) mine.data[i] = pd.data(static_cast<u16>(i));
@@ -819,7 +845,7 @@ bool replayRun(const std::filesystem::path& dir, const Bytes& exe, const DreamsR
   std::map<std::string, int> frameMisses;  ///< stages that took another number of frames
   int said = 0;
   bool bad = false;
-  u64 now = 0;  // PD.EXE's frames since the game began
+  u64 now = static_cast<u64>(stageFrames);  // PD.EXE's frames since the key
   std::size_t next = 0;
   const char* stage = "the start";
   const auto compare = [&] {
@@ -845,6 +871,10 @@ bool replayRun(const std::filesystem::path& dir, const Bytes& exe, const DreamsR
   };
   const auto hand = [&](const std::array<u8, 16>& k) { for (u16 i = 0; i < 16; ++i) pd.data(static_cast<u16>(0x9b91 + i)) = k[i]; };
 
+  stage = "the start";
+  compare();
+  adopt();
+  stage = "the serve";
   int stages = 0, playFrames = 0, serves = 0, lost = 0;
   pd.data(0x8f5f) = 3, pd.data(0x8f60) = 0;  // (the first ball is served)
   const u64 end = length + 4000;  // (a game that is still not over where the recording was: the ball is let go on its own)

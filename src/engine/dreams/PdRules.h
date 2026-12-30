@@ -118,6 +118,7 @@ class PdRules {
   void bestScoresText();
   /// What the game over's set-up does to the rest (pd:1931): the objects' flags, the ball number, the lamps' draw flags.
   void attractBegin();     ///< pd:01d1's set-up
+  void scrollStep(int by) { scrollBy(by); }  ///< the screen's scroll moved by this much (pd:13fa, pd:1467)
   void attractFrame();     ///< pd:03ce
   void gameOverReset();
   void clearLocks();
