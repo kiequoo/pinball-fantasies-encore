@@ -211,7 +211,7 @@ void DreamsScreen::drawHd(const Scene& scene, const HdScene& extra, const dreams
   hd.size[off] = hd.size[on] = {static_cast<u16>(kWidth), static_cast<u16>(kHdRows)};
 
   // which lamps are lit: the colour the rules have given it is nearer its lit or its unlit one
-  const TableScreen::DreamsLamps& lamps = data_.lamps();
+  const DreamsData::Lamps& lamps = data_.lamps();
   std::array<bool, 256> lampLit{};
   const u16 count = m.w(dreams::at::lampCount);
   for (std::size_t l = 0; l < lamps.unlit.size() / 3 && l + 1 < lampLit.size(); ++l) {

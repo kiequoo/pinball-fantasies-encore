@@ -161,7 +161,9 @@ the larger features, then the build and release work.
     did not), `ChangeWatch.h` (options and best scores changed, told once) and `PauseOptions.h` (the pause keys' cycling and
     wording for scrolling, screen size and lamps, and now the two lines the pause's display says in turn about the options and
     how to go on).
-  - *Left:* `TableScreen` still holds Dreams' lamp code (`DreamsLamps`); the pause's timing
+  - *Also done:* Dreams' flow is out of `DreamsGame` into small classes (`WaitScript`, `NameEntry`, `BonusCount`, `FlowState`,
+    `BallFlow`, `GameOver`; see `docs/rules-interface.md`), and the dead Dreams branches and `DreamsLamps` are out of `TableScreen`.
+  - *Left:* the pause's timing
     (`composeLine` and `TableGame::frame`'s `pauseFrames_`), the quit question's state (`asking_` / `asksToQuit`) and the name
     entry are written twice, but are tied to each game's own display (the original's program in one, ours in the other), so
     they need the interface item first.
@@ -179,6 +181,8 @@ the larger features, then the build and release work.
     step) that keeps the referee and the recordings unchanged.
   - *Risk:* the shape that suits one game may force the other's into something it is not. Keep what is
     left over in each game, not in the interface.
+  - *Wait for a second user:* the survey and the split of Dreams' flow are done (`docs/rules-interface.md`). `TableStatus` and
+    `TableInput` are a guess from two games, so build them when a third game (Illusions, Dreams 2) is started, not before.
   - *Done when:* a table is added to the app through that interface alone, with both referees and the
     recordings unchanged.
 

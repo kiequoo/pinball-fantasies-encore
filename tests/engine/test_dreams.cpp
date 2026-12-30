@@ -69,7 +69,7 @@ TEST(dreams_lamps_are_the_pictures_colours_from_40h_with_a_lit_value_each) {
   const int lamps[4] = {61, 46, 51, 62};
   for (int table = 0; table < 4; ++table) {
     const DreamsData data = DreamsData::load(dreams, table);
-    const TableScreen::DreamsLamps& l = data.lamps();
+    const DreamsData::Lamps& l = data.lamps();
     CHECK_EQ(l.table, table);
     CHECK_EQ(static_cast<int>(l.unlit.size()), lamps[table] * 3);
     CHECK_EQ(static_cast<int>(l.lit.size()), lamps[table] * 3);

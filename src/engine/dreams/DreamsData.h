@@ -41,9 +41,16 @@ class DreamsData {
     std::array<std::vector<Dot>, 16> dots;
     std::vector<std::array<u8, 16>> letters;
   };
+  /// What the table's lamps are: a lamp is a colour of the picture (from 40h), and is lit when the video card has it at the lit
+  /// values PD.EXE keeps for it rather than the unlit ones. `areas` is the playfield's dots, the lamp (from 1) each belongs to
+  /// or 0; `unlit` and `lit` are three bytes (6 bits each) for every lamp.
+  struct Lamps {
+    int table = 0;  ///< 0 Ignition, 1 Steel Wheel, 2 Beat Box, 3 Nightmare
+    Bytes areas, unlit, lit;
+  };
   const Segments& segments() const { return segments_; }
-  /// The table's lamps, for its redrawn pictures (TableScreen::DreamsLamps).
-  const TableScreen::DreamsLamps& lamps() const { return lamps_; }
+  /// The table's lamps, for its redrawn pictures.
+  const Lamps& lamps() const { return lamps_; }
   /// The picture in Party Land's size, 320 by 576.
   const Bytes& picture() const { return picture_; }
   /// PD.EXE's data as loaded, for the rules and the ball.
@@ -70,7 +77,7 @@ class DreamsData {
  private:
   int table_ = 0;
   Bytes picture_;
-  TableScreen::DreamsLamps lamps_;
+  Lamps lamps_;
   std::array<u8, 768> palette_{};  ///< 6 bits a part, as the video card takes them
   dreams::PdMemory memory_;
   BallSprite ball_, plunger_;
