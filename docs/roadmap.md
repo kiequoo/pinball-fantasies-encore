@@ -108,6 +108,15 @@ the larger features, then the build and release work.
     where the one call more goes is not found (adding a lamp frame to the state's first turn moves every counter the other
     way). The commit keeps the working serve and play and lists the start's places; the next try starts from the lamp
     call counts (`ORACLE_CLOCK=1` prints them) and PD.EXE's Deluxe listing of `pd:00eb`, not 1993's `pd:01d1`.
+  - *Open, the new-ball sound:* on a serve the effect (a 2 s sample, `kNewBallEffect`) starts 130 PD.EXE frames (about
+    1.9 s) before the ball is let go into the lane, from PD.EXE's own waits (`pd:04e6`, the referee agrees on the frames),
+    and the user hears it as early against the original running in DOSBox. Unmeasured: the sound has never been compared with
+    the original running. The original can be driven from here: the GOG `support/gog_com.shlib` runs the system `dosbox`
+    (dosbox-staging), plain `xdotool` keys reach its window (Escape through the intro, F4 for Nightmare, Enter to start; never
+    Ctrl+Alt+F-keys, which switch the console), Ctrl+F5 saves a screenshot to `~/.config/dosbox/capture` (logged with a time),
+    and `pw-record -P stream.capture.sink=true` records the sound. What stops a number: the GOG config fixes 10000 cycles, so
+    the original may run below real time, and the half-second screenshots are coarse. Start from a DOSBox at a speed that
+    holds 70 Hz and a screenshot every frame, or a recording of the original with its sound.
   - *Still to do:* add games played by a person (the bot's games stop at the first stall and never reach every
     corner). The script runs in CI on Linux x86_64 (`docs/building.md`, "The game files in CI").
   - *Done when:* the referee agrees with PD.EXE over every kept game, on the 1993 and the Deluxe rules.
@@ -130,10 +139,10 @@ the larger features, then the build and release work.
     into Deluxe's layout. Proof: identical memory traces before and after on both releases, and the referee.
   - *Done when:* the referee agrees on both releases with Deluxe's layout native.
 
-- [ ] **Look at the HD Dreams art in the running game**
-  - *Why:* the redrawn pictures were made and mapped but never looked at on screen with the native Dreams
-    engine.
-  - *Done when:* screenshots of each table, normal and whole-table view, with and without HD art.
+- [x] **Look at the HD Dreams art in the running game**: played with it on a laptop and on the Odin, which found and fixed
+  the plunger (it stood half a dot off and drew over the frame when pulled down), the ball vanishing up a ramp on Deluxe (its
+  level byte is `0xff`, not 1993's `0xc0`), the ball shaking in the lane and the ball drawn long before PD.EXE draws it. No
+  screenshots of every table in every view were kept.
 
 - [ ] **Share what Dreams and Fantasies both do in the shell around the game**
   - *Why:* the two engines have nothing in common in their rules and physics (Fantasies runs Party Land's
