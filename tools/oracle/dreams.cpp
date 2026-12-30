@@ -903,7 +903,7 @@ bool replayRun(const std::filesystem::path& dir, const Bytes& exe, const DreamsR
           game.probeFrame();
           ++frames;
           if (std::getenv("ORACLE_BALLTRACE") && frames >= 1 && frames <= 600)
-            std::printf("  ours %d: x %04x y %04x vx %04x vy %04x pull %04x key %d\n", frames, mine.w(0x9c26), mine.w(0x9c29), mine.w(0x9c2e), mine.w(0x9c30), mine.w(0x9c2c), mine.b(0x9b9b) & 1);
+            std::printf("  ours %d: x %04x y %04x vx %04x vy %04x pull %04x key %d plunger %02x%02x%02x\n", frames, mine.w(0x9c26), mine.w(0x9c29), mine.w(0x9c2e), mine.w(0x9c30), mine.w(0x9c2c), mine.b(0x9b9b) & 1, mine.b(0x923f), mine.b(0x923e), mine.b(0x923d));
         }
         if (std::getenv("ORACLE_TRACE")) {
           int pulled = 0;
@@ -920,8 +920,28 @@ bool replayRun(const std::filesystem::path& dir, const Bytes& exe, const DreamsR
         pd.countPicture = true, pd.countDraws = true, pd.countBalls = false;
         pd.lampCalls = 0;
         pd.bus.ram[(kLoad << 4) + codeAt(0x4b3e)] = oracle::op::ret;
+        hand(std::array<u8, 16>{});  // (the keys of the stage before are not held into this one)
         pd.onWait = [&](int w) { if (std::getenv("ORACLE_BALLTRACE") && w >= 0 && w <= 600) std::printf("  PD  %d: x %04x y %04x vx %04x vy %04x pull %04x key %d\n", w, pd.data(0x9c26) | pd.data(0x9c27) << 8, pd.data(0x9c29) | pd.data(0x9c2a) << 8, pd.data(0x9c2e) | pd.data(0x9c2f) << 8, pd.data(0x9c30) | pd.data(0x9c31) << 8, pd.data(0x9c2c) | pd.data(0x9c2d) << 8, pd.data(0x9b9b) & 1); if (!keysAt.empty()) { auto k = keysAt[std::min<std::size_t>(static_cast<std::size_t>(std::max(w + gShift, 0)), keysAt.size() - 1)]; { const u8 p = k[10]; k.fill(0); k[10] = p; } hand(k);  /* (the serve is one call of PD.EXE's, in which a nudge ends in a tilt that does not return here: only the plunger is given) */ } };
+        if (std::getenv("ORACLE_PLUNGE")) {  // when PD.EXE's plunger routine (pd:131e) runs, and the key it then sees
+          const u16 at = codeAt(0x131e);
+          auto before = std::make_shared<std::vector<u8>>(kCompared);
+          pd.onIp = [&, at, before](u16 ip) {
+            if (ip == at && pd.waits >= 413 && pd.waits <= 417) {
+              std::printf("  PD changed before wait %d's plunger routine:", pd.waits);
+              int n = 0;
+              for (std::size_t i = 0x100; i < kCompared && n < 40; ++i)
+                if (dataAt(static_cast<u16>(i)) >= 0 && pd.data(static_cast<u16>(i)) != (*before)[i]) std::printf(" [%04zx] %02x>%02x", i, (*before)[i], pd.data(static_cast<u16>(i))), ++n;
+              std::printf("\n");
+            }
+            if (ip == at && pd.waits >= 412 && pd.waits <= 417) for (std::size_t i = 0; i < kCompared; ++i) (*before)[i] = dataAt(static_cast<u16>(i)) >= 0 ? pd.data(static_cast<u16>(i)) : u8{0};
+          };
+          pd.onIp = [&, at, before, prev = pd.onIp](u16 ip) { if (prev) prev(ip); };
+          if (false) pd.onIp = [&, at](u16 ip) { if (ip == at && pd.waits > 405 && pd.waits < 440) std::printf("  PD plunger routine: wait %d, key byte %02x, y %04x, plunger [923d] %02x%02x%02x pull %02x ballHeld %02x 8f61 %02x\n", pd.waits, pd.data(0x9b9b), pd.data(0x9c29) | pd.data(0x9c2a) << 8, pd.data(0x923f), pd.data(0x923e), pd.data(0x923d), pd.data(0x9c2c), pd.data(0x9c3b + 0), pd.data(0x8f61)); };
+        }
+        if (const char* w = std::getenv("ORACLE_WATCHSERVE")) pd.bus.watch = (static_cast<u32>(kLoad + kData) << 4) + static_cast<u32>(dataAt(static_cast<u16>(std::strtol(w, nullptr, 16))));
         pd.call(0x0548);
+        pd.bus.watch = 0xfffff + 1;
+        pd.onIp = nullptr;
         pd.onWait = nullptr;
         pd.countPicture = false, pd.countDraws = false, pd.countBalls = true;
         now += static_cast<u64>(frames);
@@ -1019,7 +1039,6 @@ bool replayRun(const std::filesystem::path& dir, const Bytes& exe, const DreamsR
       } else if (st == 6 || st == 9) {  // a ball lost; or a tilt, which runs on until the ball is drained
         stage = st == 6 ? "a ball lost" : "a tilt";
         ++lost;
-        hand(keyBytes());
         pd.waits = 0;
         const DreamsGame::Probe target = st == 6 ? DreamsGame::Probe::Lost : DreamsGame::Probe::Lost;
         int frames = 0;
@@ -1029,6 +1048,7 @@ bool replayRun(const std::filesystem::path& dir, const Bytes& exe, const DreamsR
             game.probeFrame();
             ++frames;
           }
+          hand(keyBytes());  // (as ours leaves them: the keys are let go)
           pd.call(0x126d);
         } else {
           while (frames < 20000 && game.probe() != DreamsGame::Probe::Intro && game.probe() != DreamsGame::Probe::Over && game.probe() != DreamsGame::Probe::Play) {
@@ -1036,6 +1056,7 @@ bool replayRun(const std::filesystem::path& dir, const Bytes& exe, const DreamsR
             game.probeFrame();
             ++frames;
           }
+          hand(keyBytes());
           pd.call(0x1639);
         }
         now += static_cast<u64>(frames);

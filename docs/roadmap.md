@@ -95,6 +95,12 @@ the larger features, then the build and release work.
     pulled in short presses (and 1172 against 641 once, Beat Box ball 2); after a ball lost, the plunger's key byte
     `9b9b` PD.EXE keeps held makes the next serve not return in the oracle (three of four games stop there); and the
     serve cannot be run with a nudge or flipper held, so only the plunger is given to it.
+    The serve, looked at (`ORACLE_BALLTRACE=1`, `ORACLE_PLUNGE=1`, `ORACLE_WATCHSERVE=<addr>`): the ball's path in the
+    lane is the same numbers on both sides, and the plunger's pull counter and sprite agree to a frame; but PD.EXE's ball
+    starts to fall about 7 waits *before* its pull counter starts (ours: in the pull's own frame), and no key is down then,
+    so something in PD.EXE's serve loop lets the ball go that ours does not model; shifting the keys handed to it
+    (`ORACLE_SHIFT`) changes nothing. Beat Box ball 2's 1172 against 641 frames is not a separate fault: `--all` has taken
+    PD.EXE's state after the serve before it, so ours no longer plays the recorded game and the recorded keys miss it.
   - *Still to do:* settle each of those, run the 1993 rules on 1993's files (only Deluxe's are here), add games
     played by a person, and then make it a check that fails (it is slow: about two minutes a game).
   - *Done when:* the referee agrees with PD.EXE over every kept game, on the 1993 and the Deluxe rules.
