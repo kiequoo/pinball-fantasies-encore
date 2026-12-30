@@ -498,3 +498,21 @@ TEST(dreamsgame_asks_before_a_table_is_left_over_the_final_scores) {
   run(game, 200);
   CHECK(game.left());
 }
+
+// PD.EXE does not draw the ball while a ball is served until the intro's waits are over (Deluxe's pd:053a, fifteen
+// frames before the lane): the ball is not on the screen for the first four seconds of the serve, then is.
+TEST(dreamsgame_draws_the_served_ball_only_when_the_intro_is_over) {
+  const char* dreams = std::getenv("ENCORE_DREAMS");
+  if (!dreams) return;
+  const DreamsData data = DreamsData::load(dreams, 0);
+  DreamsGame game(data, setup());
+  game.probeStart(1);
+  if (!game.memory().deluxe) return;  // (1993's serve draws it from the start)
+  run(game, 10);
+  CHECK(!game.ballDrawn());
+  run(game, 60 * 4);
+  CHECK(!game.ballDrawn() && game.probe() == DreamsGame::Probe::Intro);
+  for (int f = 0; f < 600 && game.probe() != DreamsGame::Probe::Lane; ++f) run(game, 1);
+  CHECK(game.probe() == DreamsGame::Probe::Lane);
+  CHECK(game.ballDrawn());
+}

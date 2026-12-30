@@ -104,6 +104,8 @@ class DreamsGame final : public PlayableTable {
   /// Every wait the script is given, in order (an `until` as -1).
   void probeLog(std::vector<int>* waits) { waitLog_ = waits; }
   const dreams::PdPhysics& probeBall() const { return *ball_; }
+  /// Whether the ball is on the screen now.
+  bool ballDrawn() const { return ballShown(); }
 
   int players() const { return players_; }
   int player() const { return player_; }

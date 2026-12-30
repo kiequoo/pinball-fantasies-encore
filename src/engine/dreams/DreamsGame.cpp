@@ -1175,6 +1175,9 @@ int DreamsGame::viewTop() const {
 
 bool DreamsGame::ballShown() const {
   if (mode_ != Mode::Game) return false;
+  // (PD.EXE draws the ball only while its drawn bit is set: Deluxe's serve sets it 15 frames before the lane, at the end of
+  // the intro, and a ball lost clears it)
+  if ((memory_->w(0x9211) & 1) == 0) return false;
   return !hidden_ || held_ ? !(held_ && hidden_) : false;
 }
 
