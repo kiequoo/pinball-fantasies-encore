@@ -248,6 +248,10 @@ void DreamsScreen::drawHd(const Scene& scene, const HdScene& extra, const dreams
       for (int px = 0; px < kPlungerW; ++px) {
         const int x = scene.plungerX + px, y = scene.plungerY + py - top;
         if (x < 0 || x >= kWidth || y < 0 || y >= view || scene.plungerY + py >= kRows) continue;
+        // (its picture has a black ground, which belongs to the housing: where the spring's dots are, or the housing's black
+        // is; the spring's top stands out of the housing a little, and there the playfield shows round it)
+        const bool spring = px < plunger_.width && py < plunger_.height && plunger_.covers(px, py);
+        if (!spring && picture_[static_cast<std::size_t>(scene.plungerY + py) * kWidth + static_cast<std::size_t>(x)] != 0) continue;
         hd.map[static_cast<std::size_t>(y) * kWidth + static_cast<std::size_t>(x)] =
             HdPixel{static_cast<u16>(px * 8), static_cast<u16>(py * 8), static_cast<u16>(id), 0};
       }
