@@ -109,8 +109,8 @@ void BallFlow::afterLost() {
   flow_.hidden = true;
   // (pd:16cf waits twice a time round, pd:2a14 for one frame and pd:2a2c for another, 70 times)
   script_.after(0x8c, [this] {
-    if (flow_.tilted) nextBall_();
-    else bonus_.begin(nextBall_);
+    if (flow_.tilted) next();
+    else bonus_.begin([this] { next(); });
   });
 }
 
@@ -159,6 +159,31 @@ void BallFlow::serveAfterLock() {
     flow_.phase = Phase::Lane;
     memory_->b(0x91b4, 0);
   });
+}
+
+/// The next player, the next ball, or the end of the game (pd:1844).
+void BallFlow::next() {
+  dreams::PdMemory& m = *memory_;
+  if (m.b(kExtraBall) == 0) {
+    const u8 next = static_cast<u8>(m.b(pd::playerIndex) + 1);
+    m.b(pd::playerBit, static_cast<u8>(m.b(pd::playerBit) << 1));
+    m.b(pd::playerIndex, next);
+    if (m.b(kLastPlayer) < next) {  // every player has had this ball
+      m.b(kBallIndex, static_cast<u8>(m.b(kBallIndex) + 1));
+      m.b(kBallsLeft, static_cast<u8>(m.b(kBallsLeft) - 1));
+      if (m.b(kBallIndex) == m.b(kBallsInGame)) return gameOver_();
+      m.b(pd::playerIndex, 0);
+      m.b(pd::playerBit, 1);
+    }
+  }
+  flow_.player = m.b(pd::playerIndex) + 1;
+  flow_.ballNumber = m.b(kBallIndex) + 1;
+  if (flow_.ballNumber > 1 || flow_.player > 1) flow_.mayJoin = false;
+  begin();
+  if (!m.deluxe) {  // (1993's pd:1867 draws the ball and all the layers again; Deluxe's pd:17c0 does not)
+    m.w(0x9211, m.w(0x9211) | 1);
+    m.b(0x7c4a, m.b(0x7c4a) | 3);
+  }
 }
 
 }  // namespace encore

@@ -18,19 +18,21 @@ class BallFlow {
  public:
   struct Calls {
     std::function<void(bool plunger)> rollBall;  ///< a frame of the ball
-    std::function<void()> nextBall;              ///< the bonus counted: the next player, ball or the end of the game
+    std::function<void()> gameOver;              ///< every player has had the last ball
   };
   /// The memory, the rules and the ball are made with the game's machine (and again with each game): so they are held as their
   /// owner holds them.
   BallFlow(const DreamsData& data, const std::unique_ptr<dreams::PdMemory>& memory, const std::unique_ptr<dreams::PdRules>& rules,
            const std::unique_ptr<dreams::PdPhysics>& ball, WaitScript& script, FlowState& flow, BonusCount& bonus, Calls calls)
       : data_(data), memory_(memory), rules_(rules), ball_(ball), script_(script), flow_(flow), bonus_(bonus),
-        rollBall_(std::move(calls.rollBall)), nextBall_(std::move(calls.nextBall)) {}
+        rollBall_(std::move(calls.rollBall)), gameOver_(std::move(calls.gameOver)) {}
 
   /// A ball served: everything is put right for the player, the jingles are played, and the ball waits in the lane.
   void begin();
   /// The ball is lost: it runs on a moment, and then a locked ball comes back, or the bonus is counted and the next ball played.
   void lost();
+  /// The bonus is counted: the next player, the next ball, or the end of the game (pd:1844).
+  void next();
   /// A locked ball is given back, or a new one served, a moment after.
   void holdAndRelease();
 
@@ -47,7 +49,7 @@ class BallFlow {
   FlowState& flow_;
   BonusCount& bonus_;
   std::function<void(bool)> rollBall_;
-  std::function<void()> nextBall_;
+  std::function<void()> gameOver_;
 };
 
 }  // namespace encore
