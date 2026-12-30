@@ -138,6 +138,26 @@ the larger features, then the build and release work.
   - *Done when:* a short verdict in `amiga-comparison.md`: same engine, related, or unrelated, with the
     routines that show it.
 
+- [ ] **Play Dreams' tables on Fantasies' engine, as an option**
+  - *Why:* an option beside PD.EXE's own physics and rules (the faithful default, which the referee checks
+    against the GOG release, stays as it is). Fantasies' engine has no ball bounce in the plunger lane (PD.EXE's
+    ball rebounds about a dot every few frames) and serves a ball within about 5 frames, with no wait for the
+    new-ball jingle and message (PD.EXE's is about 6 s). One physics for both games, and the ball handling
+    Fantasies has.
+  - *Plan:* start from the trial in `cbae57b` (`--dreams-spike`): the picture, walls, gates, flippers, bumpers
+    and slingshots read from the player's Dreams files, laid into Fantasies' structures, with Fantasies'
+    ball, gravity, bounce and flipper strength. What the trial left out has to come from somewhere: Dreams'
+    rules (lamps, jackpots, bonus, locks, each table's events), sound and display. Fantasies' bytecode cannot
+    run PD.EXE's x86 rules, so either they are called from `PdRules` with the ball's events passed in (as
+    `DreamsGame` passes them now), or they are rewritten. The first is far less work, and keeps the rules
+    the referee checks. Add it as a menu option like PHYSICS (PC, Amiga PAL, Amiga NTSC).
+  - *Risk:* the feel of Dreams changes (its tables were drawn for its own physics), and the referee cannot
+    check the option, since there is nothing to compare it with. Decide how a table is judged first (a
+    ball that never sticks, rails and ramps that work). Look at the Amiga item above first: if the two
+    engines are close, this gets much cheaper.
+  - *Done when:* each Dreams table can be played start to finish with the option on, with the ball steady in
+    the lane and served at once, and with it off the referee agrees as it does now.
+
 - [ ] **RetroAchievements**
   - *Why:* a goal list on each table gives the games something to chase; RetroAchievements is the
     community's usual way to do it.
