@@ -17,6 +17,7 @@
 #include <memory>
 
 #include "engine/dreams/DreamsData.h"
+#include "engine/dreams/BonusCount.h"
 #include "engine/dreams/DreamsRecording.h"
 #include "engine/dreams/DreamsScreen.h"
 #include "engine/dreams/NameEntry.h"
@@ -150,9 +151,6 @@ class DreamsGame final : public PlayableTable {
   void newMachine();
   void putBest();  ///< the best scores into the program's table and the texts that show them (pd:0e45)
   void startName(int player, int rank);
-  void afterBonus();
-  void toCount();
-  void multiplierStep(int left, u8 digit);
   void overNames(int player);
   void overBegin();
   void overShow(int rounds, int player);
@@ -186,8 +184,6 @@ class DreamsGame final : public PlayableTable {
   void serveMessage();
   void startLost();
   void afterLost();
-  void bonus();
-  void millions();
   void nextBall();
   void gameOver();
   void showPlayerScore(int player);
@@ -232,6 +228,7 @@ class DreamsGame final : public PlayableTable {
   Mode mode_ = Mode::Attract;
   Phase phase_ = Phase::Intro;
   WaitScript script_;
+  BonusCount bonus_{memory_, rules_, script_};
   int players_ = 1, player_ = 1, ballNumber_ = 1;
   bool tilted_ = false, lost_ = false, hidden_ = true, held_ = false, releasing_ = false, mayJoin_ = false;
   bool leftDown_ = false, rightDown_ = false, plungerDown_ = false, nudgeDown_ = false;

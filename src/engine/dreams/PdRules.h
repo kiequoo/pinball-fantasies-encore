@@ -51,7 +51,8 @@ constexpr u16 ballX = 0x9c4a, ballY = 0x9c4c;
 constexpr u16 mapEvent = 0x9c14;  ///< the number on the line just crossed, FFh none
 constexpr u16 ballHeld = 0x8f6d;  ///< a hole has the ball
 constexpr u16 lockPending = 0x8f61, ballLocked = 0x8f62;
-constexpr u16 bonusHeld = 0x8f6f, extraBall = 0x8f6e;
+constexpr u16 bonusHeld = 0x8f6f, extraBall = 0x8f6e, multiplier = 0x8f71;
+constexpr u16 soundRequest = 0x8769;  ///< the effect asked for, FFh none
 /// Where a hole gives the ball out and how fast: the places in quarters of a map dot, the
 /// speeds in 1024ths of a dot a step.
 constexpr u16 releaseX = 0x9c27, releaseY = 0x9c2a, releaseVx = 0x9c2e, releaseVy = 0x9c30;
