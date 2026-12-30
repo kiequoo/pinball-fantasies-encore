@@ -4,8 +4,10 @@
 // routines of a frame that only draw are made to return at once.
 //
 //   encore-oracle-dreams <PinballDreams dir> [seeds] [frames] [table: 1 Ignition, 2 Steel Wheel, 3 Beat Box]
+//   encore-oracle-dreams <PinballDreams dir> --replay [--all] <DREAMS-*.RPL>...   recorded games, run beside PD.EXE
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <random>
 #include <functional>
 #include <map>
@@ -28,6 +30,7 @@ namespace {
 
 int gServes = 0;  ///< serves compared by the flow run
 int gOvers = 0;  ///< game overs compared by the flow run
+int gShift = 0;  ///< (ORACLE_SHIFT) frames to move the keys PD.EXE is given in a serve, to find how they line up
 int gSpeed = 1;  ///< Deluxe's ball speed setting (ORACLE_SPEED)
 bool gDeluxe = false;  ///< the program is Pinball Dreams Deluxe's: its own addresses, translated from 1993's
 constexpr u16 kLoad = 0x0100, kMaps93 = 0x1450, kMapsDx = 0x12a6;
@@ -51,7 +54,7 @@ u16 codeAt(u16 a) {
   // (the routines the line-up cannot tell from their neighbours: found by hand, docs/dreams-flow.md)
   static const std::map<u16, u16> kByHand = {{0x07a9, 0x0788}, {0x0901, 0x08ec}, {0x0a59, 0x0a50}, {0x0bb7, 0x0bba}, {0x1115, 0x1164},
                                               {0x11d3, 0x1233}, {0x131e, 0x1387}, {0x1476, 0x14f9}, {0x0fe0, 0x0ff2},
-                                              {0x2276, 0x1f02}, {0x1b57, 0x2864}, {0x1dba, 0x1a45}, {0x1dda, 0x1a68}, {0x2a9e, 0x4aa0}, {0x2a2c, 0x4a55}, {0x2a14, 0x4a55}, {0x1926, 0x1883}, {0x03ce, 0x02d7}, {0x1c48, 0x294e}};  // (Deluxe's waits are one routine, 4a55)
+                                              {0x2276, 0x1f02}, {0x1b57, 0x2864}, {0x1dba, 0x1a45}, {0x1dda, 0x1a68}, {0x2a9e, 0x4aa0}, {0x2a2c, 0x4a55}, {0x2a14, 0x4a55}, {0x1926, 0x1883}, {0x03ce, 0x02d7}, {0x1c48, 0x294e}, {0x01d1, 0x00eb}};  // (Deluxe's waits are one routine, 4a55)
   if (const auto it = kByHand.find(a); it != kByHand.end()) return it->second;
   const int to = deluxeCodeAddress(a);
   if (to < 0) throw std::runtime_error("no such routine in Deluxe's PD.EXE: " + std::to_string(a));
@@ -78,7 +81,7 @@ struct Flat : oracle::Bus {
     if (a == watch) std::fprintf(stderr, "  write %02x -> %02x at %s\n", ram[a & 0xfffff], v, who ? who->where().c_str() : "?");
     ram[a & 0xfffff] = v;
   }
-  u8 portIn(u16) override { return oracle::kOpenBus; }
+  u8 portIn(u16 port) override { return port == 0x331 ? 0 : port == 0x330 ? 0xfe : oracle::kOpenBus; }  // (a MIDI port that is never busy and always acknowledges: 1993's pd:66a1 would wait for ever)
   void portOut(u16, u8) override {}
   bool interrupt(u8) override { return true; }
 };
@@ -86,6 +89,7 @@ struct Flat : oracle::Bus {
 struct Original {
   Flat bus;
   oracle::Cpu cpu{bus};
+  std::function<void(u16)> onIp;    ///< told each instruction's place in the code, if set (to see what a routine does)
   std::function<void(int)> onWait;  ///< told the frames waited so far, as they move (to press keys)
   int leadLamps = -1;              ///< the lamps' calls before the first wait of the serve
   bool countBalls = true;          ///< count each ball frame (pd:1115) as a frame (the ball lost's, which wait on nothing else)
@@ -187,6 +191,7 @@ struct Original {
     const u16 draw = codeAt(0x2a9e), waitAt = codeAt(0x2a14), waitOne = codeAt(0x2a2c), ballAt = codeAt(0x1115), lampsAt = codeAt(0x2c01), drawsAt = codeAt(0x4b3e);
     for (long i = 0; cpu.ip != kBack; ++i) {
       if (i > limit) throw std::runtime_error("PD.EXE did not return from " + std::to_string(routine) + " (1993) at " + cpu.where());
+      if (onIp && cpu.s[oracle::Cpu::CS] == kLoad) onIp(cpu.ip);
       if (cpu.s[oracle::Cpu::CS] == kLoad) {
         // (1993's pd:2a14 waits as many frames as AX says, pd:2a2c one; Deluxe's one routine, pd:4a55, one, and a count of them is its pd:4a47)
         if (!gDeluxe && cpu.ip == waitAt) waits += cpu.r[oracle::Cpu::AX], trace.push_back(cpu.r[oracle::Cpu::AX]), callers.push_back(retAddr());
@@ -705,6 +710,451 @@ bool flowRun(const std::filesystem::path& dir, const Bytes& exe, int table, int 
   return bad;
 }
 
+
+/// A recorded game (engine/dreams/DreamsRecording.h) against PD.EXE: the game's keys, at the frames of PD.EXE's own
+/// time that they came at, given to the program and to ours, which are run through the game side by side. PD.EXE
+/// leads: its state (`8f5f`) says which stage is run, in the way the flow's stages above are (the serve, a ball lost),
+/// and play is a frame at a time, each compared as soon as it is run. Where the two part, ours takes the program's
+/// value and goes on, as the table's referee does with --all, and each place is said once. What is not compared is what
+/// the stages above do not compare (the record pointer, the sprites, the clock...); those are given ours from the
+/// program's after each stage. The game's start, the pause and the game over's own name entry are not played: the first
+/// is the stages', the others are no frames of play. A key comes at the frame of PD.EXE's time it had in the game as it
+/// was played, which can differ by a frame where a state ends (the game played here ends each state where the next
+/// begins, as the stages do).
+bool replayRun(const std::filesystem::path& dir, const Bytes& exe, const DreamsRecording& rec, bool all) {
+  std::setvbuf(stdout, nullptr, _IOLBF, 0);
+  const int table = rec.table;
+  if (rec.amiga) {
+    std::printf("the Amiga's physics are not PD.EXE's: not checked\n");
+    return false;
+  }
+  if (rec.rules != 0 && (rec.rules == 2) != gDeluxe) {
+    std::printf("played by the %s rules, and this PD.EXE is %s: not checked\n", rec.rules == 2 ? "Deluxe" : "1993", gDeluxe ? "Deluxe's" : "1993's");
+    return false;
+  }
+  const DreamsData data = DreamsData::load(dir, table);
+  DreamsGame::Setup setup;
+  setup.options.balls = rec.balls;
+  setup.options.ballSpeed = rec.ballSpeed;
+  setup.options.dreamsRules = rec.rules;
+  setup.highScores = rec.highScores;
+
+  // The keys in PD.EXE's time, from the game played as it was (by the frames of the window).
+  struct Press { u64 at; Key key; bool down; };
+  std::vector<Press> presses;
+  int players = 1;
+  Key startKey = Key::Enter;
+  u64 keyFrame = 0;  ///< the attract mode's frames before the key that began the game
+  u64 length = 0;
+  {
+    DreamsGame played(data, setup);
+    bool started = false;
+    u64 base = 0;
+    std::size_t next = 0;
+    for (u32 f = 0; f < rec.frames && !played.left(); ++f) {
+      for (; next < rec.events.size() && rec.events[next].frame == f; ++next) {
+        const Key k = rec.events[next].key();
+        const bool down = rec.events[next].down();
+        const bool start = k == Key::Enter || (k >= Key::F1 && k <= Key::F8) || (k >= Key::Digit1 && k <= Key::Digit8);
+        if (!started && down && start) {
+          started = true;
+          startKey = k;
+          base = keyFrame = played.pdFrames();
+          players = k == Key::Enter ? 1 : k >= Key::Digit1 && k <= Key::Digit8 ? static_cast<int>(k) - static_cast<int>(Key::Digit1) + 1 : static_cast<int>(k) - static_cast<int>(Key::F1) + 1;
+        } else if (started && !start && k != Key::P && k != Key::Escape && played.probe() != DreamsGame::Probe::Over && played.probe() != DreamsGame::Probe::Name) {
+          presses.push_back({played.pdFrames() - base, k, down});
+        }
+        played.key(k, down);
+      }
+      played.frame();
+      if (started) length = played.pdFrames() - base;
+      if (played.probe() == DreamsGame::Probe::Over || played.probe() == DreamsGame::Probe::Name) break;
+    }
+    if (!started) {
+      std::printf("no game was started in it\n");
+      return false;
+    }
+  }
+
+  if (const char* synth = std::getenv("ORACLE_SYNTH")) {  // (a plunger pulled at one frame for some, whatever was played)
+    const int from = std::atoi(synth), hold = std::atoi(std::strchr(synth, ',') + 1);
+    presses = {{static_cast<u64>(from), Key::ArrowDown, true}, {static_cast<u64>(from + hold), Key::ArrowDown, false}};
+  }
+  DreamsGame game(data, setup);
+  PdMemory& mine = game.memory();
+  Original pd(exe);
+  pd.limit = std::getenv("ORACLE_LIMIT") ? std::atol(std::getenv("ORACLE_LIMIT")) : 60000000;  // (a stage that does not end is not run for ever)
+  for (std::size_t i = 0; i < kMapsSize; ++i) pd.maps(static_cast<u16>(i)) = game.probeBall().maps()[i];
+  if (!gDeluxe)  // (1993's music driver, pd:5eea and pd:5811, talks to a sound card: it plays nothing that is compared)
+    for (const u16 at : {0x5eea, 0x5811}) pd.bus.ram[(kLoad << 4) + codeAt(at)] = oracle::op::ret;
+  pd.data(pda::tableNumber) = static_cast<u8>(table);
+  startObjects(pd);
+  pd.call(table == 0 ? 0x07a9 : table == 1 ? 0x0901 : table == 2 ? 0x0a59 : 0x0bb7);
+  pd.call(0x0e08);
+  pd.copyWord(mine, 0x6563, true);
+  pd.data(0x9c14) = mine.data[0x9c14];
+  if (gDeluxe) {
+    const u16 lowerAt = 0x0800, upperAt = 0x4680;
+    pd.data(0x80b3) = lowerAt & 0xff, pd.data(0x80b4) = lowerAt >> 8;
+    pd.data(0x80b7) = upperAt & 0xff, pd.data(0x80b8) = upperAt >> 8;
+  }
+  pd.call(0x1dba);
+  pd.cpu.r[oracle::Cpu::BX] = static_cast<u16>(dataAt(0x80b3));
+  pd.call(0x1dda);
+  const auto state = [&] { return pd.data(0x8f5f) | pd.data(0x8f60) << 8; };
+  for (u16 k = 0; k < 4 * 9; ++k) pd.data(static_cast<u16>(0x86d5 + table * 0x24 + k)) = mine.b(static_cast<u16>(0x86d5 + table * 0x24 + k));
+  pd.call(0x0e45);
+  int stageFrames = 0;
+  {  // the start: the key in the attract mode, PD.EXE's own state 2 (pd:01d1) from there to the first ball
+    pd.data(0x8f5f) = 2, pd.data(0x8f60) = 0;
+    pd.waits = 0;
+    bool chosen = false;
+    const int pressAt = static_cast<int>(keyFrame);
+    pd.onWait = [&](int w) {
+      if (w >= pressAt && !chosen) pd.data(0x64df) = static_cast<u8>(players - 1), chosen = true;
+    };
+    pd.onIp = [&](u16 ip) {
+      if (std::getenv("ORACLE_STARTTRACE") && (ip == 0x19b || ip == 0x1bd || ip == 0x1f9))
+        std::printf("  PD.EXE at %03x after %d waits: scroll %04x:%04x, delta %04x\n", ip, pd.waits, pd.data(0x9bb2) | pd.data(0x9bb3) << 8, pd.data(0x9bb0) | pd.data(0x9bb1) << 8, pd.data(0x9bb4) | pd.data(0x9bb5) << 8);
+    };
+    pd.call(0x01d1);
+    pd.onIp = nullptr;
+    pd.onWait = nullptr;
+    int frames = 0;
+    for (; frames < 4000 && !(game.probe() != DreamsGame::Probe::Attract); ++frames) {
+      if (frames == pressAt) game.key(startKey, true), game.key(startKey, false);
+      if (std::getenv("ORACLE_STARTTRACE") && frames >= pressAt && frames % 10 == 0) std::printf("  ours frame %d: scroll %04x:%04x\n", frames, mine.w(0x9bb2), mine.w(0x9bb0));
+      game.probeFrame();
+    }
+    stageFrames = frames - pressAt;
+    if (frames != pd.waits) std::printf("replay (the start): frames: ours %d, PD.EXE %d (the key at %d)\n", frames, pd.waits, pressAt);
+    const auto put = [&](u16 where, u8 v) { mine.b(where, v), pd.data(where) = v; };
+    put(0x64fd, rec.balls);
+    put(0x9be0, rec.balls);
+    pd.waits = 0;
+  }
+  game.probeOn();  // (from here each state ends where the next begins)
+  const auto skipped = [](std::size_t i) {
+    return i == 0x64e0 || i == 0x64e1 || (i >= 0x7c30 && i < 0x7d00) || i == 0x8769 || i == 0x876a || i == 0x8f5f || (i >= 0x9baa && i < 0x9bba) || i == 0x9bfc || i == 0x8f76 || i == 0x8f77 || i < 0x100;  // (the low bytes: the program's own text, which 1993's layout has and Deluxe's buffers reuse)
+  };
+
+  const auto adopt = [&] {  // what is not compared is the program's
+    for (std::size_t i = 0; i < kCompared; ++i)
+      // (only what is a plain number: the sprites' places and the record pointer are the program's own addresses, which ours does not take)
+      if (skipped(i) && !(i >= 0x7c30 && i < 0x7d00) && i != 0x64e0 && i != 0x64e1 && dataAt(static_cast<u16>(i)) >= 0) mine.data[i] = pd.data(static_cast<u16>(i));
+  };
+  std::set<std::size_t> told;
+  std::map<std::string, int> places;  ///< places that differ, by the stage they first did
+  std::map<std::string, int> frameMisses;  ///< stages that took another number of frames
+  int said = 0;
+  bool bad = false;
+  u64 now = static_cast<u64>(stageFrames);  // PD.EXE's frames since the key
+  std::size_t next = 0;
+  const char* stage = "the start";
+  const auto compare = [&] {
+    int here = 0;
+    for (std::size_t i = 0; i < kCompared; ++i) {
+      if (skipped(i) || !pd.differs(mine, i)) continue;
+      if (i == 0x8f95 && std::strcmp(stage, "the start") == 0) continue;  // (ours sets it as the serve begins, which PD.EXE does a call later, in the serve's own state)
+      ++here;
+      if (std::strcmp(stage, "the start") != 0) bad = true;  // (the start's places are listed, not failed: ours has done the serve's own pd:0fe0 by then)
+      if (told.insert(i).second && (++places[stage], std::strcmp(stage, "the serve") != 0 || said++ < 40))
+        std::printf("replay frame %llu (%s, player %d ball %d): [%04zx] ours %02x, PD.EXE %02x\n", static_cast<unsigned long long>(now), stage, game.player(), game.ball(), i, mine.data[i], pd.data(static_cast<u16>(i)));
+      if (all && dataAt(static_cast<u16>(i)) >= 0) mine.data[i] = pd.data(static_cast<u16>(i));
+    }
+    return here;
+  };
+  const auto keyBytes = [&] {  // the keys' sixteen bytes as ours has them
+    std::array<u8, 16> k{};
+    for (u16 i = 0; i < 16; ++i) k[i] = mine.b(static_cast<u16>(0x9b91 + i));
+    return k;
+  };
+  const auto press = [&](u64 upto) {
+    for (; next < presses.size() && presses[next].at <= upto; ++next) game.key(presses[next].key, presses[next].down);
+    game.probeKeys();
+  };
+  const auto hand = [&](const std::array<u8, 16>& k) { for (u16 i = 0; i < 16; ++i) pd.data(static_cast<u16>(0x9b91 + i)) = k[i]; };
+
+  stage = "the start";
+  // (ours has done the first ball's two moves of pd:0fe0, the start's and the serve's own, where PD.EXE has done one: the lamps' blink phases and the standing targets differ here, and the serve then begins from PD.EXE's)
+  compare();
+  adopt();
+  stage = "the serve";
+  std::vector<std::array<u8, 16>> history;  ///< the keys given in each frame of play
+  int stages = 0, playFrames = 0, serves = 0, lost = 0;
+  pd.data(0x8f5f) = 3, pd.data(0x8f60) = 0;  // (the first ball is served)
+  const u64 end = length + 4000;  // (a game that is still not over where the recording was: the ball is let go on its own)
+  try {
+    while (now < end && !(bad && !all)) {
+      const int st = state();
+      if (std::getenv("ORACLE_TRACE")) std::printf("stage: PD.EXE state %d at frame %llu (ours %d)\n", st, static_cast<unsigned long long>(now), static_cast<int>(game.probe()));
+      if (std::getenv("ORACLE_TRACE")) std::printf("  frame %llu: PD.EXE state %d, ours %d\n", static_cast<unsigned long long>(now), st, static_cast<int>(game.probe()));
+      if (st == 7 || game.probe() == DreamsGame::Probe::Over) {
+        if ((st == 7) != (game.probe() == DreamsGame::Probe::Over)) {
+          std::printf("replay frame %llu: the game is over in %s, and not in %s\n", static_cast<unsigned long long>(now), st == 7 ? "PD.EXE" : "ours", st == 7 ? "ours" : "PD.EXE");
+          bad = true;
+        }
+        break;
+      }
+      if (st == 3 && now >= rec.frames) break;  // (the recording ends before this ball's serve: a game that was stopped, not played out)
+      if (st == 3) {  // the serve: PD.EXE waits for the ball's launch in one call; ours is run first, and its keys given to it by frame
+        stage = "the serve";
+        ++serves;
+        std::vector<std::array<u8, 16>> keysAt;
+        bool laneSaid = false;
+        u8 lastRot = 0, lastOff = 0;
+        int frames = 0;
+        const u64 from = now;
+        if (std::getenv("ORACLE_TRACE")) std::printf("the serve begins at frame %llu of the recording's %llu\n", static_cast<unsigned long long>(from), static_cast<unsigned long long>(rec.frames));
+        const int lampsBefore = game.rules().lampFrames;
+        while (frames < 40000 && game.probe() != DreamsGame::Probe::Play && game.probe() != DreamsGame::Probe::Attract && game.probe() != DreamsGame::Probe::Over) {
+          press(from + static_cast<u64>(frames));
+          keysAt.push_back(keyBytes());
+          if (std::getenv("ORACLE_PLUNGE") && game.probe() == DreamsGame::Probe::Lane && !laneSaid) std::printf("  ours: the lane begins at frame %d\n", frames), laneSaid = true;
+          game.probeFrame();
+          ++frames;
+          if (std::getenv("ORACLE_PLUNGE") && (mine.b(0x8f93) != lastRot || mine.b(0x8f95) != lastOff)) std::printf("  ours frame %d: 8f93 %02x, 8f95 %02x, flipper keys %02x %02x, left drawn %02x right drawn %02x\n", frames, mine.b(0x8f93), mine.b(0x8f95), mine.b(0x9b96), mine.b(0x9b97), mine.b(0x9c04), mine.b(0x9c0c)), lastRot = mine.b(0x8f93), lastOff = mine.b(0x8f95);
+          if (const char* at = std::getenv("ORACLE_RAWAT"); at && frames == std::atoi(at)) {
+            std::printf("  ours raw at %d:", frames);
+            for (u16 i = 0x9bd0; i < 0x9c50; ++i) std::printf("%s%02x", (i & 15) == 0 ? "\n   " : " ", mine.b(i));
+            std::printf("\n");
+          }
+          if (std::getenv("ORACLE_BALLTRACE") && frames >= 1 && frames <= 3000)
+            std::printf("  ours %d: x %04x y %04x vx %04x vy %04x pull %04x key %d plunger %02x%02x%02x surf %02x %02x %02x par %04x %04x %04x %04x %04x vs %04x %04x np %04x kick %04x\n", frames, mine.w(0x9c26), mine.w(0x9c29), mine.w(0x9c2e), mine.w(0x9c30), mine.w(0x9c2c), mine.b(0x9b9b) & 1, mine.b(0x923f), mine.b(0x923e), mine.b(0x923d), mine.b(0x9c3b), mine.b(0x9c3c), mine.b(0x9c3d), mine.w(0x9be2), mine.w(0x9be4), mine.w(0x9be6), mine.w(0x9be8), mine.w(0x9bea), mine.w(0x9bec), mine.w(0x9bee), mine.w(0x9bf0), mine.w(0x9bf2));
+        }
+        if (std::getenv("ORACLE_TRACE")) {
+          int pulled = 0;
+          for (const auto& k : keysAt) pulled += k[10] & 1;
+          int flips = 0, nudges = 0, first = -1;
+          for (std::size_t f = 0; f < keysAt.size(); ++f) { if (keysAt[f][5] | keysAt[f][6]) { ++flips; if (first < 0) first = static_cast<int>(f); } nudges += (keysAt[f][7] & 2) != 0; }
+          std::printf("the serve: flippers down in %d frames (first %d), nudge in %d\n", flips, first, nudges);
+          std::printf("the serve: ours %d frames, the plunger down in %d of them; %zu keys in all\n  down:", frames, pulled, presses.size());
+          for (std::size_t f = 0, run = 0; f <= keysAt.size(); ++f) {
+            const bool d = f < keysAt.size() && (keysAt[f][10] & 1);
+            if (d && !run) run = f + 1;
+            if (!d && run) std::printf(" %zu-%zu", run - 1, f - 1), run = 0;
+          }
+          std::printf("\n");
+        }
+        pd.waits = 0, pd.trace.clear(), pd.callers.clear(), pd.changes.clear(), pd.lastWaits = 0;
+        pd.countPicture = true, pd.countDraws = true, pd.countBalls = false;
+        pd.lampCalls = 0;
+        pd.bus.ram[(kLoad << 4) + codeAt(0x4b3e)] = oracle::op::ret;
+        hand(std::array<u8, 16>{});  // (the keys of the stage before are not held into this one)
+        pd.onWait = [&](int w) { if (const char* at = std::getenv("ORACLE_MAPSAT"); at && w == std::atoi(at)) {
+            int n = 0;
+            for (std::size_t i = 0; i < kMapsSize; ++i)
+              if (game.probeBall().maps()[i] != pd.maps(static_cast<u16>(i)) && n++ < 24) std::printf("  maps at wait %d: [%04zx] ours %02x, PD.EXE %02x\n", w, i, game.probeBall().maps()[i], pd.maps(static_cast<u16>(i)));
+            std::printf("  maps at wait %d: %d places differ\n", w, n);
+          }
+          if (const char* at = std::getenv("ORACLE_RAWAT"); at && w == std::atoi(at)) {
+            std::printf("  PD raw at %d:", w);
+            for (u16 i = 0x9bd0; i < 0x9c50; ++i) std::printf("%s%02x", (i & 15) == 0 ? "\n   " : " ", pd.data(i));
+            std::printf("\n");
+          }
+          if (std::getenv("ORACLE_BALLTRACE") && w >= 0 && w <= 3000) std::printf("  PD  %d: x %04x y %04x vx %04x vy %04x pull %04x key %d surf %02x %02x %02x par %04x %04x %04x %04x %04x vs %04x %04x np %04x kick %04x\n", w, pd.data(0x9c26) | pd.data(0x9c27) << 8, pd.data(0x9c29) | pd.data(0x9c2a) << 8, pd.data(0x9c2e) | pd.data(0x9c2f) << 8, pd.data(0x9c30) | pd.data(0x9c31) << 8, pd.data(0x9c2c) | pd.data(0x9c2d) << 8, pd.data(0x9b9b) & 1, pd.data(0x9c3b), pd.data(0x9c3c), pd.data(0x9c3d), pd.data(0x9be2) | pd.data(0x9be3) << 8, pd.data(0x9be4) | pd.data(0x9be5) << 8, pd.data(0x9be6) | pd.data(0x9be7) << 8, pd.data(0x9be8) | pd.data(0x9be9) << 8, pd.data(0x9bea) | pd.data(0x9beb) << 8, pd.data(0x9bec) | pd.data(0x9bed) << 8, pd.data(0x9bee) | pd.data(0x9bef) << 8, pd.data(0x9bf0) | pd.data(0x9bf1) << 8, pd.data(0x9bf2) | pd.data(0x9bf3) << 8); if (!keysAt.empty()) { auto k = keysAt[std::min<std::size_t>(static_cast<std::size_t>(std::max(w + gShift, 0)), keysAt.size() - 1)]; { const u8 p = k[10], l = k[5], r = k[6]; u8 n = k[7]; k.fill(0); k[10] = p; k[7] = n; { const char* ns = std::getenv("ORACLE_NSHIFT"); /* (the nudge is the loop's last routine, pd:11d3: PD.EXE has read the key a frame before the ball is stepped with its push) */ n = keysAt[std::min<std::size_t>(static_cast<std::size_t>(std::max(w + gShift + (ns ? std::atoi(ns) : -1), 0)), keysAt.size() - 1)][7], k[7] = n; } if (!std::getenv("ORACLE_NOFLIP")) k[5] = l, k[6] = r; } hand(k);  /* (the serve is one call of PD.EXE's, in which a nudge ends in a tilt that does not return here: only the plunger is given) */ } };
+        if (std::getenv("ORACLE_PLUNGE")) {  // when PD.EXE's plunger routine (pd:131e) runs, and the key it then sees
+          const u16 at = codeAt(0x131e);
+          auto before = std::make_shared<std::vector<u8>>(kCompared);
+          pd.onIp = [&, at, before](u16 ip) {
+            if (ip == at && pd.waits >= 408 && pd.waits <= 417) {
+              std::printf("  PD changed before wait %d's plunger routine:", pd.waits);
+              int n = 0;
+              for (std::size_t i = 0x100; i < kCompared && n < 40; ++i)
+                if (dataAt(static_cast<u16>(i)) >= 0 && pd.data(static_cast<u16>(i)) != (*before)[i]) std::printf(" [%04zx] %02x>%02x", i, (*before)[i], pd.data(static_cast<u16>(i))), ++n;
+              std::printf("\n");
+            }
+            if (ip == at && pd.waits >= 407 && pd.waits <= 417) for (std::size_t i = 0; i < kCompared; ++i) (*before)[i] = dataAt(static_cast<u16>(i)) >= 0 ? pd.data(static_cast<u16>(i)) : u8{0};
+          };
+          pd.onIp = [&, at, before, prev = pd.onIp](u16 ip) { if (prev) prev(ip); };
+          if (false) pd.onIp = [&, at](u16 ip) { if (ip == at && pd.waits > 405 && pd.waits < 440) std::printf("  PD plunger routine: wait %d, key byte %02x, y %04x, plunger [923d] %02x%02x%02x pull %02x ballHeld %02x 8f61 %02x\n", pd.waits, pd.data(0x9b9b), pd.data(0x9c29) | pd.data(0x9c2a) << 8, pd.data(0x923f), pd.data(0x923e), pd.data(0x923d), pd.data(0x9c2c), pd.data(0x9c3b + 0), pd.data(0x8f61)); };
+        }
+        if (std::getenv("ORACLE_NUDGELOG")) {  // every entry of PD.EXE's nudge routine (pd:11d3) with its counters
+          const u16 entry = static_cast<u16>(codeAt(0x11d3));
+          pd.onIp = [&, entry](u16 ip) {
+            if (ip == entry && pd.waits >= 600) std::printf("  PD nudge routine in wait %d: 9bfc %02x 9bfd %02x 9bfe %02x 9c36 %02x key %02x\n", pd.waits, pd.data(0x9bfc), pd.data(0x9bfd), pd.data(0x9bfe), pd.data(0x9c36), pd.data(0x9b91 + 7));
+          };
+        }
+        if (const char* at = std::getenv("ORACLE_STEPSAT")) {  // PD.EXE's ball position at each entry of its step (pd:1f6b) in a wait
+          const int in = std::atoi(at);
+          const u16 entry = static_cast<u16>(codeAt(0x1f6b)), bounce = static_cast<u16>(codeAt(0x28a6));
+          pd.onIp = [&, in, entry, bounce](u16 ip) {
+            if (pd.waits == in && ip == bounce) { std::printf("PD BOUNCE"); for (u16 i = 0x9bd0; i < 0x9c50; ++i) std::printf("%s%02x", (i & 15) == 0 ? "\n " : " ", pd.data(i)); std::printf("\n"); }
+            if (pd.waits == in && ip == bounce) std::printf("  PD bounce (pd:28a6) in wait %d: vx %04x vy %04x hit angle %02x surface %02x\n", in, pd.data(0x9c2e) | pd.data(0x9c2f) << 8, pd.data(0x9c30) | pd.data(0x9c31) << 8, pd.data(0x9c3c), pd.data(0x9c1f));
+            if ((pd.waits == in || pd.waits == in + 1) && ip == entry)
+              std::printf("  PD probe bx %04x dx %04x in wait %d: x %04x y %04x vx %04x vy %04x push %04x\n", pd.cpu.r[oracle::Cpu::BX], pd.cpu.r[oracle::Cpu::DX], pd.waits, pd.data(0x9c26) | pd.data(0x9c27) << 8, pd.data(0x9c29) | pd.data(0x9c2a) << 8, pd.data(0x9c2e) | pd.data(0x9c2f) << 8, pd.data(0x9c30) | pd.data(0x9c31) << 8, pd.data(0x9bf0) | pd.data(0x9bf1) << 8);
+          };
+        }
+        if (const char* at = std::getenv("ORACLE_IPSAT")) {  // the routines of the ball's step PD.EXE runs in the wait after this one
+          const int from = std::atoi(at);
+          auto seen = std::make_shared<std::set<u16>>();
+          pd.onIp = [&, from, seen](u16 ip) {
+            if (pd.waits == from) seen->insert(ip);
+            else if (pd.waits == from + 1 && !seen->empty()) {
+              std::printf("  PD.EXE ran in wait %d:", from);
+              for (const u16 w : {0x1f6b, 0x1fd7, 0x1fe1, 0x2001, 0x200e, 0x2034, 0x204e, 0x2057, 0x2079, 0x20d1, 0x20e9, 0x2118, 0x2276, 0x1f00, 0x2124, 0x2106, 0x2168, 0x21a6, 0x2276, 0x2388, 0x23af, 0x2439, 0x24e8, 0x2668, 0x2713, 0x2755, 0x27bc, 0x2796}) {
+                int to = -1;
+                try { to = codeAt(static_cast<u16>(w)); } catch (const std::exception&) {}
+                if (to >= 0 && seen->count(static_cast<u16>(to))) std::printf(" %04x", w);
+              }
+              std::printf("\n");
+              seen->clear();
+            }
+          };
+        }
+        if (const char* at = std::getenv("ORACLE_IPAT")) {  // says the wait count when PD.EXE (Deluxe) is at an address
+          const u16 want = static_cast<u16>(std::strtol(at, nullptr, 16));
+          auto prev = pd.onIp;
+          pd.onIp = [&, want, prev](u16 ip) { if (prev) prev(ip); if (ip == want) std::printf("  PD.EXE at %04x after %d waits\n", ip, pd.waits); };
+        }
+        if (const char* w = std::getenv("ORACLE_WATCHSERVE")) pd.bus.watch = (static_cast<u32>(kLoad + kData) << 4) + static_cast<u32>(dataAt(static_cast<u16>(std::strtol(w, nullptr, 16))));
+        pd.call(0x0548);
+        pd.bus.watch = 0xfffff + 1;
+        pd.onIp = nullptr;
+        pd.onWait = nullptr;
+        if (std::getenv("ORACLE_PLUNGE")) std::printf("  lamp calls in the serve: PD.EXE %d, ours %d\n", pd.lampCalls, game.rules().lampFrames - lampsBefore);
+        std::printf("  the serve's lead lamps: PD.EXE %d, ours %d; at its end 8f95 ours %02x PD.EXE %02x, 8f93 ours %02x PD.EXE %02x\n", pd.leadLamps, game.rules().resetLamps, mine.b(0x8f95), pd.data(0x8f95), mine.b(0x8f93), pd.data(0x8f93));
+        pd.countPicture = false, pd.countDraws = false, pd.countBalls = true;
+        now += static_cast<u64>(frames);
+        if (frames != pd.waits) {
+          std::printf("replay frame %llu (the serve, player %d ball %d): frames: ours %d, PD.EXE %d\n", static_cast<unsigned long long>(now), game.player(), game.ball(), frames, pd.waits);
+          ++frameMisses["the serve"];
+          bad = true;
+        }
+        compare();
+        adopt();
+        if (state() != 5 || game.probe() != DreamsGame::Probe::Play) {
+          if (!(state() == 5 && game.probe() == DreamsGame::Probe::Play)) {
+            std::printf("replay frame %llu: after the serve PD.EXE is in state %d, ours %d\n", static_cast<unsigned long long>(now), state(), static_cast<int>(game.probe()));
+            bad = true;
+            break;
+          }
+        }
+      } else if (st == 5) {  // play, a frame at a time
+        stage = "play";
+        press(now);
+        const auto k = keyBytes();
+        hand(k);
+        history.push_back(k);
+        const bool diagnose = std::getenv("ORACLE_STOPPLAY") != nullptr;
+        std::vector<u8> beforeOurs, beforePd;
+        if (diagnose) {
+          for (std::size_t i = 0; i < kCompared; ++i) beforeOurs.push_back(mine.data[i]), beforePd.push_back(dataAt(static_cast<u16>(i)) >= 0 ? pd.data(static_cast<u16>(i)) : u8{0});
+        }
+        if (const char* split = std::getenv("ORACLE_SPLIT"); split && static_cast<u64>(std::atoll(split)) == now) {  // the ball's steps one at a time
+          std::printf("the shape table at 9bba, before the frame: ours");
+          for (u16 i = 0; i < 12; i += 2) std::printf(" %04x", beforeOurs[0x9bba + i] | beforeOurs[0x9bbb + i] << 8);
+          std::printf("; PD.EXE");
+          for (u16 i = 0; i < 12; i += 2) std::printf(" %04x", beforePd[0x9bba + i] | beforePd[0x9bbb + i] << 8);
+          std::printf("\n");
+          std::printf("before the frame:");
+          for (u16 i = 0x9c00; i < 0x9c50; ++i) std::printf("%s%02x", (i & 15) == 0 ? (i == 0x9c00 ? "\n  9c00:" : i < 0x9c10 ? "" : "\n  ") : " ", beforeOurs[i]);
+          std::printf("\n");
+          if (const char* w = std::getenv("ORACLE_WATCH")) pd.bus.watch = (static_cast<u32>(kLoad + kData) << 4) + static_cast<u32>(dataAt(static_cast<u16>(std::strtol(w, nullptr, 16))));
+          std::set<u16> hit;
+          if (std::getenv("ORACLE_IPS2")) pd.onIp = [&](u16 ip) { hit.insert(ip); };
+          int step = 0;
+          bool parted = false;
+          game.probeFrame([&] {
+            pd.call(0x2276);
+            ++step;
+            for (std::size_t i = 0; i < kCompared && !parted; ++i)
+              if (!skipped(i) && pd.differs(mine, i)) {
+                std::printf("frame %llu, after step %d: [%04zx] ours %02x, PD.EXE %02x (before the frame: ours %02x PD.EXE %02x)\n", static_cast<unsigned long long>(now), step, i, mine.data[i], pd.data(static_cast<u16>(i)), beforeOurs.empty() ? 0 : beforeOurs[i], beforePd.empty() ? 0 : beforePd[i]);
+                parted = true;
+              }
+          });
+          pd.onIp = nullptr;
+          if (std::getenv("ORACLE_IPS2")) {
+            std::printf("PD.EXE ran, in the step's routines:");
+            for (const u16 w : {0x1f6b, 0x1fd7, 0x1fe1, 0x2001, 0x200e, 0x2034, 0x204e, 0x2057, 0x2079, 0x20d1, 0x20e9, 0x2118, 0x2276, 0x1f00, 0x2124, 0x2106}) {
+              int to = -1;
+              try { to = codeAt(static_cast<u16>(w)); } catch (const std::exception&) {}
+              std::printf(" %04x->%s%04x%s", w, to < 0 ? "none" : "", to < 0 ? 0 : to, to >= 0 && hit.count(static_cast<u16>(to)) ? "*" : "");
+            }
+            std::printf("\n");
+          }
+          std::printf("%s after %d steps\n", parted ? "parted" : "no difference", step);
+          return true;
+        }
+        game.probeFrame();
+        pd.call(0x0682);
+        // (a drained ball: ours begins the ball lost at once, PD.EXE a turn of its loop later, in pd:1639, which the lost stage compares)
+        if (pd.data(0x8f94) != 0) mine.data[0x8f95] = pd.data(0x8f95);
+        if (diagnose) {
+          std::vector<std::size_t> parted;
+          for (std::size_t i = 0; i < kCompared; ++i)
+            if (!skipped(i) && pd.differs(mine, i)) parted.push_back(i);
+          if (!parted.empty()) {
+            std::printf("the first difference in play, frame %llu (player %d ball %d); keys given: left %d right %d nudge %d plunger %d\n", static_cast<unsigned long long>(now), game.player(), game.ball(), (k[5] >> 2) & 1, (k[6] >> 6) & 1, (k[7] >> 1) & 1, k[10] & 1);
+            for (const std::size_t i : parted)
+              std::printf("  [%04zx] before: ours %02x PD.EXE %02x; after: ours %02x PD.EXE %02x\n", i, beforeOurs[i], beforePd[i], mine.data[i], pd.data(static_cast<u16>(i)));
+            std::printf("  the lamps' flag 8f93: before ours %02x PD.EXE %02x, after ours %02x PD.EXE %02x; the keys' bytes before it: ours", beforeOurs[0x8f93], beforePd[0x8f93], mine.data[0x8f93], pd.data(0x8f93));
+            for (u16 i = 0; i < 16; ++i) std::printf(" %02x", beforeOurs[0x9b91 + i]);
+            std::printf(", PD.EXE");
+            for (u16 i = 0; i < 16; ++i) std::printf(" %02x", beforePd[0x9b91 + i]);
+            std::printf("\n");
+            std::printf("  the flippers and nudge in the last 8 frames of play (left right nudge):");
+            for (std::size_t h = history.size() > 8 ? history.size() - 8 : 0; h < history.size(); ++h) std::printf("  %d%d%d", (history[h][5] >> 2) & 1, (history[h][6] >> 6) & 1, (history[h][7] >> 1) & 1);
+            std::printf("\n");
+            std::printf("  what both changed in that frame (ours -> PD.EXE), the places that agree after it:\n");
+            int shown = 0;
+            for (std::size_t i = 0; i < kCompared && shown < 60; ++i)
+              if (!skipped(i) && !pd.differs(mine, i) && (beforeOurs[i] != mine.data[i]) && shown++ < 60) std::printf("   [%04zx] %02x -> %02x\n", i, beforeOurs[i], mine.data[i]);
+            return true;
+          }
+        }
+        compare();
+        adopt();
+        ++now, ++playFrames;
+      } else if (st == 6 || st == 9) {  // a ball lost; or a tilt, which runs on until the ball is drained
+        stage = st == 6 ? "a ball lost" : "a tilt";
+        ++lost;
+        pd.waits = 0;
+        const DreamsGame::Probe target = st == 6 ? DreamsGame::Probe::Lost : DreamsGame::Probe::Lost;
+        int frames = 0;
+        if (st == 9) {
+          while (frames < 100000 && game.probe() != target && game.probe() != DreamsGame::Probe::Over) {
+            press(now + static_cast<u64>(frames));
+            game.probeFrame();
+            ++frames;
+          }
+          hand(keyBytes());  // (as ours leaves them: the keys are let go)
+          pd.call(0x126d);
+        } else {
+          while (frames < 20000 && game.probe() != DreamsGame::Probe::Intro && game.probe() != DreamsGame::Probe::Over && game.probe() != DreamsGame::Probe::Play) {
+            press(now + static_cast<u64>(frames));
+            game.probeFrame();
+            ++frames;
+          }
+          hand(keyBytes());
+          pd.call(0x1639);
+        }
+        now += static_cast<u64>(frames);
+        if (frames != pd.waits) {
+          std::printf("replay frame %llu (%s, player %d ball %d): frames: ours %d, PD.EXE %d\n", static_cast<unsigned long long>(now), stage, game.player(), game.ball(), frames, pd.waits);
+          ++frameMisses[stage];
+          bad = true;
+        }
+        compare();
+        adopt();
+      } else {
+        std::printf("replay frame %llu: PD.EXE is in state %d, which is not played here\n", static_cast<unsigned long long>(now), st);
+        break;
+      }
+      ++stages;
+    }
+  } catch (const std::exception& e) {
+    std::printf("replay frame %llu (%s): %s\n", static_cast<unsigned long long>(now), stage, e.what());
+    return true;
+  }
+  std::printf("%s: %llu frames of PD.EXE's (%d of play, %d serves, %d balls lost or tilts), %zu places differ%s\n", bad ? "DIFFERENT" : "the same",
+              static_cast<unsigned long long>(now), playFrames, serves, lost, told.size(), told.empty() ? "" : (all ? " (each said once)" : ""));
+  for (const char* what : {"the serve", "play", "a ball lost", "a tilt"})
+    std::printf("  %-12s %d places differ, %d stages with another number of frames\n", what, places[what], frameMisses[what]);
+  return bad;
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -720,7 +1170,27 @@ int main(int argc, char** argv) {
   }
   gDeluxe = exe->size() < 200000;  // (Pinball Dreams Deluxe's PD.EXE is 77 KB, 1993's 507 KB)
   if (gDeluxe) kData = 0x08bd, kMaps = kMapsDx;
+  if (argc >= 4 && std::string(argv[2]) == "--replay") {  // recorded games, one after another (--all after them: go on past a difference)
+    bool all = false, bad = false;
+    for (int i = 3; i < argc; ++i) {
+      if (std::string(argv[i]) == "--all") {
+        all = true;
+        continue;
+      }
+      const auto bytes = file::readAll(argv[i]);
+      const auto rec = bytes ? DreamsRecording::load(*bytes) : std::nullopt;
+      if (!rec) {
+        std::printf("%s: not a Pinball Dreams recording\n", argv[i]);
+        bad = true;
+        continue;
+      }
+      std::printf("%s\n", std::filesystem::path(argv[i]).filename().string().c_str());
+      bad |= replayRun(argv[1], *exe, *rec, all);
+    }
+    return bad ? 1 : 0;
+  }
   if (const char* s = std::getenv("ORACLE_SPEED")) gSpeed = std::atoi(s);
+  if (const char* s = std::getenv("ORACLE_SHIFT")) gShift = std::atoi(s);
   const int seeds = argc > 2 ? std::atoi(argv[2]) : 20, frames = argc > 3 ? std::atoi(argv[3]) : 20000;
   const int table = argc > 4 ? std::atoi(argv[4]) - 1 : 0;
   std::set<u16> handlers;

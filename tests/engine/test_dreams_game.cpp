@@ -42,7 +42,11 @@ TEST(dreamsgame_waits_for_a_game_and_shows_its_texts) {
   CHECK(game.display().find_first_not_of(' ') != std::string::npos);  // the table's texts, after a while
   game.key(Key::Enter, true);
   game.key(Key::Enter, false);
-  run(game, 1);
+  // (PD.EXE's attract state takes a moment to begin the game: its message, a wait and the screen scrolling to the table, 97 frames of
+  // Deluxe's, referee: ORACLE start)
+  int waited = 0;
+  while (game.waiting() && waited < 400) run(game, 1), ++waited;
+  CHECK(waited > 60 && waited < 400);
   CHECK(!game.waiting());
   CHECK_EQ(game.players(), 1);
   CHECK_EQ(game.ball(), 1);
@@ -263,6 +267,19 @@ TEST(dreamsgame_draws_the_redrawn_pictures_where_the_original_draws_them) {
   game.key(Key::ShiftLeft, true);
   game.key(Key::ShiftRight, true);
   run(game, 12);
+  HdFrame inLane;
+  inLane.ownSprites = 3;
+  game.draw(pixels.data(), colours.data(), &inLane);
+  CHECK(std::abs(inLane.sprites[0].angle) < 0.01f && std::abs(inLane.sprites[1].angle) < 0.01f);  // the flippers are off while the ball waits in the lane (pd:054b)
+  game.key(Key::ShiftLeft, false);
+  game.key(Key::ShiftRight, false);
+  game.key(Key::ArrowDown, true);  // the ball is let go, and the flippers work
+  run(game, 40);
+  game.key(Key::ArrowDown, false);
+  run(game, 200);
+  game.key(Key::ShiftLeft, true);
+  game.key(Key::ShiftRight, true);
+  run(game, 12);
   HdFrame raised;
   raised.ownSprites = 3;
   game.draw(pixels.data(), colours.data(), &raised);
@@ -280,7 +297,7 @@ TEST(dreamsgame_plunger_is_pd_exes_spring_and_moves_down_as_it_is_drawn_back) {
     DreamsGame game(data, setup());
     game.key(Key::F1, true);
     game.key(Key::F1, false);
-    run(game, 380);
+    run(game, 380 + 120);  // (the game begins a moment after the key: its message and the screen scrolling to the table)
     CHECK_EQ(game.memory().w(0x7cac), 304);  // (where pd:0731 puts it)
     const int rest = game.memory().w(0x7cae);
     game.key(Key::ArrowDown, true);
@@ -392,11 +409,16 @@ TEST(dreamsgame_a_game_without_its_flipper_keys_plays_out_differently) {
   const char* dreams = std::getenv("ENCORE_DREAMS");
   if (!dreams) return;
   const DreamsData data = DreamsData::load(dreams, 1);
-  DreamsRecording played = botGame(data, setup(2), 21);
-  CHECK_EQ(played.games.size(), std::size_t{1});
-  std::erase_if(played.events, [](const Recording::Event& e) { return e.key() == Key::ShiftLeft || e.key() == Key::ShiftRight; });
-  const DreamsRecording again = replay(data, played);
-  CHECK(again.games.empty() || again.games[0].scores != played.games[0].scores || again.games[0].endFrame != played.games[0].endFrame);
+  bool differs = false;
+  for (unsigned seed = 21; seed < 27 && !differs; ++seed) {  // (a game whose flippers all come while the ball waits in the lane would play the same: they are off there)
+    DreamsRecording played = botGame(data, setup(2), seed);
+    CHECK_EQ(played.games.size(), std::size_t{1});
+    if (played.games.size() != 1) return;
+    std::erase_if(played.events, [](const Recording::Event& e) { return e.key() == Key::ShiftLeft || e.key() == Key::ShiftRight; });
+    const DreamsRecording again = replay(data, played);
+    differs = again.games.empty() || again.games[0].scores != played.games[0].scores || again.games[0].endFrame != played.games[0].endFrame;
+  }
+  CHECK(differs);
 }
 
 TEST(dreamsrecording_refuses_what_is_not_one) {

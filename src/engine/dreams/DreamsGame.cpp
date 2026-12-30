@@ -147,7 +147,8 @@ DreamsGame::~DreamsGame() { music_.conductor = nullptr; }
 
 void DreamsGame::newMachine() {
   attractReady_ = false;
-  memory_ = std::make_unique<dreams::PdMemory>(start_);
+  if (memory_) *memory_ = dreams::PdMemory(start_);  // (in place: the referee holds it)
+  else memory_ = std::make_unique<dreams::PdMemory>(start_);
   if (options_.dreamsRules != 0) memory_->deluxe = options_.dreamsRules == 2;  // (else the rules of the file's own release)
   memory_->ballSpeed = static_cast<u8>(std::clamp<int>(options_.ballSpeed, 1, 3));
   rules_ = std::make_unique<dreams::PdRules>(*memory_);
@@ -266,7 +267,9 @@ void DreamsGame::key(Key key, bool down) {
   if (starts) {
     const int asked = key == Key::Enter ? 1 : key >= Key::Digit1 && key <= Key::Digit8 ? static_cast<int>(key) - static_cast<int>(Key::Digit1) + 1
                                                                                          : static_cast<int>(key) - static_cast<int>(Key::F1) + 1;
-    if (mode_ == Mode::Attract || mode_ == Mode::Over) {  // (also while the scores are shown after a game: pd:0313)
+    if (mode_ == Mode::Attract && choosing_) return;  // (a game is chosen already)
+    if (mode_ == Mode::Attract) return chooseGame(asked);
+    if (mode_ == Mode::Over) {  // (also while the scores are shown after a game: pd:0313)
       startGame(asked);
       return;
     }
@@ -278,10 +281,9 @@ void DreamsGame::key(Key key, bool down) {
     return;
   }
   const bool live = mode_ == Mode::Game && (phase_ == Phase::Lane || phase_ == Phase::Play) && !tilted_ && !lost_;
-  if (live && ((leftDown_ && !wasLeft) || (rightDown_ && !wasRight))) {
+  if (live && memory_->b(0x8f95) != 0xff && ((leftDown_ && !wasLeft) || (rightDown_ && !wasRight))) {  // (not where the flippers are off)
     effect(kFlipperEffect);
     feel_.flipper = true;
-    memory_->b(0x8f93, 0xff);  // a flipper moves the lamps along
   }
 }
 
@@ -454,9 +456,12 @@ void DreamsGame::probePlay(int player, int ballNumber, bool tilted) {
   startLost();
 }
 
-void DreamsGame::probeFrame() {
+void DreamsGame::probeFrame(const std::function<void()>& afterStep) {
   for (int i = 0; i < 3; ++i)
-    if (stepping()) ball_->step();
+    if (stepping()) {
+      ball_->step();
+      if (afterStep) afterStep();
+    }
   pdFrame();
   playRequests();
   composeLine();
@@ -464,6 +469,7 @@ void DreamsGame::probeFrame() {
 
 /// One of PD.EXE's frames: what its main loop does in the state it is in.
 void DreamsGame::pdFrame() {
+  ++pdFrames_;
   const Mode modeBefore = mode_;
   const Phase phaseBefore = phase_;
   runScript();
@@ -478,6 +484,7 @@ void DreamsGame::pdFrame() {
     }
     if (!attractReady_) rules_->attractBegin();
     attractReady_ = true;
+    if (choosing_) return chooseFrame();
     rules_->attractFrame();  // the objects lit with their messages, the screen scrolling about the table, the lamps' tour
     return;
   }
@@ -506,11 +513,17 @@ void DreamsGame::pdFrame() {
       return;
     case Phase::Lane: {
       rollBall();
-      rules_->lampsFrame();
-      serveMessage();
+      if (phase_ == Phase::Lane) memory_->b(0x9bfd, 0);  // (the lane's loop forgets the nudges it counted, pd:05aa)
+      const bool out = !lost_ && phase_ == Phase::Lane && static_cast<i16>(memory_->w(kSpriteX)) < static_cast<i16>(memory_->w(0x8e94));
+      if (!(out && memory_->deluxe)) {  // (Deluxe's loop is left before its lamps and its message in the frame the ball is out of the lane: the referee counts one lamp call and one message fewer)
+        rules_->lampsFrame();
+        if (memory_->deluxe) rules_->rotateInLane();
+        serveMessage();
+      }
       // the ball is out of the lane (pd:05d3): the game is on
-      if (!lost_ && phase_ == Phase::Lane && static_cast<i16>(memory_->w(kSpriteX)) < static_cast<i16>(memory_->w(0x8e94))) {
+      if (out) {
         memory_->b(kExtraBall, 0);
+        memory_->b(0x8f95, 0);  // the flippers work again (pd:05b8)
         memory_->b(kJingleRequest, kPlayJingle);
         mayJoin_ = false;
         phase_ = Phase::Play;
@@ -522,6 +535,7 @@ void DreamsGame::pdFrame() {
       if (phase_ != Phase::Play) return;
       if (tilted_) rules_->tiltFrame();  // (pd:126d's loop: the rules are not run)
       else ruleFrame();
+      seeDrain();
       return;
   }
 }
@@ -534,11 +548,12 @@ void DreamsGame::rollBall(bool plunger) {
   giveKeys();
   if (rules_->busy()) return;
   if (plunger && !firstLane_) m.w(pd::clock, static_cast<u16>(m.w(pd::clock) + 1));  // (the loop's own: the frame before it does not tick, pd:0594)
+  const bool first = plunger && firstLane_;
   if (plunger) firstLane_ = false;
   if (hidden_ && !held_) return;
   ball_->picture();
-  ball_->nudge();
-  if (plunger) ball_->plunger();
+  if (plunger && !first) ball_->nudge();  // (the frame before the loop, pd:0594, has the ball only)
+  if (plunger && !first) ball_->plunger();  // (the first loop frame is merged with the frame before it, pd:0594, which has no plunger)
   if (m.w(kState) == kTiltState) {
     m.w(kState, 0);
     if (!tilted_) {
@@ -547,11 +562,15 @@ void DreamsGame::rollBall(bool plunger) {
       feel_.tilt = true;
     }
   }
-  if (m.b(kDrained) == 0xff && !lost_) {
-    lost_ = true;
-    feel_.drain = true;
-    startLost();
-  }
+  if (phase_ != Phase::Play) seeDrain();  // (in play the rules run first: pd:0682 looks after them, pd:069d)
+}
+
+/// The frame saw the ball drained: the ball lost begins (as pd:069d sets that state).
+void DreamsGame::seeDrain() {
+  if (memory_->b(kDrained) != 0xff || lost_) return;
+  lost_ = true;
+  feel_.drain = true;
+  startLost();
 }
 
 void DreamsGame::ruleFrame() {
@@ -573,11 +592,54 @@ void DreamsGame::giveKeys() {
 // the game
 // ---------------------------------------------------------------------------------------
 
+void DreamsGame::chooseGame(int players) {
+  choosing_ = true;
+  chosenPlayers_ = std::clamp(players, 1, BoardGame::kMaxPlayers);
+  choose_ = {};
+  memory_->b(0x64df, static_cast<u8>(chosenPlayers_ - 1));
+}
+
+/// What pd:01d1 does after a game is chosen, a frame of it at a time. Its loop's turn that sees the key is finished as ever;
+/// then the message and the wait (5 frames, and Deluxe's 35 more), the scroll loop (each turn a frame of the lamps and a step
+/// of the scroll, pd:13fa; Deluxe's pd:1467 takes 0xc000 a turn to 1993's 0x4000) until it is at the table's start, and four
+/// more moves of the lamps, which are no frames.
+void DreamsGame::chooseFrame() {
+  dreams::PdMemory& m = *memory_;
+  switch (choose_.stage) {
+    case 0:
+      rules_->attractFrame();
+      m.b(0x8e92, 0);
+      rules_->showTextAt(0x6659);
+      m.w(0x9bb4, m.deluxe ? 0xc000 : 0x4000);
+      m.w(0x9bb6, 0);
+      choose_ = {1, 0};
+      return;
+    case 1:
+      if (++choose_.count == 5) m.b(kJingleRequest, kStartJingle);
+      if (choose_.count >= (m.deluxe ? 40 : 5)) choose_ = {2, 0};
+      return;
+    default: {
+      rules_->lampsFrame();
+      rules_->scrollStep(static_cast<int>(m.w(0x9bb4)));
+      const i32 pos = static_cast<i32>(m.w(0x9bb0) | static_cast<u32>(m.w(0x9bb2)) << 16);
+      if (pos < 0x29e000) return;
+      for (int i = 0; i < 4; ++i) rules_->lampsFrame();  // (four more frames of them, which wait for nothing)
+      choosing_ = false;
+      fromAttract_ = true;
+      startGame(chosenPlayers_);
+      runScript();  // (the serve's first wait counts this frame, as after a ball lost, where the script goes on into it)
+      return;
+    }
+  }
+}
+
 void DreamsGame::startGame(int players) {
   players_ = std::clamp(players, 1, BoardGame::kMaxPlayers);
   player_ = 1;
   ballNumber_ = 1;
-  newMachine();
+  const bool chosen = fromAttract_;
+  if (!chosen) newMachine();  // (a game chosen in the attract mode goes on in what the attract mode left, as pd:01d1 does)
+  fromAttract_ = false;
   rules_->newGame();
   dreams::PdMemory& m = *memory_;
   m.b(kLastPlayer, static_cast<u8>(players_ - 1));
@@ -589,7 +651,8 @@ void DreamsGame::startGame(int players) {
   bestAtStart_ = best_;
   script_.clear();
   m.b(kJingleRequest, 0x80);  // the tune between balls ends
-  after(5, [this] { memory_->b(kJingleRequest, kStartJingle); });
+  if (!chosen) after(5, [this] { memory_->b(kJingleRequest, kStartJingle); });  // (a game chosen in the attract mode has had its own frames: the tune is asked for in them)
+  if (chosen) rules_->resetBall();  // (pd:0fe0 for the first ball, whose lamp frames wait for nothing: the serve's own then finds the targets up and moves no lamps)
   beginBall();
 }
 
@@ -622,18 +685,18 @@ void DreamsGame::beginBall() {
   after(m.deluxe ? 180 : 130, [this] { memory_->b(kSoundRequest, kNewBallEffect); });
   after(45, [this] { memory_->b(kJingleRequest, kPlungerJingle); });
   after(70, [] {});
-  if (m.deluxe) after(16, [this] {  // (15 frames, the last of them the lane's first)
+  if (m.deluxe) after(15, [this] {  // (15 frames, the last of them the lane's first)
       // (the ball and the layers are drawn once the wait is over, pd:053a)
     memory_->w(0x9211, memory_->w(0x9211) | 1);
     memory_->b(0x7c4a, memory_->b(0x7c4a) | 3);
   });
   after(0, [this] {
     phase_ = Phase::Lane;
+    // (Deluxe's flippers are off from the loop's fifth frame until the ball is out of the lane, pd:054b to pd:05b8; 1993's are not)
+    if (memory_->deluxe) after(4, [this] { if (phase_ == Phase::Lane) memory_->b(0x8f95, 0xff); });
     firstLane_ = true;  // (this frame is the frame before the loop and the loop's first together: one tick fewer)
     for (int i = 0; i < 3; ++i) ball_->step();
     rollBall(false);  // (pd:0594: one more frame of the ball before the loop: the plunger is the loop's own, pd:131e)
-    if (memory_->deluxe)  // (Deluxe's lane begins in a frame of the wait before it, which has not stepped the ball)
-      for (int i = 0; i < 3; ++i) ball_->step();
   });
 }
 
@@ -691,6 +754,7 @@ void DreamsGame::startLost() {
   rolled_ = 0;
   m.b(kJingleRequest, 0x80);
   m.b(0x8f95, 0xff);
+  after(0, [this] { memory_->w(0x9211, static_cast<u16>(memory_->w(0x9211) & 0xfffe)); });  // (the ball is not drawn: pd:1643, in the stage after the drain's own)
   until([this] { return rolled_ >= kRolls - 1; });  // (the last of them is this frame's own)
   after(0, [this] {
     const u16 record = memory_->w(pd::playerRecord);  // the bonus, kept for the count a held bonus makes twice

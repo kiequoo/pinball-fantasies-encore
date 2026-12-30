@@ -197,6 +197,30 @@ game's resets. `DreamsGame`'s flow is checked by its own tests (`test_dreams_gam
 games on all four tables, name entry, tilt, the Amiga modes) and not yet by the referee. Extending
 the referee to the flow is still to do.
 
+### A recorded game beside PD.EXE
+
+    encore-oracle-dreams <PinballDreams dir> --replay [--all] <DREAMS-*.RPL> ...
+
+A recording (see Recordings above) is run through our engine and PD.EXE together. It begins at the start: PD.EXE's own
+attract state (`pd:01d1`) is given the start key at the frame the game's was, and ours is run to where its game begins (the
+two are compared on frames and on the data, "A game chosen in the attract mode" in dreams-flow.md). The keys are put in PD.EXE's own
+time first, by playing the game as it was played and noting the frame of PD.EXE's (`DreamsGame::pdFrames`) at which each
+came; then the game is begun in both, and PD.EXE's state (`ds:8f5f`) decides what is run, as its main loop does: the
+**serve** (state 3) and a **ball lost** (6) or a **tilt** (9) in one call of PD.EXE's with the waits counted, as the flow's
+stages above are, and compared at their end; **play** (5) a frame at a time, compared after each (`pd:0682` against
+`probeFrame`). What those stages do not compare (the record pointer, the sprites, the clock...) is made ours from PD.EXE's
+after each stage. With `--all` ours takes PD.EXE's value for each byte that differs and goes on, as the table referee
+does, and each place is said once, with the frame and the stage; the summary counts them by stage.
+
+Only a game by the rules of the program being run is checked (Deluxe's with the GOG files, 1993's with the files of
+the 1993 release), none on the Amiga's physics, and the game stops being followed where it is over or where the recording
+ends (the names and the scores shown are the flow's). A key comes at the frame of PD.EXE's it had in the game as played
+(the nudge a frame earlier, as it is the loop's last routine). In the serve PD.EXE is given the plunger, the nudge and the
+flippers. The start stage's places are listed but do not fail the run (ours has already done the serve's own `pd:0fe0`).
+The exit code is 1 if the serve, play, a ball lost or a tilt differs, and `tools/oracle/check-dreams-replays.sh <build>
+<Deluxe folder> <1993 folder>` runs every kept recording against the right program, together. About two minutes a game.
+What it has found is in the roadmap ("Referee the recorded Dreams games").
+
 ### The referee on Deluxe's `PD.EXE`
 
 `encore-oracle-dreams <the DREAMS1 folder of the GOG disc>` runs Deluxe's own program (it knows it by

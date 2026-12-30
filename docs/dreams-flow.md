@@ -181,6 +181,22 @@ name entry for a best score, the pause, the attract mode. The tilt's state (`pd:
 the listing, not yet checked: on a tilt the objects' flags and the bonus's upper part are cleared (`pd:1c48`), and the
 loop that runs until the ball drains does not run the rules, only the lanes' look-ups, the lamps and the objects' timers.
 
+## A game chosen in the attract mode (pd:01d1, Deluxe's pd:00eb)
+
+The key is read at the start of the attract loop's turn (`pd:0313`; Deluxe's `pd:021c`), which sets `64df` to the players
+(from 0; `ff` is none). That turn is finished as ever, and then: the message at `6659` (Deluxe's `669f`), a wait of **5 frames**
+(Deluxe adds **35**), and the scroll loop: each turn a frame of the lamps (`2c01`) and the scroll's step (`pd:13fa`, Deluxe's
+`pd:1467`: `9bb0:9bb2` += **0x4000** a turn on 1993's, **0xc000** on Deluxe's) until it has reached 0x29e000. Then four more moves
+of the lamps, which wait for nothing, the new game (`0d26`), the first ball (`0fe0`) and state 3. From the key to the first ball
+that is **97 frames on Deluxe** (as the attract's scroll stands at 0x2000; 1993's takes about three times as many in the loop).
+It goes on in the memory the attract mode left, not from a fresh one: the lamps' flags and the tour's pointers are as the tour
+had them.
+
+`DreamsGame::chooseGame/chooseFrame` do the same. The referee (`--replay`, the start stage, on Deluxe's files) agrees on the
+frames, and on the data but for 15 bytes: the demo ball's leftovers (`9214..921a`, `9c01..9c0d`, `9c45..9c49`) and the
+attract flag `8e8d`, which ours has no demo ball to make. A game begun from the game-over screens (state 7, `pd:0313` there too)
+is not this path and still begins at once; it is not refereed.
+
 ## The attract mode's tour (pd:03ce, Deluxe pd:02d7)
 
 Ported as `PdRules::attractBegin/attractFrame`: the objects lit one after another with their messages (Ignition),

@@ -88,10 +88,17 @@ class DreamsGame final : public PlayableTable {
   enum class Probe { Attract, Intro, Lane, Play, Lost, Over, Name };
   Probe probe() const;
   void probeStart(int players) { startGame(players); }
+  /// The referee runs the game a frame of PD.EXE's at a time (probeFrame), where each state ends where the next
+  /// begins; the game is told so before it starts (a game played to its end by probePlay is told so by that).
+  void probeOn() { probing_ = true; }
+  /// PD.EXE's frames the game has run, in whatever way, since it was made.
+  u64 pdFrames() const { return pdFrames_; }
+  /// The keys' bytes as the next frame will read them (what a frame's own start does), for the referee to hand on.
+  void probeKeys() { giveKeys(); }
   /// The ball out of the lane, as it is in play (the script of the serve is dropped).
   void probePlay(int player, int ballNumber, bool tilted);
   /// One of PD.EXE's frames: the ball's three steps and the flow's own.
-  void probeFrame();
+  void probeFrame(const std::function<void()>& afterStep = {});  ///< `afterStep` is told after each of the ball's steps (the referee, to find which parted)
   /// The game over's own state, after the ball lost's: names, then each player's score in turn.
   void probeOver();
   /// Every wait the script is given, in order (an `until` as -1).
@@ -153,7 +160,12 @@ class DreamsGame final : public PlayableTable {
   void advance();
   void pdFrame();
   void rollBall(bool plunger = true);
+  /// A game chosen in the attract mode (pd:01d1, Deluxe's pd:00eb): its message, a wait, the screen scrolling to the table's
+  /// start and then four frames, before the game is begun (pd:0d26, pd:0fe0).
+  void chooseGame(int players);
+  void chooseFrame();
   void ruleFrame();
+  void seeDrain();
   void giveKeys();
   void camera();
   void aim();
@@ -253,6 +265,12 @@ class DreamsGame final : public PlayableTable {
     bool up = true;
   } camera_;
   u32 frames_ = 0;
+  u64 pdFrames_ = 0;
+  bool choosing_ = false, fromAttract_ = false;
+  int chosenPlayers_ = 1;
+  struct Choose {
+    int stage = 0, count = 0;
+  } choose_;
   std::array<u8, 3> namedBy1_{};  ///< the first player's initials, if they typed some
   std::array<int, 2> lastBats_{};
 };

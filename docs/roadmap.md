@@ -53,13 +53,63 @@ the larger features, then the build and release work.
     file check like `game-files.md`. Each table ticked in `illusions.md` (new, like `dreams.md`).
 
 - [ ] **Referee the recorded Dreams games**
-  - *Why:* a recorded game (below) shows that our engine plays the same game twice, not that it plays it
-    as PD.EXE does; only the referee can say that, and until now only on random play, which can reach states
-    a real game never does (the prize wheel's hangs on Beat Box, an event Deluxe pushes on Water that reads
-    garbage).
-  - *Plan:* a replay mode for `tools/oracle/dreams.cpp`: feed a recording's keys at their frames to
-    PD.EXE's own routines beside `DreamsGame`, and compare the data segment each frame. Then keep real
-    games, played by a person, beside the bot's in `tests/recordings/dreams`.
+  - *Why:* a recorded game shows that our engine plays the same game twice, not that it plays it as PD.EXE
+    does; only the referee can say that, and until now only on random play, which can reach states a real
+    game never does (the prize wheel's hangs on Beat Box, an event Deluxe pushes on Water that reads garbage).
+  - *Built:* `encore-oracle-dreams <folder> --replay [--all] <DREAMS-*.RPL>` (docs/dreams.md, "A recorded game
+    beside PD.EXE"): the game's keys, in PD.EXE's own frames, given to both; PD.EXE's state machine says which
+    stage is run (the serve and a ball lost at their ends, play a frame at a time); with `--all` ours takes
+    PD.EXE's value where they part and goes on, as Fantasies' referee does.
+  - *Found:* a game began at once on the key, where PD.EXE's attract state takes 97 frames (Deluxe's) for its message, a
+    wait and the screen scrolling to the table. Now ours does the same (docs/dreams-flow.md, "A game chosen in the attract
+    mode"), agreeing on the frames and, but for the demo ball's leftovers (15 bytes), on the data; the kept recordings
+    were made again, as the game they play is a different one. Then the play differences were traced:
+    (1) the oracle took PD.EXE's shape-table pointers (`9bba..`, Deluxe's own addresses) into ours, so ours looked up the
+    wrong flipper shape; (2) ours set the lamps' rotate flag `8f93` on every flipper key-down, where PD.EXE sets it only
+    inside the flipper routine, when both flippers are at rest (`pd:2842`), so a second flipper pressed rotated the lamps
+    one time too many; (3) ours began the ball lost as soon as the ball drained and skipped that frame's rules, where
+    PD.EXE runs the whole play frame (`1115, 11d3, 131e, 1476`) and sees the drain after it (`pd:069d`). With (2) and
+    (3) mended, **play agrees with PD.EXE over every frame the referee reached on all four Deluxe games** (0 places
+    differ in play). The serve was then traced the same way (`ORACLE_PLUNGE`, `ORACLE_BALLTRACE`, `ORACLE_RAWAT`,
+    `ORACLE_IPAT`, `ORACLE_IPSAT`, `ORACLE_MAPSAT`) and gave, in ours: (4) the start jingle's `after(5)` delayed the serve of
+    a game chosen in the attract mode by five frames, because a script waits one step after another; (5) the first ball's
+    `pd:0fe0` is done twice, as PD.EXE does (the start's, then the serve's own), so the serve has no lead lamps to count;
+    (6) Deluxe's lane begins one frame earlier than ours did, and the frame before it does not step the ball (a 1-frame
+    offset in the ball's fall flipped whether a short pull launched it); (7) Deluxe's flippers are off in the lane from
+    its fifth frame until the ball is out (`pd:054b` to `pd:05b8`; 1993's are not), and its serve loop rotates the lamps;
+    (8) Deluxe's loop is left before its lamps and its message in the frame the ball is out of the lane (one lamp call
+    fewer, which was the whole of the inverted blink phases); (9) our first loop frame is also the frame before it
+    (`pd:0594`, which has the ball only), so the plunger ran one frame early whenever its key was held into the lane,
+    drawing one more pull (the cause of Beat Box ball 3 and Nightmare ball 2 serving 64 and 59 frames apart: the longer
+    pull launched the ball into the lane's wall differently) and the nudge ran once too often; (10) the lane's loop clears
+    `9bfd` after the nudge (`pd:05aa`); (11) the ball lost clears the ball's drawn bit (`9211`, `pd:1643`) in the stage
+    after the drain's own. The oracle also handed PD.EXE only the plunger in the serve; now it gets the nudge and flipper
+    bytes too, the nudge a frame earlier than the rest (it is the loop's last routine, `pd:11d3`; ours reads it before
+    the ball moves with its push), and the old random-play referee (`ORACLE_FLOW=1 ORACLE_SERVE=1`) still agrees on all
+    four tables. **Result:** all eight kept games (four on each rules) agree with their own PD.EXE (the Deluxe ones with the
+    GOG release, the 1993 ones with 1993's `PD.EXE` from the 1993 release's files) on every frame count and every byte
+    compared in the serve, play, a ball lost and a tilt. The *start* stage still lists 14 to 77 places (the first
+    ball's lamps and targets): ours has already done the serve's own `pd:0fe0` where PD.EXE's state 2 has done only the
+    start's, and the serve stage that follows agrees to the byte, so they are listed and not counted as a failure.
+    1993's referee needed its sound card answered (the MIDI port 0x330/0x331, which its driver waits on for ever) and
+    its music driver (`pd:5eea`, `pd:5811`) left out; a recording that stops before a ball's serve (a game the bot
+    stopped, not one played out) is no longer run past its end.
+    `tools/oracle/check-dreams-replays.sh <build> <Deluxe folder> <1993 folder>` plays them all together (about two
+    minutes) and fails if any differs. Diagnostics: `ORACLE_RAWAT`, `ORACLE_IPAT`, `ORACLE_IPSAT`, `ORACLE_MAPSAT`,
+    `ORACLE_STEPSAT`, `ORACLE_NUDGELOG`, `ORACLE_NSHIFT`.
+  - *The start stage, tried and not done:* splitting ours' first serve from the start (a probe flag that stops after the
+    start's own `pd:0fe0` so the compare is at PD.EXE's boundary) and giving ours the state's own steps shows what the
+    listed places are. Real differences: ours leaves `8e8d`/`8e8e` at 1/0 where PD.EXE's state has set `8e8d` to 0 before
+    its `pd:0d26` and `pd:0fe0` (`pd:02d6`); ours has not run the ball (`pd:1115`, which sets `9214..921a`, `9c45..9c49`
+    and the flippers' `9c01..9c0d`) or the maps (`pd:0e45`) by then, which PD.EXE's key-wait loop runs every frame. With
+    those three set the start differs in one byte (`3df0`, a lamp flag) on Steel Wheel and not at all on Beat Box, but the
+    serve then differs on Ignition and Steel Wheel (the tables whose first reset moves lamps inline, 5 and 8 of them) by up
+    to five steps of lamp counters: PD.EXE calls `pd:2c01` 66 and 69 times in the start there, ours 60 + 5 and 60 + 8, and
+    where the one call more goes is not found (adding a lamp frame to the state's first turn moves every counter the other
+    way). The commit keeps the working serve and play and lists the start's places; the next try starts from the lamp
+    call counts (`ORACLE_CLOCK=1` prints them) and PD.EXE's Deluxe listing of `pd:00eb`, not 1993's `pd:01d1`.
+  - *Still to do:* add games played by a person (the bot's games stop at the first stall and never reach every
+    corner), and run the script in CI once the game files can be there.
   - *Done when:* the referee agrees with PD.EXE over every kept game, on the 1993 and the Deluxe rules.
 
 - [ ] **Referee the rest of Dreams' game flow**

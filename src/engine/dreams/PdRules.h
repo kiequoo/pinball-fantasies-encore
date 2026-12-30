@@ -118,6 +118,7 @@ class PdRules {
   void bestScoresText();
   /// What the game over's set-up does to the rest (pd:1931): the objects' flags, the ball number, the lamps' draw flags.
   void attractBegin();     ///< pd:01d1's set-up
+  void scrollStep(int by) { scrollBy(by); }  ///< the screen's scroll moved by this much (pd:13fa, pd:1467)
   void attractFrame();     ///< pd:03ce
   void gameOverReset();
   void clearLocks();
@@ -132,6 +133,8 @@ class PdRules {
     m.w(0x654c, wait);
   }
   void lampsFrame() { ++lampFrames; lamps(); }
+  /// Deluxe's serve loop moves the lamps along as a flipper has asked, which 1993's only does in the rules' frame.
+  void rotateInLane() { rotateLamps(); }
   int lampFrames = 0;  ///< how often the lamps have been moved (for the referee)
   void lampsOut() { lampsOffPlayer(); }
   bool countStep() { return countdownStep(); }
