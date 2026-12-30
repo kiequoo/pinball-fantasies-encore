@@ -190,7 +190,7 @@ class IllusionsMachine : public Bus {
     }
     if (n == 0x10) {  // BIOS video: answered as if it all worked
       if (ah == 0) { videoMode = static_cast<u8>(r[Cpu32::EAX] & 255); if (videoMode == 0x13) vga.setMode(0x13); }
-      log(("video ax=" + hex(r[Cpu32::EAX] & 0xffff) + " bx=" + hex(r[Cpu32::EBX] & 0xffff)).c_str());
+      log(("at frame " + std::to_string(frames(now())) + " video ax=" + hex(r[Cpu32::EAX] & 0xffff) + " bx=" + hex(r[Cpu32::EBX] & 0xffff)).c_str());
       if (ah == 0x4f) r[Cpu32::EAX] = 0x4f;
       if (ah == 0x0f) r[Cpu32::EAX] = (r[Cpu32::EAX] & ~0xffffu) | 0x5003;
       return true;
@@ -367,7 +367,8 @@ class IllusionsMachine : public Bus {
   void run(u64 limit) {
     try {
       u64 done = 0;
-      while (done < limit && !cpu.halted) {
+      const u64 stopFrame = std::getenv("ENCORE_FRAMES") ? std::strtoull(std::getenv("ENCORE_FRAMES"), nullptr, 10) : 0;  // run to a video frame instead
+      while (done < limit && !cpu.halted && !(stopFrame && frames(now()) >= stopFrame)) {
         const u64 slice = std::min<u64>(100, limit - done);
         cpu.run(slice);
         done += slice;
@@ -380,11 +381,11 @@ class IllusionsMachine : public Bus {
           }
         }
         const u64 t = now();
-        while (!keys_.empty() && keys_.front().first <= frames(t)) {  // a key: on port 60h for a program that polls it, and as IRQ 1 for one that has a handler
+        if (!keys_.empty() && keys_.front().first <= frames(t) && (!handler_[1].sel || cpu.flag(Cpu32::IF))) {  // a key: on port 60h for a program that polls it, and as IRQ 1 for one that has a handler (which waits for interrupts to be on)
           lastKey_ = keys_.front().second;
+          if (std::getenv("ENCORE_WHERE")) std::fprintf(stderr, "key %02x delivered at frame %llu\n", lastKey_, static_cast<unsigned long long>(frames(t)));
           keys_.erase(keys_.begin());
-          if (handler_[1].sel && cpu.flag(Cpu32::IF)) cpu.callFar(handler_[1].sel, handler_[1].off, 5'000'000, true);
-          break;
+          if (handler_[1].sel) cpu.callFar(handler_[1].sel, handler_[1].off, 5'000'000, true);
         }
         if (pitArmed_ && t >= pitNext_ && !cpu.flag(Cpu32::IF)) noIf_++;
         if (pitArmed_ && t >= pitNext_ && handler_[0].sel && cpu.flag(Cpu32::IF)) {
@@ -430,11 +431,14 @@ class IllusionsMachine : public Bus {
       for (size_t i = 0; i < top.size() && i < 6; i++) std::fprintf(stderr, "time spent at %08x: %llu ticks\n", top[i].second, static_cast<unsigned long long>(top[i].first));
     }
     if (false) std::fprintf(stderr, "last instructions:\n%s", cpu.history().c_str());
-    std::fprintf(stderr, "%llu instructions, %zu addresses covered, %llu timer ticks\n", static_cast<unsigned long long>(cpu.executed), covered_.size(), static_cast<unsigned long long>(ticks_));
+    std::fprintf(stderr, "%llu instructions, %zu addresses covered, %llu timer ticks, frame %llu\n", static_cast<unsigned long long>(cpu.executed), covered_.size(), static_cast<unsigned long long>(ticks_), static_cast<unsigned long long>(frames(now())));
   }
 
   /// A key goes down or up (bit 7 set) at video frame `frame` (70 a second).
-  void key(u64 frame, u8 scancode) { keys_.push_back({frame, scancode}); }
+  void key(u64 frame, u8 scancode) {
+    auto at = std::upper_bound(keys_.begin(), keys_.end(), frame, [](u64 f, const std::pair<u64, u8>& k) { return f < k.first; });
+    keys_.insert(at, {frame, scancode});
+  }
   Cpu32 cpu{*this};
   oracle::Vga vga;
   u8 videoMode = 3;  ///< the last mode the program set through the BIOS

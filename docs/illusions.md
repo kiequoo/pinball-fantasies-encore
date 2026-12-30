@@ -244,3 +244,12 @@ Lessons from getting there: a pMAX program addresses everything it loads as the 
    layer files (`MASK1`, `LINK`, `PIXELS`, `ANGLE`) and `FLIPDAT1.M`.
 
 Each of these ends in this page: what was found, and how to check it.
+
+
+## Playing in the referee
+
+`ENCORE_FRAMES=<n>` runs to a video frame (70 a second; the table is up at frame 1206, 25 seconds for 1,500 frames) and
+`--keys <frame>:<scancode>,...` presses keys (hex; bit 7 set is the key going up). Found by playing: **Esc** skips the first
+screen, **Space** the credits (Space on a table is the table menu, Esc quits), **F1-F8 or Enter** "begins play" (a key has to be held for a
+few dozen frames: the game polls a table of key states its keyboard handler fills, so a short tap is lost), **Enter** is
+the plunger. The keyboard handler is the game's own (IRQ 1, port 60h): a key is down in a byte table at `d984`.
