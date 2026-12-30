@@ -19,6 +19,7 @@
 #include "engine/dreams/DreamsData.h"
 #include "engine/dreams/DreamsRecording.h"
 #include "engine/dreams/DreamsScreen.h"
+#include "engine/dreams/NameEntry.h"
 #include "engine/dreams/WaitScript.h"
 #include "engine/game/ChangeWatch.h"
 #include "engine/game/LeaveFade.h"
@@ -198,9 +199,6 @@ class DreamsGame final : public PlayableTable {
   void leave();
 
   // names
-  bool qualifies(const Bcd& score, int& rank) const;
-  void nameKey(Key key);
-  void nameLine();
 
   // sound
   void playRequests();
@@ -254,11 +252,7 @@ class DreamsGame final : public PlayableTable {
   std::array<char, DreamsScreen::kLetters> line_{};
 
   // name entry for a best score
-  struct Entry {
-    int player = 0, rank = 0, at = 0;
-    std::array<u8, 3> letters{' ', ' ', ' '};
-    bool done = false;
-  } entry_;
+  NameEntry entry_;
 
   ViewCamera camera_;
   u32 frames_ = 0;

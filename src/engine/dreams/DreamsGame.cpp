@@ -201,7 +201,7 @@ void DreamsGame::key(Key key, bool down) {
     default: break;
   }
   if (!down) return;
-  if (mode_ == Mode::Name) return nameKey(key);
+  if (mode_ == Mode::Name) return entry_.key(key);
   if (key == Key::Escape) return escape();
   if (paused_) {
     if (asking_) {
@@ -878,8 +878,7 @@ void DreamsGame::probeOver() {
 
 void DreamsGame::overNames(int player) {
   if (player >= players_) return overBegin();
-  int rank = 0;
-  if (qualifies(score(player), rank)) startName(player, rank);
+  if (const int rank = bestRank(best_, score(player)); rank >= 0) startName(player, rank);
   after(0, [this, player] { overNames(player + 1); });
 }
 
@@ -915,46 +914,23 @@ void DreamsGame::overShow(int rounds, int player) {
   });
 }
 
-bool DreamsGame::qualifies(const Bcd& s, int& rank) const {
-  if (s == Bcd{}) return false;
-  for (std::size_t i = 0; i < best_.size(); ++i)
-    if (s > best_[i].score) {
-      rank = static_cast<int>(i);
-      return true;
-    }
-  return false;
-}
-
 void DreamsGame::startName(int player, int rank) {
-  entry_ = Entry{};
-  entry_.player = player;
-  entry_.rank = rank;
+  entry_ = NameEntry(player, rank);
   mode_ = Mode::Name;
   memory_->b(kJingleRequest, 1);
   until([this] {
-    if (!entry_.done) return false;
-    const Bcd s = score(entry_.player);
-    int rank = 0;
-    if (qualifies(s, rank)) {
+    if (!entry_.done()) return false;
+    const Bcd s = score(entry_.player());
+    if (const int rank = bestRank(best_, s); rank >= 0) {
       for (int i = static_cast<int>(best_.size()) - 1; i > rank; --i) best_[static_cast<std::size_t>(i)] = best_[static_cast<std::size_t>(i - 1)];
       best_[static_cast<std::size_t>(rank)].score = s;
-      best_[static_cast<std::size_t>(rank)].name = entry_.letters;
+      best_[static_cast<std::size_t>(rank)].name = entry_.letters();
       putBest();
     }
-    if (entry_.player == 0 && played_.games.empty()) namedBy1_ = entry_.letters;
+    if (entry_.player() == 0 && played_.games.empty()) namedBy1_ = entry_.letters();
     mode_ = Mode::Over;
     return true;
   });
-}
-
-void DreamsGame::nameKey(Key key) {
-  if (key == Key::Enter) {
-    entry_.done = true;
-  } else if (key == Key::ArrowLeft) {
-    if (entry_.at > 0) entry_.letters[static_cast<std::size_t>(--entry_.at)] = ' ';
-  } else if (const u8 c = keyChar(key); c != 0 && entry_.at < 3) {
-    entry_.letters[static_cast<std::size_t>(entry_.at++)] = c;
-  }
 }
 
 /// Back to the tune that plays while no game is.
@@ -1168,8 +1144,7 @@ void DreamsGame::composeLine() {
   } else if (saidFrames_ > 0) {
     text = said_;
   } else if (mode_ == Mode::Name) {
-    nameLine();
-    text = std::string(line_.begin(), line_.end());
+    text = entry_.line(frames_, offeredLetter);
   } else if (mode_ == Mode::Game && tilted_ && phase_ != Phase::Intro && !lost_) {
     text = "        TILT";
   } else {
@@ -1177,18 +1152,6 @@ void DreamsGame::composeLine() {
       if ((c >= '0' && c <= '9') || (c >= 'A' && c <= 'Z')) text += static_cast<char>(c);
       else text += c == '<' ? '\\' : c == '>' ? ']' : c == '.' || c == ':' || c == '!' || c == '?' || c == '/' || c == '-' || c == '*' ? static_cast<char>(c) : ' ';  // (the engine's brackets)
     }
-  }
-  text.resize(line_.size(), ' ');
-  std::copy(text.begin(), text.end(), line_.begin());
-}
-
-void DreamsGame::nameLine() {
-  std::string text = "PLAYER " + std::to_string(entry_.player + 1) + "  NAME: ";
-  for (int i = 0; i < 3; ++i) {
-    char c = static_cast<char>(entry_.letters[static_cast<std::size_t>(i)]);
-    if (i == entry_.at && offeredLetter != 0) c = static_cast<char>(offeredLetter);
-    else if (i == entry_.at && (frames_ / 20) % 2 == 0) c = '_';
-    text += c;
   }
   text.resize(line_.size(), ' ');
   std::copy(text.begin(), text.end(), line_.begin());

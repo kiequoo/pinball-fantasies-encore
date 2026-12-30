@@ -81,6 +81,10 @@ screen and driver.
 
 1. Move Dreams' flow out of `DreamsGame` into its own class (`DreamsFlow`), whose only public surface is what the shell reads
    above. `DreamsGame` keeps the shell. Done when the referee is "same" for all 8 kept games and the engine tests pass.
+   *Done so far:* the script of waits is `WaitScript` and the typing of initials (with where a score ranks) is `NameEntry`,
+   both in `engine/dreams`. *Left:* the flow's state (`Mode`, `Phase`, the players and balls) and its steps (`startGame` to
+   `serveAfterLock`, about 500 lines), which reach into the sound, the camera and the keys, so they need a small host
+   interface to call back into `DreamsGame` first.
 2. Name `TableStatus` and `TableInput` from the two, with `TableGame` filling `TableStatus` from the engine's memory.
 3. Move the quit question, the name entry and the pause's timing behind them (the roadmap's "Left" in the shell item).
 4. Then move `DreamsLamps` out of `TableScreen` into `dreams/` (it is only `DreamsScreen` that uses it).
