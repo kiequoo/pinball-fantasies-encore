@@ -81,12 +81,13 @@ screen and driver.
 
 1. Move Dreams' flow out of `DreamsGame` into its own class (`DreamsFlow`), whose only public surface is what the shell reads
    above. `DreamsGame` keeps the shell. Done when the referee is "same" for all 8 kept games and the engine tests pass.
-   *Done so far:* the script of waits is `WaitScript`, the typing of initials (with where a score ranks) is `NameEntry`, and
-   the bonus count (the multiplier, the count on to the score, the millions) is `BonusCount`, all in `engine/dreams`. `BonusCount`
-   is the pattern for the rest: it holds the memory, the rules and the script, and calls back once when it is over. *Left:* the flow's state (`Mode`, `Phase`, the players and balls, the ball hidden or held) and the steps that set it
-   (`startGame`, `beginBall`, `startLost`, `afterLost`, `nextBall`, the game over, `endGame`, the lock's hold and release).
-   Counted in the flow's code, the state is about twenty variables and the rest is the memory and the rules, so a flow class
-   holding those, with a few calls back (sound, the ball's physics, ending the machine), is enough.
+   *Done so far, in `engine/dreams`:* `WaitScript` (the script of waits), `NameEntry` (the initials typed, and where a score
+   ranks), `BonusCount` (the bonus counted), `FlowState` (where the flow is: mode, phase, players, balls, the ball hidden or
+   held), `FlowCodes.h` (PD.EXE's addresses and the jingle and effect numbers the flow uses) and `BallFlow` (a ball served,
+   lost, a locked ball given back or another served). Each holds the memory, the rules and the script as their owner holds them
+   (the rules are made again with each game) and calls back where the game's own part comes in: a frame of the ball, the next
+   ball. *Left in `DreamsGame`:* the steps between games (`chooseGame`/`chooseFrame`, `startGame`, `nextBall`, the game over,
+   `endGame`), and the per-frame code (`pdFrame`, `rollBall`, `giveKeys`), which are what the shell and the ball's physics meet.
 2. Name `TableStatus` and `TableInput` from the two, with `TableGame` filling `TableStatus` from the engine's memory.
 3. Move the quit question, the name entry and the pause's timing behind them (the roadmap's "Left" in the shell item).
 4. Then move `DreamsLamps` out of `TableScreen` into `dreams/` (it is only `DreamsScreen` that uses it).

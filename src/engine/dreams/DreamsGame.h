@@ -17,9 +17,11 @@
 #include <memory>
 
 #include "engine/dreams/DreamsData.h"
+#include "engine/dreams/BallFlow.h"
 #include "engine/dreams/BonusCount.h"
 #include "engine/dreams/DreamsRecording.h"
 #include "engine/dreams/DreamsScreen.h"
+#include "engine/dreams/FlowState.h"
 #include "engine/dreams/NameEntry.h"
 #include "engine/dreams/WaitScript.h"
 #include "engine/game/ChangeWatch.h"
@@ -44,13 +46,13 @@ class DreamsGame final : public PlayableTable {
   void frame() override;
   void playBack(const Recording*) override {}
 
-  bool waiting() const override { return mode_ == Mode::Attract; }
+  bool waiting() const override { return flow_.mode == Mode::Attract; }
   /// (A game of its own is started inside it: the app need not make a new table for each.)
   bool startsGame(Key) const override { return false; }
   bool paused() const override { return paused_; }
   bool left() const override { return exited_ && leaving_.done(); }
   bool askingQuit() const override { return paused_ && asking_; }
-  bool askingName() const override { return mode_ == Mode::Name; }
+  bool askingName() const override { return flow_.mode == Mode::Name; }
 
   BoardGame boardGame() const override;
   u8 litDot() const override { return screen_.litDot(); }
@@ -118,9 +120,9 @@ class DreamsGame final : public PlayableTable {
   /// The ball's corner to a fraction of a dot, as the redrawn picture has it.
   std::array<float, 2> fineBall() const;
 
-  int players() const { return players_; }
-  int player() const { return player_; }
-  int ball() const { return ballNumber_; }
+  int players() const { return flow_.players; }
+  int player() const { return flow_.player; }
+  int ball() const { return flow_.ballNumber; }
   Bcd score(int player) const;
   /// The twenty letters on the display now.
   std::string display() const { return std::string(line_.begin(), line_.end()); }
@@ -131,21 +133,15 @@ class DreamsGame final : public PlayableTable {
   dreams::PdMemory& memory() { return *memory_; }
 
  private:
-  static constexpr int kRolls = 17;  ///< the ball's frames after it is lost, before it is counted (pd:1639 and Deluxe's pd:15f4 call the ball's frame 17 times)
-  enum class Mode { Attract, Game, Over, Name };
-  enum class Phase { Intro, Lane, Play, Lost };
+  using Mode = FlowState::Mode;
+  using Phase = FlowState::Phase;
 
   /// The music: where the module goes, asked by the sound card's thread (MusicDriver) and told by the game's.
   class Tune;
 
   void after(int frames, std::function<void()> run) { script_.after(frames, std::move(run)); }
   void until(std::function<bool()> run) { script_.until(std::move(run)); }
-  u16 keptBonus_ = 0;       ///< the record whose bonus a held one kept through the first pd:0fe0
-  int lead_ = 5;            ///< the frames pd:0fe0 takes: a lamps' frame for each target it stands up
-  int introEnd_ = 225;      ///< the intro's frames before the lamps and the message
-  int introFrames_ = 1000;  ///< frames of the serve's intro so far (the lamps move in its last 70)
   bool attractReady_ = false;
-  bool firstLane_ = false;
   bool overPending_ = false;
   bool probing_ = false;  ///< the referee is running the flow: a frame ends where PD.EXE's state ends
   void newMachine();
@@ -180,18 +176,12 @@ class DreamsGame final : public PlayableTable {
 
   // the game
   void startGame(int players);
-  void beginBall();
   void serveMessage();
-  void startLost();
-  void afterLost();
   void nextBall();
   void gameOver();
   void showPlayerScore(int player);
   void finish();
   void endGame();
-  bool lockedBallWaits() const;
-  void holdAndRelease();
-  void serveAfterLock();
   void leave();
 
   // names
@@ -225,19 +215,16 @@ class DreamsGame final : public PlayableTable {
   HighScores best_{}, bestAtStart_{};
   ChangeWatch watch_;  ///< the options and best scores, as last told to whoever keeps them
 
-  Mode mode_ = Mode::Attract;
-  Phase phase_ = Phase::Intro;
+  FlowState flow_;
   WaitScript script_;
   BonusCount bonus_{memory_, rules_, script_};
-  int players_ = 1, player_ = 1, ballNumber_ = 1;
-  bool tilted_ = false, lost_ = false, hidden_ = true, held_ = false, releasing_ = false, mayJoin_ = false;
+  BallFlow ballFlow_{data_, memory_, rules_, ball_, script_, flow_, bonus_, {[this](bool plunger) { rollBall(plunger); }, [this] { nextBall(); }}};
   bool leftDown_ = false, rightDown_ = false, plungerDown_ = false, nudgeDown_ = false;
   bool up_ = false, down_ = false;
-  int owed_ = 0, stepsDone_ = 0, lockFrames_ = 0, laneFrames_ = 0, rolled_ = kRolls;
+  int owed_ = 0, stepsDone_ = 0, laneFrames_ = 0;
   /// Where the ball's corner was before each of its last steps, for the trail of the redrawn picture.
   std::deque<std::array<float, 2>> trail_;
   bool amiga_ = false, ntsc_ = false;  ///< the Amiga's physics, at an NTSC machine's 60 Hz
-  u8 song_ = 0;
 
   bool paused_ = false, asking_ = false, exited_ = false;
   LeaveFade leaving_;
