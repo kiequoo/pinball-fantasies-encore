@@ -124,6 +124,15 @@ so probably a coarse map of surface angles; `LINK1/2` (4,800) and `PIXELS1/2` (4
 small and repeats, 13 in a quarter of them, and `LINK2` is 600 rows of 4 words that are mostly multiples of 256, so likely an index
 into `PIXELS` by row) are not understood yet.
 
+## A table's program (`T001.BPC`)
+
+73,728 bytes, relocatable (`T001.REL` has 1,707 dword offsets, 4 bytes apart at first, spread to 72,843). It starts with a table of
+about 45 dwords whose top two bits are flags (`c0`, `80`, or none) and whose low 30 bits are offsets inside the file. The first ones
+point at the file names it asks for (`data\s001\link1` at 0x149, `pixels1` 0x159, `link2` 0x16b, `pixels2` 0x17b, `mask1` 0x18d,
+`mask2` 0x4e5, `hide1.m` 0x83d, `hide2.m` 0x84f, `stage.m` 0x861, `stage.c` 0x2673); a name is followed by space the loader fills
+(mask1's is 856 bytes, stage.m's about 6 KB). Its code is not yet read (see the way below: the referee comes first).
+`ILLUSION.386` prints a hex string with `int 0fdh`, `ah=3`, the character in `bl`.
+
 ## What the program is, and how it is loaded (read from the stub)
 
 The stub is **pMAX**, and `int 92h`, `93h` and `94h` are **pMAX's own services**: the stub calls them itself (`ah=1` of 94h loads
