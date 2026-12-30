@@ -19,6 +19,8 @@
 #include "engine/audio/MusicDriver.h"
 #include "engine/game/PlayableTable.h"
 #include "engine/game/Recording.h"
+#include "engine/game/ChangeWatch.h"
+#include "engine/game/LeaveFade.h"
 #include "engine/game/TableMusic.h"
 #include "engine/game/ViewCamera.h"
 #include "engine/table/Engine.h"
@@ -58,7 +60,7 @@ class TableGame : public PlayableTable {
   bool startsGame(Key key) const override;
   bool paused() const override { return engine_->isPaused(); }
   /// The table was left: back to the menu.
-  bool left() const override { return (engine_->exited() && leaving_ <= 0) || !failure_.empty(); }
+  bool left() const override { return (engine_->exited() && leaving_.done()) || !failure_.empty(); }
   /// What went wrong, if the table stopped because something did.
   const std::string& failure() const { return failure_; }
   int players() const { return engine_->B(at::players); }
@@ -164,10 +166,8 @@ class TableGame : public PlayableTable {
   Recording recording_;
   std::string failure_;
   // what this version adds
-  Options saved_;             ///< as last told to whoever keeps them
-  HighScores savedScores_{};
-  bool optionsChanged_ = false, scoresChanged_ = false;
-  int leaving_ = 0x100;  ///< the table being left: how bright it still is, of 256 (cs:3a11)
+  ChangeWatch watch_;         ///< the options and best scores, as last told to whoever keeps them
+  LeaveFade leaving_;  ///< the table being left
   int lamps_ = 0;             ///< 0 as the game has them, 1 all lit, 2 all out
   /// Where the screen looks (ViewCamera.h; the table's own, cs:4018, is for its one size and is left to the rules).
   ViewCamera camera_;

@@ -139,8 +139,7 @@ DreamsGame::DreamsGame(const DreamsData& data, const Setup& setup)
     }
   }
   putBest();
-  savedBest_ = best_;
-  saved_ = options();
+  watch_.begin(options(), best_);
 }
 
 DreamsGame::~DreamsGame() { music_.conductor = nullptr; }
@@ -310,7 +309,7 @@ void DreamsGame::pause(bool on) {
 void DreamsGame::leave() {
   if (mode_ != Mode::Attract && played_.games.empty()) noteEnd(true);
   exited_ = true;
-  leaving_ = 0x100;
+  leaving_.restart();
   paused_ = false;
   asking_ = false;
 }
@@ -353,9 +352,8 @@ void DreamsGame::frame() {
   ++frames_;
   if (played_.games.empty()) played_.frames = frames_;
   if (exited_) {
-    // the table is left: its music fades away, in 128 frames
-    leaving_ -= 2;
-    if (leaving_ >= 0 && (leaving_ & 0x0f) == 0) music_.volume(static_cast<u16>(leaving_));
+    // the table is left: its picture and its music fade away, in 128 frames
+    leaving_.step(music_);
     return;
   }
   if (!paused_) {
@@ -368,17 +366,7 @@ void DreamsGame::frame() {
   composeLine();
   if (saidFrames_ > 0) --saidFrames_;
   if (paused_) ++pauseFrames_;
-  if (const Options o = options(); o.balls != saved_.balls || o.scrollSpeed != saved_.scrollSpeed || o.resolution != saved_.resolution ||
-                                    o.noMusic != saved_.noMusic) {
-    saved_ = o;
-    optionsChanged_ = true;
-  }
-  bool bestMoved = false;
-  for (std::size_t i = 0; i < best_.size(); ++i) bestMoved |= best_[i].score != savedBest_[i].score || best_[i].name != savedBest_[i].name;
-  if (bestMoved) {
-    savedBest_ = best_;
-    scoresChanged_ = true;
-  }
+  watch_.look(options(), best_);
 }
 
 bool DreamsGame::stepping() const {
@@ -1284,11 +1272,7 @@ void DreamsGame::draw(u8* frame, Rgb* colours, HdFrame* hd) const {
     screen_.drawHd(scene, extra, m, view, *hd);
   }
   screen_.colours(m, colours, lamps_, options_.mono);
-  if (exited_) {  // every colour by how bright the table still is
-    const int level = std::max(leaving_, 0);
-    for (std::size_t i = 0; i < 256; ++i)
-      colours[i] = Rgb{static_cast<u8>(colours[i].r * level >> 8), static_cast<u8>(colours[i].g * level >> 8), static_cast<u8>(colours[i].b * level >> 8)};
-  }
+  if (exited_) leaving_.dim(colours, hd);
 }
 
 DreamsRecording replay(const DreamsData& data, const DreamsRecording& recording) {

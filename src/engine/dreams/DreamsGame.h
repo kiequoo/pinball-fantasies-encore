@@ -19,6 +19,8 @@
 #include "engine/dreams/DreamsData.h"
 #include "engine/dreams/DreamsRecording.h"
 #include "engine/dreams/DreamsScreen.h"
+#include "engine/game/ChangeWatch.h"
+#include "engine/game/LeaveFade.h"
 #include "engine/game/PlayableTable.h"
 #include "engine/game/ViewCamera.h"
 
@@ -42,7 +44,7 @@ class DreamsGame final : public PlayableTable {
   /// (A game of its own is started inside it: the app need not make a new table for each.)
   bool startsGame(Key) const override { return false; }
   bool paused() const override { return paused_; }
-  bool left() const override { return exited_ && leaving_ <= 0; }
+  bool left() const override { return exited_ && leaving_.done(); }
   bool askingQuit() const override { return paused_ && asking_; }
   bool askingName() const override { return mode_ == Mode::Name; }
 
@@ -51,9 +53,9 @@ class DreamsGame final : public PlayableTable {
   u8 unlitDot() const override { return screen_.unlitDot(); }
 
   Options options() const override;
-  bool optionsChanged() override { return std::exchange(optionsChanged_, false); }
+  bool optionsChanged() override { return watch_.optionsChanged(); }
   HighScores highScores() const override { return best_; }
-  bool highScoresChanged() override { return std::exchange(scoresChanged_, false); }
+  bool highScoresChanged() override { return watch_.scoresChanged(); }
   Recording::Carry carryOver() const override { return {}; }
   const Recording& recording() const override { return recording_; }
   /// The game as it is played, kept for as long as no game is over (then it is the one game).
@@ -231,9 +233,8 @@ class DreamsGame final : public PlayableTable {
   void note(Key key, bool down);
   void noteEnd(bool abandoned);
   Feel feel_;
-  HighScores best_{}, savedBest_{}, bestAtStart_{};
-  Options saved_;
-  bool optionsChanged_ = false, scoresChanged_ = false;
+  HighScores best_{}, bestAtStart_{};
+  ChangeWatch watch_;  ///< the options and best scores, as last told to whoever keeps them
 
   Mode mode_ = Mode::Attract;
   Phase phase_ = Phase::Intro;
@@ -249,7 +250,7 @@ class DreamsGame final : public PlayableTable {
   u8 song_ = 0;
 
   bool paused_ = false, asking_ = false, exited_ = false;
-  int leaving_ = 0x100;
+  LeaveFade leaving_;
   int pauseFrames_ = 0;
   bool wasPaused_ = false;
   std::string said_;

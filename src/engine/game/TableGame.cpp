@@ -93,17 +93,6 @@ namespace angles {
 constexpr int low = 0, high = 1, higher = 2;
 }  // namespace angles
 
-bool same(const Options& a, const Options& b) {
-  return a.balls == b.balls && a.angle == b.angle && a.scrollSpeed == b.scrollSpeed && a.resolution == b.resolution &&
-         a.noMusic == b.noMusic && a.mono == b.mono;
-}
-
-bool same(const HighScores& a, const HighScores& b) {
-  for (std::size_t i = 0; i < 4; ++i)
-    if (a[i].score != b[i].score || a[i].name != b[i].name) return false;
-  return true;
-}
-
 }  // namespace
 
 TableGame::TableGame(ByteView prg, ByteView module, int table, const Setup& setup)
@@ -165,8 +154,8 @@ TableGame::TableGame(ByteView prg, ByteView module, int table, const Setup& setu
   recording_.highScores = setup.highScores;
   recording_.carry = carry;
   recording_.carry.balls = engine_->B(at::balls);
-  bestAtStart_ = savedScores_ = highScores();
-  saved_ = options();
+  bestAtStart_ = highScores();
+  watch_.begin(options(), bestAtStart_);
   link_->give();
 }
 
@@ -227,8 +216,8 @@ Options TableGame::options() const {
   return o;
 }
 
-bool TableGame::optionsChanged() { return std::exchange(optionsChanged_, false); }
-bool TableGame::highScoresChanged() { return std::exchange(scoresChanged_, false); }
+bool TableGame::optionsChanged() { return watch_.optionsChanged(); }
+bool TableGame::highScoresChanged() { return watch_.scoresChanged(); }
 
 Recording::Carry TableGame::carryOver() const {
   Recording::Carry c;
@@ -402,8 +391,7 @@ void TableGame::frame() {
   if (recording_.games.empty()) recording_.frames = frames_;
   if (engine_->exited()) {
     // cs:3a11: the table is left: its picture and its music fade away, in 128 frames
-    leaving_ -= 2;
-    if (leaving_ >= 0 && (leaving_ & 0x0f) == 0) music_.volume(static_cast<u16>(leaving_));
+    leaving_.step(music_);
     return;
   }
   // where the screen looks is worked out from the table as the frame begins (the ball where
@@ -486,14 +474,7 @@ void TableGame::frame() {
   }
   playing_ = now;
 
-  if (const Options o = options(); !same(o, saved_)) {
-    saved_ = o;
-    optionsChanged_ = true;
-  }
-  if (const HighScores h = highScores(); !same(h, savedScores_)) {
-    savedScores_ = h;
-    scoresChanged_ = true;
-  }
+  watch_.look(options(), highScores());
 }
 
 void TableGame::draw(u8* frame, Rgb* colours, HdFrame* hd) const {
@@ -513,15 +494,7 @@ void TableGame::draw(u8* frame, Rgb* colours, HdFrame* hd) const {
   else
     screen_->draw(*engine_, frame, view, hd);
   screen_->colours(*engine_, colours, lamps_);
-  if (engine_->exited()) {  // cs:4f3c: every colour by how bright the table still is
-    const int level = std::max(leaving_, 0);
-    for (std::size_t i = 0; i < 256; ++i)
-      colours[i] = Rgb{static_cast<u8>(colours[i].r * level >> 8), static_cast<u8>(colours[i].g * level >> 8), static_cast<u8>(colours[i].b * level >> 8)};
-    if (hd) {
-      hd->fade.fill(static_cast<float>(level) / static_cast<float>(0x100));
-      hd->spriteTint = static_cast<float>(level) / static_cast<float>(0x100);
-    }
-  }
+  if (engine_->exited()) leaving_.dim(colours, hd);  // cs:4f3c
 }
 
 void TableGame::sound(float* out, int frames) {
