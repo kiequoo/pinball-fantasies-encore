@@ -576,7 +576,7 @@ void App::holdHd(bool ignition) {
 
 /// A table to play on; with `recording`, the table that recording was played on, which then
 /// plays it back.
-void App::openTable(int index, const encore::Recording* recording) {
+void App::openTable(int index, const encore::Recording* recording, const encore::DreamsRecording* dreams) {
   audio_.setSource({});
   menu_.reset();
   menuMusic_.reset();
@@ -591,6 +591,14 @@ void App::openTable(int index, const encore::Recording* recording) {
     encore::DreamsGame::Setup setup;
     setup.options = config_.options;
     setup.highScores = config_.highScores[static_cast<std::size_t>(index)];
+    if (dreams) {  // played as it was, and seen as this player sees every table
+      setup.options.balls = dreams->balls;
+      setup.options.ballSpeed = dreams->ballSpeed;
+      setup.options.dreamsRules = dreams->rules;
+      setup.options.amiga = dreams->amiga;
+      setup.options.ntsc = dreams->ntsc;
+      setup.highScores = dreams->highScores;
+    }
     // (Pinball Dreams' table has the redrawn pictures only when it has a picture of its own)
     holdHd(!renderer_.hasHdPicture(static_cast<HdPicture>(static_cast<int>(HdPicture::DreamPlayfield1Off) + index - kDreamsFirst)));
     table_ = std::make_unique<encore::DreamsGame>(dreams_.at(static_cast<std::size_t>(index - kDreamsFirst)), setup);
@@ -619,8 +627,9 @@ void App::openTable(int index, const encore::Recording* recording) {
   showLooks();
   if (recording) table_->playBack(recording);
   // A game played back is the recording's, not one to keep or send.
-  recordingSaved_ = recording != nullptr;
-  replaying_ = fromReplay_ = recording != nullptr;
+  const bool again = recording != nullptr || dreams != nullptr;
+  recordingSaved_ = again;
+  replaying_ = fromReplay_ = again;
   replayNext_ = 0;
   replayFrame_ = 0;
   resizeTableFrame();
@@ -656,14 +665,21 @@ void App::importDropped(const std::filesystem::path& path) {
 bool App::openReplay(const std::filesystem::path& path) {
   const auto data = file::readAll(path);
   auto recording = data ? encore::Recording::load(*data) : std::nullopt;
-  if (!recording) {
+  auto dreams = data && !recording ? encore::DreamsRecording::load(*data) : std::nullopt;
+  if (!recording && !dreams) {
     log::error("not a recording this version can play: " + path.string());
+    return false;
+  }
+  if (dreams && (dreams_.size() <= static_cast<std::size_t>(dreams->table))) {
+    log::error("this recording is of a Pinball Dreams table that is not here: " + path.string());
     return false;
   }
   audio_.setSource({});
   table_.reset();  // before the recording it may be playing goes
   replay_ = std::move(recording);
-  openTable(replay_->table, &*replay_);
+  dreamsReplay_ = std::move(dreams);
+  if (dreamsReplay_) openTable(kDreamsFirst + dreamsReplay_->table, nullptr, &*dreamsReplay_);
+  else openTable(replay_->table, &*replay_);
   if (options_.video) table_->silent = true;  // filmed in silence
   log::info("playing " + path.filename().string());
   return true;
@@ -766,6 +782,22 @@ void App::saveRecording() {
   // Two games ending in the same minute with the same score keep both.
   for (int n = 2; present(path); ++n)
     path = saveDir_ / "replays" / r.fileName(std::string(stamp) + "-" + std::to_string(n));
+  std::error_code ec;
+  std::filesystem::create_directories(path.parent_path(), ec);
+  if (!file::writeAll(path, r.save())) {
+    log::error("cannot write " + path.string());
+    return;
+  }
+  log::info("recorded: " + path.string());
+}
+
+/// A Pinball Dreams game just over, kept in replays/ as well. Nothing is sent anywhere.
+void App::saveDreamsRecording(const encore::DreamsRecording& r) {
+  const std::time_t now = std::time(nullptr);
+  char stamp[32];
+  std::strftime(stamp, sizeof stamp, "%Y%m%d-%H%M", std::localtime(&now));
+  auto path = saveDir_ / "replays" / r.fileName(stamp);
+  for (int n = 2; present(path); ++n) path = saveDir_ / "replays" / r.fileName(std::string(stamp) + "-" + std::to_string(n));
   std::error_code ec;
   std::filesystem::create_directories(path.parent_path(), ec);
   if (!file::writeAll(path, r.save())) {
@@ -1151,7 +1183,7 @@ void App::update(double dt) {
       }
     } else if (table_) {
       if (replaying_) {
-        const auto& events = replay_->events;
+        const auto& events = replayEvents();
         for (; replayNext_ < events.size() && events[replayNext_].frame == replayFrame_; ++replayNext_)
           if (events[replayNext_].isKey()) table_->key(events[replayNext_].key(), events[replayNext_].down());
       }
@@ -1175,11 +1207,14 @@ void App::update(double dt) {
         ++replayFrame_;
         const bool filmed =
             options_.video && replayFrame_ >= static_cast<u32>((options_.videoFrom + options_.videoSeconds) * 60);
-        if ((replayFrame_ >= replay_->frames || filmed) && recordingOver()) return;
+        if ((replayFrame_ >= replayLength() || filmed) && recordingOver()) return;
       }
       if (!sound_) table_->noSound();
-      // (no recording of Ignition is kept or sent: one would play back on Party Land)
-      if (!onDreams() && !recordingSaved_ && !table_->recording().games.empty()) {
+      // (no recording of a Dreams table is sent: the online scores are Pinball Fantasies')
+      if (!recordingSaved_ && onDreams() && table_->dreamsRecording() && !table_->dreamsRecording()->games.empty()) {
+        saveDreamsRecording(*table_->dreamsRecording());
+        recordingSaved_ = true;
+      } else if (!onDreams() && !recordingSaved_ && !table_->recording().games.empty()) {
         saveRecording();
         recordingSaved_ = true;
       }

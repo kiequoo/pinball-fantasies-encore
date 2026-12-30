@@ -110,6 +110,13 @@ DreamsGame::DreamsGame(const DreamsData& data, const Setup& setup)
       best_(setup.highScores),
       amiga_(setup.options.amiga),
       ntsc_(setup.options.ntsc) {
+  played_.table = table_;
+  played_.balls = options_.balls;
+  played_.ballSpeed = options_.ballSpeed;
+  played_.rules = options_.dreamsRules;
+  played_.amiga = options_.amiga;
+  played_.ntsc = options_.ntsc;
+  played_.highScores = setup.highScores;
   if (!music_.load(data.music())) throw DataError("the table's music is not a module");
   music_.holdOnStop = true;
   music_.conductor = tune_.get();
@@ -212,8 +219,25 @@ void DreamsGame::runScript() {
 // keys
 // ---------------------------------------------------------------------------------------
 
+void DreamsGame::note(Key key, bool down) {
+  if (!played_.games.empty()) return;  // (a recording is of one game)
+  played_.events.push_back({frames_, down ? Recording::Event::Kind::KeyDown : Recording::Event::Kind::KeyUp, static_cast<u32>(key)});
+}
+
+/// The game's end, as the recording has it: each player's score and the first one's initials.
+void DreamsGame::noteEnd(bool abandoned) {
+  if (!played_.games.empty()) return;
+  Recording::Game g;
+  g.endFrame = frames_;
+  g.abandoned = abandoned;
+  for (int i = 0; i < players_; ++i) g.scores.push_back(score(i));
+  g.initials = namedBy1_;
+  played_.games.push_back(std::move(g));
+}
+
 void DreamsGame::key(Key key, bool down) {
   if (left()) return;
+  note(key, down);
   const bool wasLeft = leftDown_, wasRight = rightDown_;
   switch (key) {
     case Key::ShiftLeft: case Key::ControlLeft: case Key::AltLeft: leftDown_ = down; break;
@@ -283,6 +307,7 @@ void DreamsGame::pause(bool on) {
 }
 
 void DreamsGame::leave() {
+  if (mode_ != Mode::Attract && played_.games.empty()) noteEnd(true);
   exited_ = true;
   leaving_ = 0x100;
   paused_ = false;
@@ -326,6 +351,7 @@ void DreamsGame::pausedKey(Key key) {
 void DreamsGame::frame() {
   if (left()) return;
   ++frames_;
+  if (played_.games.empty()) played_.frames = frames_;
   if (exited_) {
     // the table is left: its music fades away, in 128 frames
     leaving_ -= 2;
@@ -909,6 +935,7 @@ void DreamsGame::startName(int player, int rank) {
       best_[static_cast<std::size_t>(rank)].name = entry_.letters;
       putBest();
     }
+    if (entry_.player == 0 && played_.games.empty()) namedBy1_ = entry_.letters;
     mode_ = Mode::Over;
     return true;
   });
@@ -926,6 +953,7 @@ void DreamsGame::nameKey(Key key) {
 
 /// Back to the tune that plays while no game is.
 void DreamsGame::finish() {
+  noteEnd(false);
   endGame();
 }
 
@@ -1217,6 +1245,24 @@ void DreamsGame::draw(u8* frame, Rgb* colours, HdFrame* hd) const {
     for (std::size_t i = 0; i < 256; ++i)
       colours[i] = Rgb{static_cast<u8>(colours[i].r * level >> 8), static_cast<u8>(colours[i].g * level >> 8), static_cast<u8>(colours[i].b * level >> 8)};
   }
+}
+
+DreamsRecording replay(const DreamsData& data, const DreamsRecording& recording) {
+  DreamsGame::Setup setup;
+  setup.options.balls = recording.balls;
+  setup.options.ballSpeed = recording.ballSpeed;
+  setup.options.dreamsRules = recording.rules;
+  setup.options.amiga = recording.amiga;
+  setup.options.ntsc = recording.ntsc;
+  setup.highScores = recording.highScores;
+  DreamsGame t(data, setup);
+  std::size_t next = 0;
+  for (u32 f = 0; f < recording.frames && !t.left(); ++f) {
+    for (; next < recording.events.size() && recording.events[next].frame == f; ++next)
+      t.key(recording.events[next].key(), recording.events[next].down());
+    t.frame();
+  }
+  return t.played();
 }
 
 }  // namespace encore

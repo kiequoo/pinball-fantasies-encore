@@ -17,6 +17,7 @@
 #include <memory>
 
 #include "engine/dreams/DreamsData.h"
+#include "engine/dreams/DreamsRecording.h"
 #include "engine/dreams/DreamsScreen.h"
 #include "engine/game/PlayableTable.h"
 
@@ -54,6 +55,9 @@ class DreamsGame final : public PlayableTable {
   bool highScoresChanged() override { return std::exchange(scoresChanged_, false); }
   Recording::Carry carryOver() const override { return {}; }
   const Recording& recording() const override { return recording_; }
+  /// The game as it is played, kept for as long as no game is over (then it is the one game).
+  const DreamsRecording& played() const { return played_; }
+  const DreamsRecording* dreamsRecording() const override { return &played_; }
   Feel takeFeel() override { return std::exchange(feel_, {}); }
   PadStyle buttons() const override { return chosenStyle(padText, options_.buttonNames); }
 
@@ -205,7 +209,10 @@ class DreamsGame final : public PlayableTable {
   std::unique_ptr<dreams::PdMemory> memory_;
   std::unique_ptr<dreams::PdRules> rules_;
   std::unique_ptr<dreams::PdPhysics> ball_;
-  Recording recording_;
+  Recording recording_;  // (Fantasies' kind, which a Dreams table has none of)
+  DreamsRecording played_;
+  void note(Key key, bool down);
+  void noteEnd(bool abandoned);
   Feel feel_;
   HighScores best_{}, savedBest_{}, bestAtStart_{};
   Options saved_;
@@ -246,7 +253,12 @@ class DreamsGame final : public PlayableTable {
     bool up = true;
   } camera_;
   u32 frames_ = 0;
+  std::array<u8, 3> namedBy1_{};  ///< the first player's initials, if they typed some
   std::array<int, 2> lastBats_{};
 };
+
+/// Plays a recording again on the table it was made on, and returns what that recorded: for a faithful
+/// recording, the same events, game and scores. `data` is the table's, as it was for the game.
+DreamsRecording replay(const DreamsData& data, const DreamsRecording& recording);
 
 }  // namespace encore

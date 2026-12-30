@@ -2,9 +2,11 @@
 // Fantasies. Needs Pinball Dreams' files (ENCORE_DREAMS); skipped without them.
 #include <algorithm>
 #include <cstdlib>
+#include <filesystem>
 #include <random>
 
 #include "Test.h"
+#include "core/File.h"
 #include "engine/dreams/DreamsGame.h"
 
 using namespace encore;
@@ -286,4 +288,127 @@ TEST(dreamsgame_plunger_is_pd_exes_spring_and_moves_down_as_it_is_drawn_back) {
     CHECK_EQ(game.memory().w(0x7cac), 304);
     CHECK(game.memory().w(0x7cae) > rest);
   }
+}
+
+namespace {
+
+/// A player who mashes the keys at random (the same every time for a seed): serves, flips, nudges and
+/// pauses, and types a name when one is asked for, until the game is over.
+DreamsRecording botGame(const DreamsData& data, DreamsGame::Setup s, unsigned seed, int cap = 250000) {
+  DreamsGame game(data, s);
+  std::mt19937 dice(seed);
+  static constexpr Key kKeys[] = {Key::ShiftLeft, Key::ShiftRight, Key::ShiftLeft, Key::ShiftRight, Key::Space, Key::ArrowDown, Key::ArrowDown};
+  game.key(Key::Enter, true);
+  game.key(Key::Enter, false);
+  bool held[std::size(kKeys)] = {};
+  for (int f = 0; f < cap && game.played().games.empty(); ++f) {
+    if (game.askingName()) {
+      if (f % 7 == 0) {
+        const Key letter = static_cast<Key>(static_cast<int>(Key::A) + static_cast<int>(dice() % 26));
+        game.key(dice() % 5 == 0 ? Key::Enter : letter, true);
+      }
+    } else if (dice() % 9 == 0) {
+      const std::size_t i = dice() % std::size(kKeys);
+      held[i] = !held[i];
+      game.key(kKeys[i], held[i]);
+    } else if (dice() % 900 == 0) {
+      game.key(Key::P, true), game.key(Key::P, false);
+      game.frame();
+      game.key(Key::P, true), game.key(Key::P, false);
+    }
+    game.frame(), game.noSound();
+  }
+  return game.played();
+}
+
+}  // namespace
+
+TEST(dreamsgame_a_recorded_game_plays_again_to_the_same_scores) {
+  const char* dreams = std::getenv("ENCORE_DREAMS");
+  if (!dreams) return;
+  for (int table = 0; table < 4; ++table) {
+    const DreamsData data = DreamsData::load(dreams, table);
+    for (const u8 rules : {u8{1}, u8{2}}) {
+      DreamsGame::Setup s = setup(2);
+      s.options.dreamsRules = rules;
+      const DreamsRecording played = botGame(data, s, static_cast<unsigned>(table * 10 + rules));
+      CHECK_EQ(played.games.size(), std::size_t{1});
+      CHECK(!played.events.empty());
+      const auto loaded = DreamsRecording::load(played.save());
+      CHECK(loaded.has_value());
+      if (!loaded) continue;
+      CHECK(loaded->events == played.events);
+      CHECK(loaded->games == played.games);
+      const DreamsRecording again = replay(data, *loaded);
+      CHECK(again.games == played.games);
+      CHECK(again.events == played.events);
+      CHECK(again.frames == played.frames);
+      std::printf("  table %d, rules %d: %zu keys, %u frames, score %lld\n", table + 1, rules, played.events.size(), played.frames,
+                  played.games.empty() || played.games[0].scores.empty() ? 0 : number(played.games[0].scores[0]));
+    }
+  }
+}
+
+// The games kept in tests/recordings/dreams must play again to the same end, whatever is changed in
+// how the tables play. (ENCORE_WRITE_DREAMS=<folder> makes new ones of the bot's games, to be kept.)
+TEST(kept_dreams_recordings_play_again_exactly) {
+  const char* dreams = std::getenv("ENCORE_DREAMS");
+  if (!dreams) return;
+  if (const char* out = std::getenv("ENCORE_WRITE_DREAMS")) {
+    std::filesystem::create_directories(out);
+    for (int table = 0; table < 4; ++table) {
+      const DreamsData data = DreamsData::load(dreams, table);
+      for (const u8 rules : {u8{1}, u8{2}}) {
+        DreamsGame::Setup s = setup(3);
+        s.options.dreamsRules = rules;
+        const DreamsRecording r = botGame(data, s, static_cast<unsigned>(100 + table * 10 + rules));
+        const std::string name = r.fileName("bot");
+        const Bytes bytes = r.save();
+        CHECK(file::writeAll(std::filesystem::path(out) / (name.substr(0, name.size() - 4) + "-" + (rules == 1 ? "1993" : "DELUXE") + ".RPL"), bytes));
+      }
+    }
+  }
+  const auto dir = std::filesystem::path(ENCORE_SOURCE_DIR) / "tests" / "recordings" / "dreams";
+  if (!std::filesystem::exists(dir)) return;
+  int played = 0;
+  for (const auto& entry : std::filesystem::directory_iterator(dir)) {
+    if (entry.path().extension() != ".RPL") continue;
+    const auto bytes = file::readAll(entry.path());
+    const auto kept = bytes ? DreamsRecording::load(*bytes) : std::nullopt;
+    CHECK(kept.has_value());
+    if (!kept) continue;
+    const DreamsData data = DreamsData::load(dreams, kept->table);
+    const DreamsRecording again = replay(data, *kept);
+    std::printf("  %s\n", entry.path().filename().string().c_str());
+    CHECK(again.games == kept->games);
+    CHECK(again.events == kept->events);
+    CHECK(again.frames == kept->frames);
+    ++played;
+  }
+  CHECK(played == 8);
+}
+
+TEST(dreamsgame_a_game_without_its_flipper_keys_plays_out_differently) {
+  const char* dreams = std::getenv("ENCORE_DREAMS");
+  if (!dreams) return;
+  const DreamsData data = DreamsData::load(dreams, 1);
+  DreamsRecording played = botGame(data, setup(2), 21);
+  CHECK_EQ(played.games.size(), std::size_t{1});
+  std::erase_if(played.events, [](const Recording::Event& e) { return e.key() == Key::ShiftLeft || e.key() == Key::ShiftRight; });
+  const DreamsRecording again = replay(data, played);
+  CHECK(again.games.empty() || again.games[0].scores != played.games[0].scores || again.games[0].endFrame != played.games[0].endFrame);
+}
+
+TEST(dreamsrecording_refuses_what_is_not_one) {
+  CHECK(!DreamsRecording::load({}).has_value());
+  const Bytes junk = {'P', 'D', 'R', 'P', 9, 9, 9};
+  CHECK(!DreamsRecording::load(junk).has_value());
+  DreamsRecording r;
+  r.events.push_back({3, Recording::Event::Kind::KeyDown, static_cast<u32>(Key::Enter)});
+  Bytes b = r.save();
+  CHECK(DreamsRecording::load(b).has_value());
+  b.push_back(0);  // (more than it has)
+  CHECK(!DreamsRecording::load(b).has_value());
+  b.resize(b.size() - 3);
+  CHECK(!DreamsRecording::load(b).has_value());
 }
