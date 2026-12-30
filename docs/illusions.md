@@ -135,6 +135,10 @@ into `PIXELS` by row) are not understood yet.
    `stage.c` 0x2673), so a name is followed by space the loader fills (mask1's is 856 bytes, stage.m's about 6 KB). `T001.REL`
    has 1,707 dword offsets (4 bytes apart at first, then spread to 72,843), the places where the code is to be relocated. Next:
    the offsets after the file names, and the code at them.
+   `ILLUSION.386` has a header of a few dwords (0x46480 twice: sizes of the parts) and then flat 32-bit code at 0x00 (`ndisasm -b 32`
+   reads it). The first routine prints a hex string through **`int 0xfd` with `ah=3` and the character in `bl`**: the program calls
+   its own services (as a pMAX program calls the extender) by software interrupt. A raw count of `cd xx` bytes is not to be trusted
+   (data also has them); which interrupts are used and with what functions needs a proper disassembly pass first.
    Then take apart `ILLUSION.386` and the `.BPC` files: what the loader gives a table (its calls), what a table gives it (the offsets at
    the start of `.BPC`), and so what a table's rules ask of the engine. `ILLUSION.386` unpacked is a flat 32-bit program; its
    strings name the files it loads.
