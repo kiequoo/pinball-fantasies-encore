@@ -21,6 +21,7 @@
 #include "engine/game/Recording.h"
 #include "engine/game/ChangeWatch.h"
 #include "engine/game/LeaveFade.h"
+#include "engine/game/PauseOptions.h"
 #include "engine/game/TableMusic.h"
 #include "engine/game/ViewCamera.h"
 #include "engine/table/Engine.h"

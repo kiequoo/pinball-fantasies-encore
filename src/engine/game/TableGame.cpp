@@ -1,4 +1,5 @@
 #include "engine/game/TableGame.h"
+#include "engine/game/PauseOptions.h"
 
 #include <algorithm>
 
@@ -286,9 +287,9 @@ void TableGame::pausedKey(Key key) {
       engine_->write(engine_->angle() == angles::low ? "ANGLE LOW" : engine_->angle() == angles::higher ? "ANGLE HIGHER" : "ANGLE HIGH");
       break;
     case Key::S:
-      options_.scrollSpeed = static_cast<ScrollSpeed>((static_cast<int>(options_.scrollSpeed) + 1) % 3);
+      options_.scrollSpeed = nextScrollSpeed(options_.scrollSpeed);
       engine_->setScrolling(static_cast<u8>(options_.scrollSpeed));
-      engine_->write(options_.scrollSpeed == ScrollSpeed::Hard ? "SCROLLING HARD" : options_.scrollSpeed == ScrollSpeed::Soft ? "SCROLLING SOFT" : "SCROLLING MEDIUM");
+      engine_->write(scrollingText(options_.scrollSpeed));
       break;
     case Key::M:
       engine_->toggleMusic();
@@ -297,14 +298,14 @@ void TableGame::pausedKey(Key key) {
     case Key::R:
       // (a recording played back keeps to the viewer's size of screen, whatever its player chose)
       if (!playback_) {
-        options_.resolution = static_cast<Resolution>((static_cast<int>(options_.resolution) + 1) % 4);
+        options_.resolution = nextResolution(options_.resolution);
         // the new size of screen looks where it is told to, or where the ball is
         camera_.set(std::clamp(camera_.said ? *camera_.said : engine_->W(at::ballY).s() - ViewCamera::lead(options_), 0, cameraTop()));
       }
-      engine_->write("RESOLUTION CHANGED");
+      engine_->write(kResolutionChanged);
       break;
     case Key::F7:
-      lamps_ = (lamps_ + 1) % 3;
+      lamps_ = nextLamps(lamps_);
       return;
     default: return;
   }

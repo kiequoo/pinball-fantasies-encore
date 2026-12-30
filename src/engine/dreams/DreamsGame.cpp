@@ -324,8 +324,8 @@ void DreamsGame::pausedKey(Key key) {
   switch (key) {
     case Key::A: say("NO ANGLE ON DREAMS"); return;  // (its own physics have one pull down the table)
     case Key::S:
-      options_.scrollSpeed = static_cast<ScrollSpeed>((static_cast<int>(options_.scrollSpeed) + 1) % 3);
-      say(options_.scrollSpeed == ScrollSpeed::Hard ? "SCROLLING HARD" : options_.scrollSpeed == ScrollSpeed::Soft ? "SCROLLING SOFT" : "SCROLLING MEDIUM");
+      options_.scrollSpeed = nextScrollSpeed(options_.scrollSpeed);
+      say(scrollingText(options_.scrollSpeed));
       return;
     case Key::M:
       options_.noMusic = !options_.noMusic;
@@ -333,12 +333,12 @@ void DreamsGame::pausedKey(Key key) {
       say(options_.noMusic ? "MUSIC OFF" : "MUSIC ON");
       return;
     case Key::R: {
-      options_.resolution = static_cast<Resolution>((static_cast<int>(options_.resolution) + 1) % 4);
+      options_.resolution = nextResolution(options_.resolution);
       camera_.set(std::clamp(static_cast<int>(camera_.pos), 0, std::max(cameraTop(), 0)));
-      say("RESOLUTION CHANGED");
+      say(kResolutionChanged);
       return;
     }
-    case Key::F7: lamps_ = (lamps_ + 1) % 3; return;
+    case Key::F7: lamps_ = nextLamps(lamps_); return;
     default: return;
   }
 }

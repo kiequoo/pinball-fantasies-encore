@@ -21,6 +21,7 @@
 #include "engine/dreams/DreamsScreen.h"
 #include "engine/game/ChangeWatch.h"
 #include "engine/game/LeaveFade.h"
+#include "engine/game/PauseOptions.h"
 #include "engine/game/PlayableTable.h"
 #include "engine/game/ViewCamera.h"
 
