@@ -17,19 +17,35 @@ folder of CD audio tracks.
 
 ## What `ILLUSION.EXE` is
 
-Not Fantasies' engine and not a 16-bit program like PD.EXE: a 32-bit protected-mode game inside a protected, packed executable.
+Not Fantasies' engine and not a 16-bit program like PD.EXE: a 32-bit protected-mode game, started by **pMAX ver 1.30, a DOS
+extender by FrontLine Design** (the stub's own banner: "Assembling date: 95/08/15", "Syntax: PM [Filename]"). FrontLine Design
+is also who made the PC version of Illusions: it is described as a conversion of the Amiga's AGA-only game (see
+[this listing](https://forceforgood.co.uk/action/pinball-illusions/)), which is a lead for "Find out whether Amiga Dreams and
+Amiga Fantasies are the same engine" and its Illusions counterpart.
 
 | Part | Where | What |
 |---|---|---|
-| MZ header | 0 to 0x940 (148 paragraphs) | holds the program's splash text as ANSI codes ("PROUDLY PRESENTS PINBALL ... Pinball Illusions PC, (c) 1995 Digital Illusions CE, Licensed to 21st Century Entertainment ltd.") and the strings `illusion.386` and `cdadd.000`. A `SN94` mark follows the MZ fields at 0x1c |
-| DOS stub | 0x940 to 0x5c50 (the MZ size, 23,632 bytes) | the code, entry at CS:IP 001c:0000 (file offset 0xb00). It is **not valid code as it stands**: disassembled it is nonsense, so the loader is scrambled and unpacks itself as it runs. The header asks for 16 KB minimum memory, no relocations |
-| Overlay | 0x5c50 to the end (about 49 MB) | begins with a table of records and goes on to a second MZ (at 0x7f2b) whose bytes after the `MZ` are random-looking, i.e. encrypted or compressed. There is no sign of the usual extenders' marks (no `DOS/4G`, `PMODE/W`, `BW`, `LE`/`LX` header at a clean place) |
+| MZ header | 0 to 0x940 (148 paragraphs) | the splash text as ANSI codes ("PROUDLY PRESENTS PINBALL ... Pinball Illusions PC, (c) 1995 Digital Illusions CE, Licensed to 21st Century Entertainment ltd.") and the strings `illusion.386` and `cdadd.000`. A `SN94` mark follows the MZ fields at 0x1c |
+| pMAX stub | 0x940 to 0x5c50 (the MZ size, 23,632 bytes) | the extender, entry at CS:IP 001c:0000 (file offset 0xb00). **Scrambled on disk**: it unscrambles itself in the first 694,000 instructions (a loop), after which its code and strings are plain |
+| Overlay | 0x5c50 to the end (about 49 MB) | begins with a table of records and goes on to a second MZ (at 0x7f2b) whose bytes after the `MZ` are random-looking |
+
+Read from the stub once it has unscrambled itself (`tools/illusions/unpack-stub.cpp` runs it that far, in the oracle's CPU):
+
+- It looks for a memory manager and reports "XMS detected", "VCPI detected" or "DPMI detected" (and refuses a DPMI server that is not
+  32-bit, and warns about Windows), so it runs under any of them; its DPMI path uses `int 31h` (allocate descriptors and memory,
+  set interrupt vectors and exception handlers, simulate real-mode interrupts).
+- Its debugger strings give the pieces of a program it knows: "Main Program", ".386-File", "Descriptor List"; and "FATAL ERROR:
+  Main Program Not Found" when the main program (`illusion.386`) cannot be found.
+- It has a **resource library**: the strings "Resource library header", "Temporary decruncher dictionary" and "NLZW dictionary
+  table" say that what is packed after it is compressed with an LZW variant (NLZW), and it names `SOUND.CFG` and `RESERVED.CFG`.
+  So the overlay's table of records is most likely that library's header, with the files (the program, the tables' data) packed
+  behind it.
 
 The records at the start of the overlay (`7d 00 ff 0e` first: 0x7d is 125) each have an 8-byte mark that is the same in all of
-them (`1a 42 7a 7a 9a 2a 92 e2`), a string whose letters are scrambled the same way as the mark (every byte is of the form
-`xxxxa` or `xxxx2`: probably a bit-reversal and a key), a zero, and three little-endian 32-bit numbers. Their sizes (several
-hundred bytes to hundreds of kilobytes) and the `0x5c3a` that is in many of them, just short of the stub's size, suggest a
-directory of the files packed after it: name, size, offset or packed size. Not decoded yet.
+them (`1a 42 7a 7a 9a 2a 92 e2`), a string whose letters are scrambled the same way as the mark, a zero, and three little-endian
+32-bit numbers; one of them (`0x5c3a`) is in many records, just short of the stub's size. Probably the names, sizes and offsets of
+the library's files. Not decoded: the code that reads them is in the stub, near the "Resource library header" string (0x2a48 of the
+unscrambled stub) and the NLZW decruncher (0x33a7).
 
 ## What this means for the port
 
@@ -44,10 +60,12 @@ directory of the files packed after it: name, size, offset or packed size. Not d
 
 ## Next steps, in order
 
-1. Run the stub in the oracle's real-mode machine (`tools/oracle`), up to where it starts the extender, and dump what it has
-   unpacked: the decrypted loader, and the code that reads the overlay's table.
-2. From that, decode the records' names and sizes and write the directory down here; take the files out.
-3. Say which of the files are the tables' pictures, maps and music, in the formats of `docs/file-formats.md` where they match.
-4. Draw one table's picture in the viewer, which says whether the port is realistic.
+1. Read the unscrambled stub (`ndisasm -b16` on the dump, from offset 0x10100) where it opens the overlay and reads the library
+   header: it says how the names are scrambled and what the three numbers are. The 32-bit parts need a 32-bit disassembler
+   (`ndisasm -b32`), and the stub's own 32-bit code is the NLZW decruncher.
+2. Write the decoder (a short script first), list the files, and write the list down here.
+3. Write the NLZW decruncher, and take the files out: `illusion.386` and the data.
+4. Say which of the files are the tables' pictures, maps and music, in the formats of `docs/file-formats.md` where they match.
+5. Draw one table's picture in the viewer, which says whether the port is realistic.
 
 Each of these ends in this page: what was found, and how to check it.

@@ -46,8 +46,9 @@ the larger features, then the build and release work.
     write down what is the same as Fantasies and Dreams, and port the tables one at a time,
     picture and ball first, then rules, then display and sound. It is a page of its own in the
     menu, like Dreams, and optional when the files aren't there.
-  - *Done so far:* the survey, `docs/illusions.md` (the files, and that `ILLUSION.EXE` is a packed 32-bit program with its data
-    in a 49 MB overlay behind a scrambled loader); its next steps are listed there, the first being to run the stub in `tools/oracle`.
+  - *Done so far:* the survey, `docs/illusions.md` (the files; `ILLUSION.EXE` is a 32-bit program under FrontLine Design's pMAX extender, its
+    data in a 49 MB compressed resource library; `tools/illusions/unpack-stub.cpp` runs the scrambled stub until it shows its own code);
+    the next steps are listed there, the first being to read how the stub opens the library.
   - *Risk:* the largest item here by far, and the first thing to check is whether the engine of
     Illusions is the Fantasies one or a third. Cut it into a first step that only plays one table
     before promising all of them.
