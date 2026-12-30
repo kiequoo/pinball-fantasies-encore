@@ -534,3 +534,33 @@ TEST(dreamsgame_does_not_shake_the_ball_waiting_in_the_lane) {
     CHECK(game.fineBall() == still);
   }
 }
+
+// PD.EXE's level byte for a ball up on the ramps is 0xc0 in 1993's and 0xff in Deluxe's: the ball up a ramp is drawn above
+// the artwork on both, and not hidden by the ramp it is on.
+TEST(dreamsgame_draws_the_ball_up_a_ramp_on_both_releases) {
+  const char* dreams = std::getenv("ENCORE_DREAMS");
+  if (!dreams) return;
+  const auto dir = std::filesystem::path(ENCORE_SOURCE_DIR) / "tests" / "recordings" / "dreams";
+  if (!std::filesystem::exists(dir)) return;
+  int rampFrames = 0;
+  for (const auto& entry : std::filesystem::directory_iterator(dir)) {
+    if (entry.path().extension() != ".RPL") continue;
+    const auto bytes = file::readAll(entry.path());
+    const auto kept = bytes ? DreamsRecording::load(*bytes) : std::nullopt;
+    if (!kept) continue;
+    const DreamsData data = DreamsData::load(dreams, kept->table);
+    DreamsGame::Setup s;
+    s.options.balls = kept->balls, s.options.ballSpeed = kept->ballSpeed, s.options.dreamsRules = kept->rules;
+    s.highScores = kept->highScores;
+    DreamsGame game(data, s);
+    std::size_t next = 0;
+    for (u32 f = 0; f < kept->frames && !game.left(); ++f) {
+      for (; next < kept->events.size() && kept->events[next].frame == f; ++next) game.key(kept->events[next].key(), kept->events[next].down());
+      game.frame();
+      const u8 level = game.memory().b(0x7c4b);
+      CHECK(game.ballOnRamps() == (level >= 0xc0));
+      rampFrames += level >= 0xc0;
+    }
+  }
+  CHECK(rampFrames > 0);  // (some kept game does go up a ramp)
+}

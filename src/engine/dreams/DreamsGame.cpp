@@ -1176,6 +1176,9 @@ int DreamsGame::viewTop() const {
   return std::min<int>(camera_.pos, cameraTop()) + lift();
 }
 
+/// The ball is up on the ramps: PD.EXE draws it at a level of 0xc0 (1993) or 0xff (Deluxe, pd:1e32), and on the table at 0x80.
+bool DreamsGame::ballOnRamps() const { return memory_->b(kLevel) >= 0xc0; }
+
 bool DreamsGame::ballShown() const {
   if (mode_ != Mode::Game) return false;
   // (PD.EXE draws the ball only while its drawn bit is set: Deluxe's serve sets it 15 frames before the lane, at the end of
@@ -1286,7 +1289,7 @@ void DreamsGame::draw(u8* frame, Rgb* colours, HdFrame* hd) const {
   scene.ball = ballShown();
   scene.ballX = (place(kBallX) >> 10) - kMiddle;
   scene.ballY = (place(kBallY) >> 10) - kMiddle;
-  scene.onRamps = m.b(kLevel) == 0xc0;
+  scene.onRamps = ballOnRamps();
   scene.leftBat = m.b(kLeftPicture) >> 2;
   scene.rightBat = m.b(kRightPicture) >> 2;
   scene.plungerX = static_cast<i16>(m.w(kPlungerX));  // (the sprite pd:7caa, which pd:131e moves)

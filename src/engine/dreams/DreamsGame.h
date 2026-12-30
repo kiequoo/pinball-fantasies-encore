@@ -106,6 +106,8 @@ class DreamsGame final : public PlayableTable {
   const dreams::PdPhysics& probeBall() const { return *ball_; }
   /// Whether the ball is on the screen now.
   bool ballDrawn() const { return ballShown(); }
+  /// The ball is up on the ramps (drawn above what stands over the table).
+  bool ballOnRamps() const;
   /// The ball's corner to a fraction of a dot, as the redrawn picture has it.
   std::array<float, 2> fineBall() const;
 
