@@ -41,7 +41,8 @@ the larger features, then the build and release work.
 
 - [ ] **Choose the monitor**: a DISPLAY ON row for more than one screen, remembering the window's monitor and place.
 
-- [ ] **Losing focus**: pause the table, and lower or mute the sound, when the window loses focus (Alt-Tab), as an option.
+- [x] **Losing focus**: a table in play is paused when the window loses focus (Alt-Tab, the Steam overlay); `--no-pause-on-focus-loss`
+  keeps it playing. (A sleeping Odin already freezes the game.) Open: a menu row for it, and lowering the sound instead of pausing.
 
 - [ ] **Music and effects volume**: SOUND has only MUSIC on or off and AUDIO (original or remastered); add a volume for music and
   one for effects, as most modern games have.
