@@ -685,9 +685,9 @@ class IllusionsMachine : public Bus {
     const u32 ret = cpu.read32(Cpu32::SS, esp);
     // Ours runs with its writes noted, so that a branch it has never been given (it throws) can be undone and the original run instead.
     std::vector<std::pair<u32, u8>> noted;
-    space.log = &noted;
+    if (!routine.longRun) space.log = &noted;
     undo_.clear();
-    undoing_ = true;
+    undoing_ = !routine.longRun;
     VgaState vgaBefore;
     if (routine.video) vgaBefore = vgaSave();
     try {

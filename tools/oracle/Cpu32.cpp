@@ -430,7 +430,10 @@ void Cpu32::step() {
   startEip_ = eip;
   history_[historyAt_] = u64{startSel_} << 32 | startEip_;
   historyAt_ = (historyAt_ + 1) % kHistory;
-  if (trace) trace(startSel_, startEip_);
+  if (trace) {
+    trace(startSel_, startEip_);
+    if (eip != startEip_ || sel[CS] != startSel_) return;  // (a hook has taken the instruction's place and moved on: what follows is looked at as the next step)
+  }
   executed++;
   opsz_ = adsz_ = desc[CS].big ? 4 : 2;
   segOverride_ = -1;

@@ -639,12 +639,131 @@ void matrixStart(Space& m, Regs& r) {
   r.ebx() = ebx;
 }
 
+
+// ---------------------------------------------------------------------------------------------------------------------------------
+// The bumpers' kick (the entries 1187f, 11893, 118ad, 118c7 and their common body 118df). The pointer [0] is the record of a bumper (its place +2 and +4, its
+// strength +0x10, its lamp +1) in the list at world +0x28fe (the entries differ by where in it they begin), the ball [0x10] has come to the place given by the
+// words [0x20] and [0x24] (the ball's place less the bumper's, in the table's units). The distance (a table of 64 by 64, at 0x21981) takes strength from the bumper
+// (+0x10, which is used up as the ball is thrown), and when the ball is near enough the angle (the table at 0x11af9, by the bumper's own angle +6 and the ball's +0x1a)
+// and the kind (+1) choose one of eight handlers (at 0x11ae9), which give the ball a new speed (+0x1a, +0x1c): the same code eight times over, each with its own
+// row of eight flags (at its own +0xd3) for the directions that are thrown.
+// ---------------------------------------------------------------------------------------------------------------------------------
+u32 s16(u32 x) { return sx16(x); }
+
+void kickHandler(Space& m, u32 handler) {
+  const u32 flags = handler + 0xd3;
+  u32 esi = m.d(0x28);
+  esi = (esi & 0xffff0000u) | ((esi + esi) & 0xffff);
+  m.setD(0x28, esi);
+  if (esi & 0x8000) {
+    const u32 edi = s16(m.d(0x2c));
+    if (m.b(flags + edi) != 0) return;
+    u32 v = s16(m.d(0x20));
+    u32 bp = m.d(0x28);
+    v *= s16(bp);
+    m.setD(0x20, v);
+    const u32 ball = m.d(0x10);
+    m.setW(ball + 0x1c, static_cast<u16>(v));
+    bp = (bp & 0xffff0000u) | ((0u - bp) & 0xffff);
+    m.setD(0x28, bp);
+    u32 c = s16(m.d(0x24));
+    c *= s16(bp);
+    m.setD(0x24, c);
+    m.setW(ball + 0x1a, static_cast<u16>(c));
+    return;
+  }
+  const u32 ebp = s16(m.d(0x2c));
+  if (m.b(flags + ebp) == 0) return;
+  m.setW(0x30, static_cast<u16>(m.w(0x30) + 0x3bb));
+  u32 edi = m.d(0x28);
+  edi = (edi & 0xffff0000u) | ((0u - edi) & 0xffff);
+  m.setD(0x28, edi);
+  u32 v = s16(m.d(0x20)) * s16(edi);
+  m.setD(0x20, v);
+  const u32 ball = m.d(0x10);
+  m.setW(ball + 0x1c, static_cast<u16>(v));
+  u32 d = s16(m.d(0x24)) * s16(edi);
+  m.setD(0x24, d);
+  m.setW(ball + 0x1a, static_cast<u16>(d));
+}
+
+void bumperBody(Space& m, Regs& r) {
+  m.setD(4, 0x21981);
+  u32 rec = m.d(0);
+  u32 ebp = (m.d(0x28) & 0xffff0000u) | m.w(rec + 0x10);
+  m.setD(0x28, ebp);
+  if ((ebp & 0xffff) == 0) return;
+  const u32 cx0 = s16(m.w(rec + 2));
+  m.setD(0x2c, cx0);
+  m.setD(0x30, s16(m.w(rec + 4)));
+  u32 a = (m.w(0x20) - cx0) & 0xffff;
+  m.setW(0x20, static_cast<u16>(a));
+  if (a & 0x8000) m.setW(0x20, static_cast<u16>(0u - a));
+  u32 b = (m.w(0x24) - m.w(0x30)) & 0xffff;
+  m.setW(0x24, static_cast<u16>(b));
+  if (b & 0x8000) m.setW(0x24, static_cast<u16>(0u - b));
+  u32 si = (m.w(0x20) << 6) + m.w(0x24) & 0xffff;
+  si = m.w(0x21981 + s16(si) * 2);
+  m.setW(0x20, static_cast<u16>(si));
+  u32 cx = si >> 1;
+  m.setW(0x2c, static_cast<u16>(cx));
+  u32 dx = m.w(0x28);
+  if (dx & 0x8000) {
+    const u32 sum = dx + m.w(0x2c);
+    m.setW(0x28, static_cast<u16>(sum));
+    if (sum > 0xffff) m.setD(0x28, 0);
+  } else {
+    const u32 diff = (dx - cx) & 0xffff;
+    m.setW(0x28, static_cast<u16>(diff));
+    if (diff & 0x8000) m.setD(0x28, 0);
+  }
+  rec = m.d(0);
+  m.setW(rec + 0x10, m.w(0x28));
+  m.setD(0x24, 8);
+  const u32 ball = m.d(0x10);
+  m.setW(0x2c, m.w(ball + 0x28));
+  const u32 dxx = m.w(0x20);
+  const i32 diff = static_cast<i16>((dxx - 0x2e) & 0xffff);
+  u32 eax = (m.d(0x34) & 0xffff0000u) | ((dxx - 0x2e) & 0xffff);
+  m.setD(0x34, eax);
+  if (diff >= 0) {
+    m.setW(0x2c, static_cast<u16>(m.w(0x2c) >> 8));
+    const u32 w = m.w(0x11ae9 + m.b(m.d(0) + 1) * 2);
+    m.setD(0x34, w);
+    kickHandler(m, 0x11ae9 + s16(w));
+    return;
+  }
+  u32 ax = (0u - ((dxx - 0x2e) & 0xffff)) & 0xffff;
+  ax >>= 3;
+  m.setW(0x20, static_cast<u16>(dxx + ax));
+  rec = m.d(0);
+  u32 angle = (m.w(rec + 6) + m.w(rec + 0x1a)) & 0xffff;
+  m.setW(0x34, static_cast<u16>(angle));
+  if (angle & 0x8000) { angle = (angle + 0x78) & 0xffff; m.setW(0x34, static_cast<u16>(angle)); }
+  if (static_cast<i16>(angle) >= 0x78) { angle -= 0x78; m.setW(0x34, static_cast<u16>(angle)); }
+  m.setW(0x30, m.w(0x11af9 + s16(angle) * 2));
+  m.setW(0x2c, static_cast<u16>(m.w(0x2c) >> 8));
+  const u32 kind = m.b(m.d(0) + 1);
+  const u32 w = m.w(0x11ae9 + kind * 2);
+  m.setD(0x34, w);
+  kickHandler(m, 0x11ae9 + s16(w));
+}
+
+void bumper1187f(Space& m, Regs& r) { m.setD(0, m.d(m.d(0x14) + 0x28fe)); bumperBody(m, r); }
+void bumper11893(Space& m, Regs& r) { m.setD(0, m.d(m.d(0x14) + 0x28fe) + 0x1f7); bumperBody(m, r); }
+void bumper118ad(Space& m, Regs& r) { m.setD(0, m.d(m.d(0x14) + 0x28fe) + 0x3ee); bumperBody(m, r); }
+void bumper118c7(Space& m, Regs& r) { m.setD(0, m.d(m.d(0x14) + 0x28fe) + 0x5e5); bumperBody(m, r); }
+
 }  // namespace
 
 void addResetRoutines(std::vector<Routine>& into) {
   into.push_back({0x28e5d, "lampSet", lampSet, (1u << Regs::EAX) | (1u << Regs::EBX) | (1u << Regs::ESI), 0, 6, false});
   into.push_back({0x30368, "numberText", numberText, (1u << Regs::ECX) | (1u << Regs::EDX) | (1u << Regs::EBX) | (1u << Regs::ESI) | (1u << Regs::EDI) | (1u << Regs::EBP), 0, 120, false});
   into.push_back({0x2f85c, "matrixStart", matrixStart, (1u << Regs::EBX) | (1u << Regs::ESI) | (1u << Regs::EDI) | (1u << Regs::EBP), 0, 40, false});
+  into.push_back({0x1187f, "bumper1187f", bumper1187f, 0, 0, 120, false});
+  into.push_back({0x11893, "bumper11893", bumper11893, 0, 0, 120, false});
+  into.push_back({0x118ad, "bumper118ad", bumper118ad, 0, 0, 120, false});
+  into.push_back({0x118c7, "bumper118c7", bumper118c7, 0, 0, 120, false});
   into.push_back({0x29a5a, "objectHome", objectHome, 0, 0, 20, false});
   into.push_back({0x29ab3, "objectsHome", objectsHome, 0, 0, 400, false});
   into.push_back({0x29af9, "objectsOut", objectsOut, 0, 0, 200, false});

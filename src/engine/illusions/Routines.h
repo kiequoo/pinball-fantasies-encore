@@ -16,6 +16,7 @@ struct Routine {
   u32 popBytes;                      ///< the bytes a `ret n` takes off the stack besides the return address
   u32 cost;                          ///< the instructions the original takes on average (the referee's check prints it); in `replace` mode the clock is credited with it
   bool video = false;                ///< draws into the video memory: the referee compares the card's planes too
+  bool longRun = false;              ///< runs many frames: no note is kept of its writes, so it cannot be undone (and falls back only before it begins)
 };
 
 constexpr u32 kFlagsOut = 0x100;
