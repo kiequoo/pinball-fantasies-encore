@@ -26,6 +26,9 @@ struct DreamsRecording {
   u8 balls = 5, ballSpeed = 1, rules = 0;
   bool amiga = false, ntsc = false;
   HighScores highScores{};  ///< the table's, which decide whether a game ends asking for a name
+  /// With the anthology's long list of best scores on, the score a game must beat for a name to be asked after the four
+  /// (game/ScoreList.h); none when it is off, and the game is PD.EXE's own. A recording that has one ends with it.
+  std::optional<Bcd> longFloor;
   u32 frames = 0;
   std::vector<Recording::Event> events;  ///< keys only
   std::vector<Recording::Game> games;    ///< the one game, once it is over

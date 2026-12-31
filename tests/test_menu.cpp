@@ -111,3 +111,52 @@ TEST(menu_draws_without_a_font) {
   for (int i = 0; i < 20; ++i) m.input(Menu::Input::Down);
   m.draw(fb, font);
 }
+
+namespace {
+/// The menu on the scores page of a book with `n` scores on the first table's PC list.
+Menu& onScoresPage(Menu& m) {
+  while (m.rows()[static_cast<std::size_t>(m.cursor())].id != 100) m.input(Menu::Input::Down);  // BEST SCORES
+  m.input(Menu::Input::Take);
+  return m;
+}
+}  // namespace
+
+TEST(menu_scores_page_switches_physics_and_table) {
+  Config config;
+  ScoreBook book;
+  for (int i = 1; i <= 12; ++i) addScore(book.list(0, false), ScoreEntry{Bcd::of(std::to_string(i * 1000)), {'A', 'B', 'C'}, "2026-12-31"});
+  CHECK_EQ(book.list(0, false).size(), kScoreListSize);  // (ten are kept, and the page has room for all of them)
+  addScore(book.list(0, true), ScoreEntry{Bcd::of("77"), {'X', 'Y', 'Z'}, "2026-12-31"});
+  Menu m(libraryOf(true, true), config, -1);
+  m.setScores(&book);
+  onScoresPage(m);
+  CHECK(m.view() == Menu::View::Scores);
+  CHECK(m.scoresTableShown() == 0 && !m.scoresAmiga());
+  m.input(Menu::Input::Right);  // another table
+  CHECK_EQ(m.scoresTableShown(), 1);
+  m.input(Menu::Input::Up);
+  CHECK_EQ(m.scoresTableShown(), 0);
+  m.input(Menu::Input::Left);  // (round the games' eight tables)
+  CHECK_EQ(m.scoresTableShown(), 7);
+  m.input(Menu::Input::Down);
+  CHECK_EQ(m.scoresTableShown(), 0);
+  m.input(Menu::Input::Take);  // the Amiga physics' list
+  CHECK(m.scoresAmiga());
+  m.input(Menu::Input::Take);
+  CHECK(!m.scoresAmiga());
+  Framebuffer fb(Menu::kWidth, Menu::kHeight);
+  AskFont font;
+  m.draw(fb, font);  // (it draws, as every page does)
+  m.input(Menu::Input::Back);
+  CHECK(m.view() == Menu::View::Main);
+}
+
+TEST(menu_scores_page_without_the_long_lists_shows_the_four_of_the_config) {
+  Config config = Config::defaults();
+  Menu m(libraryOf(true, false), config, -1);
+  onScoresPage(m);
+  CHECK(m.view() == Menu::View::Scores);
+  Framebuffer fb(Menu::kWidth, Menu::kHeight);
+  AskFont font;
+  m.draw(fb, font);
+}

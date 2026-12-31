@@ -153,6 +153,50 @@ TEST(dreamsgame_a_score_good_enough_asks_for_a_name_and_keeps_it) {
   CHECK_EQ(static_cast<int>(best[0].name[0]), static_cast<int>('Z'));
 }
 
+// With the anthology's long list on, a score that takes no place among the four is still asked a name for, if it is above
+// the list's floor; the four are left as they were, and the recording has the letters. Without a floor the game is PD.EXE's.
+TEST(dreamsgame_a_score_below_the_four_asks_a_name_only_with_a_floor) {
+  const char* dreams = std::getenv("ENCORE_DREAMS");
+  if (!dreams) return;
+  const DreamsData data = DreamsData::load(dreams, 0);
+  for (const bool withFloor : {false, true}) {
+    DreamsGame::Setup s = setup(3);
+    for (HighScore& h : s.highScores) h = {Bcd::of("99999999999"), {'T', 'O', 'P'}};  // (nothing a game plays reaches these)
+    if (withFloor) s.longFloor = Bcd{};
+    DreamsGame game(data, s);
+    std::mt19937 rng(7);
+    game.key(Key::Enter, true);
+    game.key(Key::Enter, false);
+    bool asked = false;
+    for (int frame = 0; frame < 60 * 60 * 25 && !(asked && game.waiting()) && !(game.waiting() && frame > 600); ++frame) {
+      if (frame % 90 == 0) game.key(Key::ArrowDown, true);
+      if (frame % 90 == 45) game.key(Key::ArrowDown, false);
+      if (rng() % 12 == 0) game.key(Key::ShiftLeft, rng() & 1);
+      if (rng() % 12 == 0) game.key(Key::ShiftRight, rng() & 1);
+      if (game.askingName() && !asked) {
+        asked = true;
+        for (const Key k : {Key::Z, Key::E, Key::D, Key::Enter}) game.key(k, true), game.key(k, false);
+      }
+      game.frame();
+      game.noSound();
+    }
+    CHECK_EQ(asked, withFloor);
+    CHECK(game.waiting());
+    CHECK(!game.highScoresChanged());  // the four are not touched
+    CHECK(game.highScores()[3].name == (std::array<u8, 3>{'T', 'O', 'P'}));
+    const DreamsRecording& r = game.played();
+    CHECK(r.longFloor.has_value() == withFloor);
+    CHECK(!r.games.empty());
+    if (withFloor && !r.games.empty() && !r.games[0].names.empty())
+      CHECK(r.games[0].names[0] == (std::array<u8, 3>{'Z', 'E', 'D'}));
+    else if (withFloor)
+      CHECK(false);
+    // a recording with the floor is kept and read back whole
+    const auto back = DreamsRecording::load(r.save());
+    CHECK(back && back->longFloor.has_value() == withFloor && back->games == r.games);
+  }
+}
+
 // With the Amiga option a table plays as the Amiga's does: the ball still leaves its lane and goes
 // up the table, and the third press of the nudge key tilts it.
 TEST(dreamsgame_amiga_mode_plays_and_tilts_on_the_third_nudge) {

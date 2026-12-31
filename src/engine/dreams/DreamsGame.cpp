@@ -87,6 +87,7 @@ DreamsGame::DreamsGame(const DreamsData& data, const Setup& setup)
       tune_(std::make_unique<Tune>()),
       start_(initial(data)),
       best_(setup.highScores),
+      longFloor_(setup.options.ballSpeed != 1 ? std::nullopt : setup.longFloor),
       amiga_(setup.options.amiga),
       ntsc_(setup.options.ntsc) {
   played_.table = table_;
@@ -96,6 +97,7 @@ DreamsGame::DreamsGame(const DreamsData& data, const Setup& setup)
   played_.amiga = options_.amiga;
   played_.ntsc = options_.ntsc;
   played_.highScores = setup.highScores;
+  played_.longFloor = setup.longFloor;
   if (!music_.load(data.music())) throw DataError("the table's music is not a module");
   music_.holdOnStop = true;
   music_.conductor = tune_.get();
@@ -165,13 +167,16 @@ void DreamsGame::note(Key key, bool down) {
 
 /// The game's end, as the recording has it: each player's score and the first one's initials.
 void DreamsGame::noteEnd(bool abandoned) {
-  if (!played_.games.empty()) return;
   Recording::Game g;
   g.endFrame = frames_;
   g.abandoned = abandoned;
   for (int i = 0; i < flow_.players; ++i) g.scores.push_back(score(i));
-  g.initials = namedBy1_;
-  played_.games.push_back(std::move(g));
+  if (played_.games.empty()) g.initials = namedBy1_;
+  if (longFloor_)
+    for (int i = 0; i < flow_.players; ++i) g.names.push_back(named_[static_cast<std::size_t>(i)]);
+  finished_.push_back(g);
+  named_ = {};  // (the next game is named afresh)
+  if (played_.games.empty()) played_.games.push_back(std::move(g));  // (a recording is of one game)
 }
 
 void DreamsGame::key(Key key, bool down) {
@@ -717,6 +722,7 @@ BoardGame DreamsGame::boardGame() const {
   g.ball = flow_.ballNumber;
   g.balls = options_.balls;
   for (int p = 0; p < g.players; ++p) g.scores[static_cast<std::size_t>(p)] = score(p);
+  g.inGame = flow_.mode == Mode::Game && g.player >= 1 && g.player <= g.players;
   if (flow_.mode == Mode::Game && g.player >= 1 && g.player <= g.players) {
     const Bcd& own = g.scores[static_cast<std::size_t>(g.player - 1)];
     for (std::size_t i = 0; i < bestAtStart_.size(); ++i) {
@@ -853,6 +859,7 @@ DreamsRecording replay(const DreamsData& data, const DreamsRecording& recording)
   setup.options.amiga = recording.amiga;
   setup.options.ntsc = recording.ntsc;
   setup.highScores = recording.highScores;
+  setup.longFloor = recording.longFloor;
   DreamsGame t(data, setup);
   std::size_t next = 0;
   for (u32 f = 0; f < recording.frames && !t.left(); ++f) {

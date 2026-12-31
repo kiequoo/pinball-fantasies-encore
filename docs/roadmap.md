@@ -12,17 +12,13 @@ the larger features, then the build and release work.
 
 ### Small fixes and polish
 
-- [ ] **Keep more than 4 high scores**
-  - *Why:* each table keeps four, in the DOS game's own format (`TABLEn.HI`, `Config.h`).
-  - *Plan:* the original file format has room for four, so more can't go in it unchanged. Keep the
-    DOS files as they are, for compatibility and for the portable folder, and add a longer list
-    beside them (for instance 20 or 50 per table, with name, score and date), which the screen
-    shows by scrolling. Read the old files into it on first run. The game's own
-    best-score pages stay at four; the full list is shown under the menu's BEST SCORES.
-  - *Open question:* whether the scores of the Amiga-physics games are kept apart from the
-    others (they are different games, and comparing them is unfair).
-  - *Done when:* the fifth best score of a table is still there after restarting, and an old
-    `TABLEn.HI` is carried over without losing a score.
+- [x] **Keep more than 4 high scores**: each table keeps ten, in `scores.txt` beside the DOS files (`TABLEn.HI` stays the
+  original's four: 64 bytes, which the game and the DOS programs read as they are). The PC's physics and the Amiga's have a list
+  each, and a game played with a cheat is in neither; a score the four have no place for is still asked its initials, and
+  shows under BEST SCORES with its date and on the dot matrix's side panel, which chases the next of the ten. How it works:
+  `file-formats.md` ("The long list of best scores"), `differences-from-the-original.md`, and, for the next game that
+  joins, `rules-interface.md` ("What a game owes the long list"). Ten, not more, because a real table keeps a champion and four
+  (Stern's and Williams' manuals) and the original's four, and ten is what the page shows at once and the panel chases.
 
 - [ ] **Use the gyro for tilt and nudge**
   - *Why:* on a handheld or a controller with motion sensors (Steam Deck, Switch Pro, DualSense,

@@ -306,6 +306,13 @@ TEST(the_dot_boards_stand_beside_the_table_where_there_is_room) {
     for (const DotBoard* b : {&p, &f})
       for (int y = 0; y < b->height; ++y) CHECK(!b->dots[static_cast<std::size_t>(y * b->width)].r && !b->dots[static_cast<std::size_t>(y * b->width + b->width - 1)].r);
     CHECK(board::textWidth("BONUS", 1) <= kNumbersWide && board::textWidth("X10", 2) <= kNumbersWide);
+    // the tenth place is told too, inside the board ("RANK 10" would be a dot too wide, so it is closed up)
+    CHECK(board::textWidth("RANK 10", 1) > kNumbersWide && board::textWidth("RANK10", 1) <= kNumbersWide);
+    BoardGame tenth = full;
+    tenth.beatRank = 10;
+    const DotBoard t = numbersBoard(tenth, on, off);
+    CHECK(t.height == f.height && litDots(t) > litDots(p));
+    for (int y = 0; y < t.height; ++y) CHECK(!t.dots[static_cast<std::size_t>(y * t.width)].r && !t.dots[static_cast<std::size_t>(y * t.width + t.width - 1)].r);
   }
   CHECK(board::textWidth("000", 2) <= kNumbersWide && board::textWidth("PLAYER", 1) <= kNumbersWide);
 

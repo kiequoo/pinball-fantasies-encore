@@ -141,6 +141,18 @@ original's slides say is changed where it would say otherwise:
   title is still the original's own picture, which is in the player's files and says Pinball
   Fantasies.
 
+## Best scores beyond the four (this anthology)
+
+The tables keep four, as the original's do, and still show those four on the display and keep them in `TABLEn.HI`. Beside them the
+anthology keeps ten a table (`scores.txt`), and that changes three things the original does not do:
+
+- A score that takes no place among the four but is in the ten is still asked its initials (the same prompt and jingle as for a place
+  among the four), in both games. It is off for a game played back (the recording says what was asked), under the referees, and for
+  a game played with a cheat; where it is off the table is the original's to the byte.
+- The side panel of the turned dot matrix tells the next of the best ten above the player's score (RANK 1 to 10), where the original
+  tells the best of four.
+- BEST SCORES on the menu shows the ten with dates, for the PC's physics and the Amiga's apart.
+
 ## Speeds and screen sizes
 
 | This version | The original |

@@ -39,8 +39,9 @@ Bytes read(const std::string& name) {
 /// table is made, the game started at once (after `typedFirst`, typed a letter at a time, a
 /// space for each *), and it is played to its end or for `frames`.
 Recording play(int table, int frames, unsigned seed, const HighScores& best = Config::defaults().highScores[0],
-               const std::function<void(TableGame&)>& each = {}, std::string_view typedFirst = {}, bool amiga = false) {
+               const std::function<void(TableGame&)>& each = {}, std::string_view typedFirst = {}, bool amiga = false, std::optional<Bcd> floor = {}) {
   TableGame::Setup setup;
+  setup.longFloor = floor;
   setup.options.balls = 3;
   setup.options.amiga = amiga;
   setup.highScores = best;
@@ -155,6 +156,43 @@ TEST(initials_are_recorded) {
   CHECK((played.games[0].initials == std::array<u8, 3>{'R', 'D', 'X'}));
   const Recording again = replay(read("TABLE2.PRG"), read("TABLE2.MOD"), *Recording::load(played.save()));
   CHECK(again.games == played.games);
+}
+
+// With the anthology's long list on, a score the four have no place for is still asked a name for, and the four are left alone;
+// the recording has the letters and the floor, plays again the same, and is read back from its file. Without a floor, nothing
+// is asked and the recording is as it always was.
+TEST(a_score_below_the_four_is_asked_a_name_when_the_long_list_has_a_floor) {
+  if (!haveData()) return;
+  HighScores high{};
+  for (HighScore& h : high) h = {Bcd::of("99999999999"), {'T', 'O', 'P'}};
+  for (const bool withFloor : {false, true}) {
+    bool asked = false;
+    int letters = 0, wait = 0;
+    const Recording played = play(1, 60000, 5, high, [&](TableGame& t) {
+      if (t.askingName()) asked = true;
+      if (t.askingName() && letters < 3 && ++wait % 10 == 0) {
+        static constexpr Key kName[3] = {Key::R, Key::D, Key::X};
+        t.key(kName[letters], true), t.key(kName[letters], false);
+        ++letters;
+      }
+    }, {}, false, withFloor ? std::optional<Bcd>(Bcd{}) : std::nullopt);
+    CHECK_EQ(asked, withFloor);
+    CHECK_EQ(played.games.size(), std::size_t{1});
+    if (played.games.empty()) continue;
+    CHECK(played.longFloor.has_value() == withFloor);
+    if (withFloor) {
+      CHECK_EQ(played.games[0].names.size(), std::size_t{1});
+      if (!played.games[0].names.empty()) CHECK((played.games[0].names[0] == std::array<u8, 3>{'R', 'D', 'X'}));
+      CHECK((played.games[0].initials == std::array<u8, 3>{}));  // (no place among the four)
+    } else {
+      CHECK(played.games[0].names.empty());
+    }
+    const auto loaded = Recording::load(played.save());
+    CHECK(loaded.has_value());
+    if (!loaded) continue;
+    CHECK(loaded->games == played.games);
+    CHECK(replay(read("TABLE2.PRG"), read("TABLE2.MOD"), *loaded).games == played.games);
+  }
 }
 
 // A game played with a cheat that makes it easier is not counted: no tilt, the other pace, or

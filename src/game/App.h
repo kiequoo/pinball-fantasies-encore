@@ -23,6 +23,7 @@
 #include "gfx/Framebuffer.h"
 #include "gfx/Letters.h"
 #include "game/Menu.h"
+#include "game/ScoreList.h"
 #include "engine/audio/MusicDriver.h"
 #include "gfx/Palette.h"
 #include "gfx/Renderer.h"
@@ -159,6 +160,7 @@ class App {
   GameFiles files_;  ///< Pinball Fantasies' files (library_.fantasies, once there is one)
   Library library_;  ///< the games found
   Config config_;
+  ScoreBook scores_;  ///< the long lists of best scores (game/ScoreList.h), beside config_'s four
   Window window_;
   Renderer renderer_;
   AudioDevice audio_;
@@ -195,6 +197,9 @@ class App {
   bool leavePending_ = false; ///< LEAVE TABLE chosen, and not yet done
   int leaveWait_ = 0, leaveFrames_ = 0;
   std::vector<encore::DreamsData> dreams_;  ///< Pinball Dreams' tables, where its files are
+  /// The games that ended on the open table go into its long list (not a played-back one, nor one played with a cheat).
+  void keepScores();
+  encore::BoardGame boardGame() const;
   int tableIndex_ = 0;  ///< which table is open: 0 to 3, or kDreamsFirst or the next
   std::optional<bool> hdBeforeIgnition_;  ///< the HD pictures' setting, held while Ignition is open
   /// The redrawn pictures are the four tables' own: off for Ignition, and back after it.

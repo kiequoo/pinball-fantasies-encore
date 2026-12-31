@@ -61,6 +61,8 @@ struct Recording {
     bool abandoned = false;  ///< quit from the pause menu before the end
     std::vector<Bcd> scores;
     std::array<u8, 3> initials{};  ///< typed for a high score by the first player; zeros if none
+    /// Every player's, in turn, zeros for one who typed none; kept only when the long list of best scores was on (`longFloor`).
+    std::vector<std::array<u8, 3>> names;
     bool operator==(const Game&) const = default;
   };
 
@@ -69,6 +71,9 @@ struct Recording {
   Options options;  ///< as the table opened; changed in the pause menu by keys, which are here
                     ///< (all but the size of screen, which is the viewer's: Normal here)
   HighScores highScores;  ///< the table's, which decide whether a game ends asking for a name
+  /// With the anthology's long list of best scores on, the score a game must beat for a name to be asked after the four
+  /// (game/ScoreList.h); none when it is off, and the table is the original's. A recording that has one ends with it.
+  std::optional<Bcd> longFloor;
   Carry carry;
   u32 frames = 0;
   std::vector<Event> events;

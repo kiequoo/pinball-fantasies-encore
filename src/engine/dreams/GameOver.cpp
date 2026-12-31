@@ -37,7 +37,9 @@ void GameOver::probeOver() {
 
 void GameOver::overNames(int player) {
   if (player >= flow_.players) return overBegin();
-  if (const int rank = bestRank(best_, score_(player)); rank >= 0) startName(player, rank);
+  const Bcd s = score_(player);
+  if (const int rank = bestRank(best_, s); rank >= 0) startName(player, rank);
+  else if (longFloor_ && !s.isZero() && s > *longFloor_) startName(player, -1);  // (only the anthology's list has a place for it)
   script_.after(0, [this, player] { overNames(player + 1); });
 }
 
