@@ -1590,9 +1590,51 @@ void ballLaunch(Space& m, Regs& r) {
   m.setW(edi + 0x10, static_cast<u16>(m.w(edi + 0x10) - 0x1770));
 }
 
+
+// ---------------------------------------------------------------------------------------------------------------------------------
+// 2fe8e: puts the event at [0] on the world's queue (a ring of 64 pairs at the address in world +0x2a1e, the write place in +0x2a1a).
+// 3007a: does what an event's first byte says (its low three bits): 2 tells 9f2c, 4 tells 2f85c, 5 tells 9f88, the others nothing.
+// ---------------------------------------------------------------------------------------------------------------------------------
+void eventQueue(Space& m, Regs& r) {
+  (void)r;
+  const u32 W = m.d(0x14);
+  const u32 ring = m.d(W + 0x2a1e);
+  m.setD(4, ring);
+  u32 ebp = (m.d(0x28) & 0xffff0000u) | m.w(W + 0x2a1a);
+  m.setD(0x28, ebp);
+  const u32 at = ring + static_cast<u32>(static_cast<i32>(static_cast<i16>(ebp & 0xffff))) * 4;
+  m.setD(at, m.d(0));
+  m.setD(at + 4, 0);
+  m.setW(W + 0x2a1a, static_cast<u16>((m.w(W + 0x2a1a) + 1) & 0x3f));
+}
+
+void eventAct(Space& m, Regs& r) {
+  const u32 saved24 = m.d(0x24), saved20 = m.d(0x20);
+  const u32 pointer = m.d(0);
+  const u32 kind = m.b(pointer) & 7;
+  u32 target = 0;
+  if (kind == 2) target = 0x9f2c; else if (kind == 4) target = 0x2f85c; else if (kind == 5) target = 0x9f88;
+  m.setD(0x20, (saved20 & 0xffff0000u) | (m.w(0x300b9 + kind * 2) & 0xffff));
+  if (target) {
+    Regs c;
+    c.esi() = saved24;
+    c.ebp() = pointer;
+    c.edi() = static_cast<u32>(static_cast<i32>(static_cast<i16>(m.w(0x300b9 + kind * 2))));
+    c.ebx() = m.d(0x20);
+    c.ecx() = 0x300b9 + c.edi();
+    c.r[Regs::ESP] = r.r[Regs::ESP] - 8;
+    c.flags = r.flags;
+    m.call(target, c);
+  }
+  m.setD(0x20, saved20);
+  m.setD(0x24, saved24);
+}
+
 }  // namespace
 
 void addBallRoutines(std::vector<Routine>& into) {
+  into.push_back({0x2fe8e, "eventQueue", eventQueue, 0, 0, 15});
+  into.push_back({0x3007a, "eventAct", eventAct, 0, 0, 30});
   into.push_back({0x2f2af, "ballLaunch", ballLaunch, 0, 0, 20});
   into.push_back({0x2c1da, "ballTriggers", ballTriggers, 0, 0, 400});
   into.push_back({0x1023e, "ballFrame", ballFrame, 0, 0, 3000});
