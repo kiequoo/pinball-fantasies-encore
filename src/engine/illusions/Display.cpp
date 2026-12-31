@@ -805,7 +805,7 @@ void drawFrame64(Space& m, Regs& r) {
 
 // 26fd: a picture of 32 rows of 184 bytes (0x2e0 apart, from 0x3a in the segment eax names) put on the four planes with each of four bit turns (the
 // pixels shifted by 0, 2, 4 and 6 bits across the bytes: the shifted copies a sprite is drawn from), from the video offset 0x72a4 on.
-void shiftedPlanes(Space& m, Regs& r) {
+void shiftedPlanesFor(Space& m, Regs& r, bool progress) {
   const u32 ds = m.base(static_cast<u16>(r.eax()));
   const u32 es = m.base(static_cast<u16>(m.w(0x130f)));
   u32 edi = 0x72a4, esi = 0x3a;
@@ -831,6 +831,16 @@ void shiftedPlanes(Space& m, Regs& r) {
         esi = start + 0x2e0;
       }
       esi -= 0x5c00;
+      if (progress) {  // (2789 tells the loading bar after each turn: pushal, call 2389, popal)
+        Regs saved;
+        saved.eax() = bl;
+        saved.ebx() = bl;
+        saved.ecx() = cl;
+        saved.edx() = 0x3c5;
+        saved.esi() = esi;
+        saved.edi() = edi;
+        m.call(0x2389, saved);
+      }
       cl += 2;
     } while (cl < 8);
     esi += 0xb8;
@@ -847,12 +857,15 @@ void shiftedPlanes(Space& m, Regs& r) {
   r.setLow16(Regs::EDX, 0x3c5);
   r.ebp() = 0;
 }
+void shiftedPlanes(Space& m, Regs& r) { shiftedPlanesFor(m, r, false); }
+void shiftedPlanesCounted(Space& m, Regs& r) { shiftedPlanesFor(m, r, true); }
 
 }  // namespace
 
 void addDisplayRoutines(std::vector<Routine>& into) {
   into.push_back({0x2e38, "compileStageA", compileStageA, 0xef, 0, 142612, false, true, 0x2ebe});
   into.push_back({0x2f17, "compileStageB", compileStageB, 0xef, 0, 117577, false, true, 0x2f8e});
+  into.push_back({0x2789, "shiftedPlanesCounted", shiftedPlanesCounted, 0xef, 0, 2200000, true});
   into.push_back({0x26fd, "shiftedPlanes", shiftedPlanes, 0xef, 0, 567943, true});
   into.push_back({0x16399, "drawFrame64", drawFrame64, 0, 0, 95603, true});
   into.push_back({0x93fb, "pictureToMemory", pictureToMemory, 0, 0, 5000000, false, true});
