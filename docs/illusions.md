@@ -274,3 +274,26 @@ for Illusions that is 288 KB of engine and 70-100 KB of rules a table, so this o
 - **Not done**: saving high scores to disk (the game asks the extender, which says it is done), a gamepad, our options
   screen (the CRT look, HD pictures), the fullscreen toggle, a pause when the window loses focus.
 - A test, `illusions_machine_plays_the_first_table` (ENCORE_ILLUSIONS), runs the game to a table with a ball in play.
+
+## The rewrite (started 2026-12-31)
+
+The decision is to rewrite the game's rules and engine in C++ as for Fantasies and Dreams, with the hosted original (above) kept as
+the reference to play against and to compare with, and as the way to play until the rewrite is done.
+
+**Tools.** The referee writes, at the end of a run, the program's address space (`ENCORE_DUMPEND=file`; offset 0 is the image base,
+the main program is 0 to 0x46480, the table's program `T00n.BPC` is at 0x822000) and every address it ran with a count
+(`ENCORE_COVER=file`). `re/illusions/disasm.py <dump> <coverage> <from> <to> [out]` lists the code between two offsets, starting at
+every address that ran and following direct calls and jumps (about 48,000 instructions in 418 routines for the main program; data
+between routines is left out). Two runs of different length, subtracted, give the instructions each routine ran in the frames
+between them.
+
+**First findings (City Jail, 500 frames of play).**
+- One frame is about 257,000 instructions, and 81 % of them are one routine, `0x29889`, which is the main loop's wait: it spins on
+  the byte at `0xbad1`, which the timer interrupt sets. So the game logic itself is about 48,000 instructions a frame, spread over
+  many small routines (the next ones: `0x29155`, `0x753`, `0x27d0a`, `0x28ea6`, `0x15ced`, `0x157ea`, `0x2ef7a`).
+- The table's program has code too (`0x8220b6` is a routine that fills a list of records from the layer data); only 65 of its
+  instructions ran in the 500 frames, so most of a table's own rules are reached only by events (targets, modes) not yet played.
+- Order of work: (1) the frame loop `0x29889` and what it calls in order; (2) the ball's state and its step; (3) the layers' use
+  (collision, angle); (4) flippers and their key handling; (5) the table's program; (6) the display lists (sprites over the
+  playfield, dot matrix); (7) the sound calls. Each is checked by running the referee and our code on the same keys and comparing
+  the ball's state a frame at a time, as for Dreams.

@@ -353,7 +353,7 @@ class IllusionsMachine : public Bus {
     cpu.eip = entry;
     // Coverage: every address an instruction was run at.
     cpu.trace = [this](u16 sel, u32 eip) {
-      covered_[eip] = 1;
+      covered_[eip]++;
       if (forceTable_ && eip == 0xa32a) cpu.r[Cpu32::EAX] = (cpu.r[Cpu32::EAX] & ~0xffu) | forceTable_;  // ENCORE_TABLE: the table the game is told to open
       if (eip == 0xa0e && sel >= 0x6d0 && std::getenv("ENCORE_WHERE")) std::fprintf(stderr, "init stores fs=%x edi=%x ebx=%x eax=%x\n", cpu.sel[Cpu32::FS], cpu.r[Cpu32::EDI], cpu.r[Cpu32::EBX], cpu.r[Cpu32::EAX]);
       if (eip == 0 && sel >= 0x6d0 && std::getenv("ENCORE_WHERE")) std::fprintf(stderr, "entered %04x:0 eax=%x ebx=%x edi=%x fs=%x es=%x ds=%x\n", sel, cpu.r[Cpu32::EAX], cpu.r[Cpu32::EBX], cpu.r[Cpu32::EDI], cpu.sel[Cpu32::FS], cpu.sel[Cpu32::ES], cpu.sel[Cpu32::DS]);
@@ -426,10 +426,15 @@ class IllusionsMachine : public Bus {
   }
   u64 frame() const { return frames(now()); }
   void summary() {
-    if (const char* path = std::getenv("ENCORE_DUMPEND"))  // a debugging aid: the code segment where the run ended, whole
+    if (const char* path = std::getenv("ENCORE_DUMPEND"))  // a debugging aid: the program's address space as the game sees it (offset 0 = the image base), up to the heap's end
       if (FILE* f = std::fopen(path, "wb")) {
-        const auto& d = cpu.desc[Cpu32::CS];
-        for (u32 i = 0; i <= d.limit && i < 0x100000; i++) std::fputc(cpu.read8(Cpu32::CS, i), f);
+        const u32 base = cpu.desc[Cpu32::CS].base;
+        for (u32 a = base; a < heap_ && a < 0x1000000; a++) std::fputc(mem_[a], f);
+        std::fclose(f);
+      }
+    if (const char* path = std::getenv("ENCORE_COVER"))  // every address the run executed, a hex offset (from the image base) and how often it ran, a line
+      if (FILE* f = std::fopen(path, "w")) {
+        for (const auto& c : covered_) std::fprintf(f, "%x %u\n", c.first, c.second);
         std::fclose(f);
       }
  std::fprintf(stderr, "%llu instructions, %zu addresses covered, %llu timer ticks, frame %llu\n", static_cast<unsigned long long>(cpu.executed), covered_.size(), static_cast<unsigned long long>(ticks_), static_cast<unsigned long long>(frames(now()))); }
@@ -522,7 +527,7 @@ class IllusionsMachine : public Bus {
   std::vector<u8> mem_;
   std::vector<u16> sels_;
   u16 flat_ = 0;
-  std::map<u32, u8> covered_;
+  std::map<u32, u32> covered_;  // how many times each address was run
   u32 heap_ = 0x200000;
   u16 lowSel_ = 0, vramSel_ = 0, bufferSel_ = 0;
   struct Far { u16 sel = 0; u32 off = 0; };
