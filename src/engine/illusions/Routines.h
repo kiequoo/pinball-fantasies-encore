@@ -1,0 +1,29 @@
+#pragma once
+// The routines of Pinball Illusions' program that are written again in C++ (one file a group of them, each function naming the
+// address of the original it comes from). The referee hooks each one at that address: in `check` mode it runs the original, then ours
+// on the same memory, and compares; in `replace` mode ours runs in its place. See docs/illusions.md, "The rewrite".
+#include <vector>
+
+#include "engine/illusions/Space.h"
+
+namespace encore::illusions {
+
+struct Routine {
+  u32 entry;                         ///< the original's address (an offset from the image base)
+  const char* name;
+  void (*run)(Space&, Regs&);        ///< takes the registers at the call and leaves them as the original does (the ones in `outputs`)
+  u32 outputs;                       ///< what the original leaves that its callers use: bit n a register (Regs order), bit 8 the flags
+  u32 popBytes;                      ///< the bytes a `ret n` takes off the stack besides the return address
+  u32 cost;                          ///< the instructions the original takes on average (the referee's check prints it); in `replace` mode the clock is credited with it
+};
+
+constexpr u32 kFlagsOut = 0x100;
+constexpr u32 kNoRegs = 0;
+
+/// Every routine ported so far.
+const std::vector<Routine>& routines();
+
+/// The groups, each in its own file.
+void addBallRoutines(std::vector<Routine>& into);
+
+}  // namespace encore::illusions

@@ -20,6 +20,7 @@
 #include "SoundBlaster.h"
 #include "Vga.h"
 #include "data/PmaxLibrary.h"
+#include "engine/illusions/Routines.h"
 
 namespace oracle32 {
 
@@ -67,6 +68,7 @@ class IllusionsMachine : public Bus {
       std::fprintf(stderr, "write %x: %02x -> %02x by %04x:%08x ds %04x es %04x fs %04x gs %04x(base %x) edi %x ebx %x esi %x\n", a, mem_[a], v, cpu.sel[Cpu32::CS], cpu.startEip(), cpu.sel[Cpu32::DS], cpu.sel[Cpu32::ES], cpu.sel[Cpu32::FS], cpu.sel[Cpu32::GS], cpu.desc[Cpu32::GS].base, cpu.r[Cpu32::EDI], cpu.r[Cpu32::EBX], cpu.r[Cpu32::ESI]);
       if (v == 0x25) for (const auto& st : ring_) std::fprintf(stderr, "  step %04x:%08x esp %08x\n", st.sel, st.eip, st.esp);
     }
+    if (checking_ && a >= kImageBase) undo_.push_back({a, mem_[a]});
     mem_[a] = v;
   }
   u32 portIn(u16 port, int size) override {
@@ -354,6 +356,7 @@ class IllusionsMachine : public Bus {
     // Coverage: every address an instruction was run at.
     cpu.trace = [this](u16 sel, u32 eip) {
       covered_[eip]++;
+      if (!hooks_.empty() && cpu.desc[Cpu32::CS].base == kImageBase) hook(eip);
       if (forceTable_ && eip == 0xa32a) cpu.r[Cpu32::EAX] = (cpu.r[Cpu32::EAX] & ~0xffu) | forceTable_;  // ENCORE_TABLE: the table the game is told to open
       if (eip == 0xa0e && sel >= 0x6d0 && std::getenv("ENCORE_WHERE")) std::fprintf(stderr, "init stores fs=%x edi=%x ebx=%x eax=%x\n", cpu.sel[Cpu32::FS], cpu.r[Cpu32::EDI], cpu.r[Cpu32::EBX], cpu.r[Cpu32::EAX]);
       if (eip == 0 && sel >= 0x6d0 && std::getenv("ENCORE_WHERE")) std::fprintf(stderr, "entered %04x:0 eax=%x ebx=%x edi=%x fs=%x es=%x ds=%x\n", sel, cpu.r[Cpu32::EAX], cpu.r[Cpu32::EBX], cpu.r[Cpu32::EDI], cpu.sel[Cpu32::FS], cpu.sel[Cpu32::ES], cpu.sel[Cpu32::DS]);
@@ -362,6 +365,7 @@ class IllusionsMachine : public Bus {
         if (ring_.size() > lastN_) ring_.erase(ring_.begin());
       }
     };
+    setupHooks();
     if (const char* w = std::getenv("ENCORE_WATCH")) { watch_ = static_cast<u32>(std::strtoul(w, nullptr, 16)); std::memcpy(&watched_, &mem_[watch_], 4); }
     if (const char* n = std::getenv("ENCORE_LAST")) lastN_ = static_cast<std::size_t>(std::atoi(n));
   }
@@ -426,6 +430,7 @@ class IllusionsMachine : public Bus {
   }
   u64 frame() const { return frames(now()); }
   void summary() {
+    hookReport();
     if (const char* path = std::getenv("ENCORE_DUMPEND"))  // a debugging aid: the program's address space as the game sees it (offset 0 = the image base), up to the heap's end
       if (FILE* f = std::fopen(path, "wb")) {
         const u32 base = cpu.desc[Cpu32::CS].base;
@@ -542,6 +547,109 @@ class IllusionsMachine : public Bus {
   struct Step { u16 sel; u32 eip, esp; };
   std::vector<Step> ring_;
   std::size_t lastN_ = 0;
+  // --- The routines written again in C++ (src/engine/illusions): checked against the original, or put in its place. ---
+  enum class HookMode { Off, Check, Replace };
+  HookMode hookMode_ = HookMode::Off;
+  std::map<u32, const encore::illusions::Routine*> hooks_;
+  struct Active {
+    const encore::illusions::Routine* routine = nullptr;
+    u32 esp0 = 0, ret = 0;
+    u64 executed = 0;
+    encore::illusions::Regs in;
+  } active_;
+  bool checking_ = false;                      ///< a routine of the original is being run for a comparison: its writes are logged
+  std::vector<std::pair<u32, u8>> undo_;       ///< (linear address, the byte before) for every write of that routine
+  struct HookStat { u64 calls = 0, bad = 0, instructions = 0; };
+  std::map<std::string, HookStat> hookStats_;
+  encore::illusions::Regs regsNow() const {
+    encore::illusions::Regs r;
+    for (int i = 0; i < 8; i++) r.r[i] = cpu.r[i];
+    r.flags = cpu.eflags;
+    return r;
+  }
+  static constexpr u32 kCmpFlags = 0x8d5;      ///< CF PF AF ZF SF OF
+  void setupHooks() {
+    const char* check = std::getenv("ENCORE_CHECK");
+    const char* replace = std::getenv("ENCORE_REPLACE");
+    const char* spec = replace ? replace : check;
+    if (!spec) return;
+    hookMode_ = replace ? HookMode::Replace : HookMode::Check;
+    const std::string list = std::string(",") + spec + ",";
+    for (const auto& r : encore::illusions::routines())
+      if (list == ",all," || list.find(std::string(",") + r.name + ",") != std::string::npos) hooks_[r.entry] = &r;
+    std::fprintf(stderr, "%s: %zu routines\n", replace ? "replacing" : "checking", hooks_.size());
+  }
+  void hook(u32 eip) {
+    using encore::illusions::Regs;
+    if (checking_) {  // inside a routine being checked: wait for its return
+      if (eip == active_.ret && cpu.r[Cpu32::ESP] == active_.esp0 + 4 + active_.routine->popBytes) finishCheck();
+      return;
+    }
+    const auto it = hooks_.find(eip);
+    if (it == hooks_.end()) return;
+    const encore::illusions::Routine& routine = *it->second;
+    const u32 esp = cpu.r[Cpu32::ESP];
+    if (hookMode_ == HookMode::Check) {
+      active_ = {&routine, esp, cpu.read32(Cpu32::SS, esp), cpu.executed, regsNow()};
+      undo_.clear();
+      checking_ = true;
+      return;
+    }
+    Regs regs = regsNow();
+    encore::illusions::Space space(&mem_[kImageBase], mem_.size() - kImageBase);
+    const u32 ret = cpu.read32(Cpu32::SS, esp);
+    routine.run(space, regs);
+    for (int i = 0; i < 8; i++) if (routine.outputs >> i & 1) cpu.r[i] = regs.r[i];
+    if (routine.outputs & encore::illusions::kFlagsOut) cpu.eflags = (cpu.eflags & ~kCmpFlags) | (regs.flags & kCmpFlags);
+    cpu.r[Cpu32::ESP] = esp + 4 + routine.popBytes;
+    cpu.eip = ret;
+    hookStats_[routine.name].calls++;
+    cpu.executed += routine.cost;
+  }
+  /// The original's routine has returned: put memory back as it was at the call, run ours on it, and compare.
+  void finishCheck() {
+    using encore::illusions::Regs;
+    checking_ = false;
+    const encore::illusions::Routine& routine = *active_.routine;
+    const Regs post = regsNow();
+    std::map<u32, u8> origPost, pre;  // what the original left, and what was there before it
+    for (const auto& w : undo_) origPost[w.first] = mem_[w.first];
+    for (auto i = undo_.rbegin(); i != undo_.rend(); ++i) { pre[i->first] = i->second; mem_[i->first] = i->second; }
+    undo_.clear();
+    std::vector<std::pair<u32, u8>> mine;
+    encore::illusions::Space space(&mem_[kImageBase], mem_.size() - kImageBase);
+    space.log = &mine;
+    Regs ours = active_.in;
+    std::string problem;
+    try {
+      routine.run(space, ours);
+    } catch (const std::exception& e) {
+      problem = std::string("ours stopped: ") + e.what();
+    }
+    std::map<u32, u8> before;  // (linear) what ours overwrote, as it was
+    for (const auto& w : mine) before.emplace(w.first + kImageBase, w.second);
+    int shown = 0;
+    auto say = [&](const std::string& s) { if (problem.empty()) problem = s; if (shown++ < 3) std::fprintf(stderr, "%s at frame %llu, call %llu: %s\n", routine.name, static_cast<unsigned long long>(frame()), static_cast<unsigned long long>(hookStats_[routine.name].calls + 1), s.c_str()); };
+    for (const auto& w : origPost) {
+      if (mem_[w.first] != w.second) { char b[120]; std::snprintf(b, sizeof b, "offset %x: original %02x, ours %02x", w.first - kImageBase, w.second, mem_[w.first]); say(b); }
+    }
+    for (const auto& w : before) {
+      if (!origPost.count(w.first) && mem_[w.first] != w.second) { char b[120]; std::snprintf(b, sizeof b, "offset %x: original left %02x, ours wrote %02x", w.first - kImageBase, w.second, mem_[w.first]); say(b); }
+    }
+    for (int i = 0; i < 8; i++)
+      if ((routine.outputs >> i & 1) && ours.r[i] != post.r[i]) { char b[120]; std::snprintf(b, sizeof b, "register %d: original %08x, ours %08x", i, post.r[i], ours.r[i]); say(b); }
+    if ((routine.outputs & encore::illusions::kFlagsOut) && ((ours.flags ^ post.flags) & kCmpFlags)) { char b[120]; std::snprintf(b, sizeof b, "flags: original %03x, ours %03x", post.flags & kCmpFlags, ours.flags & kCmpFlags); say(b); }
+    // memory as the original left it
+    for (const auto& w : before) mem_[w.first] = w.second;
+    for (const auto& w : origPost) mem_[w.first] = w.second;
+    auto& st = hookStats_[routine.name];
+    st.calls++;
+    st.instructions += cpu.executed - active_.executed;
+    if (!problem.empty()) st.bad++;
+  }
+  void hookReport() const {
+    for (const auto& s : hookStats_) std::fprintf(stderr, "%-28s %9llu calls, %llu differ, %llu instructions a call\n", s.first.c_str(), static_cast<unsigned long long>(s.second.calls), static_cast<unsigned long long>(s.second.bad), static_cast<unsigned long long>(s.second.calls ? s.second.instructions / s.second.calls : 0));
+  }
   u32 watch_ = 0, watched_ = 0;
   u16 stubSel_ = 0;
   u32 forceTable_ = 0, envAt_ = 0;

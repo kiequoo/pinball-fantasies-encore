@@ -223,7 +223,7 @@ add_executable(encore-tests
 )
 target_include_directories(encore-tests PRIVATE tools/oracle)
 target_compile_definitions(encore-tests PRIVATE ENCORE_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
-target_link_libraries(encore-tests PRIVATE encore_core)
+target_link_libraries(encore-tests PRIVATE encore_engine)
 add_test(NAME unit COMMAND encore-tests)
 # (as the game, so that its test of names in UTF-8 tests what the game does)
 if(WIN32)
@@ -234,7 +234,7 @@ add_executable(encore-play tools/play.cpp)
 target_link_libraries(encore-play PRIVATE encore_engine)
 
 # The engine (docs/own-engine.md).
-file(GLOB ENCORE_ENGINE_SOURCES CONFIGURE_DEPENDS src/engine/audio/*.cpp src/engine/data/*.cpp src/engine/dreams/*.cpp src/engine/sim/*.cpp src/engine/game/*.cpp src/engine/table/*.cpp src/engine/view/*.cpp)
+file(GLOB ENCORE_ENGINE_SOURCES CONFIGURE_DEPENDS src/engine/audio/*.cpp src/engine/data/*.cpp src/engine/dreams/*.cpp src/engine/sim/*.cpp src/engine/game/*.cpp src/engine/illusions/*.cpp src/engine/table/*.cpp src/engine/view/*.cpp)
 add_library(encore_engine STATIC ${ENCORE_ENGINE_SOURCES})
 target_link_libraries(encore_engine PUBLIC encore_core)
 file(GLOB ENCORE_ENGINE_TESTS CONFIGURE_DEPENDS tests/engine/*.cpp)
@@ -260,13 +260,13 @@ target_link_libraries(encore-music PRIVATE encore_engine)
 
 
 add_executable(encore-oracle-illusions tools/oracle/illusions.cpp tools/oracle/Cpu32.cpp tools/oracle/Cpu.cpp tools/oracle/Vga.cpp)
-target_include_directories(encore-oracle-illusions PRIVATE tools/oracle)
-target_link_libraries(encore-oracle-illusions PRIVATE encore_core)
+target_include_directories(encore-oracle-illusions PRIVATE tools/oracle src)
+target_link_libraries(encore-oracle-illusions PRIVATE encore_engine)
 
 # Pinball Illusions played in a window: the original's program run by the same machine (docs/illusions.md).
 add_executable(encore-illusions-play tools/oracle/illusions-play.cpp src/game/IllusionsPlayer.cpp tools/oracle/Cpu32.cpp tools/oracle/Cpu.cpp tools/oracle/Vga.cpp)
 target_include_directories(encore-illusions-play PRIVATE tools/oracle src)
-target_link_libraries(encore-illusions-play PRIVATE encore_core SDL3::SDL3)
+target_link_libraries(encore-illusions-play PRIVATE encore_engine SDL3::SDL3)
 
 add_executable(encore-oracle-table tools/oracle/table.cpp tools/oracle/Cpu.cpp tools/oracle/Vga.cpp tools/oracle/Machine.cpp)
 target_include_directories(encore-oracle-table PRIVATE tools/oracle)
