@@ -74,7 +74,7 @@ class Menu {
   static constexpr int kScoreRows = 10;  ///< lines of the list the page has room for: all of it
   /// What the options page shows that the app changes elsewhere (keys, a failed move).
   void setLooks(bool originalSound, bool originalPictures, DotMatrix dotMatrix, bool portable, PortableLock portableLock,
-                bool portableError, bool squarePixels, bool smoothScroll);
+                bool portableError, bool squarePixels, bool smoothScroll, u8 musicVolume, u8 effectsVolume);
   /// The window as it is and what it can be, every frame; `confirmSeconds` while a new screen mode waits to be kept (0: none).
   void setDisplay(const DisplayChoices& choices, int confirmSeconds);
   bool portableErrorShown() const { return portableErrorShown_; }

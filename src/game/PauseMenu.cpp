@@ -26,7 +26,7 @@ PauseMenu::PauseMenu(bool artwork, bool angle) {
   };
   pages_[0] = keep({I::Angle, I::Scrolling, I::Lamps});
   pages_[1] = keep({I::Resolution, I::Display, I::WindowSize, I::Shape, I::Smooth, I::DotMatrix, I::Trail, I::Crt, I::Artwork});
-  pages_[2] = keep({I::Music, I::Sound});
+  pages_[2] = keep({I::Music, I::MusicVolume, I::EffectsVolume, I::Sound});
   pages_[3] = keep({I::PadLayout, I::ButtonNames, I::Rumble, I::RumbleBumpers, I::RumbleFlippers, I::RumbleLaunch, I::RumbleNudge});
 }
 
@@ -71,6 +71,7 @@ int PauseMenu::values(PauseItem item) {
     case PauseItem::RumbleBumpers: case PauseItem::RumbleFlippers: case PauseItem::RumbleLaunch: case PauseItem::RumbleNudge:
     case PauseItem::PadLayout: case PauseItem::WindowSize: case PauseItem::Shape: case PauseItem::Smooth: return 2;
     case PauseItem::Display: return 3;
+    case PauseItem::MusicVolume: case PauseItem::EffectsVolume: return 11;
     default: return 0;
   }
 }
@@ -99,6 +100,8 @@ std::string PauseMenu::label(PauseItem item) {
     case PauseItem::WindowSize: return "RESOLUTION";
     case PauseItem::Shape: return "SHAPE";
     case PauseItem::Smooth: return "SMOOTH SCROLL";
+    case PauseItem::MusicVolume: return "MUSIC VOLUME";
+    case PauseItem::EffectsVolume: return "EFFECTS VOLUME";
     case PauseItem::GroupGame: return "GAME";
     case PauseItem::GroupVideo: return "VIDEO";
     case PauseItem::GroupSound: return "SOUND";
@@ -137,6 +140,8 @@ std::string PauseMenu::value(PauseItem item, const PauseValues& v) {
     case PauseItem::WindowSize: return v.confirm > 0 ? "KEEP? " + std::to_string(v.confirm) : (v.sizePending ? "* " : "") + v.size;
     case PauseItem::Shape: return v.squarePixels ? "SQUARE" : "4:3";
     case PauseItem::Smooth: return onOff(v.smooth);
+    case PauseItem::MusicVolume: return std::to_string(v.musicVolume * 10);
+    case PauseItem::EffectsVolume: return std::to_string(v.effectsVolume * 10);
     default: return "";
   }
 }

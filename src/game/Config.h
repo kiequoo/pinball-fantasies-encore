@@ -34,6 +34,8 @@ struct Options {
   // it: the driver's own mixing rather than the remastered one, the 1994 pictures rather than
   // the HD, and where the dot display goes (core/Types.h).
   bool originalSound = false;
+  /// The music's and the effects' volumes, in tenths (10 is all of it), kept in volume.txt.
+  u8 musicVolume = 10, effectsVolume = 10;
   bool originalPictures = false;
   DotMatrix dotMatrix = DotMatrix::Bottom;
   /// And portable: the game's things in the program's own folder (a portable.txt beside the

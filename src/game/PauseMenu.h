@@ -15,7 +15,7 @@
 namespace encore {
 
 enum class PauseItem : u8 {
-  Resume, Angle, Scrolling, Resolution, Music, DotMatrix, Lamps, Trail, Crt, Shape, Smooth, Artwork, Sound, Rumble, RumbleBumpers, RumbleFlippers, RumbleLaunch, RumbleNudge, PadLayout, ButtonNames, Display, WindowSize,
+  Resume, Angle, Scrolling, Resolution, Music, MusicVolume, EffectsVolume, DotMatrix, Lamps, Trail, Crt, Shape, Smooth, Artwork, Sound, Rumble, RumbleBumpers, RumbleFlippers, RumbleLaunch, RumbleNudge, PadLayout, ButtonNames, Display, WindowSize,
   GiveUp, Leave,
   GroupGame, GroupVideo, GroupSound, GroupController, Back,  ///< the sub-pages, and the way back from one
 };
@@ -41,6 +41,7 @@ struct PauseValues {
   bool displayPending = false;  ///< DISPLAY or RESOLUTION is chosen and not applied: A applies
   bool modePending = false, sizePending = false;  ///< and which of the two differs from the window now
   bool squarePixels = false, smooth = true;
+  int musicVolume = 10, effectsVolume = 10;  ///< in tenths
 };
 
 class PauseMenu {

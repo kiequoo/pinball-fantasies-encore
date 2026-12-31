@@ -37,11 +37,15 @@ TEST(pause_menu_settings_are_on_sub_pages_that_go_back_to_their_row) {
   CHECK(!m.back());
   // a sub-page's panel is shorter than the list of everything was
   m.enter(PauseItem::GroupSound);
-  CHECK(m.items().size() == 3);
+  CHECK(m.items().size() == 5);  // (music, its volume, the effects' volume, the sound, back)
 }
 
 TEST(pause_menu_settings_say_their_values_and_actions_say_none) {
   PauseValues v;
+  v.musicVolume = 7;
+  v.effectsVolume = 0;
+  CHECK(PauseMenu::value(PauseItem::MusicVolume, v) == "70");
+  CHECK(PauseMenu::value(PauseItem::EffectsVolume, v) == "0");
   CHECK(PauseMenu::value(PauseItem::Angle, v) == "HIGH");
   v.angle = Angle::Higher;
   v.resolution = Resolution::Tall;
