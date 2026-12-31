@@ -3,6 +3,7 @@
 #include "engine/illusions/Routines.h"
 
 #include <stdexcept>
+#include <vector>
 
 namespace encore::illusions {
 namespace {
@@ -501,9 +502,472 @@ struct Step {
 
 void ballStep(Space& m, Regs& r) { Step{m, r}.run(); }
 
+
+// ---------------------------------------------------------------------------------------------------------------------------------
+// 12c20: the object's velocity for this step. The velocity (object +0xe, +0x10) is turned by the object's angle (+0x28) with the sine
+// and cosine tables at 16d81 and 16981 (a fixed-point multiply), added to the camera's movement (world +0xd42), clamped, bounced off what
+// 10540 found (its contact in +0x32, strength in [0x20]), and given back as velocity; at the end the object's speed is added to its
+// position-like words (+0x1e, +0x22) when it moves fast (+0xc >= 6).
+// ---------------------------------------------------------------------------------------------------------------------------------
+struct Velocity {
+  Space& m;
+  Regs& r;
+  u32 eax = 0, ebx = 0, ecx = 0, edx = 0, esi = 0, edi = 0, ebp = 0;
+  u32 V(u32 o) const { return m.d(o); }
+  void S(u32 o, u32 v) { m.setD(o, v); }
+  void SW(u32 o, u32 v) { m.setD(o, (m.d(o) & 0xffff0000u) | (v & 0xffff)); }
+  static u32 lo(u32 x, u32 v) { return (x & 0xffff0000u) | (v & 0xffff); }
+  static i32 sx(u32 x) { return static_cast<i16>(x & 0xffff); }
+  static u32 rol(u32 x, int n) { return x << n | x >> (32 - n); }
+  static u16 rol16(u32 x, int n) { x &= 0xffff; return static_cast<u16>(x << n | x >> (16 - n)); }
+  // The stack is not part of the address space we keep (the original's pushes are the machine's), so what is pushed lives here, and the
+  // routines of the original that are called get a stack pointer below it.
+  std::vector<u32> stack;
+  void push(u32 v) { stack.push_back(v); }
+  u32 pop() { const u32 v = stack.back(); stack.pop_back(); return v; }
+  void machineRegs(Regs& c) {
+    c.eax() = eax; c.ecx() = ecx; c.edx() = edx; c.ebx() = ebx; c.ebp() = ebp; c.esi() = esi; c.edi() = edi;
+    c.r[Regs::ESP] = r.r[Regs::ESP] - 4 * static_cast<u32>(stack.size()); c.flags = r.flags;
+  }
+  void callOriginal(u32 entry) {
+    Regs c;
+    machineRegs(c);
+    m.call(entry, c);
+    eax = c.eax(); ecx = c.ecx(); edx = c.edx(); ebx = c.ebx(); ebp = c.ebp(); esi = c.esi(); edi = c.edi(); r.flags = c.flags;
+  }
+  // a 32/16 signed division as `idiv`: dividend edx:eax, the result's quotient in ax and remainder in dx
+  void idiv16(u32 divisor) {
+    const i32 whole = static_cast<i32>((edx & 0xffff) << 16 | (eax & 0xffff));
+    const i32 d = static_cast<i16>(divisor & 0xffff);
+    if (d == 0) throw std::runtime_error("illusions: division by zero");
+    const i32 q = whole / d, rem = whole % d;
+    if (q > 32767 || q < -32768) throw std::runtime_error("illusions: division overflow");
+    eax = lo(eax, static_cast<u32>(q));
+    edx = lo(edx, static_cast<u32>(rem));
+  }
+
+  void run() {
+    const u32 sinT = 0x16d81, cosT = 0x16981;
+    S(0, sinT);
+    S(4, cosT);
+    const u32 obj = V(0x10);
+    ecx = static_cast<u32>(sx(m.w(obj + 0xe)));
+    edx = static_cast<u32>(sx(m.w(obj + 0x10)));
+    const u32 world = V(0x14);
+    esi = static_cast<u32>(sx(m.w(world + 0xd42)));
+    S(0x28, esi);
+    edi = static_cast<u32>(sx(m.w(world + 0xd44)));
+    S(0x2c, edi);
+    ecx = lo(ecx, ecx + esi);
+    S(0x20, ecx);
+    edx = lo(edx, edx + edi);
+    S(0x24, edx);
+    SW(0x30, 0xf001);
+    ebp = V(0x30);
+    SW(0x34, 0xfff);
+    // clamp x to the limits
+    if (sx(ecx) > sx(ebp)) {
+      esi = V(0x34);
+      edi = V(0x20);
+      if (!(sx(edi) < sx(esi))) { edi = lo(edi, esi); S(0x20, edi); }
+    } else {
+      ecx = lo(ecx, ebp);
+      S(0x20, ecx);
+    }
+    esi = V(0x30);
+    edi = V(0x24);
+    if (sx(edi) > sx(esi)) {
+      esi = V(0x34);
+      edi = V(0x24);
+      if (!(sx(edi) < sx(esi))) { edi = lo(edi, esi); S(0x24, edi); }
+    } else {
+      edi = lo(edi, esi);
+      S(0x24, edi);
+    }
+    esi = V(0x20);
+    SW(0x28, esi);
+    ebp = V(0x24);
+    SW(0x2c, ebp);
+    ecx = V(0x30);
+    ecx = lo(ecx, 0x800);
+    edx = V(0x10);
+    ecx = lo(ecx, ecx - m.w(edx + 0x28));
+    ecx = lo(ecx, ecx & 0x7ff);
+    S(0x30, ecx);
+    eax = static_cast<u32>(sx(ecx));
+    esi = static_cast<u32>(sx(esi));
+    ebp = V(0);
+    edi = static_cast<u32>(sx(m.w(ebp + eax * 2)));
+    esi = static_cast<u32>(static_cast<i32>(esi) * static_cast<i32>(edi));
+    S(0x20, esi);
+    eax = static_cast<u32>(sx(ecx));
+    ebx = static_cast<u32>(sx(V(0x24)));
+    edx = V(4);
+    edi = static_cast<u32>(sx(m.w(edx + eax * 2)));
+    ebx = static_cast<u32>(static_cast<i32>(ebx) * static_cast<i32>(edi));
+    S(0x24, ebx);
+    eax = static_cast<u32>(sx(ecx));
+    ebp = static_cast<u32>(sx(V(0x28)));
+    edi = static_cast<u32>(sx(m.w(edx + eax * 2)));
+    ebp = static_cast<u32>(static_cast<i32>(ebp) * static_cast<i32>(edi));
+    S(0x28, ebp);
+    eax = static_cast<u32>(sx(ecx));
+    esi = static_cast<u32>(sx(V(0x2c)));
+    ebx = V(0);
+    edi = static_cast<u32>(sx(m.w(ebx + eax * 2)));
+    esi = static_cast<u32>(static_cast<i32>(esi) * static_cast<i32>(edi));
+    S(0x2c, esi);
+    edx = static_cast<u32>(-static_cast<i32>(V(0x24)));
+    ebp = V(0x20) + edx;
+    ecx = V(0x28) + esi;
+    ebp <<= 3;
+    ecx <<= 3;
+    ebp = rol(ebp, 16);
+    S(0x20, ebp);
+    ecx = rol(ecx, 16);
+    S(0x28, ecx);
+    ebx = V(0x10);
+    edx = lo(edx, m.w(ebx + 0x1c));
+    S(0x24, edx);
+    if ((edx & 0xffff) != 0) {
+      edx = lo(edx, edx - ebp);
+      S(0x24, edx);
+      if (edx & 0x8000) { edx = lo(edx, static_cast<u32>(-static_cast<i32>(edx & 0xffff))); S(0x24, edx); }
+      esi = V(0x24);
+      if ((esi & 0xffff) <= 0xfa0) {
+        edi = V(0x10);
+        ebp = V(0x28);
+        ebp = lo(ebp, ebp + m.w(edi + 0x1a));
+        S(0x28, ebp);
+        ebx = V(0x20);
+        ebx = lo(ebx, ebx + m.w(edi + 0x1c));
+        S(0x20, ebx);
+      } else {
+        esi = V(0x10);
+        edi = V(0x20);
+        edi = lo(edi, edi + m.w(esi + 0x1c));
+        S(0x20, edi);
+      }
+    }
+    // 12e3d
+    esi = V(0x10);
+    m.setD(esi + 0x1a, 0);
+    edi = V(0x20);
+    bool skipToEnd = false;  // the jump to 130f9 (no bounce)
+    if (sx(edi) > 0) {
+      edi = lo(edi, static_cast<u32>(-sx(edi)));
+      S(0x20, edi);
+      ebp = V(0x28);
+      ebx = V(0x24);
+      ebx = lo(ebx, ebp);
+      ebx = static_cast<u32>(sx(ebx));
+      ebx <<= 4;
+      eax = ebx;
+      edx = ebx >> 16;
+      const u32 pushedEdi = edi, pushedEdx = edx;
+      i32 dxs = sx(edx);
+      if (dxs > 0) dxs = -dxs;
+      u32 di = edi;
+      i32 dis = sx(di) >> 1;
+      dis = static_cast<i16>(dis + 1);
+      (void)pushedEdi;
+      edx = pushedEdx;
+      const bool noDivision = dis >= dxs;
+      if (noDivision) {
+        S(0x20, 0);
+        skipToEnd = true;
+      } else {
+        // idiv di (di as it was left by the sar and inc: the register `edi` keeps the value of `di`)
+        idiv16(edi);  // (the pops put edi back as it was before the sar and the inc)
+        edx = (edx << 16) | (eax & 0xffff);
+        S(0x24, edx);
+        ebx = edx;
+        if (ebx & 0x8000) { ebx = lo(ebx, static_cast<u32>(-static_cast<i32>(ebx & 0xffff))); S(0x24, ebx); }
+        esi = V(0x10);
+        edi = V(0x24);
+        if (!(sx(edi) < sx(m.w(esi + 0x34)))) { esi = 0; S(0x20, esi); skipToEnd = true; }
+      }
+      if (!skipToEnd) {
+        esi = V(0x10);
+        edi = V(0x20);
+        if (!(sx(edi) < sx(m.w(esi + 0x38)))) { S(0x20, 0); skipToEnd = true; }
+      }
+      if (!skipToEnd) {
+        esi = 0;
+        edi = V(0x10);
+        ebx = lo(esi, 0) | m.b(edi + 4);
+        S(0x2c, ebx);
+        bool first = false;  // the first of the two blocks (12f16) ran, and goes to 130d9
+        if (m.b(edi + 4) != 0) {
+          esi = V(0x20);
+          if (sx(esi) <= -0x32) {
+            first = true;
+            esi = lo(esi, esi - 0x157c);
+            S(0x20, esi);
+            push(edi);
+            ebp = V(0xc);
+            push(ebp);
+            ecx = V(4);
+            push(ecx);
+            edx = V(0);
+            push(edx);
+            eax = V(0x28);
+            push(eax);
+            ebx = V(0x14);
+            ecx = m.d(ebx + 0x28d6);
+            esi = V(0x2c);
+            edi = static_cast<u32>(sx(esi));
+            ebp = static_cast<u32>(sx(m.w(ecx + edi * 2 - 2)));
+            ecx += ebp;
+            S(4, ecx);
+            if (m.b(ecx + 1) == 0) {
+              m.setB(ecx + 1, 6);
+              edx = ecx + 0x16;
+              S(0xc, edx);
+              callOriginal(0x2fd11);
+              esi = V(4);
+              edi = m.d(esi + 6);
+              S(0x2c, edi);
+              if (edi != 0) {
+                S(0, edi);
+                S(0x2c, esi);
+                callOriginal(0x2fe8e);
+                esi = V(0x2c);
+                S(4, esi);
+              }
+              esi = V(4);
+              edi = m.d(esi + 2);
+              S(0x2c, edi);
+              if (edi != 0) {
+                S(0, edi);
+                callOriginal(0x9f2c);
+              }
+            }
+            esi = pop(); S(0x28, esi);
+            edi = pop(); S(0, edi);
+            ebp = pop(); S(4, ebp);
+            ebx = pop(); S(0xc, ebx);
+            ecx = pop(); S(0x10, ecx);
+          }
+        }
+        if (!first) {
+        esi = 0;
+        ebx = m.b(edi + 5);
+        S(0x2c, ebx);
+        if ((ebx & 0xff) != 0) {
+          esi = V(0x20);
+          if (sx(esi) <= -0x64) {
+            esi = lo(esi, esi - 0xdac);
+            S(0x20, esi);
+            ebp = V(0x28);
+            ebp = lo(ebp, ebp + m.w(edi + 6));
+            S(0x28, ebp);
+            push(edi);
+            ecx = V(0xc);
+            push(ecx);
+            edx = V(4);
+            push(edx);
+            eax = V(0);
+            push(eax);
+            push(ebp);
+            ebx = V(0x14);
+            eax = m.d(ebx + 0x28da);
+            esi = V(0x2c);
+            edi = static_cast<u32>(sx(esi));
+            ecx = static_cast<u32>(sx(m.w(eax + edi * 2 - 2)));
+            eax += ecx;
+            S(0, eax);
+            m.setB(eax, 0xff);
+            if (m.b(eax + 1) == 0) {
+              m.setB(eax + 1, 6);
+              edx = eax + 0x16;
+              S(0xc, edx);
+              callOriginal(0x2fd11);
+              esi = V(0);
+              edi = m.d(esi + 2);
+              S(0x2c, edi);
+              if (edi != 0) {
+                S(0, edi);
+                callOriginal(0x9f2c);
+              }
+            }
+            esi = pop(); S(0x28, esi);
+            edi = pop(); S(0, edi);
+            ebp = pop(); S(4, ebp);
+            ebx = pop(); S(0xc, ebx);
+            ecx = pop(); S(0x10, ecx);
+          }
+        }
+        }
+        // 130d9
+        esi = static_cast<u32>(sx(V(0x20)));
+        ebp = V(0x10);
+        edi = static_cast<u32>(sx(m.w(ebp + 0x36)));
+        esi = static_cast<u32>(static_cast<i32>(esi) * static_cast<i32>(edi));
+        esi = static_cast<u32>(static_cast<i32>(esi) >> 8);
+        S(0x20, esi);
+      }
+      // 130f9
+      esi = V(0x10);
+      edi = V(0x34);
+      edi = lo(edi, m.w(esi + 0x3a));
+      S(0x34, edi);
+      esi = V(0x10);
+      edi = V(0x2c);
+      edi = lo(edi, m.w(esi + 0x26));
+      ebp = V(0x28);
+      edi = lo(edi, edi - ebp);
+      edi = static_cast<u32>(sx(edi));
+      edi <<= 8;
+      eax = edi;
+      edx = edi >> 16;
+      ebx = V(0x34);
+      idiv16(ebx);
+      edx = (edx << 16) | (eax & 0xffff);
+      edi = edx;
+      SW(0x30, edi);
+      edx = V(0x30);
+      edi = lo(edi, edi << 2);
+      edi = lo(edi, edi + edx);
+      edi = lo(edi, static_cast<u32>(sx(edi) >> 3));
+      ebp = lo(ebp, ebp + edi);
+      S(0x28, ebp);
+      m.setW(esi + 0x26, static_cast<u16>(m.w(esi + 0x26) - (edx & 0xffff)));
+      edi = lo(edi, ebp);
+      S(0x2c, edi);
+      if ((ebp & 0xffff) != 0) {
+        if (ebp & 0x8000) {
+          edi = lo(edi, static_cast<u32>(-sx(edi)));
+          edi = lo(edi, rol16(edi, 4));
+          edi = lo(edi, edi & 0xf);
+          edi = lo(edi, edi + 1);
+          S(0x2c, edi);
+          ebp = lo(ebp, ebp + edi);
+          S(0x28, ebp);
+        } else {
+          esi = V(0x2c);
+          esi = lo(esi, rol16(esi, 4));
+          esi = lo(esi, esi & 0xf);
+          esi = lo(esi, esi + 1);
+          S(0x2c, esi);
+          SW(0x28, V(0x28) - esi);
+        }
+      }
+    }
+    // 131ba
+    esi = V(0x20);
+    SW(0x24, esi);
+    ebp = V(0x28);
+    SW(0x2c, ebp);
+    ecx = V(0x10);
+    edx = V(0x30);
+    edx = lo(edx, m.w(ecx + 0x28));
+    S(0x30, edx);
+    eax = static_cast<u32>(sx(edx));
+    esi = static_cast<u32>(sx(esi));
+    ebp = V(0);
+    edi = static_cast<u32>(sx(m.w(ebp + eax * 2)));
+    esi = static_cast<u32>(static_cast<i32>(esi) * static_cast<i32>(edi));
+    S(0x20, esi);
+    eax = static_cast<u32>(sx(edx));
+    ebx = static_cast<u32>(sx(V(0x28)));
+    ecx = V(4);
+    edi = static_cast<u32>(sx(m.w(ecx + eax * 2)));
+    ebx = static_cast<u32>(static_cast<i32>(ebx) * static_cast<i32>(edi));
+    S(0x28, ebx);
+    eax = static_cast<u32>(sx(edx));
+    ebp = static_cast<u32>(sx(V(0x24)));
+    edi = static_cast<u32>(sx(m.w(ecx + eax * 2)));
+    ebp = static_cast<u32>(static_cast<i32>(ebp) * static_cast<i32>(edi));
+    S(0x24, ebp);
+    eax = static_cast<u32>(sx(edx));
+    esi = static_cast<u32>(sx(V(0x2c)));
+    ebx = V(0);
+    edi = static_cast<u32>(sx(m.w(ebx + eax * 2)));
+    esi = static_cast<u32>(static_cast<i32>(esi) * static_cast<i32>(edi));
+    S(0x2c, esi);
+    ecx = static_cast<u32>(-static_cast<i32>(V(0x28)));
+    ebp = V(0x20);
+    ecx += ebp;
+    edx = V(0x24);
+    edx += esi;
+    ecx = rol(ecx, 16);
+    edx = rol(edx, 16);
+    ecx = rol(ecx, 1);
+    edx = rol(edx, 1);
+    ebx = V(0x14);
+    edi = ebx + 0xd42;
+    eax = static_cast<u32>(sx(m.w(edi)));
+    ebp = static_cast<u32>(sx(m.w(edi + 2)));
+    ecx = lo(ecx, ecx - eax);
+    S(0x28, ecx);
+    edx = lo(edx, edx - ebp);
+    S(0x24, edx);
+    eax = lo(eax, 0xf001);
+    S(0x34, eax);
+    ebp = lo(ebp, 0xfff);
+    S(0x38, ebp);
+    if (sx(ecx) > sx(eax)) {
+      esi = V(0x38);
+      edi = V(0x28);
+      if (!(sx(edi) < sx(esi))) { edi = lo(edi, esi); S(0x28, edi); }
+    } else {
+      ecx = lo(ecx, eax);
+      S(0x28, ecx);
+    }
+    esi = V(0x34);
+    edi = V(0x24);
+    if (sx(edi) > sx(esi)) {
+      esi = V(0x38);
+      edi = V(0x24);
+      if (!(sx(edi) < sx(esi))) { edi = lo(edi, esi); S(0x24, edi); }
+    } else {
+      edi = lo(edi, esi);
+      S(0x24, edi);
+    }
+    esi = V(0x28);
+    edi = V(0x10);
+    m.setW(edi + 0xe, static_cast<u16>(esi));
+    ebp = V(0x24);
+    m.setW(edi + 0x10, static_cast<u16>(ebp));
+    esi = V(0x10);
+    if (sx(m.w(esi + 0xc)) < 6) return;
+    edi = V(0x30);
+    edi = lo(edi, m.w(esi + 0x28));
+    S(0x30, edi);
+    ebp = V(0x20);
+    ebp = lo(ebp, 0xfe00);
+    ebx = V(0x24);
+    ebx = lo(ebx, ebp);
+    ecx = static_cast<u32>(sx(edi));
+    ebp = static_cast<u32>(sx(ebp));
+    eax = V(0);
+    edx = static_cast<u32>(sx(m.w(eax + ecx * 2)));
+    ebp = static_cast<u32>(static_cast<i32>(ebp) * static_cast<i32>(edx));
+    ecx = static_cast<u32>(sx(edi));
+    ebx = static_cast<u32>(sx(ebx));
+    esi = V(4);
+    edx = static_cast<u32>(sx(m.w(esi + ecx * 2)));
+    ebx = static_cast<u32>(static_cast<i32>(ebx) * static_cast<i32>(edx));
+    S(0x28, 0xe);
+    eax = V(0x28);
+    ebp = static_cast<u32>(static_cast<i32>(ebp) >> (eax & 31));
+    S(0x20, ebp);
+    ecx = V(0x10);
+    m.setD(ecx + 0x1e, m.d(ecx + 0x1e) + ebp);
+    ebx = static_cast<u32>(static_cast<i32>(ebx) >> (eax & 31));
+    S(0x24, ebx);
+    ecx = V(0x10);
+    m.setD(ecx + 0x22, m.d(ecx + 0x22) + ebx);
+  }
+};
+
+void ballVelocity(Space& m, Regs& r) { Velocity{m, r}.run(); }
+
 }  // namespace
 
 void addBallRoutines(std::vector<Routine>& into) {
+  into.push_back({0x12c20, "ballVelocity", ballVelocity, 0, 0, 450});
   into.push_back({0x10540, "ballStep", ballStep, kFlagsOut, 0, 1500});
   into.push_back({0x1237c, "ballMeets", ballMeets, (1u << Regs::EAX) | kFlagsOut, 0, 333});
   into.push_back({0x29a5a, "ballBackToStart", ballBackToStart, 0xff & ~(1u << Regs::ESP), 0, 36});

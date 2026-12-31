@@ -297,3 +297,11 @@ between them.
   (collision, angle); (4) flippers and their key handling; (5) the table's program; (6) the display lists (sprites over the
   playfield, dot matrix); (7) the sound calls. Each is checked by running the referee and our code on the same keys and comparing
   the ball's state a frame at a time, as for Dreams.
+
+### Ported so far (checked against the original, 0 differences on all four tables)
+
+`sumRuns`, `ballAgainstBitmap`, `ballBackToStart`, `objectTakesWorldSix`, `ballMeets`, `ballStep` (10540), `ballVelocity` (12c20).
+Routines of the original that ours still calls (for example the contact handlers) are run on the machine through `Space::call`.
+
+To compare when the three games play natively (Phase 4 and after): the dot matrix (drawing and its options are likely shared; whether
+Illusions' display text is made of characters as in the other two is not yet known), the pause menu, name entry, scores, replays.
