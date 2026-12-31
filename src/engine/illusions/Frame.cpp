@@ -892,7 +892,34 @@ void matrixScripts(Space& m, Regs& r) {
       if (m.d(W + 0x2a50) != 0) return;
       const u32 other = m.d(W + 0x2a58);
       S(0x20, other);
-      if (other != 0) throw std::runtime_error("illusions: a message waits at 2f54f, never seen");
+      if (other != 0) {  // 2f54f: the message's script runs to its end at once, a step after another
+        u32 rec = other;
+        for (;;) {
+          S(0, rec);
+          const u32 W2 = V(0x14);
+          S(0x38, sx(m.w(W2 + 0xd72)));
+          S(0x3c, sx(m.w(W2 + 0xd74)));
+          const u32 at = rec + sx(m.w(rec + 4)) + 6;
+          S(4, at);
+          u32 dx = lo16(V(0x20), m.w(at));
+          S(0x20, dx);
+          if ((dx & 0xffff) == 0) {
+            m.setW(rec + 4, 0);
+            m.setB(0x2f35b, 0xff);
+            return;
+          }
+          const u32 entry = sx(dx) * 4 + 0x2f621;
+          const u32 off = sx(m.w(entry)), size = sx(m.w(entry + 2));
+          S(0x20, off);
+          S(0x24, size);
+          m.setW(rec + 4, static_cast<u16>(m.w(rec + 4) + (size & 0xffff)));
+          Regs c;
+          c.eax() = off; c.ecx() = rec; c.edx() = off; c.ebp() = size; c.edi() = entry;
+          c.r[Regs::ESP] = r.r[Regs::ESP] - 4;
+          c.flags = r.flags;
+          m.call(off + 0x2f625, c);
+        }
+      }
       if (m.w(W + 0x8e) == 1) return;
       if (m.b(W + 0x2a74) != 0) return;
       if (m.b(0x2f35b) != 0xff) return;

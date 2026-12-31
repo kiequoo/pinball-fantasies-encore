@@ -1059,9 +1059,7 @@ void stepPokeIfSet(Space& m, Regs&) {  // 2d8c2
 
 // 2d907: a region is completed for the player ([0x38]): its bit in +1 is taken (if it was set, and not already in +2), the points (+0x2c) are scored twice (2fbbf), its lamp is
 // lit or the region left (2e82f), the events at +0x18, +0x8 (bit in the lamp's +5), +0x10, and the action of the kind +0x2c names (twenty of them, at 2da0a) follows.
-void stepRegionDone(Space& m, Regs& r) {
-  const u32 edi0 = m.d(m.d(4) + 2);
-  m.setD(8, edi0);
+void regionDone(Space& m, Regs& r) {  // 2d916: the same, the region ([8]) already chosen
   const u32 n = m.d(0x38) & 7;
   const u32 ebp = m.d(8);
   if (bitAt(m, ebp + 2, n)) return;
@@ -1093,6 +1091,67 @@ void stepRegionDone(Space& m, Regs& r) {
   if ((edi & 0xffff) == 0) return;
   callPlain(m, r, m.d(0x2da0a + sx16(edi) * 4));
 }
+void stepRegionDone(Space& m, Regs& r) {  // 2d907
+  m.setD(8, m.d(m.d(4) + 2));
+  regionDone(m, r);
+}
+
+// 2cb03: the record at [0] (+2 a region, +6 and +8 two words): if the player's ([0xd72]) bit is set in the region's +1, the words become the object's place
+// (+0xe, +0x10) and the region is completed (2d916).
+void placeIfSet(Space& m, Regs& r) {
+  const u32 esi = m.d(0);
+  const u32 edi = m.d(esi + 2);
+  m.setD(8, edi);
+  const u32 W = m.d(0x14);
+  const u32 ecx = sx16(m.w(W + 0xd72));
+  m.setD(0x38, ecx);
+  m.setD(0x3c, sx16(m.w(W + 0xd74)));
+  if (!bitAt(m, edi + 1, ecx & 7)) return;
+  const u32 x = sx16(m.w(esi + 6)), y = sx16(m.w(esi + 8));
+  m.setD(0x20, x);
+  m.setD(0x24, y);
+  const u32 obj = m.d(0x10);
+  m.setW(obj + 0xe, static_cast<u16>(x));
+  m.setW(obj + 0x10, static_cast<u16>(y));
+  regionDone(m, r);
+}
+
+// 2e5b7: a completed region's chained record (+0x34) is looked up: the entries at +0x50 (twelve bytes each, a word number first, ended by a negative one) are
+// searched for the number the player ([0x38]) has at +0x16; the one found takes the player's bit in its +2 and, if the chain asks (bit 1), the region at +8 is
+// cleared for the player; the record's +4 is then handed on (2fe8e).
+void chainLookup(Space& m, Regs& r) {
+  const u32 chain = m.d(m.d(8) + 0x34);
+  m.setD(0, chain);
+  const u32 player = sx16(m.d(0x38));
+  const u32 want = m.w(chain + player * 2 + 0x16);
+  m.setD(0x20, withLow16(m.d(0x20), want));
+  u32 at = chain + 0x50;
+  for (;;) {
+    m.setD(4, at);
+    const u32 have = m.w(at);
+    m.setD(0x24, withLow16(m.d(0x24), have));
+    if (have & 0x8000) return;
+    if (want < have) return;
+    if (want == have) break;
+    at += 0xc;
+  }
+  if (m.d(chain) >> 2 & 1) m.setB(at + 2, static_cast<u8>(m.b(at + 2) | static_cast<u8>(m.d(0x3c))));
+  if (m.d(chain) >> 1 & 1) {
+    const u32 other = m.d(at + 8);
+    m.setD(0x20, other);
+    if (other != 0) {
+      m.setD(8, other);
+      m.setB(other, static_cast<u8>(m.b(other) & ~(1u << (m.d(0x38) & 7))));
+      m.setB(other + 2, static_cast<u8>(m.b(other + 2) & 0xfd));
+      m.setB(other + 1, 0xff);
+      m.setB(other + 3, 0);
+      m.setB(other + 4, 0);
+    }
+  }
+  m.setD(0, m.d(m.d(4) + 4));
+  callPlain(m, r, 0x2fe8e);
+}
+void cmdPicture(Space& m, Regs& r) { callPlain(m, r, 0x27cec); }  // 2f79f (2fbb3)
 
 // 2da7b: the start of a mode (the record's +2 is its description, made current at +0xd5e): the counters and flags of the modes are cleared, and the bit of the player taken
 // from the lamps of the chained regions that hold lamps (bit 4).
@@ -1819,6 +1878,118 @@ void cmdMessageTime(Space& m, Regs&) {  // 2fb6f
   m.setB(W + 0x2a3c, 0xff);
 }
 
+// 305e3: the number in [0x20] (its three low nibbles) is made packed decimal, in the word at 0x30782 (as numberText does at 30581): for each nibble not 0 its decimal value
+// at its place (the tables at 30585, 305a5, 305c5) is added. The result is put in the low word of [0x20].
+void numberBcd(Space& m, Regs&) {
+  m.setW(0x30782, 0);
+  m.setD(0, 0x30784);
+  u32 ecx = m.d(0x20) & 0xf;
+  m.setD(0x28, ecx);
+  Decimal d{0};
+  auto add = [&](u32 nibble, u32 table) {
+    const u32 t = nibble * 2 + table;
+    m.setD(4, t - 2);
+    d.f &= ~Decimal::CF_;
+    for (u32 i = 0; i < 2; i++) m.setB(0x30782 + i, d.daa(d.adc(m.b(0x30782 + i), m.b(t - 2 + i))));
+  };
+  if (ecx != 0) add(ecx, 0x30585);
+  u32 esi = m.d(0x20);
+  esi = withLow16(esi, (esi & 0xffff) >> 4);
+  m.setD(0x20, esi);
+  ecx = (m.d(0x28) & ~0xffu) | (esi & 0xf);
+  m.setD(0x28, ecx);
+  if ((ecx & 0xff) != 0) add(ecx & 0xff, 0x305a5);
+  esi = m.d(0x20);
+  esi = withLow16(esi, (esi & 0xffff) >> 4);
+  m.setD(0x20, esi);
+  ecx = (m.d(0x28) & ~0xffu) | (esi & 0xf);
+  m.setD(0x28, ecx);
+  if ((ecx & 0xff) != 0) add(ecx & 0xff, 0x305c5);
+  m.setD(0x20, withLow16(m.d(0x20), m.w(0x30782)));
+}
+void numberToText(Space& m, Regs& r, bool swap) {  // 1010a (the word before [0] with its bytes swapped) and 1015e: the number of that word is the matrix's text
+  const u32 esi = m.d(0);
+  u32 eax = withLow16(m.d(0x20), m.w(esi - 2));
+  m.setD(0x20, eax);
+  u32 ax = eax & 0xffff;
+  if (swap) ax = (ax << 8 | ax >> 8) & 0xffff;
+  ax &= 0xfff;
+  m.setD(0x20, withLow16(eax, ax));
+  callPlain(m, r, 0x305e3);
+  m.setD(0x10102, 0);
+  m.setD(0x10106, 0);
+  m.setW(0x10106, m.w(0x20));
+  m.setD(0, 0x1010a);
+  callPlain(m, r, 0x275e4);
+}
+void textFromSwapped(Space& m, Regs& r) { numberToText(m, r, true); }   // 1010a
+void textFromNumber(Space& m, Regs& r) { numberToText(m, r, false); }   // 1015e
+
+// 2dbdf: a mode's start values: the record at [4] names (+2) a region (kept if the player's bit is set in its +1, else 0, put at world +0xd66), a time (+6, in
+// seconds: times the second's ticks at +0x50, put at +0xd62) and a number (+8, at +0xd6a); the mode is on (+0xd50).
+void modeValues(Space& m, Regs&) {
+  const u32 rec = m.d(4);
+  u32 v = m.d(rec + 2);
+  m.setD(0x20, v);
+  if (v != 0) {
+    m.setD(0, v);
+    if (!bitAt(m, v + 1, m.d(0x38) & 7)) { v = 0; m.setD(0x20, 0); }
+  }
+  const u32 W = m.d(0x14);
+  m.setD(W + 0xd66, m.d(0x20));
+  u32 esi = withLow16(m.d(0x20), m.w(rec + 6));
+  m.setD(0x20, esi);
+  const u16 si = static_cast<u16>(esi);
+  if (si != 0) {
+    if (!(si & 0x8000)) {
+      esi = static_cast<u32>(si) * m.w(W + 0x50);
+      m.setD(0x20, esi);
+    }
+    m.setW(W + 0xd62, static_cast<u16>(esi));
+  }
+  m.setW(W + 0xd6a, m.w(rec + 8));
+  m.setB(W + 0xd50, 0xff);
+}
+
+void cmdTextAt(Space& m, Regs& r) {  // 2f712: the text at +2 of the record at [4], its four numbers at +6
+  const u32 esi = m.d(4);
+  m.setD(0, m.d(esi + 2));
+  for (u32 i = 0; i < 4; i++) m.setD(0x2c + i * 4, sx16(m.w(esi + 6 + i * 2)));
+  callPlain(m, r, 0x275e4);
+}
+void cmdTextHere(Space& m, Regs& r) {  // 2f755: the same for the current object's own text (+0x10 of the one at world +0xd76)
+  const u32 esi = m.d(4);
+  for (u32 i = 0; i < 4; i++) m.setD(0x2c + i * 4, sx16(m.w(esi + 2 + i * 2)));
+  m.setD(0, m.d(m.d(0x14) + 0xd76) + 0x10);
+  callPlain(m, r, 0x275e4);
+}
+
+void cmdAnimationOnce(Space& m, Regs&) {  // 2f68d: as 2f9cf, with four numbers, and only when the animation is not the one already shown (world +0x2a5c)
+  const u32 esi = m.d(4);
+  const u32 edi = m.d(esi + 2);
+  m.setD(0, edi);
+  const u32 W = m.d(0x14);
+  if (edi == m.d(W + 0x2a5c)) return;
+  m.setD(W + 0x2a5c, edi);
+  const u32 ebx = esi + 6;
+  u32 ecx = sx16(m.w(ebx));
+  const u32 dx = sx16(m.w(ebx + 2)), ax = sx16(m.w(ebx + 4)), di = sx16(m.w(ebx + 6));
+  m.setD(0x24, dx);
+  m.setD(0x28, ax);
+  m.setD(0x2c, di);
+  ecx = withLow16(ecx, (ecx & 0xffff) >> 4);
+  ecx = withLow16(ecx, (ecx & 0xffff) * 2);
+  m.setD(0x20, ecx);
+  const u32 p = edi + 6;
+  m.setW(p, static_cast<u16>(ecx));
+  m.setW(p + 2, static_cast<u16>(dx));
+  m.setW(p + 4, static_cast<u16>(ax));
+  m.setW(p + 6, static_cast<u16>(di));
+  m.setW(edi + 0x12, m.w(edi + 0x22));
+  m.setB(edi + 0x10, 0);
+  m.setD(edi + 0x16, 0);
+}
+
 }  // namespace
 
 void addResetRoutines(std::vector<Routine>& into) {
@@ -1915,6 +2086,17 @@ void addResetRoutines(std::vector<Routine>& into) {
   into.push_back({0x8050bb, "tableBall2", [](Space& m, Regs& r) { runTableCode(m, r, 0x8050bb); }, 0, 0, 1000, false, true});
   into.push_back({0x7d870d, "tableBonus3", [](Space& m, Regs& r) { runTableCode(m, r, 0x7d870d); }, 0, 0, 1000, false, true});
   into.push_back({0x7bb6d1, "tableBonus4", [](Space& m, Regs& r) { runTableCode(m, r, 0x7bb6d1); }, 0, 0, 1000, false, true});
+  into.push_back({0x2d916, "regionDone", regionDone, 0, 0, 40, false});
+  into.push_back({0x2cb03, "placeIfSet", placeIfSet, 0, 0, 40, false});
+  into.push_back({0x2e5b7, "chainLookup", chainLookup, 0, 0, 40, false});
+  into.push_back({0x2f79f, "cmdPicture", cmdPicture, 0, 0, 10, false});
+  into.push_back({0x305e3, "numberBcd", numberBcd, 0, 0, 120, false});
+  into.push_back({0x1010a, "textFromSwapped", textFromSwapped, 0, 0, 60, false});
+  into.push_back({0x1015e, "textFromNumber", textFromNumber, 0, 0, 60, false});
+  into.push_back({0x2dbdf, "modeValues", modeValues, 0, 0, 40, false});
+  into.push_back({0x2f712, "cmdTextAt", cmdTextAt, 0, 0, 20, false});
+  into.push_back({0x2f755, "cmdTextHere", cmdTextHere, 0, 0, 20, false});
+  into.push_back({0x2f68d, "cmdAnimationOnce", cmdAnimationOnce, 0, 0, 40, false});
   into.push_back({0x29a5a, "objectHome", objectHome, 0, 0, 20, false});
   into.push_back({0x29ab3, "objectsHome", objectsHome, 0, 0, 400, false});
   into.push_back({0x29af9, "objectsOut", objectsOut, 0, 0, 200, false});

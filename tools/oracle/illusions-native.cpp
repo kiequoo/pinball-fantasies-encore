@@ -42,6 +42,8 @@ int main(int argc, char** argv) {
     for (unsigned long f = 0; f < frames; f++) {
       for (auto [it, end] = keys.equal_range(f); it != end; ++it) engine.key(static_cast<encore::u8>(it->second));
       engine.frame();
+      if (std::getenv("ENCORE_STATELOG")) { static unsigned last = 99; const unsigned st = engine.space().w(0xcbcc); if (st != last) { std::fprintf(stderr, "frame %lu state %u\n", f, st); last = st; } }
+      if (engine.over()) { std::fprintf(stderr, "over at frame %lu\n", f); frames = f + 1; break; }
     }
     std::fprintf(stderr, "%lu frames, %zu sounds asked for, %zu routines of the original missing\n", frames, sounds, engine.missing().size());
     for (const auto& [entry, n] : engine.missing()) std::fprintf(stderr, "  missing %x: %llu calls\n", entry, static_cast<unsigned long long>(n));

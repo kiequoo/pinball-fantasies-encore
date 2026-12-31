@@ -2035,7 +2035,26 @@ void movingRecords(Space& m, Regs&) {  // 2eac9
     if (rec == 0) return;
     m.setD(4, rec);
     if (m.b(rec) == 0) continue;
-    throw std::runtime_error("illusions: a moving record is active (2eb09), never seen");
+    // An active record moves a number (six packed bytes at +0xa, whose upper parts are the dwords at +2 and +6) by its step (+0x22), up (bit 0 of +1 clear)
+    // or down, until it reaches its end (+0x12, +0x16) and stops there.
+    Decimal d{0};
+    bool clamp;
+    if (!(m.b(rec + 1) & 1)) {
+      addPoints(m, d, rec + 0x22, rec + 0xa);
+      clamp = !(m.d(rec + 2) < m.d(rec + 0x12)) && !(m.d(rec + 6) < m.d(rec + 0x16));
+      m.setD(0x20, m.d(rec + 2));
+      m.setD(0x24, m.d(rec + 6));
+    } else {
+      subPoints(m, d, rec + 0x22, rec + 0xa);
+      m.setD(0x20, m.d(rec + 2));
+      m.setD(0x24, m.d(rec + 6));
+      clamp = (d.f & Decimal::CF_) || !(m.d(rec + 2) > m.d(rec + 0x12) || (!(m.d(rec + 2) > m.d(rec + 0x12)) && m.d(rec + 6) > m.d(rec + 0x16)));
+    }
+    if (clamp) {
+      m.setD(rec + 2, m.d(rec + 0x12));
+      m.setD(rec + 6, m.d(rec + 0x16));
+      m.setB(rec, 0);
+    }
   }
 }
 

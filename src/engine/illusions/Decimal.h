@@ -35,7 +35,34 @@ struct Decimal {
     szp(al);
     return al;
   }
+  u8 sbb(u8 a, u8 b) {
+    const u32 cin = f & CF;
+    const u8 res = static_cast<u8>(a - b - cin);
+    f &= ~(CF | AF | OF);
+    if (a < u32{b} + cin) f |= CF;
+    if ((a & 15) < (b & 15) + cin) f |= AF;
+    if ((a ^ b) & (a ^ res) & 0x80) f |= OF;
+    szp(res);
+    return res;
+  }
+  u8 das(u8 al) {
+    const u8 old = al;
+    const bool oc = f & CF;
+    f &= ~CF;
+    if ((al & 15) > 9 || (f & AF)) { al = static_cast<u8>(al - 6); if (oc || old < 6) f |= CF; f |= AF; } else f &= ~AF;
+    if (old > 0x99 || oc) { al = static_cast<u8>(al - 0x60); f |= CF; }
+    szp(al);
+    return al;
+  }
 };
+
+inline void subPoints(Space& m, Decimal& d, u32 from, u32 to) {  // the same with borrows (sbb, das): `to` less `from`
+  d.f &= ~CF;
+  const u32 s0 = from - 4, d0 = to - 4;
+  for (u32 i = 0; i < 4; i++) m.setB(d0 + i, d.das(d.sbb(m.b(d0 + i), m.b(s0 + i))));
+  const u32 s1 = from - 8, d1 = to - 8;
+  for (u32 i = 0; i < 2; i++) m.setB(d1 + i, d.das(d.sbb(m.b(d1 + i), m.b(s1 + i))));
+}
 
 inline void addPoints(Space& m, Decimal& d, u32 from, u32 to) {  // six packed bytes: four below the pointers, then two eight below them
   d.f &= ~CF;  // clc
