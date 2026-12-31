@@ -377,7 +377,14 @@ tables are done in `IllusionsEngine::frame()` and `::key()`; the original's rout
 do nothing). The ball's pictures are run by `PixelCode` (src/engine/illusions/PixelCode.cpp), a small interpreter of the few dozen instruction forms the
 program's own shape code uses (it reads the code from the program's memory, so the shapes stay the player's own).
 
-Where it stands (all four tables, from a snapshot at the start of play): the table plays and is drawn, the dot matrix's score and animations too;
-missing are the game's other states (the bonus and next-ball states 5 and 6, the attract and menu states 0 to 3, 8 and 9), a few script steps and handlers
-of what the ball meets, the sound (requests are handed to `onSound`; nothing plays) and the start-up, which the snapshot stands in for (the plan is to
-make it when a game is imported, running the original's own loader once, as the pictures are made at import).
+Where it stands (all four tables, from a snapshot): the table plays and is drawn, the dot matrix too. Ported since: the reset family (the objects, regions,
+areas, lamps and the matrix at the start of a game and of a ball: `Reset.cpp`), the bumpers' kick, the script steps (the 32 of 2d18f), the sequences, what
+a completed region does, the target and gate handlers, the matrix queue and its script commands, the lamp records and palette commands, the action stack,
+and states 2 (a game begins), 5 (the next ball), 6 (ready to plunge) and 7 (the ball is gone). The tables' own code (`T00n.BPC`: the bonus screen and the
+start of a ball, 80 to 250 instructions each) is run by `TableCode`, a runner of the 386 forms that code uses, reading it from the program's memory.
+Long routines (`longRun`) keep no undo log, because the log of a loop that runs for thousands of frames ran the machine out of memory.
+The sound requests go to `onSound`, and `SoundMixer` mixes the effects (signed bytes, mono, 16129 a second, the rate the original's driver set the card to;
+pan and the second request kind of 9f88 are not used yet). The start-up is still the machine's: `--illusions-native <table>` boots the original's program
+once, presses its start key and takes a snapshot in memory at the first call of state 6, and from there `IllusionsEngine` plays the table in the window at
+70 frames a second. The attract, name-entry and other states (0, 1, 3, 8, 9) are the app shell's, so the engine reports `over()` when it reaches them.
+Open: the sound driver's own mixing details (pan, the music), the menu and options of the app, and the Amiga's physics.
