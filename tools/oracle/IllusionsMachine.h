@@ -604,9 +604,13 @@ class IllusionsMachine : public Bus {
     auto d16 = [&](u32 off) { u16 v; std::memcpy(&v, &mem_[kImageBase + off], 2); return v; };
     auto put16 = [&](u32 off, u16 v) { std::memcpy(&mem_[kImageBase + off], &v, 2); };
     const u32 world = d32(0x14);
-    if (d16(world + 0xd32) == 0) return;
+    if (world < 0x1000 || world + 0x2000 > mem_.size() - kImageBase) return;  // (no game is running yet)
+    const u32 count = d16(world + 0xd32);
+    if (count == 0 || count > 16) return;
     const u32 obj = d32(world + 0x1046);
+    if (obj < 0x1000 || obj + 0x100 > mem_.size() - kImageBase) return;
     u32 list = d32(obj + 0x64);
+    if (list < 0x1000 || list + 0x1000 > mem_.size() - kImageBase) return;
     u32 entries = 0;
     while (!(d16(list + entries * 0xe) & 0x8000) && entries < 200) entries++;
     if (entries == 0) return;

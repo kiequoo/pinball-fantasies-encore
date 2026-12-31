@@ -300,7 +300,7 @@ between them.
 
 ### Ported so far (checked against the original, 0 differences on all four tables)
 
-`sumRuns`, `ballAgainstBitmap`, `ballBackToStart`, `objectTakesWorldSix`, `ballMeets`, `ballStep` (10540), `ballVelocity` (12c20), the trigger kinds 0, 1, 2, 3, 6, 12 and 15 (`triggerGate` 2c59c, `triggerTarget` 2c4b5, `triggerAreasB` 2c462, `triggerAreasAHeld` 2c40f, `triggerRelease` 2c3ed, `triggerResetModes` 2cedd, `triggerAreasA` 2c41a) and `eventNote` (2ecce), `scoreAddOnce` (2fd11) and `scoreAddTwice` (2fbbf), the packed-decimal scoring, `eventQueue` (2fe8e), `eventAct` (3007a), `ballLaunch` (2f2af, the plunger), `ballTriggers` (2c1da, the trigger areas; the routines for the kinds are still the original's), `ballFrame` (1023e, the whole step loop), `ballFrameEmpty` (1048b), `cameraEdges` (104a5), `ballCamera` (144ad; the branches for the keys at +0xe7e and +0xefe have not run yet), `ballObjects` (133bf; the case of two objects meeting, at 13597, has not been seen yet and stops the check).
+`sumRuns`, `ballAgainstBitmap`, `ballBackToStart`, `objectTakesWorldSix`, `ballMeets`, `ballStep` (10540), `ballVelocity` (12c20), the trigger kinds 0, 1, 2, 3, 6, 12 and 15 (`triggerGate` 2c59c, `triggerTarget` 2c4b5, `triggerAreasB` 2c462, `triggerAreasAHeld` 2c40f, `triggerRelease` 2c3ed, `triggerResetModes` 2cedd, `triggerAreasA` 2c41a) and `eventNote` (2ecce), `lampClear` (2e82f), `lampTimers` (2e8cd), `timedRecords` (2cb69), `movingRecords` (2eac9, idle case), `modes` (2cd3c, idle case), `scoreAddOnce` (2fd11) and `scoreAddTwice` (2fbbf), the packed-decimal scoring, `eventQueue` (2fe8e), `eventAct` (3007a), `ballLaunch` (2f2af, the plunger), `ballTriggers` (2c1da, the trigger areas; the routines for the kinds are still the original's), `ballFrame` (1023e, the whole step loop), `ballFrameEmpty` (1048b), `cameraEdges` (104a5), `ballCamera` (144ad; the branches for the keys at +0xe7e and +0xefe have not run yet), `ballObjects` (133bf; the case of two objects meeting, at 13597, has not been seen yet and stops the check).
 Routines of the original that ours still calls (for example the contact handlers) are run on the machine through `Space::call`.
 
 To compare when the three games play natively (Phase 4 and after): the dot matrix (drawing and its options are likely shared; whether
@@ -344,3 +344,6 @@ Vikings 55 (the first of them are an `0x…b4` entry: a few setup routines). The
 So the rules are not code of the tables: they are data (areas, records, events, scripts of steps) that the main program interprets with
 the routines ported so far (triggers, events, score, modes). What is left to port is that interpreter and the display, not four rule books.
 That makes Phase 3 shorter than first guessed; the risk moves to widening coverage of the interpreter (modes, multiball, bonus, game flow).
+
+Note on `ENCORE_TOUR`: it moves the ball, so a game run with it takes other paths (the lamp lists are not used). Check the trigger handlers with
+it, the lamp and timer routines without it.

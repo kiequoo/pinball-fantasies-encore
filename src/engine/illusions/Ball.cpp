@@ -1911,6 +1911,180 @@ void eventNote(Space& m, Regs& r) {
   m.setD(4, saved4);
 }
 
+
+// ---------------------------------------------------------------------------------------------------------------------------------
+// 2e82f and 2e8cd: the lamps that are on for a time. World +0x2a32 heads a list of records linked by their +0x30. For each, a word at
+// +0x2e counts down; when it runs out (or the lamp is not wanted by the player in [0x38], bit 0-7), the record is cleared (2e82f: the
+// linked record's bit, its +2 low bits, +1 to 0xff, +3 and +4 to 0) and taken off the list; when it is there, the record's own
+// follower (+4) gets the player's bits (+0, +2, +4). The player's number is world +0xd72 and the one after it, the table's mode bits at +0x50.
+// ---------------------------------------------------------------------------------------------------------------------------------
+void lampClear(Space& m, Regs& r) {  // 2e82f
+  (void)r;
+  const u32 saved4 = m.d(4), saved20 = m.d(0x20);
+  const u32 ebp = m.d(8);
+  const u32 edi = m.d(ebp + 4);
+  m.setD(0x20, edi);
+  if (edi != 0) {
+    m.setD(4, edi);
+    const u32 ecx = m.d(0x38) & 7;
+    m.setB(edi, static_cast<u8>(m.b(edi) & ~(1u << ecx)));
+    m.setB(edi + 2, m.b(edi + 2) & 0xfc);
+    m.setB(edi + 1, 0xff);
+    m.setB(edi + 3, 0);
+    m.setB(edi + 4, 0);
+  }
+  m.setD(0x20, saved20);
+  m.setD(4, saved4);
+}
+
+void lampTimers(Space& m, Regs& r) {  // 2e8cd
+  auto V = [&](u32 o) { return m.d(o); };
+  auto S = [&](u32 o, u32 v) { m.setD(o, v); };
+  auto sx = [](u32 x) { return static_cast<i32>(static_cast<i16>(x & 0xffff)); };
+  const u32 W = V(0x14);
+  u32 edi = m.d(W + 0x2a32);
+  S(0x20, edi);
+  if (edi == 0) return;
+  S(0x34, (V(0x34) & 0xffff0000u) | m.w(W + 0x50));
+  S(0x38, static_cast<u32>(sx(m.w(W + 0xd72))));
+  S(0x3c, static_cast<u32>(sx(m.w(W + 0xd74))));
+  S(4, 0);
+  auto callClear = [&]() { Regs c; c.r[Regs::ESP] = r.r[Regs::ESP] - 4; c.flags = r.flags; m.call(0x2e82f, c); };
+  auto bit = [&](u32 at, u32 n) { return (m.b(at) >> (n & 7)) & 1; };
+  for (;;) {
+    u32 rec = V(0x20);
+    S(0, rec);
+    const u32 player = V(0x38);
+    enum { Rest, Cleared, Pass } state = Rest;
+    bool toTimeout = false;  // the first part (2ea47) is run instead
+    if (!bit(rec + 1, player)) {
+      state = Cleared;  // 2e956
+    } else if (sx(m.w(rec + 0x2e)) < 0) {
+      toTimeout = true;
+    } else if (m.w(rec + 0x2e) != 0) {
+      // 2ea0c: count down
+      const u32 esi = V(0);
+      m.setW(esi + 0x2e, static_cast<u16>(m.w(esi + 0x2e) - 1));
+      const u32 ediv = V(0x34);
+      if ((ediv & 0xffff) < m.w(esi + 0x2e)) {
+        toTimeout = true;
+      } else {
+        S(8, esi);
+        if (m.d(W + 0xd5e) != 0 && bit(esi, 4)) { state = Pass; }
+        else { callClear(); state = Pass; }
+      }
+    } else {
+      m.setB(rec + 1, static_cast<u8>(m.b(rec + 1) & ~(1u << (player & 7))));
+      state = Cleared;
+    }
+    if (toTimeout) {
+      // 2ea47
+      const u32 ebp = V(0);
+      if (bit(ebp + 2, player)) state = Pass;
+      else if (m.d(W + 0xd5e) != 0 && (m.b(ebp) >> 4 & 1)) state = Pass;
+      else {
+        const u32 esi = V(0);
+        const u32 next = m.d(esi + 4);
+        S(0x20, next);
+        if (next != 0) {
+          S(8, next);
+          m.setB(next, static_cast<u8>(m.b(next) | (V(0x3c) & 0xff)));
+          m.setB(next + 2, m.b(next + 2) | 2);
+          m.setB(next + 4, 8);
+        }
+        state = Pass;
+      }
+    }
+    if (state == Cleared) {
+      const u32 esi = V(0);
+      m.setW(esi + 0x2e, 0);
+      S(8, esi);
+      callClear();
+      const u32 e2 = V(0);
+      m.setB(e2, static_cast<u8>(m.b(e2) & ~4u));
+      edi = m.d(e2 + 0x30);
+      S(0x20, edi);
+      if (edi != 0) {  // 2e984 (not seen)
+        const u32 ebp = V(4);
+        if (ebp != 0) { m.setD(ebp + 0x30, edi); m.setD(e2 + 0x30, 0); }
+        else { m.setD(W + 0x2a32, V(0x20)); m.setD(V(0) + 0x30, 0); }
+        continue;
+      }
+      const u32 last = V(4);
+      if (last == 0) { m.setD(W + 0x2a32, 0); m.setD(W + 0x2a36, 0); return; }
+      m.setD(last + 0x30, 0);
+      m.setD(W + 0x2a36, last);
+      return;
+    }
+    // 2eaa9
+    const u32 esi = V(0);
+    S(4, esi);
+    const u32 ebp = m.d(esi + 0x30);
+    S(0x20, ebp);
+    if (ebp == 0) return;
+  }
+}
+
+
+// ---------------------------------------------------------------------------------------------------------------------------------
+// 2cb69: the world's list of timed records (+0x28e6): a word at +0x26 counts down, and when it reaches zero the record's +0x28 and +0x2c
+// become its +0x30 and +0x34 and +0x38, +0x3c are cleared.
+// 2eac9: the world's list of moving records (+0x290e); only the case of none being active has been seen.
+// 2cd3c: the game's modes: with no mode running (+0xd50) a waiting mode (+0xd5e) is started by 2cedd; the other cases have not been seen.
+// ---------------------------------------------------------------------------------------------------------------------------------
+void timedRecords(Space& m, Regs&) {  // 2cb69
+  const u32 W = m.d(0x14);
+  m.setD(0, m.d(W + 0x28e6));
+  for (;;) {
+    u32 at = m.d(0);
+    const u32 rec = m.d(at);
+    m.setD(0x20, rec);
+    at += 4;
+    m.setD(0, at);
+    if (rec == 0) return;
+    m.setD(4, rec);
+    if (m.w(rec + 0x26) == 0) continue;
+    const u16 left = static_cast<u16>(m.w(rec + 0x26) - 1);
+    m.setW(rec + 0x26, left);
+    if (left != 0) continue;
+    m.setD(rec + 0x30, m.d(rec + 0x28));
+    m.setD(rec + 0x34, m.d(rec + 0x2c));
+    m.setD(rec + 0x38, 0);
+    m.setD(rec + 0x3c, 0);
+  }
+}
+
+void movingRecords(Space& m, Regs&) {  // 2eac9
+  const u32 W = m.d(0x14);
+  m.setD(0, m.d(W + 0x290e));
+  for (;;) {
+    u32 at = m.d(0);
+    const u32 rec = m.d(at);
+    m.setD(0x20, rec);
+    at += 4;
+    m.setD(0, at);
+    if (rec == 0) return;
+    m.setD(4, rec);
+    if (m.b(rec) == 0) continue;
+    throw std::runtime_error("illusions: a moving record is active (2eb09), never seen");
+  }
+}
+
+void modes(Space& m, Regs& r) {  // 2cd3c
+  const u32 W = m.d(0x14);
+  m.setD(0x38, static_cast<u32>(static_cast<i32>(m.sw(W + 0xd72))));
+  m.setD(0x3c, static_cast<u32>(static_cast<i32>(m.sw(W + 0xd74))));
+  if (m.b(W + 0x2a74) != 0) throw std::runtime_error("illusions: 2cfc8 never seen");
+  if (m.b(W + 0xd2e) != 0) throw std::runtime_error("illusions: 2cd71 never seen");
+  if (m.b(W + 0xd50) != 0) throw std::runtime_error("illusions: a mode is running (2cdb2), never seen");
+  Regs c;
+  c.esi() = W;
+  c.edi() = m.d(W + 0xd5e);
+  c.r[Regs::ESP] = r.r[Regs::ESP] - 4;
+  c.flags = r.flags;
+  m.call(0x2cedd, c);
+}
+
 }  // namespace
 
 void addBallRoutines(std::vector<Routine>& into) {
@@ -1922,6 +2096,11 @@ void addBallRoutines(std::vector<Routine>& into) {
   into.push_back({0x2cedd, "triggerResetModes", triggerResetModes, 0x40 | 0x20 | 0x80 | kFlagsOut, 0, 15});
   into.push_back({0x2c3ed, "triggerRelease", triggerRelease, 0x20 | 0x80 | kFlagsOut | 0x4, 0, 8});
   into.push_back({0x2ecce, "eventNote", eventNote, 0x40 | 0x80 | 0x20 | 0x08 | 0x02 | kFlagsOut, 0, 12});
+  into.push_back({0x2cb69, "timedRecords", timedRecords, 0, 0, 30});
+  into.push_back({0x2eac9, "movingRecords", movingRecords, 0, 0, 30});
+  into.push_back({0x2cd3c, "modes", modes, 0, 0, 50});
+  into.push_back({0x2e82f, "lampClear", lampClear, 0, 0, 25});
+  into.push_back({0x2e8cd, "lampTimers", lampTimers, 0, 0, 100});
   into.push_back({0x2fd11, "scoreAddOnce", scoreAddOnce, 0xef | kFlagsOut, 0, 60});
   into.push_back({0x2fbbf, "scoreAddTwice", scoreAddTwice, 0xef | kFlagsOut, 0, 130});
   into.push_back({0x2fe8e, "eventQueue", eventQueue, 0, 0, 15});
