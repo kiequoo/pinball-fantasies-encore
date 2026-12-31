@@ -1674,6 +1674,150 @@ void gateHit(Space& m, Regs& r) {  // 2c719
   if (edi != 0) { m.setD(0, edi); callPlain(m, r, 0x2fe8e); }
 }
 
+
+// ---------------------------------------------------------------------------------------------------------------------------------
+// The commands of the matrix's scripts (the record at [4]: +2 its first argument, the words after), and the lamp records.
+// ---------------------------------------------------------------------------------------------------------------------------------
+void lampRecord(Space& m, Regs& r) {  // 28e7b: the lamp [0] (its number +8, its colour and place +0, +4) is entered in the table of lamps (0x285bd, eight bytes each)
+  const u32 ebx = m.d(0);
+  const u32 esi = m.d(ebx + 8);
+  m.setB(esi * 8 + 0x285bd, static_cast<u8>(m.d(0x20)));
+  const u32 a0 = m.d(ebx);
+  m.setW(esi * 8 + 0x285be, static_cast<u16>(a0));
+  const u32 a4 = m.d(ebx + 4);
+  m.setW(esi * 8 + 0x285c0, static_cast<u16>(a4));
+  r.ebx() = ebx;
+  r.esi() = esi;
+  r.eax() = a4;
+}
+
+void paletteCommand(Space& m, Regs& r, u32 table) {  // ba9b / bab6: twelve bytes (the colours from 0xfc) go to the palette, a quarter of their value
+  m.portOut(0x3c8, 0xfc);
+  for (u32 i = 0; i < 12; i++) m.portOut(0x3c9, static_cast<u8>(m.b(table + i) >> 2));
+  r.edx() = 0x3c9;
+  r.ecx() = 0;
+  r.esi() = table + 12;
+  r.eax() = (r.eax() & ~0xffu) | (m.b(table + 11) >> 2);
+}
+void paletteA(Space& m, Regs& r) { paletteCommand(m, r, 0xba83); }  // ba9b
+void paletteB(Space& m, Regs& r) { paletteCommand(m, r, 0xba8f); }  // bab6
+
+void cmdClear(Space& m, Regs& r) { callPlain(m, r, 0x2fba8); }            // 2f7a5
+void cmdClearScreen(Space& m, Regs& r) { callPlain(m, r, 0x27259); }      // 2fbb9, 2f7ab
+void cmdClearScreen2(Space& m, Regs& r) { callPlain(m, r, 0x2fbb9); }     // 2f7ab
+void cmdSetWord(Space& m, Regs&) { m.setW(m.d(0x14) + 0x2a40, m.w(m.d(4) + 2)); }  // 2f7b1
+void cmdCall(Space& m, Regs& r) {  // 2f7ca
+  const u32 edi = m.d(m.d(4) + 2);
+  m.setD(0, edi);
+  callPlain(m, r, edi);
+}
+void cmdTextTimed(Space& m, Regs& r) {  // 2f7de
+  const u32 esi = m.d(4);
+  m.setD(0, m.d(esi + 2));
+  const u32 v = m.w(esi + 6) & m.w(0xbad4);
+  m.setD(0x20, withLow16(m.d(0x20), v));
+  if (v != 0) callPlain(m, r, 0x27783);
+}
+void cmdPalette(Space& m, Regs& r) { callPlain(m, r, 0xbab6); }  // 2f80c
+void cmdNumberAt(Space& m, Regs& r) {  // 2f812
+  const u32 esi = m.d(4);
+  m.setD(0, m.d(esi + 2) + sx16(m.d(0x38)) * 2);
+  const u32 ecx = esi + 6;
+  m.setD(0x2c, sx16(m.w(ecx)));
+  m.setD(0x30, sx16(m.w(ecx + 2)));
+  m.setD(0x34, sx16(m.w(ecx + 4)));
+  m.setD(0x38, sx16(m.w(ecx + 6)));
+  callPlain(m, r, 0x1015e);
+}
+void cmdPaletteA(Space& m, Regs& r) { callPlain(m, r, 0xba9b); }  // 2f9c9
+void cmdFour(Space& m, Regs& r, u32 where) {
+  const u32 edi = m.d(4) + 2;
+  m.setD(0x2c, sx16(m.w(edi)));
+  m.setD(0x30, sx16(m.w(edi + 2)));
+  m.setD(0x34, sx16(m.w(edi + 4)));
+  m.setD(0x38, sx16(m.w(edi + 6)));
+  m.setD(0, where);
+  callPlain(m, r, 0x1010a);
+}
+void cmdNumber(Space& m, Regs& r) { cmdFour(m, r, m.d(0x14) + 0x2a70); }  // 2f982
+void cmdAnimation(Space& m, Regs&) {  // 2f9cf: an animation of the matrix is started (the record at +0x2a50, its five numbers, and where it begins)
+  const u32 esi0 = m.d(4);
+  const u32 edi = m.d(esi0 + 2);
+  m.setD(0, edi);
+  const u32 W = m.d(0x14);
+  m.setD(W + 0x2a50, edi);
+  const u32 ebx = esi0 + 6;
+  u32 ecx = sx16(m.w(ebx));
+  const u32 dx = sx16(m.w(ebx + 2));
+  m.setD(0x24, dx);
+  const u32 ax = sx16(m.w(ebx + 4));
+  m.setD(0x28, ax);
+  const u32 di = sx16(m.w(ebx + 6));
+  m.setD(0x2c, di);
+  const u32 bp = sx16(m.w(ebx + 8));
+  m.setD(0x30, bp);
+  ecx = withLow16(ecx, (ecx & 0xffff) >> 4);
+  ecx = withLow16(ecx, (ecx & 0xffff) * 2);
+  m.setD(0x20, ecx);
+  const u32 esi = m.d(0);
+  const u32 b = esi + 6;
+  m.setW(b, static_cast<u16>(ecx));
+  m.setW(b + 2, static_cast<u16>(dx));
+  m.setW(b + 4, static_cast<u16>(ax));
+  m.setW(b + 6, static_cast<u16>(di));
+  m.setW(b + 8, static_cast<u16>(bp));
+  m.setW(esi + 0x12, m.w(esi + 0x22));
+  m.setB(esi + 0x10, 0);
+  m.setD(esi + 0x16, 0);
+}
+void cmdRepeat(Space& m, Regs&) {  // 2fa56
+  const u32 esi = m.d(4);
+  const u32 edi = withLow16(m.d(0x20), m.w(esi + 2));
+  m.setD(0x20, edi);
+  const u32 W = m.d(0x14);
+  m.setW(W + 0x2a4e, static_cast<u16>(m.w(W + 0x2a4e) - 1));
+  if (m.w(W + 0x2a4e) != 0) m.setW(m.d(0) + 4, static_cast<u16>(edi));
+}
+void cmdScoreText(Space& m, Regs& r) {  // 2fa88
+  const u32 edi = m.d(4) + 2;
+  m.setD(0x2c, sx16(m.w(edi)));
+  m.setD(0x30, sx16(m.w(edi + 2)));
+  const u32 ecx = sx16(m.w(edi + 4));
+  m.setD(0x34, ecx);
+  m.setD(0x38, sx16(m.w(edi + 6)));
+  const u32 esi = m.d(m.d(0x14) + 0xd76) + 8;
+  m.setD(0, esi);
+  if ((ecx & 0xffff) == 1 && m.w(esi - 8) != 0) m.setD(0x34, withLow16(ecx, (ecx & 0xffff) + 2));
+  callPlain(m, r, 0x275e4);
+}
+void cmdRepeatSet(Space& m, Regs&) { m.setW(m.d(0x14) + 0x2a4e, m.w(m.d(4) + 2)); }  // 2fae9
+void cmdSound(Space& m, Regs& r) {  // 2fb02
+  m.setD(0, m.d(m.d(4) + 2));
+  callPlain(m, r, 0x3007a);
+}
+void cmdText(Space& m, Regs& r) {  // 2fb17
+  m.setD(0, m.d(m.d(4) + 2));
+  callPlain(m, r, 0x27783);
+}
+void cmdNumberFrom(Space& m, Regs& r) {  // 2fb2c
+  const u32 esi = m.d(4);
+  m.setD(0, m.d(esi + 2));
+  const u32 ebp = esi + 6;
+  m.setD(0x2c, sx16(m.w(ebp)));
+  m.setD(0x30, sx16(m.w(ebp + 2)));
+  m.setD(0x34, sx16(m.w(ebp + 4)));
+  m.setD(0x38, sx16(m.w(ebp + 6)));
+  callPlain(m, r, 0x1010a);
+}
+void cmdMessageTime(Space& m, Regs&) {  // 2fb6f
+  const u32 esi = m.d(4);
+  const u32 W = m.d(0x14);
+  const u32 edi = m.w(esi + 2) * m.w(W + 0x50);
+  m.setD(0x20, edi);
+  m.setW(W + 0x2a3e, static_cast<u16>(edi));
+  m.setB(W + 0x2a3c, 0xff);
+}
+
 }  // namespace
 
 void addResetRoutines(std::vector<Routine>& into) {
@@ -1743,6 +1887,27 @@ void addResetRoutines(std::vector<Routine>& into) {
   into.push_back({0x2ef17, "chainMark", chainMark, 0, 0, 40, false});
   into.push_back({0x2c9d4, "targetHit", targetHit, 0, 0, 200, false});
   into.push_back({0x2c719, "gateHit", gateHit, 0, 0, 100, false});
+  into.push_back({0x28e7b, "lampRecord", lampRecord, (1u << Regs::EAX) | (1u << Regs::EBX) | (1u << Regs::ESI), 0, 30, false});
+  into.push_back({0xba9b, "paletteA", paletteA, 0, 0, 30, false});
+  into.push_back({0xbab6, "paletteB", paletteB, 0, 0, 30, false});
+  into.push_back({0x2f7a5, "cmdClear", cmdClear, 0, 0, 30, false});
+  into.push_back({0x2f7ab, "cmdClearScreen2", cmdClearScreen2, 0, 0, 30, false});
+  into.push_back({0x2fbb9, "cmdClearScreen", cmdClearScreen, 0, 0, 30, false});
+  into.push_back({0x2f7b1, "cmdSetWord", cmdSetWord, 0, 0, 30, false});
+  into.push_back({0x2f7ca, "cmdCall", cmdCall, 0, 0, 30, false});
+  into.push_back({0x2f7de, "cmdTextTimed", cmdTextTimed, 0, 0, 30, false});
+  into.push_back({0x2f80c, "cmdPalette", cmdPalette, 0, 0, 30, false});
+  into.push_back({0x2f812, "cmdNumberAt", cmdNumberAt, 0, 0, 30, false});
+  into.push_back({0x2f9c9, "cmdPaletteA", cmdPaletteA, 0, 0, 30, false});
+  into.push_back({0x2f982, "cmdNumber", cmdNumber, 0, 0, 30, false});
+  into.push_back({0x2f9cf, "cmdAnimation", cmdAnimation, 0, 0, 30, false});
+  into.push_back({0x2fa56, "cmdRepeat", cmdRepeat, 0, 0, 30, false});
+  into.push_back({0x2fa88, "cmdScoreText", cmdScoreText, 0, 0, 30, false});
+  into.push_back({0x2fae9, "cmdRepeatSet", cmdRepeatSet, 0, 0, 30, false});
+  into.push_back({0x2fb02, "cmdSound", cmdSound, 0, 0, 30, false});
+  into.push_back({0x2fb17, "cmdText", cmdText, 0, 0, 30, false});
+  into.push_back({0x2fb2c, "cmdNumberFrom", cmdNumberFrom, 0, 0, 30, false});
+  into.push_back({0x2fb6f, "cmdMessageTime", cmdMessageTime, 0, 0, 30, false});
   into.push_back({0x29a5a, "objectHome", objectHome, 0, 0, 20, false});
   into.push_back({0x29ab3, "objectsHome", objectsHome, 0, 0, 400, false});
   into.push_back({0x29af9, "objectsOut", objectsOut, 0, 0, 200, false});
