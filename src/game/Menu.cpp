@@ -311,7 +311,7 @@ void Menu::input(Input in) {
             rows_[static_cast<std::size_t>(at_)].value = valueOf(id);
             rebuild();
           }
-        } else if (in != Input::Take) {  // (left and right choose, on every row; A does not go round the values)
+        } else {  // left and right choose a value, and A steps on to the next, as it always did
           change(id, in == Input::Left ? -1 : 1);
         }
       }
@@ -468,7 +468,7 @@ void Menu::draw(Framebuffer& frame, const AskFont& font) const {
     const int id = rows_.empty() ? -1 : rows_[static_cast<std::size_t>(at_)].id;
     if (id >= kGroupFirst) hint(pad_ ? "A:OPEN  B:BACK" : "ENTER:OPEN  ESC:BACK");
     else if (id == oBack || id == oImport) hint(pad_ ? "A:SELECT  B:BACK" : "ENTER:SELECT  ESC:BACK");
-    else hint(pad_ ? "LEFT RIGHT:CHANGE  B:BACK" : "LEFT RIGHT:CHANGE  ESC:BACK");
+    else hint(pad_ ? "A:NEXT  LEFT RIGHT:CHANGE" : "ENTER:NEXT  LEFT RIGHT:CHANGE");
   }
 }
 

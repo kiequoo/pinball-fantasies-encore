@@ -173,20 +173,17 @@ DotBoard PauseMenu::board(const PauseValues& v, PadStyle style) const {
   const bool display = now == PauseItem::Display || now == PauseItem::WindowSize;
   const bool keepAsked = v.confirm > 0 && display;
   const bool apply = v.displayPending && display;
-  // What the buttons do on the row: left and right choose a value, A (Enter) only opens, applies or presses
-  const char* verb = "LEFT RIGHT CHANGE";
+  // What the buttons do on the row: left and right choose a value, A steps on to the next, or opens, applies, presses
+  const char* verb = "NEXT";
   if (now == PauseItem::GroupGame || now == PauseItem::GroupVideo || now == PauseItem::GroupSound || now == PauseItem::GroupController) verb = "OPEN";
   else if (now == PauseItem::Back) verb = "BACK";
   else if (now == PauseItem::Resume) verb = "RESUME";
   else if (now == PauseItem::GiveUp || now == PauseItem::Leave) verb = "SELECT";
   else if (apply) verb = "APPLY";
-  const bool acts = std::string_view(verb) != "LEFT RIGHT CHANGE";  // (A does the verb; else the verb is the arrows')
+  const bool value = std::string_view(verb) == "NEXT" || apply;  // (the arrows choose here too)
   std::string foot;
-  if (style == PadStyle::Keys) foot = acts ? std::string("ENTER ") + verb + "  TAB CLOSE" : std::string(verb) + "  TAB CLOSE";
-  else {
-    const PadNames& n = padNames(style);
-    foot = (acts ? std::string(n.south) + " " + verb : std::string(verb)) + "  " + std::string(n.east) + " RESUME";
-  }
+  if (style == PadStyle::Keys) foot = std::string("ENTER ") + verb + (value ? "  < > CHANGE" : "  TAB CLOSE");
+  else foot = std::string(padNames(style).south) + " " + verb + (value ? "  < > CHANGE  " : "  ") + std::string(padNames(style).east) + " RESUME";
   if (keepAsked) {  // (a new screen mode: the old one comes back unless right keeps it)
     foot = style == PadStyle::Keys ? "ENTER UNDO  RIGHT KEEP" : std::string(padNames(style).south) + " UNDO  RIGHT KEEP";
   }

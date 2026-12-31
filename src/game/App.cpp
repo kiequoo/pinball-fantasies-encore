@@ -1218,7 +1218,6 @@ void App::pauseMenuChange(int by, bool select) {
     displayEdit_ = item == PauseItem::Display ? stepMode(c, by) : stepSize(c, by);
     return;
   }
-  if (select) return;  // (left and right choose, on every row; A only applies what is asked for above)
   // A step back is the way round the others on: the keys only go one way.
   const int times = by >= 0 ? 1 : PauseMenu::values(item) - 1;
   for (int i = 0; i < times; ++i) {

@@ -79,13 +79,14 @@ TEST(menu_options_change_and_are_saved_on_leaving) {
   CHECK(m.view() == Menu::View::Options);
   m.input(Menu::Input::Take);  // the GAME sub-page
   m.input(Menu::Input::Down);  // ANGLE (BALLS is the first row)
-  m.input(Menu::Input::Take);  // (A does not go round the values)
-  CHECK(m.options().angle == Angle::High);
-  m.input(Menu::Input::Right);
+  m.input(Menu::Input::Take);  // (A steps on to the next value, left and right choose either way)
   CHECK(m.options().angle == Angle::Higher);
   m.input(Menu::Input::Left);
   CHECK(m.options().angle == Angle::High);
   m.input(Menu::Input::Right);
+  CHECK(m.options().angle == Angle::Higher);
+  m.input(Menu::Input::Left);
+  m.input(Menu::Input::Take);
   m.input(Menu::Input::Back);  // to the list of sub-pages: nothing saved yet
   CHECK(m.view() == Menu::View::Options);
   CHECK(m.frame().kind == Menu::Action::Kind::None);
