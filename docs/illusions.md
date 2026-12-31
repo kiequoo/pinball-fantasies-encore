@@ -332,3 +332,7 @@ A frame is about 254,000 instructions: 209,000 are the idle wait at `29889`; the
 So the rules are not in a big loop of the main program. They sit in the handlers of the trigger areas (the jump table at `2c3dd`, about
 40 entries, one per kind) and in the table programs. In 600 frames of City Jail only 5 of those handlers ever ran, so most of the rules are
 unexercised; widening coverage (forcing the events) comes before porting them.
+
+`ENCORE_TOUR=n` (referee): every n-th look at the trigger areas puts the first object into the next area of its list. On City Jail it
+reaches the same 7 kinds of handler (0 1 2 3 6 12 15) as long flipper play does, so the other kinds of the jump table are probably not
+used by that table (the table's words after the 16th entry already point into the code: it is not a table of 40 kinds).

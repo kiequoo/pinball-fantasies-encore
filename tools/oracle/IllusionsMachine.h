@@ -365,6 +365,7 @@ class IllusionsMachine : public Bus {
         if (ring_.size() > lastN_) ring_.erase(ring_.begin());
       }
     };
+    if (const char* t = std::getenv("ENCORE_TOUR")) tour_ = static_cast<unsigned>(std::strtoul(t, nullptr, 10));
     setupHooks();
     if (const char* w = std::getenv("ENCORE_WATCH")) { watch_ = static_cast<u32>(std::strtoul(w, nullptr, 16)); std::memcpy(&watched_, &mem_[watch_], 4); }
     if (const char* n = std::getenv("ENCORE_LAST")) lastN_ = static_cast<std::size_t>(std::atoi(n));
@@ -558,6 +559,8 @@ class IllusionsMachine : public Bus {
     encore::illusions::Regs in;
   } active_;
   bool checking_ = false;                      ///< (also set while ours runs in a check, so that what a routine of the original called from ours wrote can be put back)
+  unsigned tour_ = 0;
+  u64 tourCalls_ = 0, tourNext_ = 0;
   bool quiet_ = false;                         ///< a routine of the original is run for ours: hooks stay out of it in a check
   bool unused_ = false;                      ///< a routine of the original is being run for a comparison: its writes are logged
   std::vector<std::pair<u32, u8>> undo_;       ///< (linear address, the byte before) for every write of that routine
@@ -593,6 +596,25 @@ class IllusionsMachine : public Bus {
     }
     quiet_ = false;
   }
+  /// ENCORE_TOUR=n: every n-th time the trigger areas are looked at (2c1da), the first object is put into the next area of its list, so that
+  /// the handlers of the areas run, which flipper play alone never gets to. Only the object's place is changed (+0x12, +0x14).
+  void tourStep() {
+    if (++tourCalls_ % tour_ != 0) return;
+    auto d32 = [&](u32 off) { u32 v; std::memcpy(&v, &mem_[kImageBase + off], 4); return v; };
+    auto d16 = [&](u32 off) { u16 v; std::memcpy(&v, &mem_[kImageBase + off], 2); return v; };
+    auto put16 = [&](u32 off, u16 v) { std::memcpy(&mem_[kImageBase + off], &v, 2); };
+    const u32 world = d32(0x14);
+    if (d16(world + 0xd32) == 0) return;
+    const u32 obj = d32(world + 0x1046);
+    u32 list = d32(obj + 0x64);
+    u32 entries = 0;
+    while (!(d16(list + entries * 0xe) & 0x8000) && entries < 200) entries++;
+    if (entries == 0) return;
+    const u32 t = list + (tourNext_++ % entries) * 0xe;
+    const u32 cx = (d16(t) + d16(t + 4)) / 2, cy = (d16(t + 2) + d16(t + 6)) / 2;
+    put16(obj + 0x12, static_cast<u16>(cx - 8));
+    put16(obj + 0x14, static_cast<u16>(cy - 8));
+  }
   void hook(u32 eip) {
     using encore::illusions::Regs;
     if (quiet_) return;
@@ -600,6 +622,7 @@ class IllusionsMachine : public Bus {
       if (eip == active_.ret && cpu.r[Cpu32::ESP] == active_.esp0 + 4 + active_.routine->popBytes) finishCheck();
       return;
     }
+    if (tour_ && eip == 0x2c1da) tourStep();
     const auto it = hooks_.find(eip);
     if (it == hooks_.end()) return;
     const encore::illusions::Routine& routine = *it->second;
