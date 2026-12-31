@@ -45,19 +45,24 @@ IllusionsGame::IllusionsGame(const std::vector<u8>& snapshot, const Setup& setup
   const auto pic = engine_.indexed();
   width_ = pic.width;
   height_ = pic.height;
+  if (!setup.music.empty() && music_.load(setup.music)) {
+    music_.holdOnStop = true;
+    music_.start();
+    hasMusic_ = true;
+  }
 }
 
 void IllusionsGame::key(Key key, bool down) {
   if (down && key == Key::Escape) {  // the pause, and from it the question whether to leave
-    if (!paused_) { paused_ = true; asking_ = false; }
+    if (!paused_) { paused_ = true; asking_ = false; if (hasMusic_) music_.stop(); }
     else if (!asking_) asking_ = true;
     else asking_ = false;
     return;
   }
-  if (down && key == Key::P) { paused_ = !paused_; asking_ = false; return; }
+  if (down && key == Key::P) { paused_ = !paused_; asking_ = false; if (hasMusic_) { if (paused_) music_.stop(); else music_.start(); } return; }
   if (paused_) {
     if (asking_ && down && key == Key::Enter) left_ = true;
-    else if (down && !asking_) paused_ = false;
+    else if (down && !asking_) { paused_ = false; if (hasMusic_) music_.start(); }
     return;
   }
   const unsigned code = pcCode(key);
@@ -110,6 +115,8 @@ Cutout IllusionsGame::ballPicture() const {
 }
 
 void IllusionsGame::sound(float* out, int frames) {
+  if (hasMusic_) music_.render(out, frames);
+  else std::fill_n(out, static_cast<std::size_t>(frames) * 2, 0.0f);
   // the card asks for 48000 a second, stereo; the mixer's 16129 a second mono are stepped through
   std::lock_guard<std::mutex> g(lock_);
   const double step = static_cast<double>(illusions::SoundMixer::kRate) / 48000.0;
@@ -120,7 +127,8 @@ void IllusionsGame::sound(float* out, int frames) {
       readFraction_ += step;
       while (readFraction_ >= 1 && read_ < pending_.size()) { readFraction_ -= 1; read_++; }
     }
-    out[i * 2] = out[i * 2 + 1] = v * 0.7f;
+    out[i * 2] += v * 0.7f;
+    out[i * 2 + 1] += v * 0.7f;
   }
   if (read_ > 48000) {  // (what has been played is let go)
     pending_.erase(pending_.begin(), pending_.begin() + static_cast<std::ptrdiff_t>(read_));

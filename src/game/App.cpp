@@ -1,4 +1,5 @@
 #include "game/App.h"
+#include "data/PmaxLibrary.h"
 #include "game/IllusionsGame.h"
 #include "game/IllusionsPlayer.h"
 
@@ -605,6 +606,8 @@ void App::openIllusions(int index) {
   IllusionsGame::Setup setup;
   setup.options = config_.options;
   if (illusionsWarm_.valid()) illusionsWarm_.wait();
+  if (const auto library = PmaxLibrary::open(*where))
+    if (const auto mod = library->read("DATA\\S00" + std::to_string(index - kIllusionsFirst + 1) + "\\MUSIC.MOD")) setup.music.assign(mod->begin(), mod->end());
   const auto snapshot = illusionsSnapshot(*where, index - kIllusionsFirst + 1, preferencesDir() / "cache");
   holdHd(true);
   table_ = std::make_unique<IllusionsGame>(snapshot, setup);

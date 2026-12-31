@@ -18,6 +18,7 @@ class IllusionsGame final : public PlayableTable {
   struct Setup {
     Options options;
     HighScores highScores{};
+    std::vector<u8> music;  ///< the table's MUSIC.MOD (none: no music)
   };
   /// `snapshot`: what the original's start-up leaves of the table (illusionsSnapshot).
   IllusionsGame(const std::vector<u8>& snapshot, const Setup& setup);
@@ -71,6 +72,7 @@ class IllusionsGame final : public PlayableTable {
   Recording recording_;
   MusicDriver music_;
   Feel feel_;
+  bool hasMusic_ = false;
   bool paused_ = false, asking_ = false, left_ = false;
   int width_ = 336, height_ = 350;
   double due_ = 0;
