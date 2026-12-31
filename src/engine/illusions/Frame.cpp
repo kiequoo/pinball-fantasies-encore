@@ -517,6 +517,146 @@ void matrixScripts(Space& m, Regs& r) {
   m.setB(0x2f35b, 0xff);
 }
 
+
+// ---------------------------------------------------------------------------------------------------------------------------------
+// The dot matrix's animations. 27c2a steps one record (the one at ebp: its picture's place +6, the run at +0x16, the picture's width +0x1a and rows
+// +0x1e, the frames' time +0x22, the number +0x24 in the table at the segment of 278d2): the run is bytes where 0 to 4 are a dot of that
+// shade (the matrix's pictures keep shades as the byte less four) and above 4 a skip of that many less four; with no run (+0x16 zero) the
+// record's picture is found first. It returns the run's place in ebx. 27cec clears the picture (0x1400 bytes) to the shade 0xfc.
+// ---------------------------------------------------------------------------------------------------------------------------------
+u32 matrixStep(Space& m, u32 ebp) {
+  const u32 fs = m.base(static_cast<u16>(m.w(0x278d2)));
+  auto f8 = [&](u32 o) { return static_cast<u32>(m.lb(fs + o)); };
+  auto f16 = [&](u32 o) { return f8(o) | f8(o + 1) << 8; };
+  auto f32 = [&](u32 o) { return f16(o) | f16(o + 2) << 16; };
+  if (m.d(ebp + 0x16) == 0) {  // 27c98
+    u32 ebx = m.d(ebp + 0x24);
+    if (!(ebx < f32(0))) ebx = 1;
+    ebx = f32(ebx * 4);
+    m.setD(ebp + 0x16, ebx + 6);
+    m.setD(ebp + 0x1a, f16(ebx));
+    m.setD(ebp + 0x1e, f16(ebx + 2));
+    m.setW(ebp + 0x22, static_cast<u16>(f16(ebx + 4)));
+    m.setW(ebp + 0x12, static_cast<u16>(f16(ebx + 4)));
+  }
+  const u32 es = m.base(static_cast<u16>(m.w(0x27d02)));
+  u32 edi = static_cast<u32>(m.w(ebp + 6)) << 2;
+  u32 ebx = m.d(ebp + 0x16);
+  u32 ecx = m.d(ebp + 0x1e);
+  const u32 width = m.d(ebp + 0x1a);
+  for (;;) {
+    u32 edx = width;
+    for (;;) {
+      const u32 al = f8(ebx++);
+      if (al <= 4) {
+        m.setLB(es + edi++, static_cast<u8>(al + 0xfc));
+        if (--edx != 0) continue;
+      } else {
+        const u32 skip = al - 4;
+        edi += skip;
+        edx -= skip;
+        if (edx != 0) continue;
+      }
+      break;
+    }
+    edi = edi - width + 0xa0;
+    if (--ecx == 0) break;
+  }
+  m.setD(4, ebx);
+  return ebx;
+}
+
+void matrixPicture(Space& m, Regs&) {  // 27cec
+  const u32 es = m.base(static_cast<u16>(m.w(0x27d02)));
+  for (u32 i = 0; i < 0x1400; i++) m.setLB(es + i, 0xfc);
+}
+
+void matrixStepRoutine(Space& m, Regs& r) {  // 27c2a
+  r.ebx() = matrixStep(m, r.ebp());
+}
+
+// 27a0e: the list of the matrix's animations (the first at world +0x2a50, the last +0x2a54; each record's next at +0): every record counts down its
+// time (+0x10 against +0x11) and steps (27c2a); when its frames are up (+0x12), it repeats (+0xe times) or is taken from the list. A byte (27a7d)
+// says no message is running (+0x2a50 empty): then only the one at +0x2a5c (the idle animation) steps and never ends.
+void matrixAnimations(Space& m, Regs&) {
+  auto S = [&](u32 o, u32 v) { m.setD(o, v); };
+  auto V = [&](u32 o) { return m.d(o); };
+  const u32 W = V(0x14);
+  m.setB(0x27a7d, 0);
+  S(8, 0);
+  S(0x20, m.d(W + 0x2a50));
+  if (V(0x20) == 0) {
+    m.setB(0x27a7d, 0xff);
+    bool idle = m.w(W + 0x2a2e) != 0;
+    if (!idle) {
+      S(0x20, m.d(W + 0x2a5c));
+      if (V(0x20) != 0) goto walk;
+    }
+    const u32 ebx = m.d(W + 0x2a5c);
+    m.setW(ebx + 0x12, m.w(ebx + 0x22));
+    m.setD(ebx + 0x16, 0);
+    return;
+  }
+  S(0x24, m.d(W + 0x2a5c));
+  if (V(0x24) != 0) {
+    S(0, V(0x24));
+    const u32 e = V(0);
+    m.setW(e + 0x12, m.w(e + 0x22));
+    m.setD(e + 0x16, 0);
+  }
+walk:
+  S(0, V(0x20));
+  u32 ebp = V(0);
+  for (;;) {
+    if (m.b(ebp + 0x10) > 0) { m.setB(ebp + 0x10, static_cast<u8>(m.b(ebp + 0x10) - 1)); return; }
+    m.setB(ebp + 0x10, m.b(ebp + 0x11));
+    S(0x20, m.d(ebp + 0x16));
+    const u32 ebx = matrixStep(m, ebp);
+    m.setD(ebp + 0x16, V(4));
+    (void)ebx;
+    bool next = true;  // goes on to the next record (27bf2)
+    if (m.b(0x27a7d) != 0) {
+      m.setW(ebp + 0x12, static_cast<u16>(m.w(ebp + 0x12) - 1));
+      if (m.w(ebp + 0x12) != 0) return;
+      m.setW(ebp + 0x12, m.w(ebp + 0x22));
+      m.setD(ebp + 0x16, 0);
+      return;
+    }
+    m.setW(ebp + 0x12, static_cast<u16>(m.w(ebp + 0x12) - 1));
+    if (m.w(ebp + 0x12) == 0) {
+      bool goOn = false;
+      if (m.w(ebp + 0xe) != 0) {
+        m.setW(ebp + 0xe, static_cast<u16>(m.w(ebp + 0xe) - 1));
+        m.setW(ebp + 0x12, m.w(ebp + 0x22));
+        const bool had = m.d(ebp + 0x16) != 0;
+        m.setD(ebp + 0x16, 0);
+        goOn = had;
+      }
+      if (!goOn) {
+        const u32 following = m.d(ebp);
+        S(0x20, following);
+        if (following != 0) {
+          if (V(8) != 0) m.setD(V(8), following);
+          else m.setD(W + 0x2a50, following);
+        } else if (V(8) != 0) {
+          m.setD(V(8), 0);
+          m.setD(W + 0x2a54, V(8));
+        } else {
+          m.setD(W + 0x2a50, V(8));
+          m.setD(W + 0x2a54, V(8));
+        }
+        m.setD(ebp, 0);
+      }
+    }
+    (void)next;
+    S(8, V(0));
+    S(0x20, m.d(ebp));
+    if (V(0x20) == 0) return;
+    S(0, V(0x20));
+    ebp = V(0);
+  }
+}
+
 }  // namespace
 
 void addFrameRoutines(std::vector<Routine>& into) {
@@ -526,6 +666,9 @@ void addFrameRoutines(std::vector<Routine>& into) {
   into.push_back({0x30996, "timedObject", timedObject, 0, 0, 15, false});
   into.push_back({0x30784, "timers", timers, 0, 0, 200, false});
   into.push_back({0x2f35c, "matrixScripts", matrixScripts, 0, 0, 80, false});
+  into.push_back({0x27a0e, "matrixAnimations", matrixAnimations, 0, 0, 800, false});
+  into.push_back({0x27c2a, "matrixStep", matrixStepRoutine, 1u << 3, 0, 300, false});
+  into.push_back({0x27cec, "matrixPicture", matrixPicture, 0, 0, 5200, false});
   into.push_back({0x2b49a, "frameStart", frameStart, 0, 0, 300, false});
   into.push_back({0x2b4b9, "frameRules", frameRules, 0, 0, 3000, false});
   into.push_back({0x2b76e, "tableFrame", tableFrame, 0, 0, 800000, false});
