@@ -56,34 +56,38 @@ inline BesideRects besideRects(int frameW, int tableRows, double pixelAspect, in
   return r;
 }
 
-/// The two boards on a screen of their own (the table is elsewhere): the display across the top
-/// with the numbers below it, or the numbers beside it, whichever lets the smaller of the two
-/// have the larger dots. Dots square. In the window's pixels, (0, 0) at its bottom left.
-struct ScreenRects {
-  BoardPlace display, numbers;
-};
+/// The display and the numbers as one dot matrix, for a screen of its own (the table is elsewhere): the display across the
+/// top and the numbers under it, on one grid of one size of dot, the unlit dots going on to the screen's edges. The numbers
+/// are drawn two dots to a dot, as a matrix shows big letters, when that leaves the dots not much smaller.
+inline DotBoard screenBoard(const DotBoard& display, const DotBoard& numbers, int windowW, int windowH) {
+  constexpr int kGap = 4;
+  const Rgb unlit = display.dots.empty() ? Rgb{} : display.dots.front();
+  const auto dotFor = [&](int scale) {
+    const double w = std::max(display.width, numbers.width * scale), h = display.height + kGap + numbers.height * scale;
+    return std::max(std::min(windowW / w, windowH / h), 0.0);
+  };
+  const int scale = dotFor(2) >= 0.6 * dotFor(1) ? 2 : 1;
+  DotBoard b;
+  b.width = std::max(display.width, numbers.width * scale);
+  b.height = display.height + kGap + numbers.height * scale;
+  b.dots.assign(static_cast<std::size_t>(b.width * b.height), unlit);
+  for (int y = 0; y < display.height; ++y)
+    for (int x = 0; x < display.width; ++x)
+      b.dots[static_cast<std::size_t>(y * b.width + (b.width - display.width) / 2 + x)] = display.dots[static_cast<std::size_t>(y * display.width + x)];
+  const int left = (b.width - numbers.width * scale) / 2, top = display.height + kGap;
+  for (int y = 0; y < numbers.height * scale; ++y)
+    for (int x = 0; x < numbers.width * scale; ++x)
+      b.dots[static_cast<std::size_t>((top + y) * b.width + left + x)] = numbers.dots[static_cast<std::size_t>((y / scale) * numbers.width + x / scale)];
+  return b;
+}
 
-inline ScreenRects screenRects(int windowW, int windowH, int numbersWide, int numbersRows) {
-  ScreenRects r;
-  if (windowW <= 0 || windowH <= 0) return r;
-  const double w = windowW, h = windowH, rows = numbersRows + 2, across = numbersWide + 2;
-  // above: the display as wide as the window, the numbers in what is left under it (whole pixels
-  // for the sides, so that a board never reaches past its own)
-  const double dAbove = std::min(w / kTurnedHigh, h / (2.0 * kTurnedWide));
-  const int top = static_cast<int>(std::ceil(dAbove * kTurnedWide));
-  const double nAbove = std::max(std::min({(h - top) / rows, w * 0.94 / across, dAbove * 2}), 0.0);
-  // beside: the numbers on the right, a fifth of the width at most
-  const double nBeside = std::min(h / rows, w * 0.2 / across);
-  const int right = static_cast<int>(std::ceil(nBeside * across));
-  const double dBeside = std::max(std::min((w - right) / kTurnedHigh, h / kTurnedWide), 0.0);
-  if (std::min(dAbove, nAbove) >= std::min(dBeside, nBeside)) {
-    r.display = {{0, windowH - top, windowW, top}, dAbove, dAbove};
-    r.numbers = {{0, 0, windowW, windowH - top}, nAbove, nAbove};
-  } else {
-    r.display = {{0, 0, windowW - right, windowH}, dBeside, dBeside};
-    r.numbers = {{windowW - right, 0, right, windowH}, nBeside, nBeside};
-  }
-  return r;
+/// Where that board goes: the whole window, its dots square and as large as fit, the board in the middle.
+inline BoardPlace screenPlace(const DotBoard& board, int windowW, int windowH) {
+  BoardPlace p;
+  if (board.width <= 0 || board.height <= 0 || windowW <= 0 || windowH <= 0) return p;
+  p.side = {0, 0, windowW, windowH};
+  p.dotWide = p.dotHigh = std::min(static_cast<double>(windowW) / board.width, static_cast<double>(windowH) / board.height);
+  return p;
 }
 
 }  // namespace encore

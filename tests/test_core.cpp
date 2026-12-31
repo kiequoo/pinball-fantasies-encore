@@ -253,32 +253,33 @@ TEST(the_log_file_has_every_line_including_those_before_it) {
   std::filesystem::remove_all(dir, ec);
 }
 
-// The boards on a screen of their own (gfx/Layout.h, gfx/DotBoard.h): the display flat, the numbers
-// under it or beside it, whichever the screen suits, dots square, nothing off the screen.
+// The boards on a screen of their own (gfx/Layout.h, gfx/DotBoard.h): the display and the numbers as one dot matrix,
+// one size of dot, square, nothing off the screen.
 TEST(the_dot_boards_fill_a_screen_of_their_own) {
-  const int numbersWide = 2 * kNumbersWide + 2, numbersRows = 90;
-  const int shapes[][2] = {{1920, 1080}, {1240, 1080}, {1920, 480}, {1080, 1920}, {800, 600}, {640, 360}};
-  for (const auto& shape : shapes) {
-    const int w = shape[0], h = shape[1];
-    const ScreenRects r = screenRects(w, h, numbersWide, numbersRows);
-    for (const BoardPlace* b : {&r.display, &r.numbers}) {
-      CHECK(b->dotWide == b->dotHigh && b->dotWide > 0);
-      CHECK(b->side.x >= 0 && b->side.y >= 0 && b->side.x + b->side.w <= w && b->side.y + b->side.h <= h);
+  BoardGame screenGame;
+  screenGame.balls = 5;
+  screenGame.scores[0] = Bcd::of("1234567");
+  const Rgb on{255, 160, 0}, off{14, 14, 14};
+  const std::vector<Rgb> blank(DotBoard::kDisplayWide * DotBoard::kDisplayHigh, off);
+  const DotBoard flatTop = flatBoard(blank, off);
+  const int shapes[][2] = {{1920, 1080}, {1240, 1080}, {1920, 480}, {1080, 1240}, {800, 600}, {640, 360}};
+  for (int players = 1; players <= 4; ++players) {
+    screenGame.players = players;
+    const DotBoard numbers = numbersBoardWide(screenGame, on, off);
+    for (const auto& shape : shapes) {
+      const int w = shape[0], h = shape[1];
+      const DotBoard one = screenBoard(flatTop, numbers, w, h);
+      const BoardPlace at = screenPlace(one, w, h);
+      CHECK(at.dotWide == at.dotHigh && at.dotWide > 0);
+      CHECK(one.width * at.dotWide <= w + 0.001 && one.height * at.dotHigh <= h + 0.001);  // (nothing off the screen)
+      CHECK(one.width >= flatTop.width && one.height >= flatTop.height + numbers.height);        // (both in it, display above)
     }
-    // each board inside its own side, and the two sides apart
-    CHECK(r.display.dotWide * kTurnedHigh <= r.display.side.w + 0.001 && r.display.dotHigh * kTurnedWide <= r.display.side.h + 0.001);
-    CHECK(r.numbers.dotWide * (numbersWide + 2) <= r.numbers.side.w + 0.001 && r.numbers.dotHigh * (numbersRows + 2) <= r.numbers.side.h + 0.001);
-    const bool above = r.display.side.w == w;
-    if (above) CHECK(r.numbers.side.y + r.numbers.side.h <= r.display.side.y);
-    else CHECK(r.display.side.x + r.display.side.w <= r.numbers.side.x);
+    // on the Thor's panel the numbers are drawn two dots to a dot, and the dots are not small
+    const DotBoard thor = screenBoard(flatTop, numbers, 1240, 1080);
+    CHECK(thor.height == flatTop.height + 4 + 2 * numbers.height);
+    CHECK(screenPlace(thor, 1240, 1080).dotWide > 4.0);
   }
-  // a tall or squarish screen has the display across its top; a wide short one has the numbers beside it
-  CHECK(screenRects(1240, 1080, numbersWide, numbersRows).display.side.w == 1240);
-  CHECK(screenRects(1080, 1920, numbersWide, numbersRows).display.side.w == 1080);
-  CHECK(screenRects(1920, 480, numbersWide, numbersRows).display.side.w < 1920);
-  CHECK(screenRects(0, 0, numbersWide, numbersRows).display.dotWide == 0);
-  // the numbers in two columns have dots well larger than the one tall column's, on the Thor's panel
-  CHECK(screenRects(1240, 1080, numbersWide, 63).numbers.dotWide > 1.7 * screenRects(1240, 1080, kNumbersWide, 125).numbers.dotWide);
+  CHECK(screenPlace(screenBoard(flatTop, numbersBoardWide(screenGame, on, off), 0, 0), 0, 0).dotWide == 0);
 
   // the numbers board in two columns: the same dots, cut between two blocks, the columns even
   BoardGame wideGame;

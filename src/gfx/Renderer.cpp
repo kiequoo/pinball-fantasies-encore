@@ -420,9 +420,8 @@ void Renderer::drawBoardsOnly(const DotBoard& display, const DotBoard& numbers, 
   glClearColor(0, 0, 0, 1);
   glClear(GL_COLOR_BUFFER_BIT);
   glBindVertexArray(vao_);
-  const ScreenRects rects = screenRects(w, h, numbers.width, numbers.height);
-  drawBoard(display, rects.display);
-  drawBoard(numbers, rects.numbers);
+  const DotBoard one = screenBoard(display, numbers, w, h);
+  drawBoard(one, screenPlace(one, w, h));
   glBindVertexArray(0);
 }
 
