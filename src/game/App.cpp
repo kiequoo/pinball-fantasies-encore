@@ -735,7 +735,7 @@ void App::holdHd(bool ignition) {
 /// A table to play on; with `recording`, the table that recording was played on, which then
 /// plays it back.
 /// A Pinball Illusions table: the original's start-up is run (or taken from the cache) to the first ball, and our engine plays it from there.
-void App::openIllusions(int index) {
+void App::openIllusions(int index, const encore::IllusionsRecording* again) {
   audio_.setSource({});
   menu_.reset();
   menuMusic_.reset();
@@ -747,6 +747,8 @@ void App::openIllusions(int index) {
   if (!where) throw DataError("Pinball Illusions is not here");
   IllusionsGame::Setup setup;
   setup.options = config_.options;
+  setup.table = index - kIllusionsFirst;
+  setup.again = again;
   setup.scoresFile = saveDir_ / ("illusions" + std::to_string(index - kIllusionsFirst + 1) + ".hi");
   if (illusionsWarm_) {  // (this table's own start-up is waited for, and made first)
     const int t = index - kIllusionsFirst + 1;
@@ -760,8 +762,8 @@ void App::openIllusions(int index) {
   holdHd(true);
   table_ = std::make_unique<IllusionsGame>(snapshot, setup);
   showLooks();
-  recordingSaved_ = true;
-  replaying_ = fromReplay_ = false;
+  recordingSaved_ = again != nullptr;
+  replaying_ = fromReplay_ = again != nullptr;
   replayNext_ = 0;
   replayFrame_ = 0;
   resizeTableFrame();
@@ -865,7 +867,8 @@ bool App::openReplay(const std::filesystem::path& path) {
   const auto data = file::readAll(path);
   auto recording = data ? encore::Recording::load(*data) : std::nullopt;
   auto dreams = data && !recording ? encore::DreamsRecording::load(*data) : std::nullopt;
-  if (!recording && !dreams) {
+  auto illusions = data && !recording && !dreams ? encore::IllusionsRecording::load(*data) : std::nullopt;
+  if (!recording && !dreams && !illusions) {
     log::error("not a recording this version can play: " + path.string());
     return false;
   }
@@ -877,7 +880,9 @@ bool App::openReplay(const std::filesystem::path& path) {
   table_.reset();  // before the recording it may be playing goes
   replay_ = std::move(recording);
   dreamsReplay_ = std::move(dreams);
-  if (dreamsReplay_) openTable(kDreamsFirst + dreamsReplay_->table, nullptr, &*dreamsReplay_);
+  illusionsReplay_ = std::move(illusions);
+  if (illusionsReplay_) openIllusions(kIllusionsFirst + illusionsReplay_->table, &*illusionsReplay_);
+  else if (dreamsReplay_) openTable(kDreamsFirst + dreamsReplay_->table, nullptr, &*dreamsReplay_);
   else openTable(replay_->table, &*replay_);
   if (options_.video) table_->silent = true;  // filmed in silence
   log::info("playing " + path.filename().string());
@@ -1008,6 +1013,22 @@ void App::saveRecording() {
 
 /// A Pinball Dreams game just over, kept in replays/ as well. Nothing is sent anywhere.
 void App::saveDreamsRecording(const encore::DreamsRecording& r) {
+  const std::time_t now = std::time(nullptr);
+  char stamp[32];
+  std::strftime(stamp, sizeof stamp, "%Y%m%d-%H%M", std::localtime(&now));
+  auto path = saveDir_ / "replays" / r.fileName(stamp);
+  for (int n = 2; present(path); ++n) path = saveDir_ / "replays" / r.fileName(std::string(stamp) + "-" + std::to_string(n));
+  std::error_code ec;
+  std::filesystem::create_directories(path.parent_path(), ec);
+  if (!file::writeAll(path, r.save())) {
+    log::error("cannot write " + path.string());
+    return;
+  }
+  log::info("recorded: " + path.string());
+}
+
+/// A Pinball Illusions game just over, kept in replays/ as well. Nothing is sent anywhere.
+void App::saveIllusionsRecording(const encore::IllusionsRecording& r) {
   const std::time_t now = std::time(nullptr);
   char stamp[32];
   std::strftime(stamp, sizeof stamp, "%Y%m%d-%H%M", std::localtime(&now));
@@ -1504,7 +1525,10 @@ void App::update(double dt) {
       if (!recordingSaved_ && onDreams() && table_->dreamsRecording() && !table_->dreamsRecording()->games.empty()) {
         saveDreamsRecording(*table_->dreamsRecording());
         recordingSaved_ = true;
-      } else if (!onDreams() && !recordingSaved_ && !table_->recording().games.empty()) {
+      } else if (onIllusions() && !recordingSaved_ && table_->illusionsRecording()) {
+        saveIllusionsRecording(*table_->illusionsRecording());
+        recordingSaved_ = true;
+      } else if (!onDreams() && !onIllusions() && !recordingSaved_ && !table_->recording().games.empty()) {
         saveRecording();
         recordingSaved_ = true;
       }

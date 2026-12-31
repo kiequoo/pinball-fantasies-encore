@@ -21,6 +21,7 @@
 namespace encore {
 
 struct DreamsRecording;
+struct IllusionsRecording;
 
 class PlayableTable {
  public:
@@ -57,6 +58,8 @@ class PlayableTable {
   virtual const Recording& recording() const = 0;
   /// A Pinball Dreams table's game as it is played (engine/dreams/DreamsRecording.h); the others have none.
   virtual const DreamsRecording* dreamsRecording() const { return nullptr; }
+  /// A Pinball Illusions game, once it is over (engine/illusions/IllusionsRecording.h); the others have none.
+  virtual const IllusionsRecording* illusionsRecording() const { return nullptr; }
   /// The games that have ended on this table since this was last asked, each as the recording has it (with every player's
   /// `names` when the long list is on). A recording keeps the first game only; a Pinball Dreams table plays one after another.
   virtual std::vector<Recording::Game> takeFinishedGames() { return {}; }

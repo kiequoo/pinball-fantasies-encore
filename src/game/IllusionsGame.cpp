@@ -42,6 +42,9 @@ unsigned pcCode(Key k) {
 
 IllusionsGame::IllusionsGame(const std::vector<u8>& snapshot, const Setup& setup)
     : engine_(snapshot), options_(setup.options), best_(setup.highScores) {
+  again_ = setup.again != nullptr;
+  if (again_) played_ = *setup.again;
+  else { played_.table = setup.table; }
   engine_.onSound = [this](const illusions::SoundRequest& r) { mixer_.add(engine_.space(), r); };
   const auto pic = engine_.indexed();
   width_ = pic.width;
@@ -49,12 +52,20 @@ IllusionsGame::IllusionsGame(const std::vector<u8>& snapshot, const Setup& setup
   {  // the balls of a game as the options say (the game was begun with the original's three)
     illusions::Space& m = engine_.space();
     const u32 W = m.d(0x14);
-    const u16 balls = options_.balls ? options_.balls : 3;
+    const u16 balls = again_ ? played_.balls : options_.balls ? options_.balls : 3;
     m.setW(W + 0xe38, balls);
     m.setW(W + 0xd36, balls);
   }
-  scoresFile_ = setup.scoresFile;
-  loadScores();
+  if (again_) {  // (the list as it was; none is kept)
+    const u32 at = engine_.space().d(0x14) + 0xcfc;
+    for (u32 i = 0; i < 40; i++) engine_.space().setB(at + i, played_.scores[i]);
+  } else {
+    scoresFile_ = setup.scoresFile;
+    loadScores();
+    played_.balls = static_cast<u8>(options_.balls ? options_.balls : 3);
+    const u32 at = engine_.space().d(0x14) + 0xcfc;
+    for (u32 i = 0; i < 40; i++) played_.scores[i] = engine_.space().b(at + i);
+  }
   if (!setup.music.empty() && music_.load(setup.music)) {
     music_.holdOnStop = true;
     music_.start();
@@ -63,6 +74,8 @@ IllusionsGame::IllusionsGame(const std::vector<u8>& snapshot, const Setup& setup
 }
 
 void IllusionsGame::key(Key key, bool down) {
+  if (!again_ && !ended_)
+    played_.events.push_back({frames_, down ? Recording::Event::Kind::KeyDown : Recording::Event::Kind::KeyUp, static_cast<u32>(key)});
   if (naming_) {
     if (!down) return;
     if (key == Key::Enter) {
@@ -105,6 +118,7 @@ void IllusionsGame::key(Key key, bool down) {
 }
 
 void IllusionsGame::frame() {
+  if (!ended_) played_.frames = ++frames_;
   if (paused_ || left_ || naming_) return;
   // the original's frames are seventy a second, ours sixty
   due_ += 70.0 / 60.0;
@@ -139,7 +153,7 @@ void IllusionsGame::loadScores() {
 }
 
 void IllusionsGame::saveScores() const {
-  if (scoresFile_.empty()) return;
+  if (scoresFile_.empty() || again_) return;
   std::error_code ec;
   std::filesystem::create_directories(scoresFile_.parent_path(), ec);
   illusions::Space& m = const_cast<illusions::IllusionsEngine&>(engine_).space();
@@ -182,6 +196,7 @@ void IllusionsGame::endOfGame() {
     for (auto& q : pending_names_) if (q.place >= place) q.place++;
     pending_names_.push_back({p, place});
   }
+  if (players > 0) played_.score = (u64{m.w(W + 0xd7a)} << 32) | m.d(W + 0xd7a + 4);
   saveScores();
   nextName();
 }

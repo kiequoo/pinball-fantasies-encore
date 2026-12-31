@@ -11,6 +11,7 @@
 
 #include "engine/game/PlayableTable.h"
 #include "engine/illusions/IllusionsEngine.h"
+#include "engine/illusions/IllusionsRecording.h"
 #include "engine/illusions/SoundMixer.h"
 
 namespace encore {
@@ -19,9 +20,11 @@ class IllusionsGame final : public PlayableTable {
  public:
   struct Setup {
     Options options;
+    int table = 0;  ///< 0 to 3
     HighScores highScores{};
     std::vector<u8> music;  ///< the table's MUSIC.MOD (none: no music)
     std::filesystem::path scoresFile;  ///< where the table's best scores are kept (the game's own list, 40 bytes)
+    const IllusionsRecording* again = nullptr;  ///< a game played again: its balls and best scores, none kept
   };
   /// `snapshot`: what the original's start-up leaves of the table (illusionsSnapshot).
   IllusionsGame(const std::vector<u8>& snapshot, const Setup& setup);
@@ -47,6 +50,7 @@ class IllusionsGame final : public PlayableTable {
   bool highScoresChanged() override { return false; }
   Recording::Carry carryOver() const override { return {}; }
   const Recording& recording() const override { return recording_; }
+  const IllusionsRecording* illusionsRecording() const override { return ended_ && !again_ ? &played_ : nullptr; }
   Feel takeFeel() override { return std::exchange(feel_, {}); }
   PadStyle buttons() const override { return chosenStyle(padText, options_.buttonNames); }
 
@@ -73,6 +77,9 @@ class IllusionsGame final : public PlayableTable {
   Options options_;
   HighScores best_{};
   Recording recording_;
+  IllusionsRecording played_;  ///< what is played, for a recording
+  u32 frames_ = 0;             ///< the app's frames so far, a paused one too (the keys' time)
+  bool again_ = false;
   MusicDriver music_;
   Feel feel_;
   // The best scores: the game's own list in its memory (four records of ten bytes at world +0xcfc: three letters, a zero, the score as a word and a dword),

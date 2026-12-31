@@ -421,3 +421,7 @@ So far the start-up's heaviest steps are ours, each compared with the original's
 the stage's drawing code, run from the middle of the routine, `Routine::resume`); `drawFrame64` (16399); `shiftedPlanes` (26fd). The machine also skips its
 waits for the retrace and the timer (`Config::skipRetraceWaits`). A cold start is about 1.5 s (it was 25 s); the rest is the original's loading of its files and
 the table's own start-up, to be ported the same way, routine by routine.
+
+## Recordings
+
+A game of an Illusions table is kept in `replays/` as `ILLUSIONS-<table>-<score>-<when>.RPL` (`src/engine/illusions/IllusionsRecording`): the table, the balls, the best-score list as the game began, and the keys with the app's frame they came on (a paused frame counts). The table's start-up is the same every time, so that is enough to play it again; the app opens such a file like the other games' recordings, with no scores kept. Tests: `illusions_game_played_again_from_its_keys_ends_the_same_*` (City Jail, Vikings) end on the same frame. Not sent online.

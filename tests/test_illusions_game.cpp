@@ -9,6 +9,7 @@
 #include "Test.h"
 #include "game/IllusionsGame.h"
 #include "game/IllusionsPlayer.h"
+#include "engine/illusions/IllusionsRecording.h"
 
 namespace {
 void playsToItsEnd(int table) {
@@ -53,9 +54,48 @@ void playsToItsEnd(int table) {
   CHECK(found);
   std::filesystem::remove(scores);
 }
+
+// A game played, saved, read back and played again from its keys ends on the same frame, with the same score.
+void playsAgain(int table) {
+  if (!test::haveIllusions()) return;
+  const auto snapshot = encore::illusionsSnapshot(test::illusionsDir(), table, {});
+  encore::IllusionsGame::Setup setup;
+  setup.table = table - 1;
+  encore::IllusionsGame game(snapshot, setup);
+  for (int tick = 0; tick < 12000 && !game.illusionsRecording(); tick++) {
+    if (tick % 40 == 10) game.key(encore::Key::ShiftLeft, true);
+    if (tick % 40 == 22) game.key(encore::Key::ShiftLeft, false);
+    if (tick % 40 == 16) game.key(encore::Key::ShiftRight, true);
+    if (tick % 40 == 28) game.key(encore::Key::ShiftRight, false);
+    if (tick % 300 == 0) game.key(encore::Key::Enter, true);
+    if (tick % 300 == 12) game.key(encore::Key::Enter, false);
+    game.frame();
+  }
+  CHECK(game.illusionsRecording() != nullptr);
+  if (!game.illusionsRecording()) return;
+  const auto loaded = encore::IllusionsRecording::load(game.illusionsRecording()->save());
+  CHECK(loaded.has_value());
+  if (!loaded) return;
+  CHECK_EQ(loaded->score, game.illusionsRecording()->score);
+  CHECK(loaded->score > 0);
+  encore::IllusionsGame::Setup again;
+  again.table = table - 1;
+  again.again = &*loaded;
+  encore::IllusionsGame second(snapshot, again);
+  std::size_t next = 0;
+  encore::u32 f = 0;
+  for (; f < loaded->frames + 5 && !second.askingName() && !second.left(); f++) {
+    for (; next < loaded->events.size() && loaded->events[next].frame == f; ++next) second.key(loaded->events[next].key(), loaded->events[next].down());
+    second.frame();
+  }
+  CHECK_EQ(f, loaded->frames);
+}
 }  // namespace
 
 TEST(illusions_game_plays_city_jail_to_its_end_and_takes_a_name) { playsToItsEnd(1); }
 TEST(illusions_game_plays_babewatch_to_its_end_and_takes_a_name) { playsToItsEnd(2); }
 TEST(illusions_game_plays_extreme_sports_to_its_end_and_takes_a_name) { playsToItsEnd(3); }
 TEST(illusions_game_plays_vikings_to_its_end_and_takes_a_name) { playsToItsEnd(4); }
+
+TEST(illusions_game_played_again_from_its_keys_ends_the_same_on_city_jail) { playsAgain(1); }
+TEST(illusions_game_played_again_from_its_keys_ends_the_same_on_vikings) { playsAgain(4); }
