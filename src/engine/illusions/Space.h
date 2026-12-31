@@ -57,16 +57,16 @@ class Space {
  public:
   Space(u8* base, std::size_t size) : base_(base), size_(size) {}
 
-  u8 b(u32 at) const { return base_[check(at, 1)]; }
-  u16 w(u32 at) const { u16 v; std::memcpy(&v, base_ + check(at, 2), 2); return v; }
-  u32 d(u32 at) const { u32 v; std::memcpy(&v, base_ + check(at, 4), 4); return v; }
+  u8 b(u32 at) const { reads(at, 1); return base_[check(at, 1)]; }
+  u16 w(u32 at) const { reads(at, 2); u16 v; std::memcpy(&v, base_ + check(at, 2), 2); return v; }
+  u32 d(u32 at) const { reads(at, 4); u32 v; std::memcpy(&v, base_ + check(at, 4), 4); return v; }
   i8 sb(u32 at) const { return static_cast<i8>(b(at)); }
   i16 sw(u32 at) const { return static_cast<i16>(w(at)); }
   i32 sd(u32 at) const { return static_cast<i32>(d(at)); }
 
-  void setB(u32 at, u8 v) { note(at, 1); base_[check(at, 1)] = v; }
-  void setW(u32 at, u16 v) { note(at, 2); std::memcpy(base_ + check(at, 2), &v, 2); }
-  void setD(u32 at, u32 v) { note(at, 4); std::memcpy(base_ + check(at, 4), &v, 4); }
+  void setB(u32 at, u8 v) { writes(at, 1); note(at, 1); base_[check(at, 1)] = v; }
+  void setW(u32 at, u16 v) { writes(at, 2); note(at, 2); std::memcpy(base_ + check(at, 2), &v, 2); }
+  void setD(u32 at, u32 v) { writes(at, 4); note(at, 4); std::memcpy(base_ + check(at, 4), &v, 4); }
 
   std::vector<std::pair<u32, u8>>* log = nullptr;
 
@@ -92,7 +92,20 @@ class Space {
     setB(linear - kImageBase, v);
   }
 
+  /// A development aid (tools/oracle/illusions-native, ENCORE_TOUCH): which bytes the engine reads before it has written them, so that
+  /// what a start-up must provide is known. 0 untouched, 1 read first, 2 written first.
+  std::vector<u8> touched;
+  void trackTouches() { touched.assign(size_, 0); }
+
  private:
+  void reads(u32 at, u32 n) const {
+    if (touched.empty() || at + n > size_) return;
+    for (u32 i = 0; i < n; i++) if (!touched[at + i]) const_cast<u8&>(touched[at + i]) = 1;
+  }
+  void writes(u32 at, u32 n) {
+    if (touched.empty() || at + n > size_) return;
+    for (u32 i = 0; i < n; i++) if (!touched[at + i]) touched[at + i] = 2;
+  }
   std::size_t check(u32 at, std::size_t n) const {
     if (at + n > size_ || at + n < at) throw std::out_of_range("illusions: address outside the space");
     return at;

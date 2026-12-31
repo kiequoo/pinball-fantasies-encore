@@ -31,6 +31,7 @@ int main(int argc, char** argv) {
           p = *end == ',' ? end + 1 : end;
         }
     }
+    if (std::getenv("ENCORE_TOUCH")) engine.space().trackTouches();
     std::size_t sounds = 0;
     engine.onSound = [&](const encore::illusions::SoundRequest& r) {
       if (sounds++ < 6 && std::getenv("ENCORE_SOUNDLOG")) {
@@ -47,6 +48,22 @@ int main(int argc, char** argv) {
     }
     std::fprintf(stderr, "%lu frames, %zu sounds asked for, %zu routines of the original missing\n", frames, sounds, engine.missing().size());
     for (const auto& [entry, n] : engine.missing()) std::fprintf(stderr, "  missing %x: %llu calls\n", entry, static_cast<unsigned long long>(n));
+    if (const char* out = std::getenv("ENCORE_TOUCH")) {  // what was read before it was written, in runs (gaps up to 32 bytes joined)
+      auto& t = engine.space().touched;
+      std::FILE* f = std::fopen(out, "w");
+      std::size_t total = 0, runs = 0;
+      for (std::size_t i = 0; i < t.size();) {
+        if (t[i] != 1) { i++; continue; }
+        std::size_t start = i, end = i, gap = 0;
+        for (; i < t.size() && gap <= 32; i++) { if (t[i] == 1) { end = i; gap = 0; } else gap++; }
+        std::size_t n = 0;
+        for (std::size_t k = start; k <= end; k++) n += t[k] == 1;
+        total += n; runs++;
+        if (f) std::fprintf(f, "%06zx %06zx %zu\n", start, end + 1, n);
+      }
+      if (f) std::fclose(f);
+      std::fprintf(stderr, "read before written: %zu bytes in %zu runs\n", total, runs);
+    }
     if (png) {
       const auto pic = engine.picture();
       encore::writeRgbPng(png, pic.rgb.data(), pic.width, pic.height);
