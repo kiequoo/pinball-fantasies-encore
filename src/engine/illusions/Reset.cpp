@@ -754,6 +754,926 @@ void bumper11893(Space& m, Regs& r) { m.setD(0, m.d(m.d(0x14) + 0x28fe) + 0x1f7)
 void bumper118ad(Space& m, Regs& r) { m.setD(0, m.d(m.d(0x14) + 0x28fe) + 0x3ee); bumperBody(m, r); }
 void bumper118c7(Space& m, Regs& r) { m.setD(0, m.d(m.d(0x14) + 0x28fe) + 0x5e5); bumperBody(m, r); }
 
+
+// ---------------------------------------------------------------------------------------------------------------------------------
+// The steps of the table's scripts (the table at 2d18f, which the record at [4] names: +2 is the thing it works on, the words after are its arguments). Each is
+// small; they set the regions' bits for the player ([0x38], its low three bits), start the lamps and the timers, and put the objects on the lists.
+// ---------------------------------------------------------------------------------------------------------------------------------
+bool bitAt(Space& m, u32 at, u32 n) { return (m.b(at + (n >> 3)) >> (n & 7)) & 1; }
+void setBit(Space& m, u32 at, u32 n) { m.setB(at + (n >> 3), static_cast<u8>(m.b(at + (n >> 3)) | 1u << (n & 7))); }
+void clearBit(Space& m, u32 at, u32 n) { m.setB(at + (n >> 3), static_cast<u8>(m.b(at + (n >> 3)) & ~(1u << (n & 7)))); }
+u32 withLow16(u32 x, u32 v) { return (x & 0xffff0000u) | (v & 0xffff); }
+
+void stepNothing(Space&, Regs&) {}  // 2d20f
+
+void stepTimer(Space& m, Regs&) {  // 2d210: the message timer (+0xd3e) is set to the word times the speed
+  const u32 esi = m.d(4);
+  const u32 W = m.d(0x14);
+  const u32 edi = m.w(esi + 2) * m.w(W + 0x50);
+  m.setD(0x20, edi);
+  m.setW(W + 0xd3e, static_cast<u16>(edi));
+}
+
+void stepLampOff(Space& m, Regs& r) {  // 2d23e
+  const u32 esi = m.d(4);
+  const u32 edi = m.d(esi + 2);
+  m.setD(0, edi);
+  m.setD(0x20, withLow16(m.d(0x20), m.w(esi + 6)));
+  if (m.w(edi) != 1) return;
+  m.setB(m.d(0) + 0xb, 0);
+  callPlain(m, r, 0x28e5d);
+}
+
+void stepAreaReset(Space& m, Regs&) {  // 2d274: an area's places are made current, its counter for the player set to its first word, the entries' bits for the player cleared
+  const u32 esi0 = m.d(4);
+  const u32 edi = m.d(esi0 + 2);
+  m.setD(8, edi);
+  m.setD(edi + 0x30, m.d(edi + 0x28));
+  m.setD(edi + 0x34, m.d(edi + 0x2c));
+  const u32 bx = m.w(edi + 2);
+  m.setD(0x20, withLow16(m.d(0x20), bx));
+  const u32 ecx = m.d(0x38);
+  m.setW(edi + sx16(ecx) * 2 + 6, static_cast<u16>(bx));
+  m.setW(edi + sx16(ecx) * 2 + 0x16, static_cast<u16>(bx));
+  m.setD(edi + 0x38, 0);
+  m.setD(edi + 0x3c, 0);
+  m.setD(4, edi + 0x50);
+  for (;;) {
+    const u32 esi = m.d(4);
+    if (static_cast<i16>(m.w(esi)) < 0) return;
+    const u32 e = m.d(0x38);
+    clearBit(m, esi + 2, e & 7);
+    const u32 ebx = m.d(esi + 8);
+    m.setD(0x20, ebx);
+    if (ebx != 0) {
+      m.setD(0, ebx);
+      clearBit(m, ebx, e & 7);
+      m.setB(ebx + 2, m.b(ebx + 2) & 0xfd);
+      m.setB(ebx + 1, 0xff);
+      m.setB(ebx + 3, 0);
+      m.setB(ebx + 4, 0);
+    }
+    m.setD(4, m.d(4) + 0xc);
+  }
+}
+
+void stepRegionOff(Space& m, Regs& r) {  // 2d326
+  const u32 edi = m.d(m.d(4) + 2);
+  m.setD(8, edi);
+  const u32 esi = m.d(8);
+  if (bitAt(m, esi, 1)) return;
+  clearBit(m, esi + 1, m.d(0x38) & 7);
+  callPlain(m, r, 0x2e82f);
+}
+
+void stepBoxWatch(Space& m, Regs& r) {  // 2d358
+  if (m.w(m.d(0x14) + 0xe44) == 5) callPlain(m, r, 0xb927);
+}
+
+// The common ends of the two steps that start a region (2d36e, 2d491): the lamp (record +4), the sound (+0xc), the thing (+0x14); then the chain.
+void startLamp(Space& m) {
+  const u32 edi = m.d(m.d(8) + 4);
+  m.setD(0x20, edi);
+  if (edi == 0) return;
+  m.setD(0, edi);
+  m.setB(edi, static_cast<u8>(m.b(edi) | static_cast<u8>(m.d(0x3c))));
+  m.setB(edi + 2, m.b(edi + 2) | 2);
+  m.setB(edi + 3, 0);
+  m.setB(edi + 4, 8);
+}
+void startSoundAndThing(Space& m, Regs& r) {
+  u32 edi = m.d(m.d(8) + 0xc);
+  m.setD(0x20, edi);
+  if (edi != 0) { m.setD(0, edi); callPlain(m, r, 0x3007a); }
+  edi = m.d(m.d(8) + 0x14);
+  m.setD(0x20, edi);
+  if (edi != 0) { m.setD(0, edi); callPlain(m, r, 0x2fedb); }
+}
+void chainEnd(Space& m, u32 esi, u32 ebp) {  // (esi: the record; the chain's tail is at +0x2a36)
+  const u32 ebx = m.d(ebp + 0x2a36);
+  m.setD(0x20, ebx);
+  if (ebx == 0) {
+    m.setD(ebp + 0x2a32, esi);
+    m.setD(ebp + 0x2a36, esi);
+    return;
+  }
+  m.setD(0, ebx);
+  m.setD(ebx + 0x30, m.d(8));
+  m.setD(m.d(0x14) + 0x2a36, m.d(8));
+}
+
+void stepRegionOn(Space& m, Regs& r) {  // 2d36e
+  const u32 edi = m.d(m.d(4) + 2);
+  m.setD(8, edi);
+  const u32 n = m.d(0x38) & 7;
+  const bool had = bitAt(m, edi + 1, n);
+  setBit(m, edi + 1, n);
+  if (!had && !bitAt(m, edi + 2, n)) {
+    const u32 W = m.d(0x14);
+    if (m.d(W + 0xd5e) == 0 || !bitAt(m, edi, 4)) startLamp(m);
+    startSoundAndThing(m, r);
+  }
+  const u32 esi = m.d(8);
+  m.setW(esi + 0x2e, 0xffff);
+  if (bitAt(m, esi, 2)) { setBit(m, esi, 2); return; }
+  setBit(m, esi, 2);
+  m.setD(esi + 0x30, 0);
+  chainEnd(m, esi, m.d(0x14));
+}
+
+void stepRegionTimed(Space& m, Regs& r) {  // 2d491: the same with a time (+6, times the speed) kept in +0x2e
+  const u32 edi = m.d(m.d(4) + 2);
+  m.setD(8, edi);
+  const u32 n = m.d(0x38) & 7;
+  if (bitAt(m, edi + 2, n)) return;
+  setBit(m, edi + 1, n);
+  const u32 W = m.d(0x14);
+  if (m.d(W + 0xd5e) == 0 || !bitAt(m, edi, 4)) startLamp(m);
+  startSoundAndThing(m, r);
+  const u32 esi = m.d(4);
+  const u32 v = m.w(esi + 6) * m.w(W + 0x50);
+  m.setD(0x20, v);
+  const u32 ecx = m.d(8);
+  m.setW(ecx + 0x2e, static_cast<u16>(v));
+  if (bitAt(m, ecx, 2)) { setBit(m, ecx, 2); return; }
+  setBit(m, ecx, 2);
+  m.setD(ecx + 0x30, 0);
+  chainEnd(m, ecx, W);
+}
+
+void stepVarSet(Space& m, Regs&) {  // 2d5c7
+  m.setW(m.d(0x14) + 0xd6e, m.w(m.d(4) + 2));
+}
+
+void stepMatrixMessage(Space& m, Regs& r) {  // 2d5e0
+  m.setD(0, m.d(m.d(4) + 2));
+  matrixStart(m, r);
+}
+
+void stepPokeWord(Space& m, Regs&) {  // 2d5f4
+  m.setW(m.d(0) + 2, m.w(m.d(4) + 2));
+}
+
+void stepBallOut(Space& m, Regs& r) {  // 2d60a: a ball is taken off the table (the one the record names by its number, +1), and the counts follow
+  const u32 edi = m.d(m.d(4) + 2);
+  m.setD(0, edi);
+  clearBit(m, edi, 1);
+  m.setD(edi + 0x34, 0);
+  const u32 bx = (m.b(edi + 1) - 1u) & 0xffff;
+  m.setD(0x20, bx);
+  const u32 W = m.d(0x14);
+  const u32 edx = m.d(W + sx16(bx) * 4 + 0x107a);
+  m.setD(0x10, edx);
+  clearBit(m, edx + 1, 7);
+  m.setB(edi + 1, 0);
+  callPlain(m, r, 0x14dd6);
+  u32 W2 = m.d(0x14);
+  m.setW(W2 + 0xd32, static_cast<u16>(m.w(W2 + 0xd32) - 1));
+  callPlain(m, r, 0x29a5a);
+  W2 = m.d(0x14);
+  m.setW(W2 + 0xd3a, static_cast<u16>(m.w(W2 + 0xd3a) + 1));
+}
+
+void stepRegionLeave(Space& m, Regs& r) {  // 2d67e
+  const u32 edi = m.d(m.d(4) + 2);
+  m.setD(8, edi);
+  callPlain(m, r, 0x2e82f);
+  u32 esi = m.d(8);
+  m.setB(esi + 2, static_cast<u8>(m.b(esi + 2) | static_cast<u8>(m.d(0x3c))));
+  if (static_cast<i16>(m.w(esi + 0x2e)) >= 0 && !bitAt(m, esi, 1)) clearBit(m, esi + 1, m.d(0x38) & 7);
+  esi = m.d(8);
+  m.setW(esi + 0x2e, 0xffff);
+}
+
+void stepVarCountdown(Space& m, Regs&) {  // 2d6cc
+  const u32 W = m.d(0x14);
+  if (m.w(W + 0xd6e) == 0) return;
+  m.setW(W + 0xd6e, static_cast<u16>(m.w(W + 0xd6e) - 1));
+  m.setW(m.d(0) + 2, m.w(m.d(4) + 2));
+}
+
+void stepThing(Space& m, Regs& r) {  // 2d6f9
+  m.setD(0, m.d(m.d(4) + 2));
+  callPlain(m, r, 0x2fedb);
+}
+
+void stepBallsOn(Space& m, Regs&) {  // 2d70e: the balls up to the number the word gives (at most 13) are put on the table
+  const u32 esi0 = m.d(4);
+  const u32 di = m.w(esi0 + 2);
+  m.setD(0x24, withLow16(m.d(0x24), di));
+  if (di <= 0xd) {
+    for (;;) {
+      const u32 W = m.d(0x14);
+      const u32 sum = (m.w(W + 0xd32) + m.w(W + 0xd3a)) & 0xffff;
+      m.setD(0x20, withLow16(m.d(0x20), sum));
+      if (sum >= m.w(0x24)) break;
+      m.setW(W + 0xd3a, static_cast<u16>(m.w(W + 0xd3a) + 1));
+      const u32 ecx = m.d(W + sx16(sum) * 4 + 0x1046);
+      m.setD(0x10, ecx);
+      m.setB(ecx + 9, 0);
+      m.setB(ecx + 0xb, 0xff);
+    }
+  }
+  m.setB(m.d(0x14) + 0xd2e, 0xff);
+}
+
+void stepKickerPush(Space& m, Regs&) {  // 2d785: the record is put on the stack of kickers (+0x2a64)
+  const u32 W = m.d(0x14);
+  u32 edi = m.d(W + 0x2a64);
+  const u32 ebx = m.d(m.d(4) + 2);
+  m.setD(8, ebx);
+  clearBit(m, ebx, 1);
+  m.setD(ebx + 0x34, 0);
+  edi -= 4;
+  m.setD(0, edi);
+  m.setD(edi, ebx);
+  m.setD(W + 0x2a64, edi);
+}
+
+void stepKickerPush2(Space& m, Regs&) {  // 2d7be
+  const u32 edi = m.d(4) + 2;
+  const u32 ebp = m.d(edi);
+  m.setD(0, ebp);
+  const u32 esi = m.d(edi + 4);
+  m.setB(ebp, m.b(ebp) | 2);
+  m.setD(ebp + 0x34, esi);
+  const u32 ebx = m.d(0x14);
+  const u32 top = m.d(ebx + 0x2a64) - 4;
+  m.setD(4, top);
+  m.setD(top, ebp);
+  m.setD(ebx + 0x2a64, top);
+}
+
+void stepCounterSet(Space& m, Regs&) {  // 2d7f9
+  const u32 edi = m.d(m.d(4) + 2);
+  m.setD(8, edi);
+  const u32 ecx = sx16(m.d(0x38));
+  m.setW(edi + ecx * 2 + 6, m.w(edi + 2));
+  m.setW(edi + ecx * 2 + 0x16, m.w(edi + 2));
+}
+
+void stepPlaceCurrent(Space& m, Regs&) {  // 2d827
+  const u32 edi = m.d(m.d(4) + 2);
+  m.setD(8, edi);
+  m.setD(edi + 0x30, m.d(edi + 0x28));
+  m.setD(edi + 0x34, m.d(edi + 0x2c));
+}
+
+void stepTotalsSet(Space& m, Regs&) {  // 2d843
+  const u32 esi = m.d(4);
+  const u32 edi = m.d(esi + 2);
+  m.setD(8, edi);
+  m.setD(edi + 0x38, m.d(esi + 6));
+  m.setD(edi + 0x3c, m.d(esi + 0xa));
+}
+
+void stepCounterSet2(Space& m, Regs&) {  // 2d85f
+  const u32 esi = m.d(4);
+  const u32 edi = m.d(esi + 2);
+  m.setD(8, edi);
+  const u32 ecx = sx16(m.d(0x38));
+  m.setW(edi + ecx * 2 + 6, m.w(esi + 6));
+  m.setW(edi + ecx * 2 + 0x16, m.w(esi + 6));
+}
+
+void stepVar6c(Space& m, Regs&) {  // 2d88d
+  m.setW(m.d(0x14) + 0xd6c, m.w(m.d(4) + 2));
+}
+
+void stepPlaceSet(Space& m, Regs&) {  // 2d8a6
+  const u32 esi = m.d(4);
+  const u32 edi = m.d(esi + 2);
+  m.setD(8, edi);
+  m.setD(edi + 0x30, m.d(esi + 6));
+  m.setD(edi + 0x34, m.d(esi + 0xa));
+}
+
+void stepPokeIfSet(Space& m, Regs&) {  // 2d8c2
+  const u32 edi = m.d(m.d(4) + 2);
+  m.setD(8, edi);
+  const u32 n = m.d(0x38) & 7;
+  if (!bitAt(m, edi + 2, n) && bitAt(m, edi + 1, n)) return;
+  m.setW(m.d(0) + 2, m.w(m.d(4) + 6));
+}
+
+// 2d907: a region is completed for the player ([0x38]): its bit in +1 is taken (if it was set, and not already in +2), the points (+0x2c) are scored twice (2fbbf), its lamp is
+// lit or the region left (2e82f), the events at +0x18, +0x8 (bit in the lamp's +5), +0x10, and the action of the kind +0x2c names (twenty of them, at 2da0a) follows.
+void stepRegionDone(Space& m, Regs& r) {
+  const u32 edi0 = m.d(m.d(4) + 2);
+  m.setD(8, edi0);
+  const u32 n = m.d(0x38) & 7;
+  const u32 ebp = m.d(8);
+  if (bitAt(m, ebp + 2, n)) return;
+  const bool was = bitAt(m, ebp + 1, n);
+  clearBit(m, ebp + 1, n);
+  if (!was) return;
+  m.setD(0xc, ebp + 0x2c);
+  callPlain(m, r, 0x2fbbf);
+  u32 esi = m.d(8);
+  const u32 low = m.b(esi) & 0xa;
+  m.setD(0x20, (m.d(0x20) & ~0xffu) | low);
+  if (low == 0) callPlain(m, r, 0x2e82f);
+  else m.setB(esi + 1, static_cast<u8>(m.b(esi + 1) | static_cast<u8>(m.d(0x3c))));
+  esi = m.d(8);
+  u32 edi = m.d(esi + 0x18);
+  m.setD(0x20, edi);
+  if (edi != 0) { m.setD(0, edi); callPlain(m, r, 0x2fedb); }
+  esi = m.d(8);
+  edi = m.d(esi + 8);
+  m.setD(0x20, edi);
+  if (edi != 0) { m.setD(0, edi); m.setB(edi + 5, static_cast<u8>(m.b(edi + 5) | static_cast<u8>(m.d(0x3c)))); }
+  esi = m.d(8);
+  edi = m.d(esi + 0x10);
+  m.setD(0x20, edi);
+  if (edi != 0) { m.setD(0, edi); callPlain(m, r, 0x3007a); }
+  esi = m.d(8);
+  edi = withLow16(m.d(0x20), m.w(esi + 0x2c));
+  m.setD(0x20, edi);
+  if ((edi & 0xffff) == 0) return;
+  callPlain(m, r, m.d(0x2da0a + sx16(edi) * 4));
+}
+
+// 2da7b: the start of a mode (the record's +2 is its description, made current at +0xd5e): the counters and flags of the modes are cleared, and the bit of the player taken
+// from the lamps of the chained regions that hold lamps (bit 4).
+void stepModeStart(Space& m, Regs&) {
+  const u32 W = m.d(0x14);
+  if (m.b(W + 0xd4f) != 0) return;
+  m.setW(W + 0xd6c, 0);
+  m.setB(W + 0xd2e, 0);
+  const u32 ebp = m.d(m.d(4) + 2);
+  m.setD(0, ebp);
+  m.setW(ebp + 2, 0);
+  m.setD(W + 0xd5e, ebp);
+  m.setW(W + 0xd62, 0);
+  m.setD(W + 0xd66, 0);
+  m.setW(W + 0xd6e, 0);
+  m.setB(W + 0xd50, 0);
+  m.setB(W + 0xd4f, 0xff);
+  m.setB(W + 0xd51, 0);
+  m.setD(W + 0x2a5c, 0);
+  m.setD(W + 0x2a58, 0);
+  u32 ebx = m.d(W + 0x2a32);
+  m.setD(0x20, ebx);
+  while (ebx != 0) {
+    m.setD(0, ebx);
+    if (bitAt(m, ebx, 4)) {
+      const u32 esi = m.d(ebx + 4);
+      m.setD(0x20, esi);
+      if (esi != 0) {
+        m.setD(4, esi);
+        clearBit(m, esi, m.d(0x38) & 7);
+      }
+    }
+    ebx = m.d(m.d(0) + 0x30);
+    m.setD(0x20, ebx);
+  }
+}
+
+void stepSwap(Space& m, Regs&) {  // 2db5c
+  const u32 edi = m.d(m.d(4) + 2);
+  m.setD(8, edi);
+  m.setD(edi + 2, m.d(edi + 0xa));
+  m.setD(edi + 6, m.d(edi + 0xe));
+  m.setB(edi, 0xff);
+}
+
+void stepSwitchOff(Space& m, Regs&) {  // 2db7b
+  const u32 edi = m.d(m.d(4) + 2);
+  m.setD(8, edi);
+  m.setB(edi, 0);
+}
+
+void stepBitOff(Space& m, Regs&) {  // 2db8e
+  const u32 edi = m.d(m.d(4) + 2);
+  m.setD(8, edi);
+  clearBit(m, edi + 2, m.d(0x38) & 7);
+}
+
+void stepJump(Space& m, Regs& r) {  // 2dbad: the record's first word is the address of what goes on (a tail call)
+  const u32 edi = m.d(m.d(4) + 2);
+  m.setD(0, edi);
+  const u32 target = m.d(edi);
+  const u32 ebp = m.d(0x14);
+  m.setD(ebp + 0x2a70, edi);
+  m.setB(ebp + 0x2a74, 0xff);
+  m.setD(0x10, 0x2cd10);
+  callPlain(m, r, target);
+}
+
+
+// ---------------------------------------------------------------------------------------------------------------------------------
+// The sequences (the lists of steps a mode goes through: 2dd8a, 2dca1, 2e08c) and their ends. The object [0] holds a list of entries of twelve bytes from +0x50 (the number
+// of times the step is needed: +0, the bits of the players that have done it +2, the lamp +8), and per player the count done (+6 and +0x16 by player). 2dd8a looks at the
+// counts and gives -1 (not yet) or 0 (this is the entry); it leaves the sign of its answer in [0x20], and its flags.
+// ---------------------------------------------------------------------------------------------------------------------------------
+u32 sequenceLook(Space& m, Regs& r) {
+  auto lo = [&](u32 off, u32 v) { m.setD(off, withLow16(m.d(off), v)); };
+  u32 si = m.d(0x38);
+  const u32 obj = m.d(0);
+  lo(0x20, m.w(obj + sx16(si) * 2 + 0x16));
+  m.setD(4, obj + 0x50);
+  m.setD(0x2c, 0);
+  const bool one = bitAt(m, obj, 1);
+  auto minus = [&]() { m.setD(0x20, 0xffffffffu); return 0xffffffffu; };
+  auto zero = [&]() { m.setD(0x20, 0); return 0u; };
+  auto negativeFirst = [&]() -> u32 {  // 2deef
+    if ((m.d(0x24) & 0xffff) != 0xfffe) return minus();
+    const u32 edi = m.d(4);
+    lo(0x28, m.w(edi + 2));
+    const u32 bx = m.d(0x38);
+    const u32 edx = m.d(0);
+    m.setW(edx + sx16(bx) * 2 + 0x16, static_cast<u16>(m.w(edx + sx16(bx) * 2 + 0x16) - m.w(0x28)));
+    if ((m.d(0x2c) & 0xff) != 0) return sequenceLook(m, r);
+    u32 esi = m.d(edx + 0x4c);
+    m.setD(0x20, esi);
+    if (esi != 0) {
+      m.setD(8, edx);
+      m.setD(0, esi);
+      callPlain(m, r, 0x2fe8e);
+      m.setD(0, m.d(8));
+    }
+    esi = m.d(0);
+    m.setD(4, esi + 0x50);
+    m.setD(esi + 0x30, m.d(esi + 0x28));
+    m.setD(esi + 0x34, m.d(esi + 0x2c));
+    lo(0x20, m.w(esi + 2));
+    const u32 ecx = m.d(0x38);
+    m.setW(esi + sx16(ecx) * 2 + 6, m.w(0x20));
+    m.setW(esi + sx16(ecx) * 2 + 0x16, m.w(0x20));
+    m.setD(esi + 0x38, 0);
+    m.setD(esi + 0x3c, 0);
+    for (;;) {
+      const u32 e = m.d(4);
+      if (static_cast<i16>(m.w(e)) < 0) return minus();
+      clearBit(m, e + 2, m.d(0x38) & 7);
+      m.setD(4, e + 0xc);
+    }
+  };
+  if (one) {
+    for (;;) {  // 2ddcc
+      const u32 esi = m.d(4);
+      lo(0x24, m.w(esi));
+      if (static_cast<i16>(m.w(0x24)) < 0) return negativeFirst();
+      if (!bitAt(m, esi + 2, m.d(0x38) & 7)) m.setD(0x2c, 0xffffffffu);
+      const u32 a = m.w(0x20), b = m.w(0x24);
+      if (a < b) return minus();
+      if (a == b) {  // 2de6c
+        const u32 n = m.d(0x38) & 7;
+        const u32 ebp = m.d(4);
+        if (bitAt(m, ebp + 2, n)) {
+          m.setW(m.d(0) + sx16(m.d(0x38)) * 2 + 0x16, static_cast<u16>(m.w(m.d(0) + sx16(m.d(0x38)) * 2 + 0x16) + 1));
+          m.setW(0x20, static_cast<u16>(m.w(0x20) + 1));
+          continue;
+        }
+        const u32 ebx = m.d(ebp + 8);
+        m.setD(0x28, ebx);
+        if (ebx != 0) {
+          m.setD(8, ebx);
+          setBit(m, ebx, n);
+          m.setB(ebx + 2, m.b(ebx + 2) | 2);
+          m.setB(ebx + 3, 0);
+          m.setB(ebx + 4, 8);
+        }
+        return zero();
+      }
+      const u32 ebx = m.d(m.d(4) + 8);
+      m.setD(0x28, ebx);
+      if (ebx != 0) {
+        m.setD(8, ebx);
+        clearBit(m, ebx, m.d(0x38) & 7);
+        m.setB(ebx + 2, m.b(ebx + 2) & 0xfd);
+        m.setB(ebx + 1, 0xff);
+        m.setB(ebx + 3, 0);
+        m.setB(ebx + 4, 0);
+      }
+      m.setD(4, m.d(4) + 0xc);
+    }
+  }
+  for (;;) {  // 2dfda
+    const u32 esi = m.d(4);
+    lo(0x24, m.w(esi));
+    if (static_cast<i16>(m.w(0x24)) < 0) return negativeFirst();
+    const u32 n = m.d(0x38) & 7;
+    if (!bitAt(m, esi + 2, n)) m.setD(0x2c, 0xffffffffu);
+    const u32 a = m.w(0x20), b = m.w(0x24);
+    if (a < b) return minus();
+    if (a != b) { m.setD(4, m.d(4) + 0xc); continue; }
+    if (!bitAt(m, m.d(4) + 2, n)) return zero();
+    m.setW(m.d(0) + sx16(m.d(0x38)) * 2 + 0x16, static_cast<u16>(m.w(m.d(0) + sx16(m.d(0x38)) * 2 + 0x16) + 1));
+    m.setW(0x20, static_cast<u16>(m.w(0x20) + 1));
+    m.setD(4, m.d(4) + 0xc);
+  }
+}
+
+void sequenceLookRoutine(Space& m, Regs& r) {  // 2dd8a
+  const u32 res = sequenceLook(m, r);
+  r.logicFlags(res);
+}
+
+// 2dca1 (and 2e08c, which stops after the look): the object [8] has a sequence (+0x34 names it): the count of the player (+6) goes up by one unless it has reached the number
+// the sequence wants (+4); when it gets there the event of +0x48 is queued; and when the look says the entry is reached, the lamp's bit goes to the record [4] and its event is queued.
+void sequenceStep(Space& m, Regs& r, bool full) {
+  const u32 edi = m.d(m.d(8) + 0x34);
+  m.setD(0, edi);
+  const u32 ebx0 = sx16(m.d(0x38));
+  m.setD(0x20, withLow16(m.d(0x20), m.w(edi + ebx0 * 2 + 6)));
+  m.setD(0x28, withLow16(m.d(0x28), m.w(edi + 4)));
+  const u32 cx = m.w(0x20), dx = m.w(0x28);
+  if (dx != 0 && cx == dx) return;
+  u32 si = (cx + 1) & 0xffff;
+  m.setD(0x20, withLow16(m.d(0x20), si));
+  const u32 ebx = m.d(0);
+  const u32 ebp = sx16(m.d(0x38));
+  m.setW(ebx + ebp * 2 + 6, static_cast<u16>(si));
+  m.setW(ebx + ebp * 2 + 0x16, static_cast<u16>(m.w(ebx + ebp * 2 + 0x16) + 1));
+  const u32 need = m.w(0x28);
+  if (need != 0 && si >= need) {
+    const u32 esi = m.d(ebx + 0x48);
+    m.setD(0x20, esi);
+    if (esi != 0) {
+      m.setD(8, ebx);
+      m.setD(0, esi);
+      callPlain(m, r, 0x2fe8e);
+      m.setD(0, m.d(8));
+    }
+  }
+  const u32 res = sequenceLook(m, r);
+  if (!full) return;
+  if (res & 0x80000000u) return;
+  if (bitAt(m, m.d(0), 2)) {
+    const u32 rec = m.d(4);
+    m.setB(rec + 2, static_cast<u8>(m.b(rec + 2) | static_cast<u8>(m.d(0x3c))));
+  }
+  m.setD(0, m.d(m.d(4) + 4));
+  callPlain(m, r, 0x2fe8e);
+}
+void sequenceStepFull(Space& m, Regs& r) { sequenceStep(m, r, true); }   // 2dca1
+void sequenceStepShort(Space& m, Regs& r) { sequenceStep(m, r, false); }  // 2e08c
+
+// 2e13d: the totals of the object's sequence (+0x38, six packed bytes) are added to its sum (+0x40), and when the sum has passed the limit (+0x40's own, +0x44)
+// the totals become the limit.
+void sequenceTotals(Space& m, Regs& r) {
+  const u32 esi0 = m.d(8);
+  const u32 edi = m.d(esi0 + 0x34);
+  m.setD(0, edi);
+  m.setD(4, edi + 0x38);
+  m.setD(0xc, edi + 0x40);
+  Decimal d{r.flags};
+  addPoints(m, d, m.d(4), m.d(0xc));
+  m.setD(4, m.d(4) - 6);
+  m.setD(0xc, m.d(0xc) - 6);
+  const u32 esi = m.d(0);
+  const u32 ebp = m.d(esi + 0x38), ebx = m.d(esi + 0x3c), ecx = m.d(esi + 0x40);
+  m.setD(0x20, ebp);
+  m.setD(0x24, ebx);
+  m.setD(0x28, ecx);
+  if (static_cast<i32>(ecx) < 0) return;
+  if (ebp < ecx) return;
+  if (ebx < m.d(esi + 0x44)) return;
+  m.setD(esi + 0x38, m.d(esi + 0x40));
+  m.setD(esi + 0x3c, m.d(esi + 0x44));
+}
+
+void modeTime(Space& m, Regs&) {  // 2e21d
+  const u32 W = m.d(0x14);
+  if (m.b(W + 0xd50) == 0) return;
+  u32 edi = withLow16(m.d(0x24), m.w(W + 0xd62));
+  m.setD(0x24, edi);
+  if (static_cast<i16>(edi & 0xffff) < 0) return;
+  const u32 ebx = m.d(8) + 0x34;
+  const u32 cx = m.w(ebx), dx = m.w(ebx + 2);
+  u32 ecx = cx * m.w(W + 0x50);
+  m.setD(0x20, ecx);
+  const u32 edx = dx * m.w(W + 0x50);
+  m.setD(0x28, edx);
+  edi = withLow16(edi, edi + ecx);
+  m.setD(0x24, edi);
+  if ((ecx & 0xffff) > (edx & 0xffff)) {
+    ecx = withLow16(ecx, edx);
+    m.setD(0x20, ecx);
+  }
+  m.setW(m.d(0x14) + 0xd62, static_cast<u16>(m.d(0x20)));
+}
+
+void playerScore2e29f(Space& m, Regs& r) {  // 2e29f
+  const u32 edi = m.d(m.d(0x14) + 0xd76);
+  m.setD(0, edi);
+  m.setD(0xc, edi + 0x10);
+  callPlain(m, r, 0x2fdd3);
+}
+
+
+// ---------------------------------------------------------------------------------------------------------------------------------
+// What a completed region does (the twenty kinds the table at 2da0a names, for 2d907): most score points or set a flag of the player's record (world +0xd76), the object
+// of the region being [8] and its sequence what +0x34 of it names.
+// ---------------------------------------------------------------------------------------------------------------------------------
+u32 playerRecord(Space& m) { return m.d(m.d(0x14) + 0xd76); }
+
+void pointsOf(Space& m, Regs& r, u32 where) {  // 2fd11 with the points at `where`
+  m.setD(0xc, where);
+  callPlain(m, r, 0x2fd11);
+}
+
+void doneNothing(Space&, Regs&) {}  // 2da7a, 2e37d, 2e37e
+void doneBoth(Space& m, Regs& r) { callPlain(m, r, 0x2e13d); sequenceStepFull(m, r); }  // 2dc86
+void doneAll(Space& m, Regs& r) {  // 2dc91
+  callPlain(m, r, 0x2e13d);
+  sequenceStepFull(m, r);
+  callPlain(m, r, 0x2e6cc);
+}
+void donePlayerPointsOne(Space& m, Regs& r) {  // 2e2c0
+  const u32 edi = playerRecord(m);
+  m.setD(0, edi);
+  pointsOf(m, r, edi + 8);
+}
+void donePlayerPointsTwo(Space& m, Regs& r) {  // 2e6ab
+  const u32 edi = playerRecord(m);
+  m.setD(0, edi);
+  pointsOf(m, r, edi + 0x10);
+}
+void doneExtraBall(Space& m, Regs&) {  // 2e2e1
+  const u32 W = m.d(0x14);
+  const u32 ebp = m.d(m.d(W + 0x290a));
+  m.setD(0x20, ebp);
+  if (ebp != 0) { m.setD(4, ebp); m.setB(ebp + 5, 0xff); }
+  const u32 edi = playerRecord(m);
+  m.setD(0, edi);
+  m.setB(edi + 0x10, static_cast<u8>(m.b(edi + 0x10) + 1));
+}
+void doneLamps(Space& m, Regs&) {  // 2e31c
+  u32 edi = m.d(m.d(8) + 0x34);
+  m.setD(0x20, edi);
+  if (edi != 0) { m.setD(4, edi); m.setB(edi, 0xff); }
+  edi = playerRecord(m);
+  m.setD(0, edi);
+  const u32 ebx = m.d(m.d(8) + 8);
+  m.setD(0x20, ebx);
+  if (ebx != 0) { m.setD(4, ebx); m.setB(ebx, static_cast<u8>(m.b(ebx) | static_cast<u8>(m.d(0x3c)))); }
+  m.setB(m.d(0) + 0x11, 0xff);
+}
+void doneFlag14(Space& m, Regs&) {  // 2e37f
+  const u32 edi = playerRecord(m);
+  m.setD(0, edi);
+  m.setB(edi + 0x14, 0xff);
+}
+void doneMultiplier(Space& m, Regs&) {  // 2e43a
+  const u32 edi = playerRecord(m);
+  m.setD(0, edi);
+  m.setW(edi + 0x12, m.w(m.d(8) + 0x34));
+}
+void doneSumAdd(Space& m, Regs& r) {  // 2e45c: the object's sequence sum (+0x40) is added to its totals (+0x38)
+  m.setD(4, m.d(8) + 0x40);
+  const u32 edi = m.d(m.d(8) + 0x34);
+  m.setD(0, edi);
+  m.setD(8, edi + 0x38);
+  Decimal d{r.flags};
+  addPoints(m, d, m.d(4), m.d(8));
+  m.setD(4, m.d(4) - 6);
+  m.setD(8, m.d(8) - 6);
+}
+void doneEvent(Space& m, Regs& r) {  // 2e5a2
+  m.setD(0, m.d(m.d(8) + 0x34));
+  callPlain(m, r, 0x2fe8e);
+}
+void doneSequencePoints(Space& m, Regs& r) {  // 2e6cc
+  const u32 edi = m.d(m.d(8) + 0x34);
+  m.setD(0, edi);
+  pointsOf(m, r, edi + 0x40);
+}
+void doneSequenceTotals(Space& m, Regs& r) {  // 2e778
+  const u32 edi = m.d(m.d(8) + 0x34);
+  m.setD(0, edi);
+  pointsOf(m, r, edi + 0x38);
+}
+void doneRepeatPoints(Space& m, Regs& r) {  // 2e6ea: the sequence's points (+0x40) are scored as many times as the object's count (+0x38) says, less what the player has done (+6)
+  const u32 esi = m.d(8);
+  const u32 edi = m.d(esi + 0x34);
+  m.setD(0, edi);
+  u32 ebp = withLow16(m.d(0x20), m.w(esi + 0x38));
+  m.setD(0x20, ebp);
+  const u32 ebx = m.d(0x38);
+  const u32 ecx = sx16(ebx);
+  const u32 dx = m.w(edi + ecx * 2 + 6);
+  m.setW(0x28, static_cast<u16>(dx));
+  const u32 diff = (dx - (ebp & 0xffff)) & 0xffff;
+  m.setD(0x24, withLow16(m.d(0x24), diff));
+  if (diff & 0x8000) {
+    m.setD(0x20, withLow16(ebp, m.w(0x28)));
+    m.setW(edi + ecx * 2 + 6, 0);
+  }
+  u32 si = (m.d(0x20) - 1) & 0xffff;
+  m.setD(0x20, withLow16(m.d(0x20), si));
+  if (si & 0x8000) return;
+  for (;;) {
+    pointsOf(m, r, m.d(0) + 0x40);
+    const u32 w = m.w(0x20);
+    m.setW(0x20, static_cast<u16>(w - 1));
+    if (w == 0) break;
+  }
+}
+void doneTwoWords(Space& m, Regs& r) {  // 2e796
+  const u32 edi = m.d(m.d(8) + 0x34);
+  m.setD(0, edi);
+  u32 ebp = edi + 2;
+  m.setD(edi + 0x22, m.d(ebp));
+  ebp += 4;
+  m.setD(edi + 0x26, m.d(ebp));
+  ebp += 4;
+  pointsOf(m, r, ebp);
+}
+
+
+// ---------------------------------------------------------------------------------------------------------------------------------
+// Points to the player's own sum, a thing started, a chain of objects marked, and the handlers of a target (2c9d4) and a gate (2c719).
+// ---------------------------------------------------------------------------------------------------------------------------------
+void pointsToPlayer(Space& m, Regs& r) {  // 2fdd3: the points at [0xc] are added to the player's record at +0x10 (the record is [0x10] while it is done)
+  const u32 s10 = m.d(0x10), s0 = m.d(0);
+  const u32 W = m.d(0x14);
+  const u32 esi = m.d(W + 0xd76);
+  m.setD(0x10, esi);
+  m.setD(0, esi + 0x10);
+  Decimal d{r.flags};
+  addPoints(m, d, m.d(0xc), m.d(0));
+  m.setD(0xc, m.d(0xc) - 6);
+  m.setD(0, m.d(0) - 6);
+  m.setD(0, s0);
+  m.setD(0x10, s10);
+}
+
+void thingStart(Space& m, Regs& r) {  // 2fedb
+  const u32 esi = m.d(0);
+  const u32 di = m.w(esi) & 1;
+  m.setD(0x20, withLow16(m.d(0x20), di));
+  if (di != 0) {
+    const u32 W = m.d(0x14);
+    if (m.d(W + 0x2a2e) == 0) callPlain(m, r, 0x2fba8);
+    const u32 W2 = m.d(0x14);
+    m.setD(W2 + 0x2a58, esi);
+    m.setD(W2 + 0x2a5c, 0);
+    return;
+  }
+  // 2ff23: the message (the record [0], with its priority +2 and its sub-priority +3) is put in the queue of the matrix (64 places at +0x2a2a, the head index +0x2a26): one with
+  // a lower priority than the one shown is let go, a higher one (or a negative one) clears the queue and the screen first.
+  const u32 saved4 = m.d(4);
+  const u32 rec = m.d(0);
+  const u32 bl = m.b(rec + 3);
+  m.setD(0x24, (m.d(0x24) & ~0xffu) | bl);
+  const u32 cl = m.b(rec + 2);
+  m.setD(0x20, (m.d(0x20) & ~0xffu) | cl);
+  const u32 W = m.d(0x14);
+  bool clear = true, queue = true;
+  if (!(cl & 0x80)) {
+    const u32 shown = m.b(W + 0x2a3a);
+    if (cl < shown) { clear = false; queue = false; }
+    else if (cl == shown) {
+      const u32 sub = m.b(W + 0x2a3b);
+      if (bl < sub) { clear = false; queue = false; }
+      else if (bl > sub) clear = false;
+    } else clear = true;
+  }
+  if (queue) {
+    if (clear) {
+      m.setD(W + 0x2a2a, 0xf71c);
+      m.setD(0xf71c, 0);
+      m.setW(W + 0x2a26, 0);
+      m.setW(W + 0x2a28, 0);
+      const u32 s0 = m.d(0), s24 = m.d(0x24), s20 = m.d(0x20);
+      callPlain(m, r, 0x2fba8);
+      callPlain(m, r, 0xba9b);
+      m.setD(0x20, s20);
+      m.setD(0x24, s24);
+      m.setD(0, s0);
+      m.setB(W + 0x2a3c, 0);
+      m.setD(W + 0x2a2e, 0);
+      m.setW(W + 0x2a40, 0);
+      m.setW(W + 0x2a3e, 0);
+      m.setD(W + 0x2a50, 0);
+    }
+    const u32 edi = m.d(W + 0x2a2a);
+    m.setD(4, edi);
+    const u32 ebp = withLow16(m.d(0x28), m.w(W + 0x2a26));
+    m.setD(0x28, ebp);
+    m.setD(edi + sx16(ebp) * 4, m.d(0));
+    m.setD(edi + sx16(ebp) * 4 + 4, 0);
+    m.setW(W + 0x2a26, static_cast<u16>((m.w(W + 0x2a26) + 1) & 0x3f));
+    m.setB(W + 0x2a3a, static_cast<u8>(m.d(0x20)));
+    m.setB(W + 0x2a3b, static_cast<u8>(m.d(0x24)));
+  }
+  m.setD(4, saved4);
+}
+
+void chainMark(Space& m, Regs&) {  // 2ef17: the object [8] is put on the list at +0x1822 (kind 0x10), and the chain of its first record (+0x10) is marked (+2 bit 0)
+  const u32 saved = m.d(4);
+  const u32 W = m.d(0x14);
+  u32 esi = m.d(W + 0x1822);
+  m.setW(esi, 0x10);
+  esi += 2;
+  const u32 ebp = m.d(8);
+  m.setD(esi, ebp);
+  esi += 4;
+  m.setD(4, esi);
+  m.setD(W + 0x1822, esi);
+  m.setD(0, m.d(ebp));
+  for (;;) {
+    const u32 rec = m.d(0);
+    m.setB(rec + 2, m.b(rec + 2) | 1);
+    const u32 edi = m.d(rec + 0x10);
+    m.setD(0x20, edi);
+    if (edi == 0) break;
+    m.setD(0, edi);
+  }
+  m.setD(4, saved);
+}
+
+void targetHit(Space& m, Regs& r) {  // 2c9d4
+  u32 esi = m.d(0);
+  m.setD(4, m.d(esi + 0x22));
+  u32 ebp = m.d(esi + 2);
+  m.setD(0x20, ebp);
+  if (ebp != 0) {
+    m.setD(8, ebp);
+    const u32 W = m.d(0x14);
+    ebp = withLow16(ebp, m.w(W + 0xd72));
+    m.setD(0x20, ebp);
+    setBit(m, m.d(8), ebp & 7);
+  }
+  m.setD(0xc, m.d(4) + 0x16);
+  callPlain(m, r, 0x2fbbf);
+  esi = m.d(0);
+  u32 edi = m.d(esi + 6);
+  m.setD(0x20, edi);
+  if (edi != 0) {
+    m.setD(0, edi);
+    callPlain(m, r, 0x9f2c);
+    m.setD(0, esi);
+  }
+  esi = m.d(0);
+  m.setB(esi + 0xb, 0xff);
+  const u32 W = m.d(0x14);
+  u32 p = m.d(W + 0x2a60) - 4;
+  m.setD(p, esi);
+  p -= 2;
+  m.setD(8, p);
+  m.setW(p, 1);
+  m.setD(W + 0x2a60, p);
+  m.setD(0x20, m.d(m.d(4)));
+  for (;;) {
+    const u32 cur = m.d(0x20);
+    m.setD(8, cur);
+    if (m.b(cur + 0xb) == 0) return;
+    const u32 next = m.d(cur + 0x1e);
+    m.setD(0x20, next);
+    if (next == 0) break;
+  }
+  const u32 rec = m.d(4);
+  m.setD(0xc, rec);
+  const u32 ev = m.d(rec + 0x16);
+  m.setD(0x20, ev);
+  if (ev != 0) { m.setD(0, ev); callPlain(m, r, 0x2fe8e); }
+  const u32 at = m.d(0xc);
+  if (bitAt(m, at + 4, 0)) return;
+  const u32 W2 = m.d(0x14);
+  u32 b = m.d(W2 + 0x2ad0) - 4;
+  m.setD(8, b);
+  m.setD(b, at);
+  m.setD(W2 + 0x2ad0, b);
+}
+
+void gateHit(Space& m, Regs& r) {  // 2c719
+  const u32 esi = m.d(0x10);
+  if (bitAt(m, esi + 1, 7)) return;
+  const u32 ebx = m.d(m.d(0) + 0xa);
+  m.setD(4, ebx);
+  u32 ecx = (m.d(0x20) & ~0xffu) | m.b(ebx + 1);
+  m.setD(0x20, ecx);
+  if ((ecx & 0xff) != 0) return;
+  if (m.b(ebx + 2) != 0) {
+    ecx = m.d(ebx + 0x2c);
+    m.setD(0x20, ecx);
+    if (ecx != 0) {
+      m.setD(4, ecx);
+      const u32 W = m.d(0x14);
+      const u32 edi = withLow16(m.d(0x24), m.w(W + 0xd74));
+      m.setD(0x24, edi);
+      m.setB(ecx, static_cast<u8>(m.b(ecx) | static_cast<u8>(edi)));
+    }
+    const u32 e = m.d(4);
+    m.setB(e + 3, static_cast<u8>(m.b(e + 3) + 1));
+    const u32 W2 = m.d(0x14);
+    m.setW(W2 + 0x2a6c, static_cast<u16>(m.w(W2 + 0x2a6c) + 1));
+  }
+  const u32 s = m.d(0x10);
+  m.setB(m.d(4) + 1, m.b(s + 0xa));
+  m.setB(s + 1, m.b(s + 1) | 0x80);
+  m.setD(0xc, m.d(4) + 0x2c);
+  callPlain(m, r, 0x2fbbf);
+  m.setD(0, 0x100ce);
+  callPlain(m, r, 0x3007a);
+  const u32 edi = m.d(m.d(4) + 0x14);
+  m.setD(0x20, edi);
+  if (edi != 0) { m.setD(0, edi); callPlain(m, r, 0x2fe8e); }
+}
+
 }  // namespace
 
 void addResetRoutines(std::vector<Routine>& into) {
@@ -764,6 +1684,65 @@ void addResetRoutines(std::vector<Routine>& into) {
   into.push_back({0x11893, "bumper11893", bumper11893, 0, 0, 120, false});
   into.push_back({0x118ad, "bumper118ad", bumper118ad, 0, 0, 120, false});
   into.push_back({0x118c7, "bumper118c7", bumper118c7, 0, 0, 120, false});
+  into.push_back({0x2d20f, "stepNothing", stepNothing, 0, 0, 30, false});
+  into.push_back({0x2d210, "stepTimer", stepTimer, 0, 0, 30, false});
+  into.push_back({0x2d23e, "stepLampOff", stepLampOff, 0, 0, 30, false});
+  into.push_back({0x2d274, "stepAreaReset", stepAreaReset, 0, 0, 30, false});
+  into.push_back({0x2d326, "stepRegionOff", stepRegionOff, 0, 0, 30, false});
+  into.push_back({0x2d358, "stepBoxWatch", stepBoxWatch, 0, 0, 30, false});
+  into.push_back({0x2d36e, "stepRegionOn", stepRegionOn, 0, 0, 30, false});
+  into.push_back({0x2d491, "stepRegionTimed", stepRegionTimed, 0, 0, 30, false});
+  into.push_back({0x2d5c7, "stepVarSet", stepVarSet, 0, 0, 30, false});
+  into.push_back({0x2d5e0, "stepMatrixMessage", stepMatrixMessage, 0, 0, 30, false});
+  into.push_back({0x2d5f4, "stepPokeWord", stepPokeWord, 0, 0, 30, false});
+  into.push_back({0x2d60a, "stepBallOut", stepBallOut, 0, 0, 30, false});
+  into.push_back({0x2d67e, "stepRegionLeave", stepRegionLeave, 0, 0, 30, false});
+  into.push_back({0x2d6cc, "stepVarCountdown", stepVarCountdown, 0, 0, 30, false});
+  into.push_back({0x2d6f9, "stepThing", stepThing, 0, 0, 30, false});
+  into.push_back({0x2d70e, "stepBallsOn", stepBallsOn, 0, 0, 30, false});
+  into.push_back({0x2d785, "stepKickerPush", stepKickerPush, 0, 0, 30, false});
+  into.push_back({0x2d7be, "stepKickerPush2", stepKickerPush2, 0, 0, 30, false});
+  into.push_back({0x2d7f9, "stepCounterSet", stepCounterSet, 0, 0, 30, false});
+  into.push_back({0x2d827, "stepPlaceCurrent", stepPlaceCurrent, 0, 0, 30, false});
+  into.push_back({0x2d843, "stepTotalsSet", stepTotalsSet, 0, 0, 30, false});
+  into.push_back({0x2d85f, "stepCounterSet2", stepCounterSet2, 0, 0, 30, false});
+  into.push_back({0x2d88d, "stepVar6c", stepVar6c, 0, 0, 30, false});
+  into.push_back({0x2d8a6, "stepPlaceSet", stepPlaceSet, 0, 0, 30, false});
+  into.push_back({0x2d8c2, "stepPokeIfSet", stepPokeIfSet, 0, 0, 30, false});
+  into.push_back({0x2d907, "stepRegionDone", stepRegionDone, 0, 0, 30, false});
+  into.push_back({0x2da7b, "stepModeStart", stepModeStart, 0, 0, 30, false});
+  into.push_back({0x2db5c, "stepSwap", stepSwap, 0, 0, 30, false});
+  into.push_back({0x2db7b, "stepSwitchOff", stepSwitchOff, 0, 0, 30, false});
+  into.push_back({0x2db8e, "stepBitOff", stepBitOff, 0, 0, 30, false});
+  into.push_back({0x2dbad, "stepJump", stepJump, 0, 0, 30, false});
+  into.push_back({0x2dd8a, "sequenceLook", sequenceLookRoutine, kFlagsOut, 0, 150, false});
+  into.push_back({0x2dca1, "sequenceStep", sequenceStepFull, 0, 0, 200, false});
+  into.push_back({0x2e08c, "sequenceStepShort", sequenceStepShort, 0, 0, 200, false});
+  into.push_back({0x2e13d, "sequenceTotals", sequenceTotals, 0, 0, 100, false});
+  into.push_back({0x2e21d, "modeTime", modeTime, 0, 0, 40, false});
+  into.push_back({0x2e29f, "playerScore2e29f", playerScore2e29f, 0, 0, 20, false});
+  into.push_back({0x2da7a, "doneNothing_2da7a", doneNothing, 0, 0, 30, false});
+  into.push_back({0x2e37d, "doneNothing_2e37d", doneNothing, 0, 0, 30, false});
+  into.push_back({0x2e37e, "doneNothing_2e37e", doneNothing, 0, 0, 30, false});
+  into.push_back({0x2dc86, "doneBoth_2dc86", doneBoth, 0, 0, 30, false});
+  into.push_back({0x2dc91, "doneAll_2dc91", doneAll, 0, 0, 30, false});
+  into.push_back({0x2e2c0, "donePlayerPointsOne_2e2c0", donePlayerPointsOne, 0, 0, 30, false});
+  into.push_back({0x2e6ab, "donePlayerPointsTwo_2e6ab", donePlayerPointsTwo, 0, 0, 30, false});
+  into.push_back({0x2e2e1, "doneExtraBall_2e2e1", doneExtraBall, 0, 0, 30, false});
+  into.push_back({0x2e31c, "doneLamps_2e31c", doneLamps, 0, 0, 30, false});
+  into.push_back({0x2e37f, "doneFlag14_2e37f", doneFlag14, 0, 0, 30, false});
+  into.push_back({0x2e43a, "doneMultiplier_2e43a", doneMultiplier, 0, 0, 30, false});
+  into.push_back({0x2e45c, "doneSumAdd_2e45c", doneSumAdd, 0, 0, 30, false});
+  into.push_back({0x2e5a2, "doneEvent_2e5a2", doneEvent, 0, 0, 30, false});
+  into.push_back({0x2e6cc, "doneSequencePoints_2e6cc", doneSequencePoints, 0, 0, 30, false});
+  into.push_back({0x2e778, "doneSequenceTotals_2e778", doneSequenceTotals, 0, 0, 30, false});
+  into.push_back({0x2e6ea, "doneRepeatPoints_2e6ea", doneRepeatPoints, 0, 0, 30, false});
+  into.push_back({0x2e796, "doneTwoWords_2e796", doneTwoWords, 0, 0, 30, false});
+  into.push_back({0x2fdd3, "pointsToPlayer", pointsToPlayer, 0, 0, 120, false});
+  into.push_back({0x2fedb, "thingStart", thingStart, 0, 0, 20, false});
+  into.push_back({0x2ef17, "chainMark", chainMark, 0, 0, 40, false});
+  into.push_back({0x2c9d4, "targetHit", targetHit, 0, 0, 200, false});
+  into.push_back({0x2c719, "gateHit", gateHit, 0, 0, 100, false});
   into.push_back({0x29a5a, "objectHome", objectHome, 0, 0, 20, false});
   into.push_back({0x29ab3, "objectsHome", objectsHome, 0, 0, 400, false});
   into.push_back({0x29af9, "objectsOut", objectsOut, 0, 0, 200, false});
