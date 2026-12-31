@@ -66,7 +66,8 @@ int PauseMenu::values(PauseItem item) {
   switch (item) {
     case PauseItem::Angle: case PauseItem::Scrolling: case PauseItem::Lamps: case PauseItem::Rumble: return 3;
     case PauseItem::ButtonNames: return 4;
-    case PauseItem::Resolution: case PauseItem::DotMatrix: return 4;
+    case PauseItem::Resolution: return 4;
+    case PauseItem::DotMatrix: return 5;
     case PauseItem::Music: case PauseItem::Trail: case PauseItem::Crt: case PauseItem::Artwork: case PauseItem::Sound: return 2;
     case PauseItem::RumbleBumpers: case PauseItem::RumbleFlippers: case PauseItem::RumbleLaunch: case PauseItem::RumbleNudge:
     case PauseItem::PadLayout: case PauseItem::WindowSize: case PauseItem::Shape: case PauseItem::Smooth: return 2;
@@ -122,7 +123,7 @@ std::string PauseMenu::value(PauseItem item, const PauseValues& v) {
       return v.resolution == Resolution::High ? "HIGH" : v.resolution == Resolution::Full ? "FULL" : v.resolution == Resolution::Tall ? "TALL" : "NORMAL";
     case PauseItem::Music: return onOff(!v.musicOff);
     case PauseItem::DotMatrix:
-      return v.dots == DotMatrix::Top ? "TOP" : v.dots == DotMatrix::Left ? "LEFT" : v.dots == DotMatrix::Right ? "RIGHT" : "BOTTOM";
+      return v.dots == DotMatrix::Top ? "TOP" : v.dots == DotMatrix::Left ? "LEFT" : v.dots == DotMatrix::Right ? "RIGHT" : v.dots == DotMatrix::Screen ? "SCREEN 2" : "BOTTOM";
     case PauseItem::Lamps: return v.lamps == 1 ? "ALL ON" : v.lamps == 2 ? "ALL OFF" : "NORMAL";
     case PauseItem::Trail: return onOff(v.trail);
     case PauseItem::Crt: return onOff(v.crt);

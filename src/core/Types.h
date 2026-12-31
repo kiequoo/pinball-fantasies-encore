@@ -35,8 +35,9 @@ inline u32 rd32be(ByteView b, std::size_t off) {
 }
 
 /// Where a table's dot display goes: under the table (as the DOS game has it), over it (the
-/// Amiga), or turned on its side and stood left or right of it. Kept as this number.
-enum class DotMatrix : u8 { Bottom, Top, Left, Right };
+/// Amiga), or turned on its side and stood left or right of it, or on a screen of its own (the
+/// second display, where there is one). Kept as this number.
+enum class DotMatrix : u8 { Bottom, Top, Left, Right, Screen };
 
 struct Point {
   int x = 0;

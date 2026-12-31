@@ -200,6 +200,7 @@ bool App::init() {
   if (!window_.create("Pinball Mirage Anthology", 640 * std::max(1, options_.windowScale) / 2,
                       480 * std::max(1, options_.windowScale) / 2))
     return false;
+  SDL_AddEventWatch(&App::closeWatch, this);
   // In a window, borderless or in a screen mode of its own, as it was left last time, unless told otherwise.
   {
     DisplaySetting d;
@@ -329,7 +330,7 @@ bool App::init() {
   {
     const auto saved = file::readAll(saveDir_ / "dotmatrix.txt");
     const int c = saved && !saved->empty() ? (*saved)[0] - '0' : 0;
-    dotMatrix_ = c >= 0 && c <= 3 ? static_cast<DotMatrix>(c) : DotMatrix::Bottom;
+    dotMatrix_ = c >= 0 && c <= 4 ? static_cast<DotMatrix>(c) : DotMatrix::Bottom;
   }
   {
     const auto saved = file::readAll(saveDir_ / "pad.txt");
@@ -580,19 +581,57 @@ void App::setBalancedSound(bool on) {
 /// Where the dot display goes, remembered for next time.
 void App::setDotMatrix(DotMatrix place) {
   dotMatrix_ = place;
+  dotScreenFailed_ = false;
   const char c = static_cast<char>('0' + static_cast<int>(place));
   file::writeAll(saveDir_ / "dotmatrix.txt", ByteView(reinterpret_cast<const u8*>(&c), 1));
-  static constexpr const char* kWhere[] = {"below the table", "above the table", "left of the table", "right of the table"};
+  static constexpr const char* kWhere[] = {"below the table", "above the table", "left of the table", "right of the table",
+                                           "on the second screen"};
   log::info(std::string("the dot display ") + kWhere[static_cast<int>(place)]);
   showLooks();
 }
 
+void App::closeDotScreen() {
+  dotScreenOpen_ = false;
+  dotScreen_.reset();
+}
+
+bool SDLCALL App::closeWatch(void* self, SDL_Event* e) {
+  auto* app = static_cast<App*>(self);
+  if (e->type == SDL_EVENT_WINDOW_CLOSE_REQUESTED && app->dotScreenOpen_ && e->window.windowID == SDL_GetWindowID(app->window_.handle())) {
+    SDL_Event quit{};
+    quit.type = SDL_EVENT_QUIT;
+    SDL_PushEvent(&quit);
+  }
+  return true;
+}
+
 /// Where it goes in this window: beside the table only where there is room on both its sides
-/// with the table as tall as the window (a narrower window draws it below). Tells the table
-/// too, whose scrolling screens show more rows of it with the display gone from under it.
+/// with the table as tall as the window (a narrower window draws it below); on a screen of its
+/// own only where there is another display (and below the table where there is not). Tells the
+/// table too, whose scrolling screens show more rows of it with the display gone from under it.
 DotMatrix App::placeDotMatrix() {
   DotMatrix place = dotMatrix_;
   table_->displaySideways = false;
+  if (place == DotMatrix::Screen) {
+    const SDL_DisplayID other = otherDisplay(window_);
+    if (!other) {
+      if (dotScreen_) log::info("the second screen is gone: the dot display is below the table");
+      closeDotScreen();
+    } else if (dotScreen_ && dotScreen_->display() != other) {
+      // (the game's window has been moved, by the window system or by hand, onto the display the dot
+      // display is on: it goes to the other one)
+      closeDotScreen();
+    }
+    if (other && !dotScreen_ && !dotScreenFailed_) {
+      dotScreen_ = openDotScreen(window_, renderer_, other);
+      dotScreenOpen_ = dotScreen_ != nullptr;
+      dotScreenFailed_ = !dotScreen_;
+    }
+    if (dotScreen_) table_->displaySideways = true;
+    else place = DotMatrix::Bottom;
+  } else {
+    closeDotScreen();
+  }
   if (place == DotMatrix::Left || place == DotMatrix::Right) {
     table_->displaySideways = true;
     int w = 0, h = 0;
@@ -975,6 +1014,11 @@ bool App::windowEvent(const SDL_Event& e) {
     applyDisplay(next, true);
     return true;
   }
+  // The second screen's window is not the game's: what it does (a mode, a size, a focus) is nothing to act on.
+  if (e.type >= SDL_EVENT_WINDOW_FIRST && e.type <= SDL_EVENT_WINDOW_LAST && dotScreen_ && dotScreen_->windowId() &&
+      e.window.windowID == dotScreen_->windowId())
+    return true;
+  if (e.type == SDL_EVENT_DISPLAY_ADDED || e.type == SDL_EVENT_DISPLAY_REMOVED) dotScreenFailed_ = false;
   const bool settled = SDL_GetTicks() >= displayEventsIgnoredUntil_;
   if (e.type == SDL_EVENT_WINDOW_ENTER_FULLSCREEN || e.type == SDL_EVENT_WINDOW_LEAVE_FULLSCREEN) {
     // The system's own button on the title bar, or its own shortcut: kept for next time as the key is.
@@ -1082,8 +1126,12 @@ void App::handleKey(const SDL_Event& e) {
 
 /// The dot display to its next place, and said on the display.
 void App::cycleDotMatrix() {
-  setDotMatrix(static_cast<DotMatrix>((static_cast<int>(dotMatrix_) + 1) % 4));
-  static constexpr const char* kSays[] = {"DOT MATRIX BOTTOM", "DOT MATRIX TOP", "DOT MATRIX LEFT", "DOT MATRIX RIGHT"};
+  auto next = static_cast<DotMatrix>((static_cast<int>(dotMatrix_) + 1) % 5);
+  // (with one screen the key skips the second, as it would only fall back to the bottom)
+  if (next == DotMatrix::Screen && !otherDisplay(window_)) next = DotMatrix::Bottom;
+  setDotMatrix(next);
+  static constexpr const char* kSays[] = {"DOT MATRIX BOTTOM", "DOT MATRIX TOP", "DOT MATRIX LEFT", "DOT MATRIX RIGHT",
+                                          "DOT MATRIX SCREEN 2"};
   if (table_) table_->say(kSays[static_cast<int>(dotMatrix_)]);
 }
 
@@ -1980,6 +2028,10 @@ void App::setBoards(const std::array<Rgb, 256>& colours) {
   const Rgb unlit{static_cast<u8>(grid.r / 3), static_cast<u8>(grid.g / 3), static_cast<u8>(grid.b / 3)};
   for (Rgb& dot : display)
     if (dot.r == grid.r && dot.g == grid.g && dot.b == grid.b) dot = unlit;
+  if (dotMatrix_ == DotMatrix::Screen) {
+    if (dotScreen_) dotScreen_->show(encore::flatBoard(display, unlit), encore::numbersBoard(boardGame(), colours[table_->litDot()], unlit));
+    return;
+  }
   renderer_.setBoards(encore::turnedBoard(display, dotMatrix_ == DotMatrix::Left, unlit),
                       encore::numbersBoard(boardGame(), colours[table_->litDot()], unlit));
 }
@@ -1995,6 +2047,7 @@ void App::render() {
   // The frame drawn into is as big as the screen is now, not as it was after the last frame
   // of the game: a resolution changed in the pause menu takes effect at once, and with the
   // display faster than the game the screen is drawn again before another frame has run.
+  if (!table_) closeDotScreen();
   if (table_)
     resizeTableFrame();
   else if (menu_)
@@ -2117,6 +2170,7 @@ int App::run() {
     reportError(e.what());
     audio_.close();
     pads_.close();
+    closeDotScreen();
     SDL_Quit();
     return 1;
   }
@@ -2125,6 +2179,7 @@ int App::run() {
   audio_.setSource({});
   audio_.close();
   pads_.close();
+  closeDotScreen();
   SDL_Quit();
   return 0;
 }

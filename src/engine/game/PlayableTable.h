@@ -99,7 +99,7 @@ class PlayableTable {
   PadStyle padText = PadStyle::Keys;  ///< the display's prompts name a controller's buttons rather than keys
   bool ballTrail = true;
   bool dotMatrixTop = false;      ///< the display above the table
-  bool displaySideways = false;   ///< the display beside the table
+  bool displaySideways = false;   ///< the display not under the table: beside it, or on a screen of its own
   bool menuShown = false;         ///< a controller's pause menu is open over the table
   bool silent = false;            ///< plays, but hands out silence
 };

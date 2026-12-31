@@ -37,6 +37,10 @@ class Window {
   void hidePointer(bool hide);
   void drawableSize(int& w, int& h) const;
   SDL_Window* handle() const { return window_; }
+  SDL_GLContext context() const { return context_; }
+  /// This window's context made current again, and its swap interval put back (another window of
+  /// the same context may have set its own).
+  void makeCurrent();
 
  private:
   SDL_Window* window_ = nullptr;
@@ -44,6 +48,7 @@ class Window {
   bool fullscreen_ = false;
   DisplayMode mode_ = DisplayMode::Windowed;
   bool playing_ = false;
+  int interval_ = 1;  ///< the swap interval it was given
 };
 
 }  // namespace encore

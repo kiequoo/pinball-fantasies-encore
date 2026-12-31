@@ -252,6 +252,43 @@ TEST(the_log_file_has_every_line_including_those_before_it) {
   std::filesystem::remove_all(dir, ec);
 }
 
+// The boards on a screen of their own (gfx/Layout.h, gfx/DotBoard.h): the display flat, the numbers
+// under it or beside it, whichever the screen suits, dots square, nothing off the screen.
+TEST(the_dot_boards_fill_a_screen_of_their_own) {
+  const int numbersRows = 100;
+  const int shapes[][2] = {{1920, 1080}, {1240, 1080}, {1920, 480}, {1080, 1920}, {800, 600}, {640, 360}};
+  for (const auto& shape : shapes) {
+    const int w = shape[0], h = shape[1];
+    const ScreenRects r = screenRects(w, h, numbersRows);
+    for (const BoardPlace* b : {&r.display, &r.numbers}) {
+      CHECK(b->dotWide == b->dotHigh && b->dotWide > 0);
+      CHECK(b->side.x >= 0 && b->side.y >= 0 && b->side.x + b->side.w <= w && b->side.y + b->side.h <= h);
+    }
+    // each board inside its own side, and the two sides apart
+    CHECK(r.display.dotWide * kTurnedHigh <= r.display.side.w + 0.001 && r.display.dotHigh * kTurnedWide <= r.display.side.h + 0.001);
+    CHECK(r.numbers.dotWide * (kNumbersWide + 2) <= r.numbers.side.w + 0.001 && r.numbers.dotHigh * (numbersRows + 2) <= r.numbers.side.h + 0.001);
+    const bool above = r.display.side.w == w;
+    if (above) CHECK(r.numbers.side.y + r.numbers.side.h <= r.display.side.y);
+    else CHECK(r.display.side.x + r.display.side.w <= r.numbers.side.x);
+  }
+  // a tall or squarish screen has the display across its top; a wide short one has the numbers beside it
+  CHECK(screenRects(1240, 1080, numbersRows).display.side.w == 1240);
+  CHECK(screenRects(1080, 1920, numbersRows).display.side.w == 1080);
+  CHECK(screenRects(1920, 480, numbersRows).display.side.w < 1920);
+  CHECK(screenRects(0, 0, numbersRows).display.dotWide == 0);
+
+  // the display as it is, with a dot of margin round it
+  std::vector<Rgb> display(DotBoard::kDisplayWide * DotBoard::kDisplayHigh, Rgb{0, 0, 0});
+  display[0] = {255, 0, 0};
+  display[static_cast<std::size_t>(DotBoard::kDisplayWide * DotBoard::kDisplayHigh - 1)] = {0, 255, 0};
+  const DotBoard flat = flatBoard(display, {1, 2, 3});
+  CHECK(flat.width == kTurnedHigh && flat.height == kTurnedWide);
+  CHECK(flat.dots.front().b == 3 && flat.dots.back().b == 3);  // (the margin)
+  CHECK(flat.dots[static_cast<std::size_t>(1 * flat.width + 1)].r == 255);
+  CHECK(flat.dots[static_cast<std::size_t>(DotBoard::kDisplayHigh * flat.width + DotBoard::kDisplayWide)].g == 255);
+  CHECK(flatBoard({}, {1, 2, 3}).dots.size() == static_cast<std::size_t>(kTurnedHigh * kTurnedWide));
+}
+
 // The boards beside the table: the display turned on one side and the numbers on the other,
 // where a window has room for both (gfx/Layout.h, gfx/DotBoard.h).
 TEST(the_dot_boards_stand_beside_the_table_where_there_is_room) {

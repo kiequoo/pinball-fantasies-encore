@@ -56,4 +56,34 @@ inline BesideRects besideRects(int frameW, int tableRows, double pixelAspect, in
   return r;
 }
 
+/// The two boards on a screen of their own (the table is elsewhere): the display across the top
+/// with the numbers below it, or the numbers beside it, whichever lets the smaller of the two
+/// have the larger dots. Dots square. In the window's pixels, (0, 0) at its bottom left.
+struct ScreenRects {
+  BoardPlace display, numbers;
+};
+
+inline ScreenRects screenRects(int windowW, int windowH, int numbersRows) {
+  ScreenRects r;
+  if (windowW <= 0 || windowH <= 0) return r;
+  const double w = windowW, h = windowH, rows = numbersRows + 2, across = kNumbersWide + 2;
+  // above: the display as wide as the window, the numbers in what is left under it (whole pixels
+  // for the sides, so that a board never reaches past its own)
+  const double dAbove = std::min(w / kTurnedHigh, h / (2.0 * kTurnedWide));
+  const int top = static_cast<int>(std::ceil(dAbove * kTurnedWide));
+  const double nAbove = std::max(std::min({(h - top) / rows, w * 0.94 / across, dAbove * 2}), 0.0);
+  // beside: the numbers on the right, a fifth of the width at most
+  const double nBeside = std::min(h / rows, w * 0.2 / across);
+  const int right = static_cast<int>(std::ceil(nBeside * across));
+  const double dBeside = std::max(std::min((w - right) / kTurnedHigh, h / kTurnedWide), 0.0);
+  if (std::min(dAbove, nAbove) >= std::min(dBeside, nBeside)) {
+    r.display = {{0, windowH - top, windowW, top}, dAbove, dAbove};
+    r.numbers = {{0, 0, windowW, windowH - top}, nAbove, nAbove};
+  } else {
+    r.display = {{0, 0, windowW - right, windowH}, dBeside, dBeside};
+    r.numbers = {{windowW - right, 0, right, windowH}, nBeside, nBeside};
+  }
+  return r;
+}
+
 }  // namespace encore

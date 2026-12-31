@@ -331,7 +331,9 @@ void Renderer::draw(const Framebuffer& frame, int windowWidth, int windowHeight,
   glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
   glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, frameW_, frameH_, GL_RED_INTEGER, GL_UNSIGNED_BYTE, frame.data());
   const bool beside = displayRows_ > 0 && (place_ == DotMatrix::Left || place_ == DotMatrix::Right);
-  const double targetAspect = (frameW_ * pixelAspect_) / frameH_;
+  // The display on a screen of its own: the table's rows alone, as tall as fits, in this window.
+  const bool apart = displayRows_ > 0 && place_ == DotMatrix::Screen;
+  const double targetAspect = (frameW_ * pixelAspect_) / (apart ? frameH_ - displayRows_ : frameH_);
   int vw = windowWidth, vh = static_cast<int>(std::lround(windowWidth / targetAspect));
   if (vh > windowHeight) { vh = windowHeight; vw = static_cast<int>(std::lround(windowHeight * targetAspect)); }
   viewport_ = {(windowWidth - vw) / 2, (windowHeight - vh) / 2, vw, vh};
@@ -344,6 +346,8 @@ void Renderer::draw(const Framebuffer& frame, int windowWidth, int windowHeight,
     viewport_ = rects.table;
     vw = rects.table.w;
     vh = static_cast<int>(std::lround(static_cast<double>(rects.table.h) * frameH_ / tableRows));
+  } else if (apart) {
+    vh = static_cast<int>(std::lround(static_cast<double>(viewport_.h) * frameH_ / tableRows));
   }
 
   // Pass 1: palette lookup into the scene texture: native resolution, or the window's when
@@ -395,7 +399,7 @@ void Renderer::draw(const Framebuffer& frame, int windowWidth, int windowHeight,
     glUniform1i(pass.uniform("uDots"), withHd ? 0 : 1);
   }
   // Which part of the scene is shown (u, v, bottom up): all of it, or the table's rows.
-  const float table = beside ? static_cast<float>(tableRows) / static_cast<float>(frameH_) : 1.0f;
+  const float table = beside || apart ? static_cast<float>(tableRows) / static_cast<float>(frameH_) : 1.0f;
   glUniform2f(pass.uniform("uSrcOrigin"), 0, 1 - table);
   glUniform2f(pass.uniform("uSrcAcross"), 1, 0);
   glUniform2f(pass.uniform("uSrcUp"), 0, table);
@@ -405,6 +409,20 @@ void Renderer::draw(const Framebuffer& frame, int windowWidth, int windowHeight,
     drawBoard(numbers_, rects.numbers);
   }
   if (overlay_.width > 0) drawOverlay();
+  glBindVertexArray(0);
+}
+
+void Renderer::drawBoardsOnly(const DotBoard& display, const DotBoard& numbers, int w, int h) {
+  glDisable(GL_DEPTH_TEST);
+  glDisable(GL_BLEND);
+  glBindFramebuffer(GL_FRAMEBUFFER, 0);
+  glViewport(0, 0, w, h);
+  glClearColor(0, 0, 0, 1);
+  glClear(GL_COLOR_BUFFER_BIT);
+  glBindVertexArray(vao_);
+  const ScreenRects rects = screenRects(w, h, numbers.height);
+  drawBoard(display, rects.display);
+  drawBoard(numbers, rects.numbers);
   glBindVertexArray(0);
 }
 

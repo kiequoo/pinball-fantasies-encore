@@ -318,7 +318,7 @@ the larger features, then the build and release work.
     conflicts with the "no data sent" promise unless it is only on when turned on.
   - *Done when:* a first achievement unlocks on a real account, with the option off by default.
 
-- [ ] **Cabinet mode: the dot display on a second screen**
+- [ ] **Cabinet mode: the dot display on a second screen** (step 1 done: the second window)
   - *Why:* with two screens (two monitors, or a dual-screen handheld such as the AYN Thor, which runs Armada OS
     like the Odin 3 and so should take the Linux build) the dot display can have a screen of its own and the table
     all of the other, as on a real machine, where the display is apart from the playfield. Today the display is
@@ -333,10 +333,21 @@ the larger features, then the build and release work.
     web page on the local network (needs the game's state, or the display's dots, exposed read-only, as
     RetroAchievements does), so a phone, tablet or the Odin can be the second screen; off by default, local only,
     and said so in the README. (4) The Thor, tested by someone who has one.
+  - *Done so far (step 1, desktop):* DOT MATRIX has a fifth place, SCREEN 2 (`DotMatrix::Screen`): a borderless window over
+    the other display, drawn with the main window's GL context and kept behind a `DotScreen` interface
+    (`platform/SecondScreen.h`) so another way of reaching a second screen can replace it; the display (`flatBoard`) and
+    the score board in it (`screenRects`, `Layout.h`: stacked or side by side, whichever gives larger dots); the main
+    window shows the table alone. It follows the game window if the window system moves it onto the display the dots are
+    on (the dots go to the other one), closes when the screen goes, and falls back to below the table with one display. Tried
+    on a laptop with an external monitor under Wayland; not on an X11 desktop, nor a Thor.
+  - *Left:* the touch step, the web view, and the Thor's Game Mode (below).
   - *Open, not known without a Thor:* whether Armada OS shows the second screen as a display SDL sees, and which
     screen the touches land on. A first run on one should report the display list and where a touch goes. Also the
     shape: the Thor's lower screen is wide and short, and the display is wide and short (33 rows), so it should
-    fit; check the size at which the dots stay square and legible.
+    fit; check the size at which the dots stay square and legible. In Game Mode gamescope shows only the top panel and
+    offers the bottom one through drm-lease-v1, so SDL sees one display there (desktop mode has both): reaching it
+    needs a DRM lease, or a helper process on the bottom session fed the two boards over a local socket (zakuro, msr2ds,
+    ARMSX2's `armada-plasma-bottom` client and gba-ds do versions of these); the `DotScreen` interface is where it goes.
   - *Risk:* none to the rules or the referee (it only reads what is drawn). The display is drawn for one window now;
     check that it can be drawn into another, in Fantasies' and Dreams' screens both, and the Illusions one to come.
   - *Done when:* with two displays the dot display shows on the second and follows the game, the table fills the

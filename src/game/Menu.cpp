@@ -119,7 +119,7 @@ std::string Menu::valueOf(int o) const {
     case oColour: return v.mono ? "MONO" : "COLOUR";
     case oArtwork: return v.originalPictures ? "ORIGINAL" : "REMASTERED";
     case oAudio: return v.originalSound ? "ORIGINAL" : "REMASTERED";
-    case oDots: return v.dotMatrix == DotMatrix::Bottom ? "BOTTOM" : v.dotMatrix == DotMatrix::Top ? "TOP" : v.dotMatrix == DotMatrix::Left ? "LEFT" : "RIGHT";
+    case oDots: return v.dotMatrix == DotMatrix::Bottom ? "BOTTOM" : v.dotMatrix == DotMatrix::Top ? "TOP" : v.dotMatrix == DotMatrix::Left ? "LEFT" : v.dotMatrix == DotMatrix::Screen ? "SCREEN 2" : "RIGHT";
     case oPad: return v.classicPad ? "CLASSIC" : "SHOULDERS";
     case oButtons: return v.buttonNames == 1 ? "XBOX" : v.buttonNames == 2 ? "SONY" : v.buttonNames == 3 ? "NINTENDO" : "AUTO";
     case oRumble: return v.rumble == RumbleStrength::Off ? "OFF" : v.rumble == RumbleStrength::Strong ? "STRONG" : "LIGHT";
@@ -164,7 +164,7 @@ void Menu::change(int o, int dir) {
     case oColour: v.mono = !v.mono; break;
     case oArtwork: v.originalPictures = !v.originalPictures; break;
     case oAudio: v.originalSound = !v.originalSound; break;
-    case oDots: v.dotMatrix = static_cast<DotMatrix>(step(static_cast<int>(v.dotMatrix), 4)); break;
+    case oDots: v.dotMatrix = static_cast<DotMatrix>(step(static_cast<int>(v.dotMatrix), 5)); break;
     case oPad: v.classicPad = !v.classicPad; break;
     case oButtons: v.buttonNames = static_cast<u8>(step(v.buttonNames, 4)); break;
     case oRumble: v.rumble = static_cast<RumbleStrength>(step(static_cast<int>(v.rumble), 3)); break;

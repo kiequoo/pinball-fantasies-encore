@@ -32,12 +32,18 @@ class Renderer {
   /// round dots at the screen's resolution (palette.frag, post.frag); 0 for a screen without one.
   /// `place` Left or Right leaves those rows, the frame's last then, out of the picture, and
   /// stands the two boards (setBoards) beside the table, the display's on that side (Layout.h).
+  /// Screen leaves them out too, and draws no boards here.
   /// `grid` false: the rows are drawn as they are, not as dots on every second pixel.
   void setDisplay(int rows, DotMatrix place, bool grid = true) {
     displayRows_ = rows;
     place_ = place;
     displayGrid_ = grid;
   }
+  /// With `place` Screen the table alone fills this window, its display rows (the frame's last)
+  /// left out of the picture; the boards go to a screen of their own, by drawBoardsOnly.
+  /// Draws the two boards (the display's flat, DotBoard.h) over a window of `w` by `h` pixels, all
+  /// of it, and nothing else; in the context of whichever window is current.
+  void drawBoardsOnly(const DotBoard& display, const DotBoard& numbers, int w, int h);
   void setBoards(DotBoard display, DotBoard numbers) {
     turned_ = std::move(display);
     numbers_ = std::move(numbers);

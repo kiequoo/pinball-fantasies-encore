@@ -2,6 +2,7 @@
 // Application shell: owns the window, renderer and audio, and runs either the intro/menu
 // screen or a table, both at the original's 60 frames a second.
 #include <array>
+#include <atomic>
 #include <chrono>
 #include <cstdio>
 #include <filesystem>
@@ -30,6 +31,7 @@
 #include "gfx/Renderer.h"
 #include "platform/AudioDevice.h"
 #include "data/Library.h"
+#include "platform/SecondScreen.h"
 #include "platform/Window.h"
 #include "core/Keys.h"
 #include "core/PadMap.h"
@@ -162,6 +164,11 @@ class App {
   void setBallTrail(bool on);
   void setDotMatrix(DotMatrix place);
   DotMatrix placeDotMatrix();
+  /// The dot display's screen of its own: closed when it is not wanted (no table, another place, no other screen).
+  void closeDotScreen();
+  /// With a screen of its own open, closing the main window must still end the game (SDL sends the quit
+  /// only when the last window closes).
+  static bool SDLCALL closeWatch(void* self, SDL_Event* e);
   void resizeTableFrame();
   void setBoards(const std::array<Rgb, 256>& colours);
   void systemKeys(bool off);
@@ -214,6 +221,9 @@ class App {
   bool sharedFlipper_ = false;  ///< every flipper drawn from flipper.png (TableScreen::sharedFlipper)
   bool ballTrail_ = true;      ///< the fading ghosts behind the ball
   DotMatrix dotMatrix_ = DotMatrix::Bottom;  ///< where the player wants the dot display
+  std::unique_ptr<DotScreen> dotScreen_;     ///< the second screen's, while the display is on it
+  std::atomic<bool> dotScreenOpen_{false};
+  bool dotScreenFailed_ = false;             ///< opening it failed: not tried again until something changes
   bool balancedSound_ = true;  ///< this version's mixing rather than the driver's (MusicDriver::setBalanced)
   bool portable_ = false;      ///< the game's things are in the program's folder (Options::portable)
   PortableLock portableLock_ = PortableLock::None;  ///< why PORTABLE cannot be changed now, if it cannot

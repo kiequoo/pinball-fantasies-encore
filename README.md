@@ -22,8 +22,8 @@ It keeps that engine and the four Fantasies tables, and goes on from there:
 - **Amiga physics.** An option that plays every table, of both games, the way the Amiga versions do
   ([docs/amiga-comparison.md](docs/amiga-comparison.md)).
 - **Game controllers,** with rumble, button prompts and a pause menu you can drive from a pad or the
-  keyboard, and a choice of where the dot matrix display goes: below or above the table, or turned
-  on its side next to it (<kbd>D</kbd>).
+  keyboard, and a choice of where the dot matrix display goes: below or above the table, turned
+  on its side next to it, or on a second screen of its own (<kbd>D</kbd>).
 - **Redrawn artwork for Pinball Dreams** as well, made with an AI image model and checked against
   the originals (see below).
 - **No scores or play data are sent anywhere.** The online high scores of the original project are gone.
@@ -216,7 +216,7 @@ at once, see below). Choose with <kbd>↑</kbd> <kbd>↓</kbd>, change with <kbd
 | <kbd>S</kbd> | scrolling: hard, medium or soft |
 | <kbd>R</kbd> | resolution: normal, high, full or tall |
 | <kbd>M</kbd> | music on or off |
-| <kbd>D</kbd> | dot matrix below the table, above it (like the Amiga), or turned on its side to the left or right of it, the score on one line, the best score still to beat and its place, the bonus multiplier and the ball upright on the other side (DOT MATRIX in the options) |
+| <kbd>D</kbd> | dot matrix below the table, above it (like the Amiga), or turned on its side to the left or right of it, the score on one line, the best score still to beat and its place, the bonus multiplier and the ball upright on the other side, or on a second screen where there is one: the table then fills the first (DOT MATRIX in the options) |
 | <kbd>↑</kbd> <kbd>↓</kbd>, <kbd>Page Up</kbd> <kbd>Page Down</kbd> | scroll the table by hand (with the menu open, Page Up and Down only) |
 | <kbd>F7</kbd> | lamps: all on, all off, back to normal |
 | <kbd>F8</kbd> | ball trail on or off |

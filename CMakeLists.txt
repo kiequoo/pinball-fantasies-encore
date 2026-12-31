@@ -87,6 +87,7 @@ if(NOT ENCORE_TOOLS_ONLY)
 add_executable(pinball-mirage-anthology WIN32 MACOSX_BUNDLE
   src/main.cpp
   src/platform/Window.cpp
+  src/platform/SecondScreen.cpp
   src/platform/DataLocator.cpp
   src/platform/AudioDevice.cpp
   src/platform/ImageFile.cpp

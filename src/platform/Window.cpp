@@ -52,6 +52,7 @@ bool Window::create(const std::string& title, int width, int height) {
     log::error(std::string("the screen's refresh could not be waited for (vsync): ") + SDL_GetError());
   int interval = 0;
   SDL_GL_GetSwapInterval(&interval);
+  interval_ = interval;
   const SDL_DisplayMode* mode = SDL_GetCurrentDisplayMode(SDL_GetDisplayForWindow(window_));
   log::info("vsync " + std::string(interval == 1 ? "on" : interval == -1 ? "adaptive" : "off") +
             (mode ? ", the screen at " + std::to_string(static_cast<int>(mode->refresh_rate + 0.5f)) + " Hz" : std::string()));
@@ -59,6 +60,11 @@ bool Window::create(const std::string& title, int width, int height) {
 }
 
 void Window::swap() { SDL_GL_SwapWindow(window_); }
+
+void Window::makeCurrent() {
+  SDL_GL_MakeCurrent(window_, context_);
+  SDL_GL_SetSwapInterval(interval_);
+}
 
 void Window::setFullscreen(bool on) { setDisplay(on ? DisplayMode::Borderless : DisplayMode::Windowed); }
 

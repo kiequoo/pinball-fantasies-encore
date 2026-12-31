@@ -199,6 +199,20 @@ inline DotBoard turnedBoard(const std::vector<Rgb>& display, bool left, Rgb unli
   return b;
 }
 
+/// The display's dots as they are, 160 by 16 with a dot of margin round them, for a screen of its
+/// own (`display` as for turnedBoard).
+inline DotBoard flatBoard(const std::vector<Rgb>& display, Rgb unlit) {
+  DotBoard b;
+  b.width = kTurnedHigh;
+  b.height = kTurnedWide;
+  b.dots.assign(static_cast<std::size_t>(b.width * b.height), unlit);
+  if (display.size() != static_cast<std::size_t>(DotBoard::kDisplayWide * DotBoard::kDisplayHigh)) return b;
+  for (int y = 0; y < DotBoard::kDisplayHigh; ++y)
+    for (int x = 0; x < DotBoard::kDisplayWide; ++x)
+      b.dots[static_cast<std::size_t>((y + 1) * b.width + x + 1)] = display[static_cast<std::size_t>(y * DotBoard::kDisplayWide + x)];
+  return b;
+}
+
 /// The score on one line, the best score still to pass, the bonus multiplier, the ball, and with more players than one whose
 /// turn it is and what the others have. Its height depends only on how many play.
 inline DotBoard numbersBoard(const BoardGame& game, Rgb lit, Rgb unlit) {
