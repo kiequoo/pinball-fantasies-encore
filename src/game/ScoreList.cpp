@@ -26,6 +26,19 @@ int addScore(ScoreList& list, const ScoreEntry& entry) {
   return static_cast<int>(at);
 }
 
+int addGameScores(ScoreList& list, const std::vector<Bcd>& scores, const std::vector<std::array<u8, 3>>& names, const std::string& date) {
+  int kept = 0;
+  for (std::size_t p = 0; p < scores.size(); ++p) {
+    ScoreEntry e;
+    e.score = scores[p];
+    e.name = {'-', '-', '-'};
+    if (p < names.size() && names[p] != std::array<u8, 3>{}) e.name = names[p];
+    e.date = date;
+    kept += addScore(list, e) >= 0;
+  }
+  return kept;
+}
+
 Bcd scoreFloor(const ScoreList& list) { return list.size() < kScoreListSize ? Bcd{} : list.back().score; }
 
 std::optional<Chase> chaseScore(const ScoreList& list, const Bcd& own, int depth) {

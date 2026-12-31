@@ -95,3 +95,13 @@ TEST(scorebook_first_run_begins_with_the_four_of_each_table) {
   CHECK(again.list(0, false) == b.list(0, false));
   std::filesystem::remove_all(dir);
 }
+
+TEST(a_games_scores_go_in_with_their_names_or_dashes) {
+  ScoreList l = filled(3);  // 3000, 2000, 1000
+  const std::vector<Bcd> scores = {Bcd::of("2500"), Bcd::of("10"), Bcd::of("0")};
+  const std::vector<std::array<u8, 3>> names = {{'R', 'D', 'X'}};  // (the others typed none)
+  CHECK_EQ(addGameScores(l, scores, names, "2026-12-31"), 2);  // nought is never kept
+  CHECK_EQ(l.size(), std::size_t{5});
+  CHECK(l[1].score == Bcd::of("2500") && l[1].name[0] == 'R' && l[1].date == "2026-12-31");
+  CHECK((l[4].name == std::array<u8, 3>{'-', '-', '-'}));
+}

@@ -15,6 +15,8 @@
 #include <vector>
 #include <functional>
 #include <memory>
+#include <optional>
+#include <utility>
 
 #include "engine/dreams/DreamsData.h"
 #include "engine/dreams/BallFlow.h"
@@ -57,6 +59,10 @@ class DreamsGame final : public PlayableTable {
   bool askingName() const override { return flow_.mode == Mode::Name; }
 
   BoardGame boardGame() const override;
+  std::vector<Recording::Game> takeFinishedGames() override { return std::exchange(finished_, {}); }
+  /// (a game played at another pace is played with a cheat, and is in no list)
+  bool playedWithCheats() const override { return options_.ballSpeed != 1; }
+  void setLongFloor(const std::optional<Bcd>& floor) override { longFloor_ = options_.ballSpeed != 1 ? std::nullopt : floor; }
   u8 litDot() const override { return screen_.litDot(); }
   u8 unlitDot() const override { return screen_.unlitDot(); }
 
@@ -206,6 +212,7 @@ class DreamsGame final : public PlayableTable {
   DreamsRecording played_;
   void note(Key key, bool down);
   void noteEnd(bool abandoned);
+  std::vector<Recording::Game> finished_;  ///< every game that has ended, for takeFinishedGames
   Feel feel_;
   HighScores best_{}, bestAtStart_{};
   std::optional<Bcd> longFloor_;  ///< Setup::longFloor
@@ -218,7 +225,7 @@ class DreamsGame final : public PlayableTable {
                  {[this](int player) { return score(player); }, [this] { putBest(); },
                   [this](int player, const std::array<u8, 3>& letters) {
                     if (player == 0 && played_.games.empty()) namedBy1_ = letters;
-                    if (player >= 0 && player < static_cast<int>(named_.size()) && played_.games.empty()) named_[static_cast<std::size_t>(player)] = letters;
+                    if (player >= 0 && player < static_cast<int>(named_.size())) named_[static_cast<std::size_t>(player)] = letters;
                   },
                   [this] { finish(); }}};
   BallFlow ballFlow_{data_, memory_, rules_, ball_, script_, flow_, bonus_, {[this](bool plunger) { rollBall(plunger); }, [this] { over_.begin(); }}};

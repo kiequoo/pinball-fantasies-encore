@@ -275,6 +275,7 @@ bool App::init() {
   config_ = Config::load(saveDir_, library_.fantasies ? library_.fantasies->directory : std::filesystem::path());
   if (options_.resolution) config_.options.resolution = *options_.resolution;
   config_.options.portable = portable_;
+  scores_ = encore::ScoreBook::load(saveDir_, config_);
 
   if (!offerArt()) return false;
   // Gone to fetch the new release: the game ends here, as when it is quit.
@@ -591,6 +592,7 @@ void App::openTable(int index, const encore::Recording* recording, const encore:
     encore::DreamsGame::Setup setup;
     setup.options = config_.options;
     setup.highScores = config_.highScores[static_cast<std::size_t>(index)];
+    setup.longFloor = scoreFloor(scores_.list(index, setup.options.amiga));
     if (dreams) {  // played as it was, and seen as this player sees every table
       setup.options.balls = dreams->balls;
       setup.options.ballSpeed = dreams->ballSpeed;
@@ -598,6 +600,7 @@ void App::openTable(int index, const encore::Recording* recording, const encore:
       setup.options.amiga = dreams->amiga;
       setup.options.ntsc = dreams->ntsc;
       setup.highScores = dreams->highScores;
+      setup.longFloor = dreams->longFloor;  // (as it was asked then)
     }
     // (Pinball Dreams' table has the redrawn pictures only when it has a picture of its own)
     holdHd(!renderer_.hasHdPicture(static_cast<HdPicture>(static_cast<int>(HdPicture::DreamPlayfield1Off) + index - kDreamsFirst)));
@@ -614,11 +617,13 @@ void App::openTable(int index, const encore::Recording* recording, const encore:
       setup.options = recording->options;
       setup.options.resolution = config_.options.resolution;
       setup.highScores = recording->highScores;
+      setup.longFloor = recording->longFloor;
       setup.seed = recording->seed;
       setup.carry = recording->carry;
     } else {
       setup.options = config_.options;
       setup.highScores = config_.highScores[static_cast<std::size_t>(index)];
+      setup.longFloor = scoreFloor(scores_.list(index, setup.options.amiga));
       setup.seed = static_cast<u64>(std::chrono::steady_clock::now().time_since_epoch().count());
     }
     holdHd(false);
@@ -764,12 +769,28 @@ void App::newGame() {
     setup.options = table_->options();
     setup.highScores = table_->highScores();
   }
+  setup.longFloor = scoreFloor(scores_.list(index, setup.options.amiga));
   setup.seed = static_cast<u64>(std::chrono::steady_clock::now().time_since_epoch().count());
   audio_.setSource({});
   table_ = std::make_unique<encore::TableGame>(tablePrg_, tableMod_, index, setup);
   showLooks();
   audio_.setSource([t = table_.get()](float* out, int frames) { t->sound(out, frames); });
   recordingSaved_ = false;
+}
+
+void App::keepScores() {
+  // (a game that is played back is the recording's: the games are taken all the same, so they are not kept later)
+  const std::vector<encore::Recording::Game> games = table_->takeFinishedGames();
+  if (fromReplay_ || games.empty()) return;
+  const bool amiga = onDreams() ? table_->dreamsRecording() && table_->dreamsRecording()->amiga : table_->recording().options.amiga;
+  if (!table_->playedWithCheats())
+    for (const encore::Recording::Game& g : games) {
+      if (g.abandoned) continue;
+      encore::addGameScores(scores_.list(tableIndex_, amiga), g.scores, g.names, encore::today());
+    }
+  scores_.save(saveDir_);
+  // (a table that plays several games, as Pinball Dreams' does, asks for names by the list as it now is)
+  table_->setLongFloor(encore::scoreFloor(scores_.list(tableIndex_, amiga)));
 }
 
 /// The game just over, kept beside the high scores in replays/, named by Replay::fileName.
@@ -1213,6 +1234,7 @@ void App::update(double dt) {
         saveRecording();
         recordingSaved_ = true;
       }
+      keepScores();
       const int index = tableIndex_;
       // A recording's table has the recording's options and high scores: none are kept.
       if (table_->optionsChanged() && !fromReplay_) {

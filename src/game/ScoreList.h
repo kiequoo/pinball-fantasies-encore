@@ -30,6 +30,10 @@ constexpr int kChaseDepth = 10;             ///< places the dot matrix's side pa
 /// past the twentieth. Returns its place (from 0), or -1 if it fell off or is nought.
 int addScore(ScoreList& list, const ScoreEntry& entry);
 
+/// A game's scores, one for each player, into the list. `names` are the initials each player typed (as many as the table asked
+/// for, fewer or none; zeros are none), and a player with none is put down as "---". Returns how many were kept.
+int addGameScores(ScoreList& list, const std::vector<Bcd>& scores, const std::vector<std::array<u8, 3>>& names, const std::string& date);
+
 /// What a score has to beat to be kept: the twentieth's, or nought while there are fewer than twenty (a score of
 /// nought is never kept).
 Bcd scoreFloor(const ScoreList& list);

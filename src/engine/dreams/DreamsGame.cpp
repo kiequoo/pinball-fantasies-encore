@@ -87,7 +87,7 @@ DreamsGame::DreamsGame(const DreamsData& data, const Setup& setup)
       tune_(std::make_unique<Tune>()),
       start_(initial(data)),
       best_(setup.highScores),
-      longFloor_(setup.longFloor),
+      longFloor_(setup.options.ballSpeed != 1 ? std::nullopt : setup.longFloor),
       amiga_(setup.options.amiga),
       ntsc_(setup.options.ntsc) {
   played_.table = table_;
@@ -167,15 +167,16 @@ void DreamsGame::note(Key key, bool down) {
 
 /// The game's end, as the recording has it: each player's score and the first one's initials.
 void DreamsGame::noteEnd(bool abandoned) {
-  if (!played_.games.empty()) return;
   Recording::Game g;
   g.endFrame = frames_;
   g.abandoned = abandoned;
   for (int i = 0; i < flow_.players; ++i) g.scores.push_back(score(i));
-  g.initials = namedBy1_;
+  if (played_.games.empty()) g.initials = namedBy1_;
   if (longFloor_)
     for (int i = 0; i < flow_.players; ++i) g.names.push_back(named_[static_cast<std::size_t>(i)]);
-  played_.games.push_back(std::move(g));
+  finished_.push_back(g);
+  named_ = {};  // (the next game is named afresh)
+  if (played_.games.empty()) played_.games.push_back(std::move(g));  // (a recording is of one game)
 }
 
 void DreamsGame::key(Key key, bool down) {
