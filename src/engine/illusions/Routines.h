@@ -32,5 +32,8 @@ void addBallRoutines(std::vector<Routine>& into);
 void addDisplayRoutines(std::vector<Routine>& into);
 void addFrameRoutines(std::vector<Routine>& into);
 void addBallPictureRoutines(std::vector<Routine>& into);
+void addResetRoutines(std::vector<Routine>& into);
+/// 29889 less its wait (the display's sweeps, the balls, the moving things, the view and the flippers), for the places where nothing sets the frame's flag.
+void frameDraw(Space& m, Regs& r);
 
 }  // namespace encore::illusions

@@ -2,6 +2,7 @@
 // does with the balls, the lists of timed things and the game's flow. Each names the address of the original it comes from.
 #include <stdexcept>
 
+#include "engine/illusions/Decimal.h"
 #include "engine/illusions/Routines.h"
 
 namespace encore::illusions {
@@ -304,7 +305,10 @@ void frameRules(Space& m, Regs& r) {  // 2b4b9
 // frame's time lasts (the flag at bad1, which the timer's interrupt sets; here nothing sets it, so all are done), the balls (14de2), the moving things
 // (28ea6, with the flag clear), the view target (14c46) and the flippers (156c4). The wait for the next tick is the machine's (or the timer's, in the
 // finished engine); what follows it sees the flag set.
-void frameDraw(Space& m, Regs& r) {
+}  // namespace
+void frameDraw(Space& m, Regs& r);
+namespace {
+void frameDrawImpl(Space& m, Regs& r) {
   m.setB(0xbad1, 0);
   const u32 table = m.d(0x2982e);
   for (u32 i = 0; i < 4; i++) {
@@ -514,6 +518,187 @@ void scoreShown(Space& m, Regs& r) {  // 2758b
   m.setD(0, eax);
   if (m.w(eax - 8) != 0) m.setD(0x34, m.d(0x34) + 2);
   scoreText(m, r);
+}
+
+// ---------------------------------------------------------------------------------------------------------------------------------
+// The wait after the bonus (2c037): for [0x20] / 50 of the speed (+0x50) frames of the display (29889 and the rest of a frame's lists), less once a key
+// (a016) has been struck in the second half. The two counters are kept in the code's own data (2c0c3, 2c0c5), and so they are here.
+// ---------------------------------------------------------------------------------------------------------------------------------
+void delayFrames(Space& m, Regs& r) {
+  const u32 saved = m.d(0x10);
+  const u32 W = m.d(0x14);
+  const u32 product = (m.d(0x20) & 0xffff) * m.w(W + 0x50);
+  const u32 quotient = product / 0x32;
+  m.setW(0x2c0c3, static_cast<u16>(quotient));
+  m.setW(0x2c0c5, static_cast<u16>(m.w(m.d(0x14) + 0x50) >> 1));
+  for (;;) {
+    frameDraw(m, r);
+    callPlain(m, r, 0x301c9);
+    callPlain(m, r, 0x156c3);
+    callPlain(m, r, 0x1048b);
+    callPlain(m, r, 0x2ed15);
+    callPlain(m, r, 0x2ef7a);
+    if (m.w(0x2c0c5) != 0) m.setW(0x2c0c5, static_cast<u16>(m.w(0x2c0c5) - 1));
+    else if (m.b(0xa016) != 0) break;
+    m.setW(0x2c0c3, static_cast<u16>(m.w(0x2c0c3) - 1));
+    if (m.w(0x2c0c3) == 0) break;
+  }
+  m.setD(0x10, saved);
+}
+
+// 2bd95: the bonus. The player's bonus (six packed bytes at the record's +8) is added as many times as the multiplier (+0x12) says into the sum at world
+// +0x2ac8, the display runs a frame, the table's own routine (+0x2926) is called, and the totals are added to the score sums (+0x2ac0): "PLAYER n" and
+// the score are shown, and the wait of delayFrames follows unless there is one player.
+void bonusTotal(Space& m, Regs& r) {
+  auto V = [&](u32 o) { return m.d(o); };
+  auto S = [&](u32 o, u32 v) { m.setD(o, v); };
+  u32 W = V(0x14);
+  if (m.b(W + 0x2a75) == 0) {
+    m.setD(W + 0x2ac0, 0);
+    m.setD(W + 0x2ac4, 0);
+    const u32 rec = m.d(W + 0xd76);
+    S(0, rec);
+    u32 ebp = (V(0x20) & 0xffff0000u) | m.w(rec + 0x12);
+    S(0x20, ebp);
+    if ((ebp & 0xffff) != 0) { ebp = (ebp & 0xffff0000u) | ((ebp - 1) & 0xffff); S(0x20, ebp); }
+    W = V(0x14);
+    m.setD(W + 0x2ac8, 0);
+    m.setD(W + 0x2acc, 0);
+    for (;;) {
+      W = V(0x14);
+      S(4, W + 0x2ad0);
+      S(8, V(0) + 0x10);
+      Decimal d{r.flags};
+      addPoints(m, d, V(8), V(4));
+      S(8, V(8) - 6);
+      S(4, V(4) - 6);
+      const u32 w = V(0x20);
+      const bool borrow = (w & 0xffff) == 0;
+      S(0x20, (w & 0xffff0000u) | ((w - 1) & 0xffff));
+      if (borrow) break;
+    }
+    frameDraw(m, r);
+    callPlain(m, r, 0x301c9);
+    callPlain(m, r, 0x156c3);
+    callPlain(m, r, 0x1048b);
+    callPlain(m, r, 0x2ed15);
+    callPlain(m, r, 0x2ef7a);
+    callPlain(m, r, 0x2fba8);
+    m.setB(0xa016, 0);
+    S(0x10, 0x2cd10);
+    W = V(0x14);
+    callPlain(m, r, m.d(W + 0x2926));
+    callPlain(m, r, 0x2fba8);
+    W = V(0x14);
+    const u32 rec2 = m.d(W + 0xd76);
+    S(0, rec2);
+    S(4, rec2 + 8);
+    S(8, W + 0x2ac8);
+    Decimal d{r.flags};
+    addPoints(m, d, V(4), V(8));
+    S(8, V(8) - 6);
+    S(4, V(4) - 6);
+    W = V(0x14);
+    const u32 edi = (V(0x20) & 0xffff0000u) | m.w(W + 0xd72);
+    const u32 ebx = (edi & ~0xffu) | ((edi + 0x31) & 0xff);
+    S(0x20, ebx);
+    m.setB(0x2a965, static_cast<u8>(ebx));
+    S(0, 0x2a95a);
+    callPlain(m, r, 0x27783);
+    W = V(0x14);
+    S(0, m.d(W + 0xd76) + 8);
+    m.setW(0x2c, 0x140);
+    m.setW(0x30, 2);
+    m.setW(0x34, 1);
+    m.setW(0x38, 1);
+    callPlain(m, r, 0x275e4);
+  }
+  W = V(0x14);
+  if (m.w(W + 0xd70) != 1) {
+    m.setW(0x20, 0x4b);
+    delayFrames(m, r);
+  }
+}
+
+// 2bbc6: state 5, the next ball or player. The bonus is made (2bd95); with balls left to the player (+0x10 of the record) the ball goes on with the result code 8,
+// otherwise the next player takes his turn (+0xd72, with the bit +0xd74), a game with none left over (+0xd36 down to nothing) is ended (the objects put out, code 3) and
+// code 6 says the next ball. Then the table is made ready again for it (the reset routines) and the table's own routine (+0x294a) is called.
+void stateNextBall(Space& m, Regs& r) {
+  auto V = [&](u32 o) { return m.d(o); };
+  auto S = [&](u32 o, u32 v) { m.setD(o, v); };
+  u32 W = V(0x14);
+  m.setB(W + 0x92, 0xff);
+  m.setB(W + 0x2a7f, 0);
+  bonusTotal(m, r);
+  W = V(0x14);
+  m.setB(W + 0x2a75, 0);
+  m.setW(W + 0x2a78, 0);
+  const u32 rec = m.d(W + 0xd76);
+  S(0, rec);
+  if (m.b(rec + 0x10) != 0) {
+    m.setB(rec + 0x10, static_cast<u8>(m.b(rec + 0x10) - 1));
+    m.setW(W + 0x8e, 8);
+  } else {
+    m.setB(W + 0xd30, 0);
+    u32 edi = (V(0x20) & 0xffff0000u) | m.w(W + 0xd72);
+    edi = (edi & 0xffff0000u) | ((edi + 1) & 0xffff);
+    S(0x20, edi);
+    m.setW(W + 0xd74, static_cast<u16>(m.w(W + 0xd74) << 1));
+    if ((edi & 0xffff) >= m.w(W + 0xd70)) {
+      S(0x20, 0);
+      m.setW(W + 0xd74, 1);
+      W = V(0x14);
+      m.setW(W + 0xd36, static_cast<u16>(m.w(W + 0xd36) - 1));
+      if (m.w(W + 0xd36) == 0) {  // the game is over
+        callPlain(m, r, 0x29af9);
+        W = V(0x14);
+        m.setW(W + 0x8e, 3);
+        m.setB(W + 0x2a7f, 0);
+        return;
+      }
+      W = V(0x14);
+      m.setW(W + 0xd38, static_cast<u16>(m.w(W + 0xd38) + 1));
+    }
+    const u32 si = V(0x20) & 0xffff;
+    W = V(0x14);
+    m.setW(W + 0xd72, static_cast<u16>(si));
+    const u32 offs = si * 0x16;
+    S(0x20, offs);
+    const u32 ebx = W + static_cast<u32>(static_cast<i16>(offs & 0xffff)) + 0xd7a;
+    S(0, ebx);
+    m.setD(W + 0xd76, ebx);
+    m.setW(W + 0x8e, 6);
+  }
+  callPlain(m, r, 0x29ab3);
+  callPlain(m, r, 0x29be1);
+  callPlain(m, r, 0x2a113);
+  callPlain(m, r, 0x29ce3);
+  callPlain(m, r, 0x2a30e);
+  callPlain(m, r, 0x2a421);
+  callPlain(m, r, 0x2a4b1);
+  const u32 esi = V(0);
+  if (m.b(esi + 0x10) != 0) {
+    W = V(0x14);
+    const u32 ebx = m.d(m.d(W + 0x290a));
+    S(0x20, ebx);
+    if (ebx != 0) {
+      S(4, ebx);
+      m.setB(ebx + 5, 0xff);
+    }
+  }
+  W = V(0x14);
+  m.setW(W + 0xd32, 1);
+  m.setB(W + 0xd3c, 0xff);
+  m.setW(W + 0xd3e, 0);
+  m.setB(W + 0xd3d, 0);
+  m.setW(W + 0xd3a, 0);
+  m.setB(W + 0x92, 0);
+  S(0, 0x1009a);
+  callPlain(m, r, 0x9f2c);
+  W = V(0x14);
+  callPlain(m, r, m.d(W + 0x294a));
+  W = V(0x14);
+  m.setB(W + 0x2a7f, 0xff);
 }
 
 // 2b76e: one frame of the table. The display's sweep and the wait for the frame's time (29889) come first, then the frame's work (2b49a); with
@@ -823,6 +1008,8 @@ walk:
 
 }  // namespace
 
+void frameDraw(Space& m, Regs& r) { frameDrawImpl(m, r); }
+
 void addFrameRoutines(std::vector<Routine>& into) {
   into.push_back({0x2c0c7, "ballsLost", ballsLost, (1u << Regs::ESI) | (1u << Regs::EDI) | kFlagsOut, 0, 60, false});
   into.push_back({0x3086d, "actionStack", actionStack, 0, 0, 10, false});
@@ -838,6 +1025,9 @@ void addFrameRoutines(std::vector<Routine>& into) {
   into.push_back({0x27259, "matrixClear", matrixClear, 0, 0, 7, false});
   into.push_back({0x2fba8, "matrixBoth", matrixBoth, 0, 0, 17, false});
   into.push_back({0x27cec, "matrixPicture", matrixPicture, 0, 0, 7, false});
+  into.push_back({0x2c037, "delayFrames", delayFrames, 0, 0, 50000, false});
+  into.push_back({0x2bd95, "bonusTotal", bonusTotal, 0, 0, 3000, false});
+  into.push_back({0x2bbc6, "stateNextBall", stateNextBall, 0, 0, 3000, false});
   into.push_back({0x2bad5, "stateWait", stateWait, 0, 0, 200, false});
   into.push_back({0x12336, "meetsFirst", meetsFirst, 0, 0, 40, false});
   into.push_back({0x12359, "meetsSecond", meetsSecond, 0, 0, 40, false});

@@ -601,6 +601,7 @@ class IllusionsMachine : public Bus {
   int callerSeen_ = 0;
   /// What ours calls that is not yet ours: the original's routine, run on the machine.
   void hostCall(u32 entry, encore::illusions::Regs& regs) {
+    const bool wasQuiet = quiet_;
     quiet_ = hookMode_ == HookMode::Check;
     const u64 before = cpu.executed;
     struct Tally { ~Tally() { if (std::getenv("ENCORE_HOSTCALLS")) for (const auto& [e, c] : *t) std::fprintf(stderr, "host call %x: %llu calls, %llu instructions\n", e, static_cast<unsigned long long>(c.first), static_cast<unsigned long long>(c.second)); } std::map<u32, std::pair<u64, u64>>* t; };
@@ -613,10 +614,10 @@ class IllusionsMachine : public Bus {
       tally[entry].second += cpu.executed - before;
     } catch (const std::exception& e) {
       std::fprintf(stderr, "the original, called from ours at %x, stopped: %s\n%s", entry, e.what(), cpu.history().c_str());
-      quiet_ = false;
+      quiet_ = wasQuiet;
       throw;
     }
-    quiet_ = false;
+    quiet_ = wasQuiet;
   }
   /// ENCORE_TOUR=n: every n-th time the trigger areas are looked at (2c1da), the first object is put into the next area of its list, so that
   /// the handlers of the areas run, which flipper play alone never gets to. Only the object's place is changed (+0x12, +0x14).
@@ -643,7 +644,23 @@ class IllusionsMachine : public Bus {
   }
   void hook(u32 eip) {
     using encore::illusions::Regs;
-    if (quiet_) return;
+    if (quiet_) {
+      // An original routine that ours called (the table's own code) waits for the frame at 29889 for an interrupt that cannot come while it runs
+      // nested: ours does the frame's work and returns in its place.
+      if (eip == 0x29889) {
+        const u32 esp = cpu.r[Cpu32::ESP];
+        Regs regs = regsNow();
+        encore::illusions::Space space(&mem_[kImageBase], mem_.size() - kImageBase);
+        connect(space);
+        const u32 ret = cpu.read32(Cpu32::SS, esp);
+        encore::illusions::frameDraw(space, regs);
+        for (int i = 0; i < 8; i++) cpu.r[i] = regs.r[i];
+        cpu.eflags = (cpu.eflags & ~kCmpFlags) | (regs.flags & kCmpFlags);
+        cpu.r[Cpu32::ESP] = esp + 4;
+        cpu.eip = ret;
+      }
+      return;
+    }
     if (checking_) {  // inside a routine being checked: wait for its return
       if (eip == active_.ret && cpu.r[Cpu32::ESP] == active_.esp0 + 4 + active_.routine->popBytes) finishCheck();
       return;
@@ -724,9 +741,9 @@ class IllusionsMachine : public Bus {
     for (const auto& w : undo_) before.emplace(w.first, w.second);
     undo_.clear();
     int shown = 0;
-    auto say = [&](const std::string& s) { if (problem.empty()) problem = s; if (shown++ < 3) std::fprintf(stderr, "%s at frame %llu, call %llu: %s\n", routine.name, static_cast<unsigned long long>(frame()), static_cast<unsigned long long>(hookStats_[routine.name].calls + 1), s.c_str()); };
+    auto say = [&](const std::string& s) { if (problem.empty()) problem = s; if (shown++ < (std::getenv("ENCORE_SHOW") ? 40 : 3)) std::fprintf(stderr, "%s at frame %llu, call %llu: %s\n", routine.name, static_cast<unsigned long long>(frame()), static_cast<unsigned long long>(hookStats_[routine.name].calls + 1), s.c_str()); };
     // The timer's interrupt can fall inside the original's run and never inside ours: what its handler keeps (a tick count and its flag) is not compared.
-    auto timerOwned = [](u32 linear) { const u32 o = linear - kImageBase; return (o >= 0xbad4 && o < 0xbad8) || o == 0x5aecb7 || (o >= 0xd984 && o < 0xdc84) || o == 0xa016 || o == 0xa2c7 || o == 0xcc2f || (o >= 0x5b0000 && o < 0x5c0000) || o == 0xbad1 || o == 0xd87c || o == 0xf5b9 || (o >= 0x780000 && o < 0x820000); };  // (the timer's and the keyboard's interrupt handlers)
+    auto timerOwned = [](u32 linear) { const u32 o = linear - kImageBase; return (o >= 0xbad4 && o < 0xbad8) || o == 0x5aecb7 || (o >= 0xd984 && o < 0xdc84) || o == 0xa016 || o == 0xa2c7 || o == 0xcc2f || (o >= 0x5b0000 && o < 0x5c0000) || o == 0xbad1 || o == 0xd87c || o == 0x9dbd || o == 0xd8bf || (o >= 0xe1c0 && o < 0xe240) || (o >= 0xf5b0 && o < 0xf620) || (o >= 0x780000 && o < 0x820000); };  // (the timer's and the keyboard's interrupt handlers)
     for (const auto& w : origPost) {
       if (!timerOwned(w.first) && mem_[w.first] != w.second) { char b[120]; std::snprintf(b, sizeof b, "offset %x: original %02x, ours %02x", w.first - kImageBase, w.second, mem_[w.first]); say(b); }
     }
