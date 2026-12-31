@@ -236,7 +236,7 @@ int playIllusionsNative(const std::filesystem::path& folder, int table) {
     engine.onSound = [&](const illusions::SoundRequest& r) { mixer.add(engine.space(), r); };
     driver.press = [&](u8 code) { engine.key(code); };
     bool over = false;
-    driver.over = [&] { return over; };
+    driver.over = [&] { return over || engine.over(); };
     driver.step = [&] {
       try { engine.frame(); } catch (const std::exception& e) { std::fprintf(stderr, "%s\n", e.what()); over = true; }
     };

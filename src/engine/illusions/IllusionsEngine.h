@@ -37,6 +37,8 @@ class IllusionsEngine {
   void frame();
   VgaPicture picture() const { return vgaPicture(vga_); }
   u64 frames() const { return frames_; }
+  /// The game has ended (the table's state machine left play): the shell takes over.
+  bool over() const { return over_; }
   Space& space() { return space_; }
   /// The routines of the original that were asked for and are not ours (entry -> calls).
   const std::map<u32, u64>& missing() const { return missing_; }
@@ -50,6 +52,7 @@ class IllusionsEngine {
   oracle::Vga vga_;
   Space space_;
   u64 frames_ = 0;
+  bool over_ = false;
   double timerDue_ = 0;
   std::map<u32, u64> missing_;
 };
