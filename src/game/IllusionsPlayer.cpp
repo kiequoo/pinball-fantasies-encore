@@ -245,11 +245,14 @@ std::vector<u8> illusionsSnapshot(const std::filesystem::path& folder, int table
       if (snapshot.empty()) throw std::runtime_error("the table did not start");
       if (!cacheFile.empty() && !ec) {
         std::filesystem::create_directories(cacheDir, ec);
-        if (std::FILE* f = std::fopen(cacheFile.string().c_str(), "wb")) {
+        const auto temporary = std::filesystem::path(cacheFile.string() + ".tmp");
+        if (std::FILE* f = std::fopen(temporary.string().c_str(), "wb")) {
           const std::uint64_t size = exeSize;
           std::fwrite(&size, 8, 1, f);
-          std::fwrite(snapshot.data(), 1, snapshot.size(), f);
+          const bool whole = std::fwrite(snapshot.data(), 1, snapshot.size(), f) == snapshot.size();
           std::fclose(f);
+          if (whole) std::filesystem::rename(temporary, cacheFile, ec);
+          else std::filesystem::remove(temporary, ec);
         }
       }
     }

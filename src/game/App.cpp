@@ -329,6 +329,17 @@ bool App::init() {
   sound_ = audio_.open(48000);
 
   loadDreams();
+  if (library_.illusions && !options_.table) {  // (the tables' start-ups are made while the menu is looked at)
+    auto done = std::make_shared<std::promise<void>>();
+    illusionsWarm_ = done->get_future();
+    // (a thread that is left to finish by itself: ending the program does not wait for the start-ups)
+    std::thread([done, where = *library_.illusions, cache = preferencesDir() / "cache"] {
+      for (int t = 1; t <= 4; t++) {
+        try { illusionsSnapshot(where, t, cache); } catch (const std::exception&) { break; }
+      }
+      done->set_value();
+    }).detach();
+  }
   if (options_.dreamsTable >= 0 && !dreams_.empty()) {
     openTable(kDreamsFirst + std::min(options_.dreamsTable, 3));
   } else if (!options_.replays.empty() && openReplay(options_.replays[0])) {
@@ -593,6 +604,7 @@ void App::openIllusions(int index) {
   if (!where) throw DataError("Pinball Illusions is not here");
   IllusionsGame::Setup setup;
   setup.options = config_.options;
+  if (illusionsWarm_.valid()) illusionsWarm_.wait();
   const auto snapshot = illusionsSnapshot(*where, index - kIllusionsFirst + 1, preferencesDir() / "cache");
   holdHd(true);
   table_ = std::make_unique<IllusionsGame>(snapshot, setup);

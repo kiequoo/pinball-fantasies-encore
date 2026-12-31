@@ -229,6 +229,7 @@ class App {
   std::vector<u8> clipFrame_;
   bool running_ = true;
   int illusionsRequest_ = 0;
+  std::future<void> illusionsWarm_;  ///< the tables' start-ups being made in the background, for the tables to open at once
   bool sound_ = false;            ///< a sound card is playing the music
 };
 
