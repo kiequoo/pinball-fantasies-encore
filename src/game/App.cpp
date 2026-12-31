@@ -963,6 +963,13 @@ bool App::windowEvent(const SDL_Event& e) {
     }
     return true;
   }
+  if (e.type == SDL_EVENT_WINDOW_FOCUS_LOST && settled && !options_.keepPlayingUnfocused && table_ && !replaying_ &&
+      !options_.video && !table_->waiting() && !table_->paused() && !table_->askingName() && padContext() == PadContext::Table) {
+    // Alt-Tab, or the Steam overlay: a game in play waits, as it does for a controller lost
+    log::info("the window lost focus: the table is paused");
+    pressKey(Key::P);
+    if (padText_) menuPending_ = 12;
+  }
   if (e.type == SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED && settled && display_.mode == DisplayMode::Windowed) {
     // A window dragged to a size keeps it, once it has stopped (not a write for every pixel of the drag).
     display_.window = window_.pixelSize();

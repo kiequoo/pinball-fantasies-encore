@@ -31,6 +31,7 @@ void usage() {
             "  --windowed, --borderless  start in a window, or borderless, whatever was saved\n"
             "  --skip-intro     go straight to the table chooser\n"
             "  --square-pixels  do not stretch the picture to the original 4:3 shape\n"
+            "  --no-pause-on-focus-loss  keep playing when the window loses focus (otherwise the table is paused)\n"
             "  --smooth, --no-smooth  soften pixel edges, which steadies the picture while scrolling (on unless said; SMOOTH SCROLL in the options)\n"
             "  --crt            CRT look: scanlines, shadow mask, glow (F9 switches it); remembered\n"
             "  --no-crt         the original crisp pixels\n"
@@ -69,6 +70,7 @@ int main(int argc, char** argv) {
     else if (a == "--square-pixels") options.squarePixels = true;
     else if (a == "--smooth") options.smoothEdges = true;
     else if (a == "--no-smooth") options.smoothEdges = false;
+    else if (a == "--no-pause-on-focus-loss") options.keepPlayingUnfocused = true;
     else if (a == "--crt") options.crt = true;
     else if (a == "--no-crt") options.crt = false;
     else if (a == "--hd") options.hd = true;

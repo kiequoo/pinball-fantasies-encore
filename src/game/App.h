@@ -54,6 +54,7 @@ struct AppOptions {
   std::optional<DisplayMode> display;  ///< --windowed, --borderless: overrides the saved display
   bool skipIntro = false;
   bool squarePixels = false;  ///< show the picture unstretched instead of the original 4:3
+  bool keepPlayingUnfocused = false;  ///< --no-pause-on-focus-loss: a table plays on when the window loses focus
   std::optional<bool> smoothEdges;  ///< soften the one pixel that straddles two source pixels; overrides the saved choice
   std::optional<Resolution> resolution;  ///< overrides the saved screen mode
   std::optional<bool> crt;               ///< overrides the saved CRT look
