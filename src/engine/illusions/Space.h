@@ -23,7 +23,7 @@ struct Regs {
   enum { EAX, ECX, EDX, EBX, ESP, EBP, ESI, EDI };
   u32 r[8]{};
   u32 flags = 2;
-  u32 esBase = 0, fsBase = 0, gsBase = 0;  ///< the segments' linear bases, for a routine that reaches through them
+  u32 esBase = 0, dsBase = 0, fsBase = 0, gsBase = 0;  ///< the segments' linear bases, for a routine that reaches through them
   u32& eax() { return r[EAX]; }
   u32& ecx() { return r[ECX]; }
   u32& edx() { return r[EDX]; }

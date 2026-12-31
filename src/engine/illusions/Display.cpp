@@ -860,11 +860,100 @@ void shiftedPlanesFor(Space& m, Regs& r, bool progress) {
 void shiftedPlanes(Space& m, Regs& r) { shiftedPlanesFor(m, r, false); }
 void shiftedPlanesCounted(Space& m, Regs& r) { shiftedPlanesFor(m, r, true); }
 
+// 154eb: the card's four planes read back (the read-plane register, 3ce index 4) for a block of ecx rows of edx bytes at video offset esi + 0x1500 and compared with
+// what is in a buffer at fs:edi: where a byte is the same the buffer gets 0, where it differs the new byte, and a mark (the row's number, a byte at 156c2) in the
+// buffer at the place a dword at 156be names (its first byte of the plane, which it keeps) if that is still 0. The planes follow one another in the buffer.
+void changedBlocks(Space& m, Regs& r) {
+  const u32 fs = r.fsBase;
+  u32 esi = r.esi() + 0x1500, edi = r.edi(), eax = r.eax();
+  const u32 rows = r.ecx(), width = r.edx();
+  u32 ebx = 0;
+  for (u32 plane = 0; plane < 4; plane++) {
+    m.portOut(0x3ce, 4);
+    m.portOut(0x3cf, static_cast<u8>(plane));
+    u32 at = esi;
+    m.setD(0x156be, edi);
+    m.setB(0x156c2, 0);
+    ebx = rows;
+    do {
+      const u32 saved = m.d(0x156be);
+      for (u32 n = 0; n < width; n++) {
+        const u8 byte = m.lb(kVideoBase + at++);
+        eax = (eax & ~0xffu) | byte;
+        u8 out = byte;
+        if (byte == m.lb(fs + edi)) { eax = 0; out = 0; }
+        else {
+          const u32 mark = m.d(0x156be);
+          if (m.lb(fs + mark) == 0) m.setLB(fs + mark, m.b(0x156c2));
+        }
+        m.setLB(fs + edi, out);
+        edi++;
+        m.setD(0x156be, m.d(0x156be) + 1);
+      }
+      m.setD(0x156be, saved);
+      at += 0x54;
+      at -= width;
+      m.setB(0x156c2, static_cast<u8>(m.b(0x156c2) + 1));
+    } while (--ebx != 0);
+  }
+  r.eax() = eax;
+  r.ebx() = 0;
+  r.ecx() = rows;
+  r.edi() = edi;
+  r.esi() = esi;
+}
+
+// 29ff: the loading picture's columns moved inside the card's memory (the segment ds, 16-bit addresses): for each of cl columns, thirty-two rows of a byte
+// read from si + 0x72a4 + 0xb8 * row and written at di + 0x2e * row and again 0x3644 below it. (The card's latches carry the bytes; the write mode says how.)
+void columnsCopy(Space& m, Regs& r) {
+  u32 si = r.esi() & 0xffff, di = r.edi() & 0xffff, cl = r.ecx() & 0xff;
+  u32 al = r.eax() & 0xff;
+  while (true) {
+    for (u32 row = 0; row < 32; row++) {
+      al = m.lb(r.dsBase + ((si + 0x72a4 + 0xb8 * row) & 0xffff));
+      m.setLB(r.dsBase + ((di + 0x2e * row) & 0xffff), static_cast<u8>(al));
+      m.setLB(r.dsBase + ((di + 0x2e * row - 0x3644) & 0xffff), static_cast<u8>(al));
+    }
+    di = (di + 1) & 0xffff;
+    si = (si + 1) & 0xffff;
+    cl = (cl - 1) & 0xff;
+    if (cl == 0) break;
+  }
+  r.setLow16(Regs::ESI, si);
+  r.setLow16(Regs::EDI, di);
+  r.setLow8(Regs::ECX, 0);
+  r.setLow8(Regs::EAX, al);
+}
+
+// a704: a palette made between two (esi and edi, 0x300 bytes each) by cl, in 32nds: (a * (32 - cl) + b * cl) / 32, into the 0x300 bytes at a72b.
+void paletteBlend(Space& m, Regs& r) {
+  u32 esi = r.esi(), edi = r.edi();
+  const u32 cl = r.ecx() & 0xff;
+  u32 ax = 0, bp = r.ebp() & 0xffff;
+  for (u32 ebx = 0xa72b; ebx < 0xaa2b; ebx++) {
+    const u32 a = m.b(esi++);
+    bp = ((a * (0x20 - cl)) & 0xffff);
+    const u32 b = m.b(edi++);
+    ax = (b * cl + bp) & 0xffff;
+    m.setB(ebx, static_cast<u8>(ax / 0x20));
+    ax = (ax % 0x20) << 8 | (ax / 0x20);
+  }
+  r.esi() = esi;
+  r.edi() = edi;
+  r.ebx() = 0xaa2b;
+  r.setLow16(Regs::EAX, ax);
+  r.setLow8(Regs::EDX, 0x20);
+  r.setLow16(Regs::EBP, bp);
+}
+
 }  // namespace
 
 void addDisplayRoutines(std::vector<Routine>& into) {
   into.push_back({0x2e38, "compileStageA", compileStageA, 0xef, 0, 142612, false, true, 0x2ebe});
   into.push_back({0x2f17, "compileStageB", compileStageB, 0xef, 0, 117577, false, true, 0x2f8e});
+  into.push_back({0xa704, "paletteBlend", paletteBlend, 0xed, 0, 11522, false});
+  into.push_back({0x29ff, "columnsCopy", columnsCopy, 0xc3, 0, 4601, true});
+  into.push_back({0x154eb, "changedBlocks", changedBlocks, 0xef & ~(1u << Regs::EDX) & ~(1u << Regs::EBP), 0, 19788, true, true});
   into.push_back({0x2789, "shiftedPlanesCounted", shiftedPlanesCounted, 0xef, 0, 2200000, true});
   into.push_back({0x26fd, "shiftedPlanes", shiftedPlanes, 0xef, 0, 567943, true});
   into.push_back({0x16399, "drawFrame64", drawFrame64, 0, 0, 95603, true});

@@ -38,7 +38,7 @@ std::vector<u8> illusionsSnapshot(const std::filesystem::path& folder, int table
       config.soundDriver = "SB20";
       config.table = table;
       config.skipRetraceWaits = true;
-      config.replace = {"pictureToPlanes", "compileStageA", "compileStageB", "pictureToMemory", "drawFrame64", "shiftedPlanes"};
+      if (!std::getenv("ENCORE_NOREPLACE")) config.replace = {"pictureToPlanes", "compileStageA", "compileStageB", "pictureToMemory", "drawFrame64", "shiftedPlanes", "shiftedPlanesCounted", "changedBlocks", "columnsCopy", "paletteBlend"};
       oracle32::IllusionsMachine machine(folder, config);
       machine.load();
       machine.snapshotAtEntry(0x2b1dc);
@@ -57,7 +57,7 @@ std::vector<u8> illusionsSnapshot(const std::filesystem::path& folder, int table
         }
       }
       snapshot = machine.snapshot;
-      if (std::getenv("ENCORE_NATIVE_LOG")) { machine.hotSpots(); machine.summary(); }
+      if (std::getenv("ENCORE_NATIVE_LOG")) { machine.hotSpots(); machine.profileReport(); machine.summary(); }
       if (std::getenv("ENCORE_NATIVE_LOG")) std::fprintf(stderr, "started after %llu instructions, frame %llu\n", static_cast<unsigned long long>(machine.cpu.executed), static_cast<unsigned long long>(machine.frame()));
       if (snapshot.empty()) throw std::runtime_error("the table did not start");
       if (!cacheFile.empty() && !ec) {

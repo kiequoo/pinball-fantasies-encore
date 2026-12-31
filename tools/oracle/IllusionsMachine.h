@@ -364,6 +364,17 @@ class IllusionsMachine : public Bus {
     // Coverage: every address an instruction was run at.
     cpu.trace = [this](u16 sel, u32 eip) {
       covered_[eip]++;
+      if (profile_ && cpu.desc[Cpu32::CS].base == kImageBase) {  // a profile by routine: the instructions run in each routine (exclusive) and under it (inclusive)
+        if (stack_.empty()) stack_.push_back(0);
+        self_[stack_.back()]++;
+        for (u32 f : stack_) if (std::find(seen_.begin(), seen_.end(), f) == seen_.end()) seen_.push_back(f);
+        for (u32 f : seen_) incl_[f]++;
+        seen_.clear();
+        const u8 op = cpu.read8(Cpu32::CS, eip);
+        if (op == 0xe8) { stack_.push_back(eip + 5 + cpu.read32(Cpu32::CS, eip + 1)); calls_[stack_.back()]++; }
+        else if (op == 0xff && (cpu.read8(Cpu32::CS, eip + 1) & 0x38) == 0x10) { stack_.push_back(0xffffffff); }
+        else if ((op == 0xc3 || op == 0xc2) && stack_.size() > 1) stack_.pop_back();
+      }
       if ((!hooks_.empty() || snapshotPath_ || snapshotEntry_) && cpu.desc[Cpu32::CS].base == kImageBase) hook(eip);
       if (forceTable_ && eip == 0xa32a) cpu.r[Cpu32::EAX] = (cpu.r[Cpu32::EAX] & ~0xffu) | forceTable_;  // ENCORE_TABLE: the table the game is told to open
       if (eip == 0xa0e && sel >= 0x6d0 && std::getenv("ENCORE_WHERE")) std::fprintf(stderr, "init stores fs=%x edi=%x ebx=%x eax=%x\n", cpu.sel[Cpu32::FS], cpu.r[Cpu32::EDI], cpu.r[Cpu32::EBX], cpu.r[Cpu32::EAX]);
@@ -564,6 +575,21 @@ class IllusionsMachine : public Bus {
     u64 executed = 0;
     encore::illusions::Regs in;
   } active_;
+  bool profile_ = std::getenv("ENCORE_FUNCPROFILE") != nullptr;
+  std::vector<u32> stack_, seen_;
+  std::map<u32, u64> self_, incl_, calls_;
+public:
+  void profileReport() const {
+    std::vector<std::pair<u64, u32>> v;
+    for (const auto& c : incl_) v.push_back({c.second, c.first});
+    std::sort(v.rbegin(), v.rend());
+    std::fprintf(stderr, "routine: inclusive / own instructions, calls\n");
+    for (size_t i = 0; i < v.size() && i < 60; i++) {
+      const u32 f = v[i].second;
+      std::fprintf(stderr, "  %x: %llu / %llu, %llu\n", f, static_cast<unsigned long long>(v[i].first), static_cast<unsigned long long>(self_.count(f) ? self_.at(f) : 0), static_cast<unsigned long long>(calls_.count(f) ? calls_.at(f) : 0));
+    }
+  }
+private:
   bool checking_ = false;                      ///< (also set while ours runs in a check, so that what a routine of the original called from ours wrote can be put back)
   unsigned tour_ = 0;
   u64 tourCalls_ = 0, tourNext_ = 0;
@@ -577,6 +603,7 @@ class IllusionsMachine : public Bus {
     for (int i = 0; i < 8; i++) r.r[i] = cpu.r[i];
     r.flags = cpu.eflags;
     r.esBase = cpu.desc[Cpu32::ES].base;
+    r.dsBase = cpu.desc[Cpu32::DS].base;
     r.fsBase = cpu.desc[Cpu32::FS].base;
     r.gsBase = cpu.desc[Cpu32::GS].base;
     return r;
@@ -769,6 +796,7 @@ public:
     cpu.r[Cpu32::ESP] = routine.resume ? esp : esp + 4 + routine.popBytes;
     cpu.eip = ret;
     hookStats_[routine.name].calls++;
+    if (profile_ && !routine.resume && stack_.size() > 1) stack_.pop_back();  // (the call that was to run it does not)
     cpu.executed += routine.cost;
   }
   /// The original's routine has returned: put memory back as it was at the call, run ours on it, and compare.
