@@ -46,7 +46,7 @@ jobs:
             libgl1-mesa-dev libegl1-mesa-dev libgles2-mesa-dev \
             libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxi-dev libxfixes-dev \
             libxss-dev libxtst-dev libxkbcommon-dev libxinerama-dev \
-            libwayland-dev wayland-protocols libdecor-0-dev \
+            libwayland-dev wayland-protocols libdecor-0-dev libdrm-dev \
             libasound2-dev libpulse-dev libdbus-1-dev libudev-dev libibus-1.0-dev
 
       # Ubuntu has no SDL3 package yet, so it is built once and kept for later runs.

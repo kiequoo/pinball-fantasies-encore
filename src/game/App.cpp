@@ -613,17 +613,22 @@ DotMatrix App::placeDotMatrix() {
   DotMatrix place = dotMatrix_;
   table_->displaySideways = false;
   if (place == DotMatrix::Screen) {
-    const SDL_DisplayID other = otherDisplay(window_);
-    if (!other) {
-      if (dotScreen_) log::info("the second screen is gone: the dot display is below the table");
+    // ENCORE_SECOND_SCREEN=lease asks for the leased panel even where there is another display.
+    const char* via = std::getenv("ENCORE_SECOND_SCREEN");
+    const SDL_DisplayID other = via && std::string(via) == "lease" ? SDL_DisplayID{0} : otherDisplay(window_);
+    if (dotScreen_ && !dotScreen_->alive()) {
+      log::info("the second screen was taken back: the dot display is below the table");
       closeDotScreen();
+      dotScreenFailed_ = true;
     } else if (dotScreen_ && dotScreen_->display() != other) {
       // (the game's window has been moved, by the window system or by hand, onto the display the dot
-      // display is on: it goes to the other one)
+      // display is on, or the screen is gone: it goes to the other one, or below the table. A panel
+      // leased from the system is on no display, and stays while there is no other.)
       closeDotScreen();
     }
-    if (other && !dotScreen_ && !dotScreenFailed_) {
-      dotScreen_ = openDotScreen(window_, renderer_, other);
+    if (!dotScreen_ && !dotScreenFailed_) {
+      // Another display, a window on it; with none, a panel the system leases (the Thor's, in Game Mode).
+      dotScreen_ = other ? openDotScreen(window_, renderer_, other) : openLeasedDotScreen();
       dotScreenOpen_ = dotScreen_ != nullptr;
       dotScreenFailed_ = !dotScreen_;
     }
@@ -1127,8 +1132,8 @@ void App::handleKey(const SDL_Event& e) {
 /// The dot display to its next place, and said on the display.
 void App::cycleDotMatrix() {
   auto next = static_cast<DotMatrix>((static_cast<int>(dotMatrix_) + 1) % 5);
-  // (with one screen the key skips the second, as it would only fall back to the bottom)
-  if (next == DotMatrix::Screen && !otherDisplay(window_)) next = DotMatrix::Bottom;
+  // (with one screen and nothing to lease the key skips the second, as it would only fall back to the bottom)
+  if (next == DotMatrix::Screen && !otherDisplay(window_) && !leaseMayBeOffered()) next = DotMatrix::Bottom;
   setDotMatrix(next);
   static constexpr const char* kSays[] = {"DOT MATRIX BOTTOM", "DOT MATRIX TOP", "DOT MATRIX LEFT", "DOT MATRIX RIGHT",
                                           "DOT MATRIX SCREEN 2"};

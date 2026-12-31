@@ -46,6 +46,13 @@ in the folder SDL keeps for the platform, under `Encore/Pinball Mirage Anthology
 `portable.txt` beside the executable (beside the bundle on macOS), in that folder instead; the
 PORTABLE option moves everything between the two (`src/core/DataMove.h`).
 
+**The Thor's second panel (Linux).** With the headers of libwayland-client and libdrm (`libwayland-dev`, `libdrm-dev`) the
+build can lease the AYN Thor's bottom panel for the dot display in Game Mode (`src/platform/DrmLeaseScreen.cpp`). The libraries
+are opened when it is asked for, so neither is needed to run the game; without the headers it builds as before, and
+`-DENCORE_DRM_LEASE=OFF` leaves it out. Environment: `ENCORE_SECOND_SCREEN=lease` asks for the lease even with another display,
+`ENCORE_SECOND_SCREEN_CONNECTOR=<name>` picks which connector (the first offered otherwise), and
+`ENCORE_SECOND_SCREEN_ROTATION=<degrees>` turns the picture where the panel's own word for its mounting is wrong.
+
 ## Command line
 
 | Option | Effect |

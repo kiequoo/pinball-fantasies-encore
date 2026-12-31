@@ -332,7 +332,7 @@ the larger features, then the build and release work.
     for flippers, plunger and nudge, so a handheld's lower screen is a control surface as well. (3) The same display as a
     web page on the local network (needs the game's state, or the display's dots, exposed read-only, as
     RetroAchievements does), so a phone, tablet or the Odin can be the second screen; off by default, local only,
-    and said so in the README. (4) The Thor, tested by someone who has one.
+    and said so in the README. (4) The Thor, tested by someone who has one (Game Mode's lease is written, below).
   - *Done so far (step 1, desktop):* DOT MATRIX has a fifth place, SCREEN 2 (`DotMatrix::Screen`): a borderless window over
     the other display, drawn with the main window's GL context and kept behind a `DotScreen` interface
     (`platform/SecondScreen.h`) so another way of reaching a second screen can replace it; the display (`flatBoard`) and
@@ -340,7 +340,22 @@ the larger features, then the build and release work.
     window shows the table alone. It follows the game window if the window system moves it onto the display the dots are
     on (the dots go to the other one), closes when the screen goes, and falls back to below the table with one display. Tried
     on a laptop with an external monitor under Wayland; not on an X11 desktop, nor a Thor.
-  - *Left:* the touch step, the web view, and the Thor's Game Mode (below).
+  - *Done so far (step 4, the Thor's Game Mode, written and not yet seen on a Thor):* where SDL sees one display, SCREEN 2 asks the
+    compositor to lease a panel (`wp_drm_lease_device_v1`, on `GAMESCOPE_WAYLAND_DISPLAY`, else `WAYLAND_DISPLAY`;
+    `platform/DrmLeaseScreen.cpp`): the first connector offered, or the one in `ENCORE_SECOND_SCREEN_CONNECTOR`; one atomic
+    mode set on the leased fd, the preferred mode, the primary plane, a dumb buffer; the two boards drawn on the CPU
+    (`gfx/DotRaster.h`, the same places as the window's) turned by the connector's "panel orientation" or
+    `ENCORE_SECOND_SCREEN_ROTATION` (degrees); redrawn only when they change; closed, and the dots put back below the table,
+    when the system takes the lease back. libwayland-client and libdrm are opened when needed, not linked, so the package
+    needs neither and carries neither (the headers are needed to build; `-DENCORE_DRM_LEASE=OFF` leaves it out).
+    `ENCORE_SECOND_SCREEN=lease` asks for the lease even where there is another display. On the laptop here the compositor
+    offers the lease protocol but no connector, so only the handshake up to "no display is offered" has been run: the lease
+    itself, the mode set and the orientation are from zakuro's merged lease (fearkov/zakuro #36), which claims a Thor.
+    The first thing to report from a Thor: the log line `the second panel: leasing <name> (offered: ...)` and whether the
+    picture is the right way up (if not, `ENCORE_SECOND_SCREEN_ROTATION`).
+  - *Left:* the touch step (zakuro reads the panel's evdev node, `bottom_touchscreen`, with a grab), the web view, and the
+    nested-session route (a Wayland client on the bottom Plasma session: a socket name, `armada-plasma-bottom`, is only in an
+    unverified draft PR).
   - *Open, not known without a Thor:* whether Armada OS shows the second screen as a display SDL sees, and which
     screen the touches land on. A first run on one should report the display list and where a touch goes. Also the
     shape: the Thor's lower screen is wide and short, and the display is wide and short (33 rows), so it should

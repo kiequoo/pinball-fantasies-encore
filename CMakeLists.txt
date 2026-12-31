@@ -128,6 +128,26 @@ if(WIN32)
 else()
   target_link_libraries(pinball-mirage-anthology PRIVATE ${CMAKE_DL_LIBS})
 endif()
+# The dot display on a second panel that the system leases out (the AYN Thor's, in Game Mode):
+# on Linux, with the headers of libwayland-client and libdrm to be found. The libraries
+# themselves are opened when the panel is asked for (platform/DrmLeaseScreen.cpp), so the game
+# neither needs them nor carries them; without the headers it builds as before and the choice
+# quietly falls back to the table's own window.
+option(ENCORE_DRM_LEASE "Lease a second panel from the compositor for the dot display (Linux)" ON)
+if(ENCORE_DRM_LEASE AND UNIX AND NOT APPLE)
+  find_package(PkgConfig QUIET)
+  if(PkgConfig_FOUND)
+    pkg_check_modules(ENCORE_WAYLAND_CLIENT QUIET wayland-client)
+    pkg_check_modules(ENCORE_LIBDRM QUIET libdrm)
+  endif()
+  if(ENCORE_WAYLAND_CLIENT_FOUND AND ENCORE_LIBDRM_FOUND)
+    target_sources(pinball-mirage-anthology PRIVATE src/platform/DrmLeaseScreen.cpp)
+    target_compile_definitions(pinball-mirage-anthology PRIVATE ENCORE_DRM_LEASE=1)
+    target_include_directories(pinball-mirage-anthology SYSTEM PRIVATE ${ENCORE_WAYLAND_CLIENT_INCLUDE_DIRS} ${ENCORE_LIBDRM_INCLUDE_DIRS})
+  else()
+    message(STATUS "headers of libwayland-client or libdrm not found: no second panel lease")
+  endif()
+endif()
 # The release this build is, as 1.2.3: the release builds give it from the release's tag. Any
 # other build is of no release, and never asks whether there is a newer one.
 set(ENCORE_VERSION "" CACHE STRING "the release this build is, as 1.2.3 (given by the release builds)")

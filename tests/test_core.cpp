@@ -1,4 +1,5 @@
 // Pure-logic tests that need no game files.
+#include "gfx/DotRaster.h"
 #include "gfx/Layout.h"
 #include "Test.h"
 
@@ -287,6 +288,54 @@ TEST(the_dot_boards_fill_a_screen_of_their_own) {
   CHECK(flat.dots[static_cast<std::size_t>(1 * flat.width + 1)].r == 255);
   CHECK(flat.dots[static_cast<std::size_t>(DotBoard::kDisplayHigh * flat.width + DotBoard::kDisplayWide)].g == 255);
   CHECK(flatBoard({}, {1, 2, 3}).dots.size() == static_cast<std::size_t>(kTurnedHigh * kTurnedWide));
+}
+
+// The boards drawn on the CPU for a panel the system hands over (gfx/DotRaster.h): the same places
+// as the shader's, a panel mounted turned meeting the picture turned back.
+TEST(the_dot_boards_are_drawn_on_the_cpu_for_a_leased_panel) {
+  // a turn puts each pixel of the upright picture on one pixel of the panel, and the turns agree
+  CHECK(turnFromDegrees(90) == Turn::Quarter && turnFromDegrees(-90) == Turn::ThreeQuarters && turnFromDegrees(450) == Turn::Quarter);
+  CHECK(turnFromDegrees(45) == Turn::None);
+  const int pw = 7, ph = 5;
+  for (const Turn turn : {Turn::None, Turn::Quarter, Turn::Half, Turn::ThreeQuarters}) {
+    const PanelSize up = uprightSize(pw, ph, turn);
+    std::vector<int> seen(static_cast<std::size_t>(pw * ph), 0);
+    for (int y = 0; y < up.h; ++y)
+      for (int x = 0; x < up.w; ++x) {
+        const Point p = panelPixel(x, y, pw, ph, turn);
+        CHECK(p.x >= 0 && p.y >= 0 && p.x < pw && p.y < ph);
+        ++seen[static_cast<std::size_t>(p.y * pw + p.x)];
+      }
+    CHECK(std::count(seen.begin(), seen.end(), 1) == pw * ph);
+  }
+  // the top left of the upright picture goes to the corner the turn says: a quarter turn clockwise to the top right
+  CHECK(panelPixel(0, 0, pw, ph, Turn::Quarter).x == pw - 1 && panelPixel(0, 0, pw, ph, Turn::Quarter).y == 0);
+  CHECK(panelPixel(0, 0, pw, ph, Turn::Half).x == pw - 1 && panelPixel(0, 0, pw, ph, Turn::Half).y == ph - 1);
+  CHECK(panelPixel(0, 0, pw, ph, Turn::ThreeQuarters).x == 0 && panelPixel(0, 0, pw, ph, Turn::ThreeQuarters).y == ph - 1);
+
+  // a board's lit dot comes out as a block of lit pixels where the layout puts it, and the rest is dark or unlit
+  const Rgb on{255, 128, 0}, off{10, 10, 10};
+  std::vector<Rgb> dots(DotBoard::kDisplayWide * DotBoard::kDisplayHigh, off);
+  dots[0] = on;
+  const DotBoard display = flatBoard(dots, off);
+  BoardGame game;
+  game.players = 1;
+  game.scores[0] = Bcd::of("1234567");
+  const DotBoard numbers = numbersBoard(game, on, off);
+  for (const Turn turn : {Turn::None, Turn::Quarter, Turn::ThreeQuarters}) {
+    const int w = 1240, h = 1080;
+    std::vector<u32> pixels(static_cast<std::size_t>(w * h), 0xdeadbeef);
+    drawBoardsInto(pixels.data(), static_cast<std::size_t>(w), w, h, turn, display, numbers);
+    const u32 lit = (255u << 16) | (128u << 8);
+    const auto count = [&](u32 colour) { return std::count(pixels.begin(), pixels.end(), colour); };
+    CHECK(count(0xdeadbeef) == 0);  // every pixel of the panel written
+    CHECK(count(lit) > 100);        // the score and the display's one dot
+    CHECK(count(0x0a0a0a) > 1000);  // the unlit dots
+    CHECK(count(0) > 0);            // and the gaps between
+  }
+  // a panel too small for anything draws nothing it should not
+  std::vector<u32> tiny(4, 7);
+  drawBoardsInto(tiny.data(), 2, 2, 2, Turn::None, display, numbers);
 }
 
 // The boards beside the table: the display turned on one side and the numbers on the other,

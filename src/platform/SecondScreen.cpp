@@ -57,6 +57,11 @@ SDL_DisplayID otherDisplay(const Window& main) {
   return found;
 }
 
+#ifndef ENCORE_DRM_LEASE
+std::unique_ptr<DotScreen> openLeasedDotScreen() { return nullptr; }
+bool leaseMayBeOffered() { return false; }
+#endif
+
 std::unique_ptr<DotScreen> openDotScreen(Window& main, Renderer& renderer, SDL_DisplayID display) {
   SDL_Rect bounds{};
   if (!display || !SDL_GetDisplayBounds(display, &bounds)) {
