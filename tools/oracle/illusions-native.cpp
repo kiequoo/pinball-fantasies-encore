@@ -32,7 +32,13 @@ int main(int argc, char** argv) {
         }
     }
     std::size_t sounds = 0;
-    engine.onSound = [&](const encore::illusions::SoundRequest&) { sounds++; };
+    engine.onSound = [&](const encore::illusions::SoundRequest& r) {
+      if (sounds++ < 6 && std::getenv("ENCORE_SOUNDLOG")) {
+        std::fprintf(stderr, "sound kind %u rec:", r.kind);
+        for (unsigned i = 0; i < 0x28; i++) std::fprintf(stderr, " %02x", engine.space().b(r.record + i));
+        std::fprintf(stderr, "\n");
+      }
+    };
     for (unsigned long f = 0; f < frames; f++) {
       for (auto [it, end] = keys.equal_range(f); it != end; ++it) engine.key(static_cast<encore::u8>(it->second));
       engine.frame();

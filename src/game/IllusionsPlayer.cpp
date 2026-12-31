@@ -18,6 +18,7 @@
 
 #include "IllusionsMachine.h"
 #include "engine/illusions/IllusionsEngine.h"
+#include "engine/illusions/SoundMixer.h"
 
 namespace {
 
@@ -124,6 +125,7 @@ int runWindow(Driver& driver) {
         const auto sound = driver.sound();
         if (driver.soundOn() && driver.soundRate() != audioRate) {
           audioRate = driver.soundRate();
+          if (std::getenv("ENCORE_NATIVE_LOG")) std::fprintf(stderr, "sound rate %u\n", audioRate);
           SDL_AudioSpec spec{SDL_AUDIO_U8, 1, static_cast<int>(audioRate)};
           if (!audio) { audio = SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &spec, nullptr, nullptr); if (audio) SDL_ResumeAudioStreamDevice(audio); }
           else SDL_SetAudioStreamFormat(audio, &spec, nullptr);
@@ -230,6 +232,8 @@ int playIllusionsNative(const std::filesystem::path& folder, int table) {
     }
     illusions::IllusionsEngine engine(snapshot);
     Driver driver;
+    illusions::SoundMixer mixer;
+    engine.onSound = [&](const illusions::SoundRequest& r) { mixer.add(engine.space(), r); };
     driver.press = [&](u8 code) { engine.key(code); };
     bool over = false;
     driver.over = [&] { return over; };
@@ -237,9 +241,9 @@ int playIllusionsNative(const std::filesystem::path& folder, int table) {
       try { engine.frame(); } catch (const std::exception& e) { std::fprintf(stderr, "%s\n", e.what()); over = true; }
     };
     driver.picture = [&] { return engine.picture(); };
-    driver.sound = [] { return std::vector<u8>(); };
-    driver.soundOn = [] { return false; };
-    driver.soundRate = [] { return 0u; };
+    driver.sound = [&] { return mixer.frame(); };
+    driver.soundOn = [] { return true; };
+    driver.soundRate = [] { return illusions::SoundMixer::kRate; };
     driver.frame = [&] { return engine.frames(); };
     return runWindow(driver);
   } catch (const std::exception& e) {
