@@ -42,18 +42,18 @@ the larger features, then the build and release work.
 
 - [ ] **Losing focus**: pause the table, and lower or mute the sound, when the window loses focus (Alt-Tab), as an option.
 
-- [ ] **Separate music and effects volume**: two rows in SOUND instead of one volume, as most modern games have.
+- [ ] **Music and effects volume**: SOUND has only MUSIC on or off and AUDIO (original or remastered); add a volume for music and
+  one for effects, as most modern games have.
 
-- [ ] **Remap the controller buttons**: a CONTROLLER sub-page to rebind each action. The pad map already has contexts, so
-  this is mostly a menu on top of it; keyboard rebinding can share the same page. Remembered in a file, with a reset.
+- [ ] **Remap the controller buttons**: PAD now picks one of two fixed layouts (CLASSIC or SHOULDERS) and BUTTONS the labels; add a
+  page to bind each action freely. The pad map already has contexts, so this is mostly a menu on top of it; keyboard rebinding can
+  share the same page. Remembered in a file, with a reset.
 
 - [ ] **Brightness or gamma**: a row in VIDEO, for screens that show the dark tables differently (the Odin's, for one).
 
-- [ ] **Controller hot-plug**: pick up a pad plugged in or removed during play or in the menus, without a restart.
-
 - [ ] **Accessibility options**: reduce flashing and screen shake, and a larger dot-matrix font.
 
-- [ ] **Rumble and nudge strength**: strength for rumble and sensitivity for nudge, beside the existing rumble switches.
+- [ ] **Nudge sensitivity**: how hard a nudge is, beside the existing RUMBLE strength and switches.
 
 - [ ] **Remember the window position**: with the monitor choice above, reopen where the window was.
 
