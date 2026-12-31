@@ -32,7 +32,7 @@ TEST(illusions_machine_plays_the_first_table) {
   machine.runToFrame(1450);
   const auto attract = machine.picture();
   CHECK(!machine.cpu.halted);
-  CHECK_EQ(attract.width, 320);
+  CHECK_EQ(attract.width, 336);  // 84 characters of four pixels
   CHECK_EQ(attract.height, 350);      // the table's mode: the playfield and the dot matrix below it
   CHECK(colours(attract) > 30);      // a drawn playfield, not a black or a noise screen
   machine.runToFrame(2300);

@@ -58,7 +58,7 @@ class Vga {
   int lineCompare() const { return crtc[crtcReg::lineCompare] | ((crtc[crtcReg::overflow] & kLineCompare8) << 4) | ((crtc[crtcReg::maxScanLine] & kLineCompare9) << 3); }
   /// The picture as shown: `height` rows of 320 colour indices, read as the unchained
   /// 256-colour mode lays them out, with the split screen the tables use for the display.
-  std::vector<u8> picture(int height) const;
+  std::vector<u8> picture(int height, int width = 320) const;
 
  private:
   u8 latch_[4]{};

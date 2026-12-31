@@ -396,8 +396,10 @@ class IllusionsMachine : public Bus {
     const int scan = (vga.crtc[9] & 0x1f) + 1;
     const int lines = (((vga.crtc[7] >> 1) & 1) << 8 | ((vga.crtc[7] >> 6) & 1) << 9 | vga.crtc[0x12]) + 1;
     std::vector<u8> index;
-    if ((vga.seq[4] & 4) == 0) {  // planar 16 colours, the attribute registers choosing the DAC colour
+    if ((vga.seq[4] & 4) == 0 || (vga.gc[5] & 0x40) == 0) {  // planar 16 colours (not the 256-colour shift mode), the attribute registers choosing the DAC colour
       out.height = 200;
+      out.width = (vga.crtc[1] + 1) * 8;  // the characters across, of eight pixels (the credits: 38, 304 pixels; the border is not drawn)
+      if (out.width < 160 || out.width > 400) out.width = 320;
       const std::size_t start = vga.startAddress(), pitch = vga.crtc[0x13] ? vga.crtc[0x13] * 2u : 40u;
       for (int y = 0; y < out.height; y++)
         for (int x = 0; x < out.width; x++) {
@@ -406,10 +408,12 @@ class IllusionsMachine : public Bus {
           index.push_back(vga.attr[colour]);
         }
     } else {
-      const auto full = vga.picture(lines);
+      out.width = (vga.crtc[1] + 1) * 4;  // the characters across, of four pixels each in the unchained mode (the tables: 84, 336 pixels)
+      if (out.width < 160 || out.width > 400) out.width = 320;
+      const auto full = vga.picture(lines, out.width);
       out.height = std::max(1, lines / scan);
       for (int y = 0; y < out.height; y++)
-        index.insert(index.end(), full.begin() + static_cast<std::ptrdiff_t>(y * scan * 320), full.begin() + static_cast<std::ptrdiff_t>(y * scan * 320 + 320));
+        index.insert(index.end(), full.begin() + static_cast<std::ptrdiff_t>(y * scan * out.width), full.begin() + static_cast<std::ptrdiff_t>((y * scan + 1) * out.width));
     }
     out.rgb.resize(index.size() * 3);
     for (std::size_t p = 0; p < index.size(); p++)
@@ -421,7 +425,14 @@ class IllusionsMachine : public Bus {
     while (frames(now()) < frame && !cpu.halted) run(2000);
   }
   u64 frame() const { return frames(now()); }
-  void summary() const { std::fprintf(stderr, "%llu instructions, %zu addresses covered, %llu timer ticks, frame %llu\n", static_cast<unsigned long long>(cpu.executed), covered_.size(), static_cast<unsigned long long>(ticks_), static_cast<unsigned long long>(frames(now()))); }
+  void summary() {
+    if (const char* path = std::getenv("ENCORE_DUMPEND"))  // a debugging aid: the code segment where the run ended, whole
+      if (FILE* f = std::fopen(path, "wb")) {
+        const auto& d = cpu.desc[Cpu32::CS];
+        for (u32 i = 0; i <= d.limit && i < 0x100000; i++) std::fputc(cpu.read8(Cpu32::CS, i), f);
+        std::fclose(f);
+      }
+ std::fprintf(stderr, "%llu instructions, %zu addresses covered, %llu timer ticks, frame %llu\n", static_cast<unsigned long long>(cpu.executed), covered_.size(), static_cast<unsigned long long>(ticks_), static_cast<unsigned long long>(frames(now()))); }
 
   /// Runs `limit` instructions in small slices, delivering the timer's interrupt (IRQ 0) when it is due, and the keys.
   void run(u64 limit) {

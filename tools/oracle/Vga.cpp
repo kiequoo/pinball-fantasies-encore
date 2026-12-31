@@ -149,8 +149,8 @@ void Vga::portOut(u16 port, u8 value) {
   }
 }
 
-std::vector<u8> Vga::picture(int height) const {
-  std::vector<u8> out(static_cast<std::size_t>(320 * height));
+std::vector<u8> Vga::picture(int height, int width) const {
+  std::vector<u8> out(static_cast<std::size_t>(width * height));
   const int split = lineCompare();
   const int scan = (crtc[crtcReg::maxScanLine] & 0x1f) + 1;  // screen lines per picture row
   u32 start = startAddress();
@@ -164,7 +164,7 @@ std::vector<u8> Vga::picture(int height) const {
       first = y;
     }
     const u32 base = start + static_cast<u32>((y - first) / scan) * pitch;
-    for (int x = 0; x < 320; ++x) out[static_cast<std::size_t>(y * 320 + x)] = planes[x & 3][(base + x / 4) & 0xffff];
+    for (int x = 0; x < width; ++x) out[static_cast<std::size_t>(y * width + x)] = planes[x & 3][(base + x / 4) & 0xffff];
   }
   return out;
 }
