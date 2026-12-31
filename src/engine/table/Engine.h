@@ -4,6 +4,7 @@
 #include <array>
 #include <functional>
 
+#include "core/Bcd.h"
 #include "core/PadMap.h"
 #include "core/Rumble.h"
 #include <optional>
@@ -319,6 +320,11 @@ class Engine : public Program {
   /// This version's amendments to the tables' rules, each said where it is made. Without
   /// this the rules are the original's to the byte.
   bool amended = false;
+  /// (amended) The anthology's long list of best scores: with a floor, a score above it that takes no place among the table's
+  /// four is still asked a name for, which is kept in `longNames` (a player's, in turn; zeros for one who typed none) and not
+  /// put in the table's four. Without one the table is the original's.
+  std::optional<Bcd> longFloor;
+  std::array<std::array<u8, 3>, 8> longNames{};
   /// As the silent driver: the music's callback is called every time the driver is polled.
   bool pollCallsMusic = true;
   /// The original lets the number of players be put below the player whose turn it is while

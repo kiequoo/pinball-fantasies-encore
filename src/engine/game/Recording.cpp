@@ -107,6 +107,14 @@ Bytes Recording::save() const {
     for (const Bcd& s : g.scores) w.bcd(s);
     w.out.insert(w.out.end(), g.initials.begin(), g.initials.end());
   }
+  if (longFloor) {  // (a trailer, so that a recording made without the long list is as it always was)
+    w.u8_(1);
+    w.bcd(*longFloor);
+    for (const Game& g : games) {
+      w.u8_(static_cast<u8>(g.names.size()));
+      for (const auto& n : g.names) w.out.insert(w.out.end(), n.begin(), n.end());
+    }
+  }
   return std::move(w.out);
 }
 
@@ -166,6 +174,18 @@ std::optional<Recording> Recording::load(ByteView data) {
     for (u8& c : g.initials) c = r.u8_();
     p.games.push_back(std::move(g));
   }
+  if (r.ok && r.at < data.size()) {
+    if (r.u8_() != 1) return std::nullopt;
+    p.longFloor = r.bcd();
+    for (Game& g : p.games) {
+      const u8 n = r.u8_();
+      for (u8 j = 0; j < n && r.ok; ++j) {
+        std::array<u8, 3> name{};
+        for (u8& c : name) c = r.u8_();
+        g.names.push_back(name);
+      }
+    }
+  }
   if (!r.ok || r.at != data.size()) return std::nullopt;
   return p;
 }
@@ -191,6 +211,7 @@ Recording replay(ByteView prg, ByteView module, const Recording& recording, HowP
   TableGame::Setup setup;
   setup.options = recording.options;
   setup.highScores = recording.highScores;
+  setup.longFloor = recording.longFloor;
   setup.seed = recording.seed;
   setup.carry = recording.carry;
   setup.picture = false;

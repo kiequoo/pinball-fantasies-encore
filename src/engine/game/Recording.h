@@ -71,6 +71,9 @@ struct Recording {
   Options options;  ///< as the table opened; changed in the pause menu by keys, which are here
                     ///< (all but the size of screen, which is the viewer's: Normal here)
   HighScores highScores;  ///< the table's, which decide whether a game ends asking for a name
+  /// With the anthology's long list of best scores on, the score a game must beat for a name to be asked after the four
+  /// (game/ScoreList.h); none when it is off, and the table is the original's. A recording that has one ends with it.
+  std::optional<Bcd> longFloor;
   Carry carry;
   u32 frames = 0;
   std::vector<Event> events;

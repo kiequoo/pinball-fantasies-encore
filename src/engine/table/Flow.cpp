@@ -181,14 +181,9 @@ void Flow::bindFlow() {
       return;
     }
     si = 1;
-    for (u16 left = 4, entry = kw(at::bestScoresCompareInsn, 1); left > 0; --left, entry = static_cast<u16>(entry + bestScoreRec::size)) {
-      int order = 0;
-      for (u16 i = 0; i < 12 && order == 0; ++i) {
-        const u8 mine = nativeB(static_cast<u16>(score + i)), best = nativeB(static_cast<u16>(entry + i));
-        order = mine < best ? -1 : mine > best ? 1 : 0;
-      }
-      if (order <= 0) continue;
-      CW(at::highScorePlace) = left;
+    // (place 1 to 4 among the table's four, or 0 for the anthology's long list only)
+    const auto askName = [&](u16 place) {
+      CW(at::highScorePlace) = place;
       if (B(at::highScoreJingle) != kSet) {
         B(at::highScoreJingle) = kSet;
         B(at::musicPriority) = 0;
@@ -201,10 +196,34 @@ void Flow::bindFlow() {
       W(at::task) = F(at::highScoreInsert);
       plain(font::h13);
       drawText(A(at::textHighScore), display::line);
+    };
+    for (u16 left = 4, entry = kw(at::bestScoresCompareInsn, 1); left > 0; --left, entry = static_cast<u16>(entry + bestScoreRec::size)) {
+      int order = 0;
+      for (u16 i = 0; i < 12 && order == 0; ++i) {
+        const u8 mine = nativeB(static_cast<u16>(score + i)), best = nativeB(static_cast<u16>(entry + i));
+        order = mine < best ? -1 : mine > best ? 1 : 0;
+      }
+      if (order <= 0) continue;
+      askName(left);
       return;
+    }
+    if (longFloor) {  // (amended) no place among the four: perhaps one in the long list
+      int order = 0;
+      for (u16 i = 0; i < 12 && order == 0; ++i) {
+        const u8 mine = nativeB(static_cast<u16>(score + i)), floor = longFloor->digits[i];
+        order = mine < floor ? -1 : mine > floor ? 1 : 0;
+      }
+      if (order > 0) askName(0);
     }
   });
   bind(at::highScoreInsert, [this] {  // the scores below make room, and this one goes in
+    if (CW(at::highScorePlace) == 0) {  // (the long list's only: the four are as they were)
+      CW(at::highScoreLetters) = 3;
+      B(at::lastKey) = scancodes::none;
+      W(at::task) = F(at::highScoreName);
+      si = 1;
+      return;
+    }
     const u16 below = static_cast<u16>((CW(at::highScorePlace) - 1) * bestScoreRec::size);
     const u16 from = kw(at::bestScoreThirdEndInsn, 1), to = kw(at::bestScoreFourthEndInsn, 1);  // the last bytes of the third and fourth
     for (u16 i = 0; i < below; ++i) nativeB(static_cast<u16>(to - i)) = nativeB(static_cast<u16>(from - i));
@@ -225,7 +244,9 @@ void Flow::bindFlow() {
       key = B(at::scancodeLetters, key);
       if (key != 0) {
         typed = true;
-        nativeB(CW(at::highScoreLetter)) = key;
+        if (const std::size_t who = CB(at::highScorePlayers); who >= 1 && who <= longNames.size() && CW(at::highScoreLetters) >= 1 && CW(at::highScoreLetters) <= 3)
+          longNames[who - 1][3 - CW(at::highScoreLetters)] = key;
+        if (CW(at::highScorePlace) != 0) nativeB(CW(at::highScoreLetter)) = key;
         CW(at::highScoreLetter) += 1;
         B(at::highScoreInitials, static_cast<u16>(3 - CW(at::highScoreLetters))) = key;
         if (--CW(at::highScoreLetters) == 0) {

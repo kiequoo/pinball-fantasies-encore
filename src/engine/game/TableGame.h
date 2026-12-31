@@ -36,6 +36,7 @@ class TableGame : public PlayableTable {
   struct Setup {
     Options options;
     HighScores highScores{};
+    std::optional<Bcd> longFloor;  ///< see Recording::longFloor
     /// What the table's chance is begun from (Engine::seedChance).
     u64 seed = 0;
     Recording::Carry carry;
@@ -162,6 +163,7 @@ class TableGame : public PlayableTable {
   u32 frames_ = 0;
   bool playing_ = false;
   bool cheats_ = false;  ///< playedWithCheats()
+  std::optional<Bcd> longFloor_;  ///< Setup::longFloor, which a game played with cheats ignores
   int gentlest_ = -1;    ///< gentlestAngle()
   HighScores bestAtStart_{};
   Recording recording_;
