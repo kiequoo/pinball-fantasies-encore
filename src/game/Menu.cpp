@@ -103,8 +103,8 @@ std::string Menu::valueOf(int o) const {
     case oAngle: return v.angle == Angle::Low ? "LOW" : v.angle == Angle::Higher ? "HIGHER" : "HIGH";
     case oScroll: return v.scrollSpeed == ScrollSpeed::Hard ? "HARD" : v.scrollSpeed == ScrollSpeed::Soft ? "SOFT" : "MEDIUM";
     case oMusic: return on(!v.noMusic);
-    case oMusicVol: return std::to_string(v.musicVolume * 10) + "%";
-    case oEffectsVol: return std::to_string(v.effectsVolume * 10) + "%";
+    case oMusicVol: return std::to_string(v.musicVolume * 10);
+    case oEffectsVol: return std::to_string(v.effectsVolume * 10);
     case oScreen: return v.resolution == Resolution::Normal ? "NORMAL" : v.resolution == Resolution::High ? "HIGH" : v.resolution == Resolution::Full ? "FULL" : "TALL";
     case oDisplay: return std::string(displayModeName(display_.setting.mode)) + (display_.setting.mode != applied_.mode ? " *" : "");
     case oSize: {

@@ -44,8 +44,8 @@ TEST(pause_menu_settings_say_their_values_and_actions_say_none) {
   PauseValues v;
   v.musicVolume = 7;
   v.effectsVolume = 0;
-  CHECK(PauseMenu::value(PauseItem::MusicVolume, v) == "70%");
-  CHECK(PauseMenu::value(PauseItem::EffectsVolume, v) == "0%");
+  CHECK(PauseMenu::value(PauseItem::MusicVolume, v) == "70");
+  CHECK(PauseMenu::value(PauseItem::EffectsVolume, v) == "0");
   CHECK(PauseMenu::value(PauseItem::Angle, v) == "HIGH");
   v.angle = Angle::Higher;
   v.resolution = Resolution::Tall;

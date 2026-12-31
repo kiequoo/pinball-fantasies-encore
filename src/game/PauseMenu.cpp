@@ -140,8 +140,8 @@ std::string PauseMenu::value(PauseItem item, const PauseValues& v) {
     case PauseItem::WindowSize: return v.confirm > 0 ? "KEEP? " + std::to_string(v.confirm) : (v.sizePending ? "* " : "") + v.size;
     case PauseItem::Shape: return v.squarePixels ? "SQUARE" : "4:3";
     case PauseItem::Smooth: return onOff(v.smooth);
-    case PauseItem::MusicVolume: return std::to_string(v.musicVolume * 10) + "%";
-    case PauseItem::EffectsVolume: return std::to_string(v.effectsVolume * 10) + "%";
+    case PauseItem::MusicVolume: return std::to_string(v.musicVolume * 10);
+    case PauseItem::EffectsVolume: return std::to_string(v.effectsVolume * 10);
     default: return "";
   }
 }
