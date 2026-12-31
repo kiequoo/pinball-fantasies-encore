@@ -46,6 +46,13 @@ IllusionsGame::IllusionsGame(const std::vector<u8>& snapshot, const Setup& setup
   const auto pic = engine_.indexed();
   width_ = pic.width;
   height_ = pic.height;
+  {  // the balls of a game as the options say (the game was begun with the original's three)
+    illusions::Space& m = engine_.space();
+    const u32 W = m.d(0x14);
+    const u16 balls = options_.balls ? options_.balls : 3;
+    m.setW(W + 0xe38, balls);
+    m.setW(W + 0xd36, balls);
+  }
   scoresFile_ = setup.scoresFile;
   loadScores();
   if (!setup.music.empty() && music_.load(setup.music)) {
