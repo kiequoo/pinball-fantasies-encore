@@ -87,6 +87,7 @@ DreamsGame::DreamsGame(const DreamsData& data, const Setup& setup)
       tune_(std::make_unique<Tune>()),
       start_(initial(data)),
       best_(setup.highScores),
+      longFloor_(setup.longFloor),
       amiga_(setup.options.amiga),
       ntsc_(setup.options.ntsc) {
   played_.table = table_;
@@ -96,6 +97,7 @@ DreamsGame::DreamsGame(const DreamsData& data, const Setup& setup)
   played_.amiga = options_.amiga;
   played_.ntsc = options_.ntsc;
   played_.highScores = setup.highScores;
+  played_.longFloor = setup.longFloor;
   if (!music_.load(data.music())) throw DataError("the table's music is not a module");
   music_.holdOnStop = true;
   music_.conductor = tune_.get();
@@ -171,6 +173,8 @@ void DreamsGame::noteEnd(bool abandoned) {
   g.abandoned = abandoned;
   for (int i = 0; i < flow_.players; ++i) g.scores.push_back(score(i));
   g.initials = namedBy1_;
+  if (longFloor_)
+    for (int i = 0; i < flow_.players; ++i) g.names.push_back(named_[static_cast<std::size_t>(i)]);
   played_.games.push_back(std::move(g));
 }
 
@@ -853,6 +857,7 @@ DreamsRecording replay(const DreamsData& data, const DreamsRecording& recording)
   setup.options.amiga = recording.amiga;
   setup.options.ntsc = recording.ntsc;
   setup.highScores = recording.highScores;
+  setup.longFloor = recording.longFloor;
   DreamsGame t(data, setup);
   std::size_t next = 0;
   for (u32 f = 0; f < recording.frames && !t.left(); ++f) {

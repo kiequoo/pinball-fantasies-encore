@@ -38,6 +38,7 @@ class DreamsGame final : public PlayableTable {
   struct Setup {
     Options options;
     HighScores highScores{};
+    std::optional<Bcd> longFloor;  ///< see DreamsRecording::longFloor
   };
   /// `data` must outlive the game.
   DreamsGame(const DreamsData& data, const Setup& setup);
@@ -207,15 +208,17 @@ class DreamsGame final : public PlayableTable {
   void noteEnd(bool abandoned);
   Feel feel_;
   HighScores best_{}, bestAtStart_{};
+  std::optional<Bcd> longFloor_;  ///< Setup::longFloor
   ChangeWatch watch_;  ///< the options and best scores, as last told to whoever keeps them
 
   FlowState flow_;
   WaitScript script_;
   BonusCount bonus_{memory_, rules_, script_};
-  GameOver over_{memory_, rules_, script_, flow_, best_, entry_, probing_,
+  GameOver over_{memory_, rules_, script_, flow_, best_, entry_, probing_, longFloor_,
                  {[this](int player) { return score(player); }, [this] { putBest(); },
                   [this](int player, const std::array<u8, 3>& letters) {
                     if (player == 0 && played_.games.empty()) namedBy1_ = letters;
+                    if (player >= 0 && player < static_cast<int>(named_.size()) && played_.games.empty()) named_[static_cast<std::size_t>(player)] = letters;
                   },
                   [this] { finish(); }}};
   BallFlow ballFlow_{data_, memory_, rules_, ball_, script_, flow_, bonus_, {[this](bool plunger) { rollBall(plunger); }, [this] { over_.begin(); }}};
@@ -246,6 +249,7 @@ class DreamsGame final : public PlayableTable {
   struct Choose {
     int stage = 0, count = 0;
   } choose_;
+  std::array<std::array<u8, 3>, BoardGame::kMaxPlayers> named_{};  ///< each player's initials, if they typed some
   std::array<u8, 3> namedBy1_{};  ///< the first player's initials, if they typed some
   std::array<int, 2> lastBats_{};
 };

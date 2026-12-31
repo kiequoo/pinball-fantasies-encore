@@ -61,6 +61,8 @@ struct Recording {
     bool abandoned = false;  ///< quit from the pause menu before the end
     std::vector<Bcd> scores;
     std::array<u8, 3> initials{};  ///< typed for a high score by the first player; zeros if none
+    /// Every player's, in turn, zeros for one who typed none; kept only when the long list of best scores was on (`longFloor`).
+    std::vector<std::array<u8, 3>> names;
     bool operator==(const Game&) const = default;
   };
 

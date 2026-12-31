@@ -47,6 +47,14 @@ Bytes DreamsRecording::save() const {
     for (const Bcd& s : g.scores) bcd(s);
     out.insert(out.end(), g.initials.begin(), g.initials.end());
   }
+  if (longFloor) {  // (a trailer, so that a recording made without the long list is as it always was)
+    u8_(1);
+    bcd(*longFloor);
+    for (const Recording::Game& g : games) {
+      u8_(static_cast<u8>(g.names.size()));
+      for (const auto& n : g.names) out.insert(out.end(), n.begin(), n.end());
+    }
+  }
   return out;
 }
 
@@ -116,6 +124,18 @@ std::optional<DreamsRecording> DreamsRecording::load(ByteView data) {
     for (u8 j = 0; j < n && ok; ++j) g.scores.push_back(bcd());
     for (u8& c : g.initials) c = u8_();
     r.games.push_back(std::move(g));
+  }
+  if (ok && at < data.size()) {
+    if (u8_() != 1) return std::nullopt;
+    r.longFloor = bcd();
+    for (Recording::Game& g : r.games) {
+      const u8 n = u8_();
+      for (u8 j = 0; j < n && ok; ++j) {
+        std::array<u8, 3> name{};
+        for (u8& c : name) c = u8_();
+        g.names.push_back(name);
+      }
+    }
   }
   if (!ok || at != data.size()) return std::nullopt;
   return r;
