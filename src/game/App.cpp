@@ -550,6 +550,7 @@ void App::openMenu(int returningFrom) {
   showLooks();  // (into the options the menu is made with)
   portableLock_ = portableLock(!portable_, dataSize(saveDir_));
   menu_ = std::make_unique<Menu>(library_, config_, returningFrom, portableLock_, portableError_);
+  menu_->setScores(&scores_);
   // The tune is an installed game's: Pinball Fantasies' menu music, or the music Pinball Dreams chooses its tables to.
   menuMusic_ = std::make_unique<MusicDriver>(48000);
   std::optional<Bytes> mod;

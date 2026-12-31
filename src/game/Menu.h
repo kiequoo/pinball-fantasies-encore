@@ -14,6 +14,7 @@
 #include "core/PadMap.h"
 #include "data/Library.h"
 #include "game/Config.h"
+#include "game/ScoreList.h"
 #include "gfx/Framebuffer.h"
 #include "gfx/Letters.h"
 
@@ -58,6 +59,15 @@ class Menu {
   Action frame();
 
   const Options& options() const { return options_; }
+
+  /// The long lists of best scores, which the scores page shows (twenty a table, the PC's physics and the Amiga's apart).
+  /// Without them it shows the four the config has, as the DOS game keeps them. The book must outlive the menu.
+  void setScores(const ScoreBook* scores) { scores_ = scores; }
+  /// What the scores page shows now, for tests: the app's number of the table, which list, and the first line shown.
+  int scoresTableShown() const { return scoresTableNumber(); }
+  bool scoresAmiga() const { return scoresAmiga_; }
+  int scoresScroll() const { return scoresScroll_; }
+  static constexpr int kScoreRows = 9;  ///< lines of the list the page shows at a time
   /// What the options page shows that the app changes elsewhere (keys, a failed move).
   void setLooks(bool originalSound, bool originalPictures, DotMatrix dotMatrix, bool portable, PortableLock portableLock,
                 bool portableError);
@@ -91,6 +101,8 @@ class Menu {
   void leaveOptions(bool importToo);
   void show(View view);
   std::string valueOf(int option) const;
+  int scoresTableNumber() const;  ///< the app's number for the table the scores page shows, or -1
+  ScoreList shownScores() const;
 
   std::vector<MenuGame> games_;
   const Config& config_;
@@ -98,6 +110,9 @@ class Menu {
   View view_ = View::Main;
   std::vector<Row> rows_;
   int at_ = 0;
+  const ScoreBook* scores_ = nullptr;
+  bool scoresAmiga_ = false;  ///< the page shows the Amiga physics' list, not the PC's
+  int scoresScroll_ = 0;      ///< the first line of the list shown
   int scoresTable_ = 0;  ///< the table the scores page shows: an index into every table of every game listed
   int mainAt_ = 0;       ///< where the cursor was in the main list, for coming back to it
   bool quitArmed_ = false, dirty_ = false, pad_ = false, banners_ = false;

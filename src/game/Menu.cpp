@@ -165,6 +165,7 @@ void Menu::move(int by) {
 void Menu::show(View view) {
   if (view_ == View::Main) mainAt_ = at_;
   view_ = view;
+  if (view == View::Scores) scoresScroll_ = 0;
   at_ = view == View::Main ? mainAt_ : 0;
   rebuild();
 }
@@ -218,8 +219,18 @@ void Menu::input(Input in) {
     case View::Scores: {
       int count = 0;
       for (const MenuGame& g : games_) count += static_cast<int>(g.tables.size());
-      if (in == Input::Back) show(View::Main);
-      else if (count > 0) scoresTable_ = (scoresTable_ + (in == Input::Left || in == Input::Up ? -1 : 1) + count) % count;
+      if (in == Input::Back) {
+        show(View::Main);
+      } else if (in == Input::Up || in == Input::Down) {  // (the list, when there are more lines than fit)
+        const int most = std::max(0, static_cast<int>(shownScores().size()) - kScoreRows);
+        scoresScroll_ = std::clamp(scoresScroll_ + (in == Input::Up ? -1 : 1), 0, most);
+      } else if (in == Input::Take) {  // (the PC's physics' list, or the Amiga's)
+        scoresAmiga_ = !scoresAmiga_;
+        scoresScroll_ = 0;
+      } else if (count > 0) {  // left and right: another table
+        scoresTable_ = (scoresTable_ + (in == Input::Left ? -1 : 1) + count) % count;
+        scoresScroll_ = 0;
+      }
       break;
     }
     case View::Credits: show(View::Main); break;
@@ -260,6 +271,40 @@ Menu::Action Menu::frame() {
   return a;
 }
 
+int Menu::scoresTableNumber() const {
+  int n = scoresTable_;
+  for (const MenuGame& g : games_) {
+    if (n >= 4) {
+      n -= 4;
+      continue;
+    }
+    return g.firstTable + n;
+  }
+  return -1;
+}
+
+ScoreList Menu::shownScores() const {
+  const int table = scoresTableNumber();
+  if (table < 0 || table >= static_cast<int>(ScoreBook::kTables)) return {};
+  if (scores_) return scores_->list(table, scoresAmiga_);
+  ScoreList list;  // (no long lists: the four the DOS game keeps, for the PC's physics)
+  if (!scoresAmiga_)
+    for (const HighScore& h : config_.highScores[static_cast<std::size_t>(table)]) addScore(list, ScoreEntry{h.score, h.name, {}});
+  return list;
+}
+
+namespace {
+/// " 1. ABC      1234567 2026-12-31": 31 letters, which the page's 640 dots hold.
+std::string scoreLine(int rank, const ScoreEntry& e) {
+  std::string line = (rank < 10 ? " " : "") + std::to_string(rank) + ". ";
+  for (u8 c : e.name) line += (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '-' ? static_cast<char>(c) : ' ';
+  line += ' ';
+  for (u8 c : e.score.toAscii()) line += static_cast<char>(c);
+  line += ' ' + e.date + std::string(e.date.size() < 10 ? 10 - e.date.size() : 0, ' ');
+  return line;
+}
+}  // namespace
+
 void Menu::draw(Framebuffer& frame, const AskFont& font) const {
   frame.clear(0);
   putTextCentred(frame, font, "PINBALL MIRAGE ANTHOLOGY", 8, 0x20);
@@ -284,19 +329,23 @@ void Menu::draw(Framebuffer& frame, const AskFont& font) const {
         n -= 4;
         continue;
       }
+      const std::string& table = g.tables[static_cast<std::size_t>(n)];
       putTextCentred(frame, font, g.title, kTop + 6, 0x30);
-      putTextCentred(frame, font, g.tables[static_cast<std::size_t>(n)], kTop + 6 + kStep + 8, 0x20);
-      const HighScores& scores = config_.highScores[static_cast<std::size_t>(g.firstTable + n)];
-      for (std::size_t i = 0; i < scores.size(); ++i) {
-        std::string line = std::to_string(i + 1) + ". ";
-        for (u8 c : scores[i].name) line += c >= 'A' && c <= 'Z' ? static_cast<char>(c) : ' ';
-        line += ' ';
-        for (u8 c : scores[i].score.toAscii()) line += static_cast<char>(c);
-        putTextCentred(frame, font, line, kTop + 6 + (static_cast<int>(i) + 3) * kStep + 16, 0x10);
+      putTextCentred(frame, font, table, kTop + 6 + kStep + 8, 0x20);
+      putTextCentred(frame, font, scoresAmiga_ ? "AMIGA PHYSICS" : "PC PHYSICS", kTop + 6 + 2 * kStep + 8, 0x30);
+      const ScoreList list = shownScores();
+      const int y0 = kTop + 6 + 3 * kStep + 12;
+      if (list.empty()) putTextCentred(frame, font, "NO SCORES YET", y0, 0x30);
+      for (int i = 0; i < kScoreRows && scoresScroll_ + i < static_cast<int>(list.size()); ++i) {
+        const int rank = scoresScroll_ + i;
+        putTextCentred(frame, font, scoreLine(rank + 1, list[static_cast<std::size_t>(rank)]), y0 + i * kStep, 0x10);
       }
+      if (scoresScroll_ > 0) putMore(frame, 612, y0 - 6, true, 1);
+      if (scoresScroll_ + kScoreRows < static_cast<int>(list.size())) putMore(frame, 612, y0 + kScoreRows * kStep, false, 1);
       break;
     }
-    hint(pad_ ? "A:NEXT TABLE  B:BACK" : "ARROWS:TABLE  ESC:BACK");
+    // (the letters have no slash or angle brackets)
+    hint(pad_ ? "DPAD:TABLE  A:LIST  B:BACK" : "ARROWS:TABLE  ENTER:LIST  ESC:BACK");
     return;
   }
 
