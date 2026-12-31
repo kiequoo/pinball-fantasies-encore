@@ -13,7 +13,11 @@
 #include <cstdlib>
 #include <thread>
 
+#include <functional>
+#include <vector>
+
 #include "IllusionsMachine.h"
+#include "engine/illusions/IllusionsEngine.h"
 
 namespace {
 
@@ -42,23 +46,21 @@ unsigned pcScancode(SDL_Scancode k) {
 
 namespace encore {
 
-int playIllusions(const std::filesystem::path& folder, int table) {
-  try {
-    // Our own routines run the table's rules and drawing in place of the original's (docs/illusions.md); a branch of one that has not been
-    // checked yet is undone and the original's runs instead. ENCORE_REPLACE=none plays the original's code alone.
-    if (!std::getenv("ENCORE_CHECK")) {
-#ifdef _WIN32
-      if (!std::getenv("ENCORE_REPLACE")) _putenv_s("ENCORE_REPLACE", "all");
-#else
-      setenv("ENCORE_REPLACE", "all", 0);
-#endif
-    }
-    oracle32::IllusionsMachine::Config config;
-    if (const char* d = std::getenv("ENCORE_SOUND")) config.soundDriver = d;
-    if (!std::getenv("ENCORE_SOUND")) config.soundDriver = "SB20";  // a Sound Blaster, which the machine has: the sound is the original driver's own mixing  // a driver of the library: SB20, SB16, ...
-    config.table = table;
-    oracle32::IllusionsMachine machine(folder, config);
-    machine.load();
+/// What the window shows and listens to, the machine's or the engine's.
+struct Driver {
+  std::function<void(encore::u8)> press;           ///< a scancode as the keyboard sends it (a key going up has bit 7 set; the grey keys come after 0xe0)
+  std::function<bool()> over;
+  std::function<void()> step;                      ///< one video frame
+  std::function<encore::illusions::VgaPicture()> picture;
+  std::function<std::vector<encore::u8>()> sound;  ///< this frame's 8-bit mono samples
+  std::function<bool()> soundOn;
+  std::function<unsigned()> soundRate;
+  std::function<encore::u64()> frame;
+};
+
+int runWindow(Driver& driver) {
+  using namespace encore;
+  {
     if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO | SDL_INIT_GAMEPAD)) { std::fprintf(stderr, "SDL: %s\n", SDL_GetError()); return 1; }
     SDL_Window* window = nullptr;
     SDL_Renderer* renderer = nullptr;
@@ -73,12 +75,12 @@ int playIllusions(const std::filesystem::path& folder, int table) {
     bool running = true;
     bool fullscreen = false, leftTrigger = false, rightTrigger = false;
     auto press = [&](unsigned code, bool up) {  // a PC key to the game: the grey ones are sent after 0xe0
-      if (code & 0x100) machine.key(machine.frame(), 0xe0);
-      machine.key(machine.frame(), static_cast<encore::u8>((code & 0x7f) | (up ? 0x80 : 0)));
+      if (code & 0x100) driver.press(0xe0);
+      driver.press(static_cast<encore::u8>((code & 0x7f) | (up ? 0x80 : 0)));
     };
     auto reportAt = Clock::now();
     encore::u64 reportFrame = 0;
-    while (running && !machine.cpu.halted) {
+    while (running && !driver.over()) {
       SDL_Event e;
       while (SDL_PollEvent(&e)) {
         if (e.type == SDL_EVENT_QUIT) running = false;
@@ -117,18 +119,18 @@ int playIllusions(const std::filesystem::path& folder, int table) {
           if (code) press(code, e.type == SDL_EVENT_GAMEPAD_BUTTON_UP);
         }
       }
-      machine.runToFrame(machine.frame() + 1);
-      {  // the sound card's output of this frame to the speakers (8-bit mono; the rate is the one the game set the card to)
-        const auto sound = machine.sb.drain();
-        if (machine.sb.playing() && machine.sb.rate() != audioRate) {
-          audioRate = machine.sb.rate();
+      driver.step();
+      {  // the sound of this frame to the speakers (8-bit mono; the rate is the one the sound has)
+        const auto sound = driver.sound();
+        if (driver.soundOn() && driver.soundRate() != audioRate) {
+          audioRate = driver.soundRate();
           SDL_AudioSpec spec{SDL_AUDIO_U8, 1, static_cast<int>(audioRate)};
           if (!audio) { audio = SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &spec, nullptr, nullptr); if (audio) SDL_ResumeAudioStreamDevice(audio); }
           else SDL_SetAudioStreamFormat(audio, &spec, nullptr);
         }
         if (audio && !sound.empty() && SDL_GetAudioStreamQueued(audio) < static_cast<int>(audioRate / 4)) SDL_PutAudioStreamData(audio, sound.data(), static_cast<int>(sound.size()));
       }
-      const auto pic = machine.picture();
+      const auto pic = driver.picture();
       if (!texture || pic.width != texW || pic.height != texH) {
         if (texture) SDL_DestroyTexture(texture);
         texture = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_RGB24, SDL_TEXTUREACCESS_STREAMING, pic.width, pic.height);
@@ -143,9 +145,9 @@ int playIllusions(const std::filesystem::path& folder, int table) {
       SDL_RenderPresent(renderer);
       if (Clock::now() - reportAt > std::chrono::seconds(5)) {  // how fast it really goes: 70 is the original's pace
         const double secs = std::chrono::duration<double>(Clock::now() - reportAt).count();
-        std::fprintf(stderr, "%.1f frames a second (frame %llu)\n", static_cast<double>(machine.frame() - reportFrame) / secs, static_cast<unsigned long long>(machine.frame()));
+        std::fprintf(stderr, "%.1f frames a second (frame %llu)\n", static_cast<double>(driver.frame() - reportFrame) / secs, static_cast<unsigned long long>(driver.frame()));
         reportAt = Clock::now();
-        reportFrame = machine.frame();
+        reportFrame = driver.frame();
       }
       next += frameTime;
       const auto now = Clock::now();
@@ -153,11 +155,97 @@ int playIllusions(const std::filesystem::path& folder, int table) {
       else next = now;  // behind: do not try to catch up
     }
     SDL_Quit();
+  }
+  return 0;
+}
+
+
+}  // namespace encore
+
+namespace encore {
+
+int playIllusions(const std::filesystem::path& folder, int table) {
+  try {
+    // Our own routines run the table's rules and drawing in place of the original's (docs/illusions.md); a branch of one that has not been
+    // checked yet is undone and the original's runs instead. ENCORE_REPLACE=none plays the original's code alone.
+    if (!std::getenv("ENCORE_CHECK")) {
+#ifdef _WIN32
+      if (!std::getenv("ENCORE_REPLACE")) _putenv_s("ENCORE_REPLACE", "all");
+#else
+      setenv("ENCORE_REPLACE", "all", 0);
+#endif
+    }
+    oracle32::IllusionsMachine::Config config;
+    if (const char* d = std::getenv("ENCORE_SOUND")) config.soundDriver = d;
+    if (!std::getenv("ENCORE_SOUND")) config.soundDriver = "SB20";  // a Sound Blaster, which the machine has: the sound is the original driver's own mixing
+    config.table = table;
+    oracle32::IllusionsMachine machine(folder, config);
+    machine.load();
+    Driver driver;
+    driver.press = [&](u8 code) { machine.key(machine.frame(), code); };
+    driver.over = [&] { return machine.cpu.halted; };
+    driver.step = [&] { machine.runToFrame(machine.frame() + 1); };
+    driver.picture = [&] { return machine.picture(); };
+    std::vector<u8> sound;
+    driver.sound = [&] { sound = machine.sb.drain(); return sound; };
+    driver.soundOn = [&] { return machine.sb.playing(); };
+    driver.soundRate = [&] { return static_cast<unsigned>(machine.sb.rate()); };
+    driver.frame = [&] { return static_cast<u64>(machine.frame()); };
+    return runWindow(driver);
   } catch (const std::exception& e) {
     std::fprintf(stderr, "error: %s\n", e.what());
     return 1;
   }
-  return 0;
+}
+
+int playIllusionsNative(const std::filesystem::path& folder, int table) {
+  try {
+    if (table < 1 || table > 4) table = 1;
+    // The program's own start-up (its files, its tables' pictures and sounds laid out in memory) is run by the machine, once, to the moment the first
+    // ball waits for its plunger; from there our own routines play the table, with no machine (docs/illusions.md).
+    std::vector<u8> snapshot;
+    {
+      oracle32::IllusionsMachine::Config config;
+      config.soundDriver = "SB20";
+      config.table = table;
+      oracle32::IllusionsMachine machine(folder, config);
+      machine.load();
+      machine.snapshotAtEntry(0x2b1dc);
+      std::fprintf(stderr, "starting the table...\n");
+      bool pressed = false;
+      u64 waiting = 0;
+      while (!machine.cpu.halted && machine.frame() < 6000) {
+        machine.runToFrame(machine.frame() + 1);
+        if (std::getenv("ENCORE_NATIVE_LOG") && machine.frame() % 250 == 0) std::fprintf(stderr, "frame %llu state %u\n", static_cast<unsigned long long>(machine.frame()), machine.word(0xcbcc));
+        if (machine.frame() == 200) { machine.key(201, 0x01); machine.key(230, 0x81); }  // (the intro is skipped)
+        if (machine.frame() >= 900 && machine.frame() % 250 == 150 && machine.word(0xcbcc) == 0) { machine.key(machine.frame() + 1, 0x39); machine.key(machine.frame() + 9, 0xb9); }
+        if (machine.word(0xcbcc) == 1 && !pressed && ++waiting > 30) {  // the start screen: a game is asked for
+          machine.key(machine.frame() + 1, 0x3b);
+          machine.key(machine.frame() + 9, 0xbb);
+          pressed = true;
+        }
+      }
+      snapshot = machine.snapshot;
+      if (snapshot.empty()) throw std::runtime_error("the table did not start");
+    }
+    illusions::IllusionsEngine engine(snapshot);
+    Driver driver;
+    driver.press = [&](u8 code) { engine.key(code); };
+    bool over = false;
+    driver.over = [&] { return over; };
+    driver.step = [&] {
+      try { engine.frame(); } catch (const std::exception& e) { std::fprintf(stderr, "%s\n", e.what()); over = true; }
+    };
+    driver.picture = [&] { return engine.picture(); };
+    driver.sound = [] { return std::vector<u8>(); };
+    driver.soundOn = [] { return false; };
+    driver.soundRate = [] { return 0u; };
+    driver.frame = [&] { return engine.frames(); };
+    return runWindow(driver);
+  } catch (const std::exception& e) {
+    std::fprintf(stderr, "error: %s\n", e.what());
+    return 1;
+  }
 }
 
 }  // namespace encore

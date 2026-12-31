@@ -9,4 +9,8 @@ namespace encore {
 /// `table` 1 to 4 opens that table at once (as the menu does), 0 leaves it to the game's own table menu.
 int playIllusions(const std::filesystem::path& folder, int table = 0);
 
+/// The same, played by our own engine: the machine runs the program's start-up once, to the first ball waiting at the plunger, and from there the
+/// table is our own routines (src/engine/illusions) with no machine. Sound is not in yet.
+int playIllusionsNative(const std::filesystem::path& folder, int table = 1);
+
 }  // namespace encore

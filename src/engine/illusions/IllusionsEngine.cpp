@@ -7,6 +7,15 @@
 namespace encore::illusions {
 
 namespace {
+std::vector<u8> readFile(const std::filesystem::path& p) {
+  std::FILE* f = std::fopen(p.string().c_str(), "rb");
+  if (!f) throw std::runtime_error("illusions: no snapshot " + p.string());
+  std::vector<u8> v;
+  u8 buf[65536];
+  for (std::size_t n; (n = std::fread(buf, 1, sizeof buf, f)) > 0;) v.insert(v.end(), buf, buf + n);
+  std::fclose(f);
+  return v;
+}
 constexpr u32 kFrameFlag = 0xbad1;    // the retrace's: a frame is over (the main loop waits for it)
 constexpr u32 kScroll = 0xbad2;       // the CRT controller's start address the retrace sets
 constexpr u32 kTicks = 0xbad4;        // the timer's count
@@ -19,21 +28,29 @@ constexpr u32 kKeyToggles = 0xda84;   // flips at every press
 constexpr u32 kLastKey = 0xa016, kLastKey2 = 0xcc2f, kGrey = 0xa01d, kSpaceReady = 0xa2c7;
 }  // namespace
 
-IllusionsEngine::IllusionsEngine(const std::filesystem::path& snapshot) : space_(nullptr, 0) {
-  std::FILE* f = std::fopen(snapshot.string().c_str(), "rb");
-  if (!f) throw std::runtime_error("illusions: no snapshot " + snapshot.string());
-  auto get32 = [&]() { u32 v = 0; if (std::fread(&v, 4, 1, f) != 1) throw std::runtime_error("illusions: the snapshot is cut short"); return v; };
+IllusionsEngine::IllusionsEngine(const std::filesystem::path& snapshot) : IllusionsEngine(readFile(snapshot)) {}
+
+IllusionsEngine::IllusionsEngine(const std::vector<u8>& bytes) : space_(nullptr, 0) {
+  std::size_t at = 0;
+  auto take = [&](void* to, std::size_t n) {
+    if (at + n > bytes.size()) throw std::runtime_error("illusions: the snapshot is cut short");
+    std::memcpy(to, bytes.data() + at, n);
+    at += n;
+  };
+  auto get32 = [&]() { u32 v = 0; take(&v, 4); return v; };
   char magic[4];
-  if (std::fread(magic, 1, 4, f) != 4 || std::memcmp(magic, "ILSN", 4) != 0 || get32() != 1) throw std::runtime_error("illusions: not a snapshot");
+  take(magic, 4);
+  if (std::memcmp(magic, "ILSN", 4) != 0 || get32() != 1) throw std::runtime_error("illusions: not a snapshot");
   mem_.resize(get32());
-  if (std::fread(mem_.data(), 1, mem_.size(), f) != mem_.size()) throw std::runtime_error("illusions: the snapshot is cut short");
+  take(mem_.data(), mem_.size());
   bases_.resize(get32());
   for (auto& b : bases_) b = get32();
-  for (auto& pl : vga_.planes) if (std::fread(pl.data(), 1, pl.size(), f) != pl.size()) throw std::runtime_error("illusions: the snapshot is cut short");
-  if (std::fread(vga_.seq, 1, 8, f) != 8 || std::fread(vga_.gc, 1, 16, f) != 16 || std::fread(vga_.crtc, 1, 32, f) != 32 ||
-      std::fread(vga_.attr, 1, 32, f) != 32 || std::fread(vga_.dac.data(), 1, 768, f) != 768)
-    throw std::runtime_error("illusions: the snapshot is cut short");
-  std::fclose(f);
+  for (auto& pl : vga_.planes) take(pl.data(), pl.size());
+  take(vga_.seq, 8);
+  take(vga_.gc, 16);
+  take(vga_.crtc, 32);
+  take(vga_.attr, 32);
+  take(vga_.dac.data(), 768);
   space_ = Space(mem_.data(), mem_.size());
   connect();
 }

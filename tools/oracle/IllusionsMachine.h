@@ -357,7 +357,7 @@ class IllusionsMachine : public Bus {
     // Coverage: every address an instruction was run at.
     cpu.trace = [this](u16 sel, u32 eip) {
       covered_[eip]++;
-      if ((!hooks_.empty() || snapshotPath_) && cpu.desc[Cpu32::CS].base == kImageBase) hook(eip);
+      if ((!hooks_.empty() || snapshotPath_ || snapshotEntry_) && cpu.desc[Cpu32::CS].base == kImageBase) hook(eip);
       if (forceTable_ && eip == 0xa32a) cpu.r[Cpu32::EAX] = (cpu.r[Cpu32::EAX] & ~0xffu) | forceTable_;  // ENCORE_TABLE: the table the game is told to open
       if (eip == 0xa0e && sel >= 0x6d0 && std::getenv("ENCORE_WHERE")) std::fprintf(stderr, "init stores fs=%x edi=%x ebx=%x eax=%x\n", cpu.sel[Cpu32::FS], cpu.r[Cpu32::EDI], cpu.r[Cpu32::EBX], cpu.r[Cpu32::EAX]);
       if (eip == 0 && sel >= 0x6d0 && std::getenv("ENCORE_WHERE")) std::fprintf(stderr, "entered %04x:0 eax=%x ebx=%x edi=%x fs=%x es=%x ds=%x\n", sel, cpu.r[Cpu32::EAX], cpu.r[Cpu32::EBX], cpu.r[Cpu32::EDI], cpu.sel[Cpu32::FS], cpu.sel[Cpu32::ES], cpu.sel[Cpu32::DS]);
@@ -574,24 +574,42 @@ class IllusionsMachine : public Bus {
   void vgaRestore(const VgaState& v) { vga.planes = v.planes; std::memcpy(vga.seq, v.seq, 8); std::memcpy(vga.gc, v.gc, 16); }
   /// ENCORE_SNAPSHOT=<file> with ENCORE_SNAPSHOT_AT=<frame>: at the first call of a table's frame (2b76e) from that video frame on, the program's memory,
   /// the card and the segments are written to the file and the run ends. The engine (src/engine/illusions/IllusionsEngine) starts from it with no machine.
+  std::vector<u8> snapshotBytes() const {
+    std::vector<u8> out;
+    auto put = [&](const void* p, std::size_t n) { const u8* b = static_cast<const u8*>(p); out.insert(out.end(), b, b + n); };
+    auto put32 = [&](u32 v) { put(&v, 4); };
+    put("ILSN", 4);
+    put32(1);
+    put32(static_cast<u32>(mem_.size() - kImageBase));
+    put(&mem_[kImageBase], mem_.size() - kImageBase);
+    put32(static_cast<u32>(cpu.gdt.size()));
+    for (const auto& d : cpu.gdt) put32(d.base);
+    for (const auto& pl : vga.planes) put(pl.data(), pl.size());
+    put(vga.seq, 8);
+    put(vga.gc, 16);
+    put(vga.crtc, 32);
+    put(vga.attr, 32);
+    put(vga.dac.data(), 768);
+    return out;
+  }
   void saveSnapshot(const char* path) {
     FILE* f = std::fopen(path, "wb");
     if (!f) throw CpuError("cannot write the snapshot");
-    auto put32 = [&](u32 v) { std::fwrite(&v, 4, 1, f); };
-    std::fwrite("ILSN", 1, 4, f);
-    put32(1);
-    put32(static_cast<u32>(mem_.size() - kImageBase));
-    std::fwrite(&mem_[kImageBase], 1, mem_.size() - kImageBase, f);
-    put32(static_cast<u32>(cpu.gdt.size()));
-    for (const auto& d : cpu.gdt) put32(d.base);
-    for (const auto& pl : vga.planes) std::fwrite(pl.data(), 1, pl.size(), f);
-    std::fwrite(vga.seq, 1, 8, f);
-    std::fwrite(vga.gc, 1, 16, f);
-    std::fwrite(vga.crtc, 1, 32, f);
-    std::fwrite(vga.attr, 1, 32, f);
-    std::fwrite(vga.dac.data(), 1, 768, f);
+    const auto bytes = snapshotBytes();
+    std::fwrite(bytes.data(), 1, bytes.size(), f);
     std::fclose(f);
   }
+  /// The machine is to stop at the first call of the routine at `entry` and keep a snapshot of itself there, in `snapshot` (what the app does to start a table).
+public:
+  void snapshotAtEntry(u32 entry) { snapshotEntry_ = entry; }
+ public:
+  std::vector<u8> snapshot;
+ private:
+  u32 snapshotEntry_ = 0;
+  /// A word of the program's memory (an offset from the image base).
+public:
+  u16 word(u32 off) const { return static_cast<u16>(mem_[kImageBase + off] | mem_[kImageBase + off + 1] << 8); }
+ private:
   const char* snapshotPath_ = nullptr;
   u64 snapshotAt_ = 0;
   VgaState vgaPre_;
@@ -665,6 +683,7 @@ class IllusionsMachine : public Bus {
       if (eip == active_.ret && cpu.r[Cpu32::ESP] == active_.esp0 + 4 + active_.routine->popBytes) finishCheck();
       return;
     }
+    if (snapshotEntry_ && eip == snapshotEntry_) { snapshot = snapshotBytes(); snapshotEntry_ = 0; cpu.halted = true; return; }
     if (snapshotPath_ && eip == 0x2b76e && frames(now()) >= snapshotAt_) { saveSnapshot(snapshotPath_); std::fprintf(stderr, "snapshot written at frame %llu\n", static_cast<unsigned long long>(frames(now()))); snapshotPath_ = nullptr; cpu.halted = true; return; }
     if (tour_ && eip == 0x2c1da) tourStep();
     if (callerWatch_ && eip == callerWatch_ && callerSeen_++ < 3) { const u32 sp = cpu.r[Cpu32::ESP]; std::fprintf(stderr, "%x called from:", eip); for (int i = 0; i < 12; i++) std::fprintf(stderr, " %x", cpu.read32(Cpu32::SS, sp + i * 4) - kImageBase * 0); std::fprintf(stderr, "\n"); }

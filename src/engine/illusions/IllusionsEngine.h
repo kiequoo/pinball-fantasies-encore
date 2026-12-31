@@ -29,6 +29,7 @@ struct SoundRequest {
 class IllusionsEngine {
  public:
   explicit IllusionsEngine(const std::filesystem::path& snapshot);
+  explicit IllusionsEngine(const std::vector<u8>& snapshot);
 
   /// A key as the keyboard sends it: the scancode, with bit 7 set for a key going up, the grey keys after 0xe0.
   void key(u8 scancode);
