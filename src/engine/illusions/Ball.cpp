@@ -1070,9 +1070,280 @@ void ballObjects(Space& m, Regs& r) {
   }
 }
 
+
+// ---------------------------------------------------------------------------------------------------------------------------------
+// 144ad: the table's camera and its moving parts, once a step. The scroll speed (world +0xd44, +0xd42) is pushed up or down by the
+// keys held (bytes +0xe7f, +0xe7e, +0xefe), kept inside limits, and divided into the offsets +0xd4c and +0xd4a. Then every region of
+// the list (world +0x28fe, 0x1f7 bytes each, ended by a zero) is moved by the same rule, as far as the held keys allow (+0x2a7b,
+// +0x2a7c). Last, a counter (+0x2a78) of how long the keys have been held counts up and down.
+// The branches marked "not run" in the original's coverage (the keys +0xe7e and +0xefe) are written from the listing and not yet checked.
+// ---------------------------------------------------------------------------------------------------------------------------------
+void ballCamera(Space& m, Regs& r) {
+  (void)r;
+  auto V = [&](u32 o) { return m.d(o); };
+  auto S = [&](u32 o, u32 v) { m.setD(o, v); };
+  auto lo = [](u32 x, u32 v) { return (x & 0xffff0000u) | (v & 0xffff); };
+  auto sx = [](u32 x) { return static_cast<i32>(static_cast<i16>(x & 0xffff)); };
+  auto sar16 = [&](u32 x, int n) { return lo(x, static_cast<u32>(sx(x) >> n)); };
+  auto lo8 = [](u32 x, u32 v) { return (x & 0xffffff00u) | (v & 0xff); };
+  const u32 W = V(0x14);
+  auto bts = [&](u32 at, int bit) { const bool old = m.b(at) >> bit & 1; m.setB(at, static_cast<u8>(m.b(at) | 1 << bit)); return old; };
+  auto btr = [&](u32 at, int bit) { m.setB(at, static_cast<u8>(m.b(at) & ~(1 << bit))); };
+  auto SW = [&](u32 o, u32 v) { S(o, lo(V(o), v)); };
+  m.setB(W + 0x2a76, m.b(W + 0x2a76) | 7);
+  u32 edi, esi;
+  if (m.b(W + 0xe7f) != 0) {
+    if (bts(W + 0x2a77, 0)) btr(W + 0x2a76, 0);
+    m.setW(W + 0xd44, 0x258);
+    edi = lo(V(0x20), m.w(W + 0xd48));
+    edi = lo(edi, edi + m.w(W + 0xd44));
+    S(0x20, edi);
+    m.setW(W + 0xd48, static_cast<u16>(edi));
+    if ((edi & 0xffff) >= 0x3e8) {
+      m.setW(W + 0xd44, 0);
+      m.setW(W + 0xd48, 0x3e8);
+      m.setB(W + 0xe7f, 0);
+    }
+  } else {
+    btr(W + 0x2a77, 0);
+    m.setW(W + 0xd44, 0xff38);
+    edi = lo(V(0x20), m.w(W + 0xd48));
+    edi = lo(edi, edi + m.w(W + 0xd44));
+    S(0x20, edi);
+    m.setW(W + 0xd48, static_cast<u16>(edi));
+    if (edi & 0x8000) {
+      m.setW(W + 0xd44, 0);
+      m.setW(W + 0xd48, 0);
+    }
+  }
+  edi = lo(V(0x20), m.w(W + 0xd48));
+  edi = sar16(edi, 6);
+  edi = sar16(edi, 2);
+  S(0x20, edi);
+  m.setW(W + 0xd4c, static_cast<u16>(edi));
+  bool sideways = true;  // 14717: the sideways offset is made from the speed (not when the speed is zero and no key is held)
+  if (m.b(W + 0xe7e) != 0) {
+    if (bts(W + 0x2a77, 1)) btr(W + 0x2a76, 1);
+    m.setW(W + 0xd42, 0xfda8);
+    edi = lo(V(0x20), m.w(W + 0xd46));
+    edi = lo(edi, edi + m.w(W + 0xd42));
+    S(0x20, edi);
+    m.setW(W + 0xd46, static_cast<u16>(edi));
+    if (sx(edi) <= sx(0xfc18)) {
+      m.setW(W + 0xd42, 0);
+      m.setW(W + 0xd46, 0xfc18);
+      m.setB(W + 0xe7e, 0);
+    }
+  } else if (m.b(W + 0xefe) != 0) {
+    if (bts(W + 0x2a77, 2)) btr(W + 0x2a76, 2);
+    m.setW(W + 0xd42, 0x258);
+    edi = lo(V(0x20), m.w(W + 0xd46));
+    edi = lo(edi, edi + m.w(W + 0xd42));
+    S(0x20, edi);
+    m.setW(W + 0xd46, static_cast<u16>(edi));
+    if (!(sx(edi) < 0x3e8)) {
+      m.setW(W + 0xd42, 0);
+      m.setW(W + 0xd46, 0x3e8);
+      m.setB(W + 0xefe, 0);
+    }
+  } else {
+    m.setB(W + 0x2a77, m.b(W + 0x2a77) & 0xf9);
+    edi = lo(V(0x20), m.w(W + 0xd46));
+    S(0x20, edi);
+    if ((edi & 0xffff) == 0) sideways = false;
+    else {
+      m.setW(W + 0xd42, (edi & 0x8000) ? 0xc8 : 0xff38);
+      edi = V(0x20);
+      const u32 sum = (edi & 0xffff) + m.w(W + 0xd42);
+      edi = lo(edi, sum);
+      S(0x20, edi);
+      if (sum > 0xffff) {
+        m.setW(W + 0xd42, 0);
+        m.setW(W + 0xd46, 0);
+      }
+      esi = V(0x20);
+      m.setW(W + 0xd46, static_cast<u16>(esi));
+    }
+  }
+  if (sideways) {
+    edi = lo(V(0x20), m.w(W + 0xd46));
+    edi = sar16(edi, 6);
+    edi = sar16(edi, 2);
+    S(0x20, edi);
+    m.setW(W + 0xd4a, static_cast<u16>(edi));
+  }
+  // 1473f: the regions
+  S(0, m.d(W + 0x28fe));
+  u32 ebx = V(0x24);
+  ebx = lo8(ebx, m.b(W + 0xe70));
+  ebx = lo8(ebx, ebx | m.b(W + 0xe63));
+  m.setB(W + 0x2a7b, static_cast<u8>(ebx));
+  ebx = lo8(ebx, m.b(W + 0xe7c));
+  ebx = lo8(ebx, ebx | m.b(W + 0xee3));
+  S(0x24, ebx);
+  m.setB(W + 0x2a7c, static_cast<u8>(ebx));
+  const u32 scale = m.w(0xcb8e);
+  auto fixed = [&](u32 value) {  // `mov ax,0x32; imul bx; idiv [cb8e]`: ax = 50 * bx / scale
+    if (scale == 0) throw std::runtime_error("illusions: division by zero in 144ad");
+    const i32 q = 50 * static_cast<i16>(value & 0xffff) / static_cast<i16>(scale);
+    if (q > 32767 || q < -32768) throw std::runtime_error("illusions: division overflow in 144ad");
+    return static_cast<u32>(q);
+  };
+  for (;;) {
+    u32 rec = V(0);
+    ebx = lo8(V(0x20), m.b(rec));
+    S(0x20, ebx);
+    if ((ebx & 0xff) == 0) break;
+    if ((ebx & 0xff) == 3) { S(0, rec + 0x1f7); continue; }
+    const bool upper = m.w(rec + 0xa) != 0;  // which of the two key bytes steers this region
+    const bool held = m.b(W + 0x2a7f) != 0 && m.b(W + (upper ? 0x2a7b : 0x2a7c)) != 0;
+    u32 esi2, edi2;
+    if (held) {
+      edi2 = rec;
+      u32 bx = static_cast<u32>(sx(m.w(rec + 0x10)));
+      S(0x20, bx);
+      u32 cx = static_cast<u32>(sx(m.w(rec + 0x12)));
+      u32 dx = static_cast<u32>(sx(m.w(rec + 0x14)));
+      S(0x28, dx);
+      u32 ax = static_cast<u32>(sx(m.w(rec + 0x16)));
+      S(0x2c, ax);
+      esi2 = static_cast<u32>(sx(m.w(rec + 0x18)));
+      S(0x30, esi2);
+      bx = lo(bx, fixed(bx));
+      cx = lo(cx, cx + bx);
+      S(0x24, cx);
+      if (upper) {
+        if (cx & 0x8000) {  // 14838
+          u32 si = V(0x28);
+          u32 di = V(0x24);
+          if (sx(di) > sx(si)) {
+            si = V(0x2c);
+            SW(0x20, V(0x20) - si);
+            di = V(0x20);
+            const u32 bp = V(0x30);
+            if (!(sx(di) > sx(bp))) { di = lo(di, bp); S(0x20, di); }
+            m.setW(rec + 0x10, static_cast<u16>(V(0x20)));
+          } else {
+            di = lo(di, si);
+            S(0x24, di);
+            m.setB(W + 0x2a7d, 0xff);
+            m.setW(rec + 0x10, 0);
+          }
+        } else {
+          S(0x24, 0xffffffffu);
+          m.setW(rec + 0x10, 0);
+        }
+      } else {
+        if (!(cx & 0x8000)) {  // 14a4e
+          u32 si = V(0x28);
+          u32 di = V(0x24);
+          if (sx(di) < sx(si)) {
+            si = V(0x2c);
+            SW(0x20, V(0x20) + si);
+            di = V(0x20);
+            const u32 bp = V(0x30);
+            if (!(sx(di) < sx(bp))) { di = lo(di, bp); S(0x20, di); }
+            m.setW(rec + 0x10, static_cast<u16>(V(0x20)));
+          } else {
+            di = lo(di, si);
+            S(0x24, di);
+            m.setB(W + 0x2a7e, 0xff);
+            m.setW(rec + 0x10, 0);
+          }
+        } else {
+          S(0x24, 0);
+          m.setW(rec + 0x10, 0);
+        }
+      }
+      esi2 = V(0x24);
+      m.setW(rec + 0x12, static_cast<u16>(esi2));
+      esi2 = sar16(esi2, 6);
+      S(0x24, esi2);
+      m.setW(rec + 0x1a, static_cast<u16>(esi2));
+    } else {
+      edi2 = rec + 0xc;
+      u32 bp = static_cast<u32>(sx(m.w(edi2)));
+      S(0x20, bp);
+      u32 bx = static_cast<u32>(sx(m.w(edi2 + 2)));
+      S(0x24, bx);
+      u32 cx = static_cast<u32>(sx(m.w(edi2 + 4)));
+      S(0x28, cx);
+      u32 dx = static_cast<u32>(sx(m.w(edi2 + 6)));
+      u32 ax = static_cast<u32>(sx(m.w(edi2 + 8)));
+      S(0x30, ax);
+      dx = lo(dx, dx + cx);
+      S(0x2c, dx);
+      if (upper) {
+        if (!(dx & 0x8000)) {  // 14918 (was "js 14938")
+          S(0x2c, 0xffffffffu);
+          m.setW(rec + 0x10, 0);
+          m.setB(W + 0x2a7d, 0);
+        } else {
+          u32 si = V(0x30);
+          u32 di = V(0x2c);
+          if (sx(di) < sx(si)) {
+            di = lo(di, si);
+            S(0x2c, di);
+            m.setW(rec + 0x10, 0);
+          } else {
+            si = V(0x20);
+            SW(0x28, V(0x28) + si);
+            di = V(0x28);
+            const u32 bp2 = V(0x24);
+            if (!(sx(di) < sx(bp2))) { di = lo(di, bp2); S(0x28, di); }
+            m.setW(rec + 0x10, static_cast<u16>(V(0x28)));
+          }
+        }
+      } else {
+        if (dx & 0x8000) {  // 14b28
+          S(0x2c, 0);
+          m.setW(rec + 0x10, 0);
+          m.setB(W + 0x2a7e, 0);
+        } else {
+          u32 si = V(0x30);
+          u32 di = V(0x2c);
+          if (sx(di) > sx(si)) {
+            di = lo(di, si);
+            S(0x2c, di);
+            m.setW(rec + 0x10, 0);
+          } else {
+            si = V(0x20);
+            SW(0x28, V(0x28) - si);
+            di = V(0x28);
+            const u32 bp2 = V(0x24);
+            if (!(sx(di) > sx(bp2))) { di = lo(di, bp2); S(0x28, di); }
+            m.setW(rec + 0x10, static_cast<u16>(V(0x28)));
+          }
+        }
+      }
+      const u32 off = 0x2c;
+      esi2 = V(off);
+      m.setW(rec + 0x12, static_cast<u16>(esi2));
+      esi2 = sar16(esi2, 6);
+      S(off, esi2);
+      m.setW(rec + 0x1a, static_cast<u16>(esi2));
+    }
+    S(0, rec + 0x1f7);
+  }
+  // 14bd7
+  if (m.b(W + 0xfc5) != 0) return;
+  ebx = V(0x20);
+  ebx = lo8(ebx, m.b(W + 0x2a77));
+  ebx = lo8(ebx, ebx & m.b(W + 0x2a76));
+  S(0x20, ebx);
+  if ((ebx & 0xff) != 0) {
+    ebx = lo(ebx, m.w(W + 0xe3e));
+    S(0x20, ebx);
+    m.setW(W + 0x2a78, static_cast<u16>(m.w(W + 0x2a78) + (ebx & 0xffff)));
+    if (m.w(W + 0x2a78) >= 0xc8) m.setB(W + 0x2a75, 0xff);
+  }
+  if (m.w(W + 0x2a78) != 0) m.setW(W + 0x2a78, static_cast<u16>(m.w(W + 0x2a78) - 1));
+}
+
 }  // namespace
 
 void addBallRoutines(std::vector<Routine>& into) {
+  into.push_back({0x144ad, "ballCamera", ballCamera, 0, 0, 300});
   into.push_back({0x133bf, "ballObjects", ballObjects, 0, 0, 400});
   into.push_back({0x12c20, "ballVelocity", ballVelocity, 0, 0, 450});
   into.push_back({0x10540, "ballStep", ballStep, kFlagsOut, 0, 1500});
