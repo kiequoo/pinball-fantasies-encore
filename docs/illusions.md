@@ -401,6 +401,11 @@ Amiga's physics, and the jingles.
 `Pinball Illusions (Europe) (AGA)` is four IPF disks. They read as plain AmigaDOS (`disk-analyse` with capsimg, `xdftool` to unpack; `re/amiga/setup.sh` shows the
 tool chain, and the library wants a `libcapsimage.so.5` link). It has **three tables** (disk 2 `Table001.bin`, disk 3 `Table002.bin`, disk 4 `Table003.bin`; the
 table chooser's `tables.bin` names "Law 'n Justice" first), the program `main.bin` and `intro.bin` on disk 1, `flipdat1.bin` (the flipper shapes) and the
-`music001.bin`. The code files are not Amiga hunks: they begin `TSL!` and a table of lengths, a packer of the makers' own, so the 68000 code is not readable until that
-is unpacked (the unpacker is in the loader or `main.bin`'s first bytes). Until it is, the Amiga's ball physics cannot be compared with the PC's, so the PHYSICS
-row (PC, AMIGA PAL, AMIGA NTSC) is not offered for Illusions; it is the next large piece and independent of the rest.
+`music001.bin`. The code files are not Amiga hunks: they begin `TSL!`, a hunk count and a table of (memory flags, size), and each hunk is crunched (`ATN!`, the unpacked
+and packed lengths, the data, a 38-byte trailer; the loader `Pinball` takes it apart at `$7be`). `re/amiga/tsl_unpack.py` runs that routine on a 68000
+(machine68k) and writes each hunk's body: with it `main.bin` (11 hunks, the code 58 KB), `intro.bin` and the three tables (`Table001.bin` 9 hunks, the
+code about 75 KB, the others' alike) unpack whole. A hunk body is the offset of its relocation table, then code or data, then the relocations (the data of
+the tables, the pictures and the music, are inside as `SNT!`-marked and plain blocks). What is not done: the 68000 code is a different program from the PC's
+(there is no multiplication by the PC's 0x32 or the like to match, so nothing lines up by constants), so finding the ball's step and its constants in it is a
+reading of its own, like the Dreams one (`docs/amiga-comparison.md`). Until that is done the PHYSICS row (PC, AMIGA PAL, AMIGA NTSC) is not offered for
+Illusions.
