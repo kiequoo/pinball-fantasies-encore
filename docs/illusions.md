@@ -395,3 +395,12 @@ picture is the card's own, 336 across, the dot matrix included (so `displayRows(
 original program on the machine as the reference.
 Open: options of the app other than the pause (HD pictures, the dot matrix's place), best scores and recordings for these tables, gamepad checks, the
 Amiga's physics, and the jingles.
+
+## The Amiga AGA version: a first look
+
+`Pinball Illusions (Europe) (AGA)` is four IPF disks. They read as plain AmigaDOS (`disk-analyse` with capsimg, `xdftool` to unpack; `re/amiga/setup.sh` shows the
+tool chain, and the library wants a `libcapsimage.so.5` link). It has **three tables** (disk 2 `Table001.bin`, disk 3 `Table002.bin`, disk 4 `Table003.bin`; the
+table chooser's `tables.bin` names "Law 'n Justice" first), the program `main.bin` and `intro.bin` on disk 1, `flipdat1.bin` (the flipper shapes) and the
+`music001.bin`. The code files are not Amiga hunks: they begin `TSL!` and a table of lengths, a packer of the makers' own, so the 68000 code is not readable until that
+is unpacked (the unpacker is in the loader or `main.bin`'s first bytes). Until it is, the Amiga's ball physics cannot be compared with the PC's, so the PHYSICS
+row (PC, AMIGA PAL, AMIGA NTSC) is not offered for Illusions; it is the next large piece and independent of the rest.

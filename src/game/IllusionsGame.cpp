@@ -96,6 +96,10 @@ void IllusionsGame::key(Key key, bool down) {
   }
   const unsigned code = pcCode(key);
   if (!code) return;
+  if (down) {  // (what the player feels: the flippers' and the nudges' own, with no knowledge of the table's bumpers)
+    if (key == Key::ShiftLeft || key == Key::ShiftRight) feel_.flipper = true;
+    else if (key == Key::ArrowLeft || key == Key::ArrowRight || key == Key::ArrowUp) feel_.nudge = true;
+  }
   if (code & 0x100) engine_.key(0xe0);
   engine_.key(static_cast<u8>((code & 0x7f) | (down ? 0 : 0x80)));
 }
