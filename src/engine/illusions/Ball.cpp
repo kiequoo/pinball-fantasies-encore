@@ -2405,6 +2405,345 @@ void touchedEvents(Space& m, Regs& r) {  // 2c7fc
   }
 }
 
+
+// ---------------------------------------------------------------------------------------------------------------------------------
+// 2ef7a: the animation records. A list of records (the pointer at world +0x16ae continues where the last frame stopped, 0x20 records at
+// most a frame, 8 of them shown or hidden) is walked, each with a chain of later ones (+0x10). A record with bit 1 of +2 set counts its
+// byte +3 down and flips +1 when it runs out, reloading it from +4. A record that is on (+1) and meant for the player shown (+0, +5
+// against the player's bit) is switched on in the table of bytes at world +0x16b2 (drawn by 28fba); one that is off is switched off (28ff8).
+// ---------------------------------------------------------------------------------------------------------------------------------
+void animations(Space& m, Regs& r) {
+  auto V = [&](u32 o) { return m.d(o); };
+  auto S = [&](u32 o, u32 v) { m.setD(o, v); };
+  auto lo = [](u32 x, u32 v) { return (x & 0xffff0000u) | (v & 0xffff); };
+  auto sx = [](u32 x) { return static_cast<u32>(static_cast<i32>(static_cast<i16>(x & 0xffff))); };
+  auto call = [&](u32 entry) { Regs c; c.r[Regs::ESP] = r.r[Regs::ESP] - 4; c.flags = r.flags; m.call(entry, c); };
+  u32 W = V(0x14);
+  S(0xc, m.d(W + 0x16ae));
+  S(0x38, lo(V(0x38), m.w(W + 0x16ac)));
+  S(0x30, 0x20);
+  S(0x34, lo(V(0x34), m.w(W + 0xd72)));
+  S(0x3c, 8);
+  enum { Next, Record, Chain, Finish } go = Next;
+  for (;;) {
+    if (go == Next) {  // 2efc6
+      W = V(0x14);
+      m.setW(W + 0x16ac, static_cast<u16>(V(0x38)));
+      if (V(0x30) & 0x8000) go = Finish;
+      else {
+        S(0x2c, 0);
+        u32 at = V(0xc);
+        u32 rec = m.d(at);
+        S(0x20, rec);
+        S(0xc, at + 4);
+        if (rec != 0) { go = Record; }
+        else {
+          const u32 list = m.d(W + 0x28de);
+          S(0x38, 0xffffffffu);
+          m.setW(W + 0x16ac, 0xffff);
+          rec = m.d(list);
+          S(0x20, rec);
+          S(0xc, list + 4);
+          if (rec == 0) { S(0xc, V(0xc) - 4); go = Finish; }  // 2f1d6
+          else go = Record;
+        }
+      }
+    }
+    if (go == Finish) break;
+    if (go == Record) {  // 2f044
+      const u32 obj = V(0x20);
+      S(0x10, obj);
+      S(0, m.d(obj));
+      go = Chain;
+    }
+    if (go == Chain) {  // 2f05a
+      S(0x38, lo(V(0x38), V(0x38) + 1));
+      u32 edi = V(0);
+      if (m.b(edi + 2) & 2) {
+        S(0x2c, 0xffffffffu);
+        const u8 left = static_cast<u8>(m.b(edi + 3) - 1);
+        m.setB(edi + 3, left);
+        if (left & 0x80) {
+          m.setB(edi + 1, static_cast<u8>(~m.b(edi + 1)));
+          m.setB(edi + 3, m.b(edi + 4));
+        }
+      }
+      const u32 esi = V(0);
+      bool done = false;  // true when the 8-record limit is reached
+      bool skip = false;  // 2f14f
+      if (m.b(esi + 1) != 0) {
+        u32 ebx = (V(0x20) & 0xffffff00u) | static_cast<u8>(m.b(esi) | m.b(esi + 5));
+        S(0x20, ebx);
+        const u32 bit = V(0x34) & 0x1f;
+        if (ebx >> bit & 1) {
+          const u32 index = sx(V(0x38));
+          const u32 w = V(0x14);
+          if (m.b(w + index + 0x16b2) != 0) skip = true;
+          else {
+            m.setB(w + index + 0x16b2, 0xff);
+            if (!(m.b(esi + 2) & 4)) call(0x28fba);
+          }
+        } else goto off;
+      } else {
+      off:
+        S(0x2c, 0xffffffffu);
+        const u32 index = sx(V(0x38));
+        const u32 w = V(0x14);
+        if (m.b(w + index + 0x16b2) == 0) skip = true;
+        else {
+          m.setB(w + index + 0x16b2, 0);
+          if (!(m.b(V(0) + 2) & 4)) call(0x28ff8);
+        }
+      }
+      if (!skip) {
+        const u32 left = lo(V(0x3c), V(0x3c) - 1);
+        S(0x3c, left);
+        if ((left & 0xffff) == 0) done = true;
+      }
+      if (done) { S(0xc, V(0xc) - 4); break; }  // 2f1d6
+      S(0x30, lo(V(0x30), V(0x30) - 1));
+      const u32 next = m.d(V(0) + 0x10);
+      S(0x20, next);
+      if (next != 0) { S(0, next); go = Chain; continue; }
+      if (V(0x2c) & 0x80) { go = Next; continue; }  // 2f17d
+      if (m.b(V(0x10) + 4) & 2) { go = Next; continue; }
+      throw std::runtime_error("illusions: 2f19b never seen");
+    }
+  }
+  // 2f1e5
+  W = V(0x14);
+  m.setD(W + 0x16ae, V(0xc));
+  const u8 any = static_cast<u8>(m.b(W + 0x2a7c) | m.b(W + 0x2a7b));
+  S(0x20, (V(0x20) & 0xffffff00u) | any);
+  if (any == 0) { m.setB(W + 0x2a7a, 0); return; }
+  if (m.b(W + 0x2a7a) != 0) return;
+  m.setB(W + 0x2a7a, 0xff);
+  S(0, m.d(W + 0x28de));
+  for (;;) {  // 2f235: each chain of records at +0x28de passes its first byte round (the last takes the first's)
+    const u32 esi = V(0) - 4;
+    S(0, esi);
+    const u32 edi = m.d(esi);
+    S(0x20, edi);
+    if (edi == 0) return;
+    u32 ebp = m.d(edi);
+    S(4, ebp);
+    const u32 ebx = (edi & 0xffffff00u) | m.b(ebp);
+    S(0x20, ebx);
+    for (;;) {
+      const u32 at = V(4);
+      const u32 next = m.d(at + 0x10);
+      S(0x24, next);
+      if (next == 0) break;
+      S(8, next);
+      m.setB(at, m.b(next));
+      S(4, next);
+    }
+    m.setB(V(4), static_cast<u8>(V(0x20)));
+  }
+}
+
+
+// ---------------------------------------------------------------------------------------------------------------------------------
+// 2d080: the script runner. A script (world +0x2a22) is taken from the queue of 0x40 places at +0x2a1e when none is running, and each
+// call runs its next step: a word at the script's +2 says where the step is (relative to its +4); the step's code number indexes a table
+// at 2d18f (a word for the routine, a word for how far the script goes on). The step routines are the original's for now.
+// ---------------------------------------------------------------------------------------------------------------------------------
+void scriptRunner(Space& m, Regs& r) {
+  auto V = [&](u32 o) { return m.d(o); };
+  auto S = [&](u32 o, u32 v) { m.setD(o, v); };
+  auto lo = [](u32 x, u32 v) { return (x & 0xffff0000u) | (v & 0xffff); };
+  auto sx = [](u32 x) { return static_cast<u32>(static_cast<i32>(static_cast<i16>(x & 0xffff))); };
+  u32 W = V(0x14);
+  u32 edi = m.d(W + 0x2a22);
+  S(0x20, edi);
+  if (edi == 0) {
+    const u32 ebp = lo(V(0x24), m.w(W + 0x2a1c));
+    S(0x24, ebp);
+    const u32 queue = m.d(W + 0x2a1e);
+    edi = m.d(queue + sx(ebp) * 4);
+    S(0x20, edi);
+    if (edi == 0) return;
+    m.setD(queue + sx(ebp) * 4, 0);
+    m.setW(W + 0x2a1c, static_cast<u16>((m.w(W + 0x2a1c) + 1) & 0x3f));
+    m.setD(W + 0x2a22, edi);
+    S(0, edi);
+    m.setW(edi + 2, 0);
+  }
+  const u32 script = V(0x20);
+  S(0, script);
+  edi = script;
+  W = V(0x14);
+  S(0x38, sx(m.w(W + 0xd72)));
+  S(0x3c, sx(m.w(W + 0xd74)));
+  const u32 step = sx(m.w(edi + 2));
+  const u32 at = edi + step + 4;
+  S(4, at);
+  u32 esi = lo(script, m.w(at));
+  S(0x20, esi);
+  if ((esi & 0xffff) == 0) {  // 2d172: the script is over
+    m.setW(V(0) + 2, 0);
+    m.setD(V(0x14) + 0x2a22, 0);
+    return;
+  }
+  const u32 entry = sx(esi) * 4 + 0x2d18f;
+  esi = sx(m.w(entry));
+  S(0x20, esi);
+  const u32 ecx = sx(m.w(entry + 2));
+  S(0x24, ecx);
+  m.setW(edi + 2, static_cast<u16>(m.w(edi + 2) + (ecx & 0xffff)));
+  const u32 target = sx(esi) + 0x2d193;
+  Regs c;
+  c.eax() = sx(esi); c.ebx() = target; c.ecx() = ecx; c.edx() = sx(m.w(W + 0xd74));
+  c.esi() = esi; c.edi() = edi; c.ebp() = at;
+  c.r[Regs::ESP] = r.r[Regs::ESP] - 4;
+  c.flags = r.flags;
+  m.call(target, c);
+}
+
+
+// ---------------------------------------------------------------------------------------------------------------------------------
+// 2ed15 = 2ed20 and 2edd8: two lists of blinking lamp chains (the current one at world +0x17b2 and +0x181c, its count of frames left at
+// +0x17b6 and +0x1820, the waiting ones stacked from +0x17b8 and +0x1822, six bytes each, ending at the stack's start). Each frame the
+// count goes down and the chain is shown (bit 1 of the count picks lit or dark); when the count is out, the chain ends (the first list
+// frees its record's bit 0 of +2, the second also takes the players' bits out of the chain) and the next one on the stack starts.
+// ---------------------------------------------------------------------------------------------------------------------------------
+static void popLampList(Space& m, u32 W, u32 listAt, u32 countAt, u32 stackAt, u32 sentinel) {
+  const u32 edi = m.d(W + stackAt);
+  m.setD(0, edi);
+  if (edi == sentinel) return;
+  u32 at = edi - 4;
+  const u32 ebp = m.d(at);
+  m.setD(W + listAt, ebp);
+  at -= 2;
+  m.setD(0, at);
+  m.setW(W + countAt, m.w(at));
+  m.setD(W + stackAt, m.d(W + stackAt) - 6);
+}
+
+void lampLists(Space& m, Regs&) {
+  auto V = [&](u32 o) { return m.d(o); };
+  auto S = [&](u32 o, u32 v) { m.setD(o, v); };
+  auto lo = [](u32 x, u32 v) { return (x & 0xffff0000u) | (v & 0xffff); };
+  u32 W = V(0x14);
+  {  // 2ed20
+    u32 edi = m.d(W + 0x17b2);
+    S(0x20, edi);
+    if (edi == 0) popLampList(m, W, 0x17b2, 0x17b6, 0x17b8, 0xe2fa);
+    else {
+      S(4, edi);
+      const u32 rec = edi;
+      edi = lo(edi, m.w(W + 0x17b6));
+      S(0x20, edi);
+      if ((edi & 0xffff) == 0) {
+        m.setD(W + 0x17b2, 0);
+        m.setB(V(4) + 2, static_cast<u8>(m.b(V(4) + 2) & ~1));
+      } else {
+        edi = lo(edi, edi & 2);
+        S(0x20, edi);
+        if ((edi & 0xffff) != 0) m.setB(rec + 1, 0);
+        else m.setB(V(4) + 1, 0xff);
+        m.setW(W + 0x17b6, static_cast<u16>(m.w(W + 0x17b6) - 1));
+      }
+    }
+  }
+  W = V(0x14);  // 2edd8
+  u32 edi = m.d(W + 0x181c);
+  S(0x20, edi);
+  if (edi == 0) { popLampList(m, W, 0x181c, 0x1820, 0x1822, 0xe364); return; }
+  S(4, edi);
+  const u32 rec = edi;
+  edi = lo(edi, m.w(W + 0x1820));
+  S(0x20, edi);
+  if ((edi & 0xffff) == 0) {  // 2eeb3
+    m.setD(W + 0x181c, 0);
+    const u32 e4 = V(4);
+    m.setB(e4 + 4, static_cast<u8>(m.b(e4 + 4) & ~1));
+    S(8, m.d(e4));
+    u32 ebx = lo(V(0x24), m.w(W + 0xd74));
+    ebx = lo(ebx, ~ebx);
+    S(0x24, ebx);
+    for (;;) {
+      const u32 at = V(8);
+      m.setB(at, static_cast<u8>(m.b(at) & ebx));
+      m.setB(at + 5, static_cast<u8>(m.b(at + 5) & ebx));
+      m.setB(at + 2, static_cast<u8>(m.b(at + 2) & ~1));
+      const u32 next = m.d(at + 0x10);
+      S(0x20, next);
+      if (next == 0) return;
+      S(8, next);
+    }
+  }
+  S(8, m.d(rec));
+  edi = lo(edi, edi & 2);
+  S(0x20, edi);
+  const u8 value = (edi & 0xffff) ? 0 : 0xff;
+  for (;;) {
+    const u32 at = V(8);
+    m.setB(at + 1, value);
+    const u32 next = m.d(at + 0x10);
+    S(0x20, next);
+    if (next == 0) break;
+    S(8, next);
+  }
+  m.setW(W + 0x1820, static_cast<u16>(m.w(W + 0x1820) - 1));
+}
+
+
+// ---------------------------------------------------------------------------------------------------------------------------------
+// 308e7: the table's list of timed bytes (world +0x28da: word offsets from the start of the list's block, ending in zero). A byte
+// above zero counts down and, on reaching zero, is cleared; a negative one is set to 2; either way the record at +0x16 of the byte's
+// address (when there is one) is shown (28e7b, the original's code).
+// ---------------------------------------------------------------------------------------------------------------------------------
+void timedBytes(Space& m, Regs& r) {
+  auto V = [&](u32 o) { return m.d(o); };
+  auto S = [&](u32 o, u32 v) { m.setD(o, v); };
+  const u32 W = V(0x14);
+  const u32 list = m.d(W + 0x28da);
+  S(0x10, list);
+  S(0x3c, list);
+  for (;;) {
+    const u32 base = V(0x3c);
+    S(0, base);
+    const u32 at = V(0x10);
+    u32 ebx = (V(0x20) & 0xffff0000u) | m.w(at);
+    S(0x20, ebx);
+    S(0x10, at + 2);
+    if ((ebx & 0xffff) == 0) return;
+    const u32 edi = base + static_cast<u32>(static_cast<i32>(static_cast<i16>(ebx & 0xffff)));
+    S(0, edi);
+    ebx = (ebx & 0xffffff00u) | m.b(edi);
+    S(0x20, ebx);
+    const u8 b = m.b(edi);
+    if (b == 0) continue;
+    if (b & 0x80) {
+      m.setB(V(0), 2);
+    } else {
+      m.setB(edi, static_cast<u8>(b - 1));
+      if (b - 1 != 0) continue;
+      S(0x20, 0);
+      m.setB(edi, 0);
+    }
+    const u32 rec = m.d(V(0) + 0x16);
+    S(0x24, rec);
+    if (rec == 0) continue;
+    S(0, rec);
+    Regs c;
+    c.r[Regs::ESP] = r.r[Regs::ESP] - 4;
+    c.flags = r.flags;
+    m.call(0x28e7b, c);
+  }
+}
+
+
+// 2b4ec: the keys that switch the sound (+0xe78) and pause the game (+0xe5f); only the case with neither pressed runs here, the
+// pause screen is the shell's in the native table. The byte +0x91 says a frame has been drawn.
+void pauseKeys(Space& m, Regs&) {
+  const u32 W = m.d(0x14);
+  if (m.b(W + 0xe78) != 0) throw std::runtime_error("illusions: 2b4fb never seen");
+  if (m.b(W + 0xe5f) != 0) throw std::runtime_error("illusions: 2b51c never seen");
+  m.setB(W + 0x91, 0xff);
+}
+
 }  // namespace
 
 void addBallRoutines(std::vector<Routine>& into) {
@@ -2416,6 +2755,11 @@ void addBallRoutines(std::vector<Routine>& into) {
   into.push_back({0x2cedd, "triggerResetModes", triggerResetModes, 0x40 | 0x20 | 0x80 | kFlagsOut, 0, 15});
   into.push_back({0x2c3ed, "triggerRelease", triggerRelease, 0x20 | 0x80 | kFlagsOut | 0x4, 0, 8});
   into.push_back({0x2ecce, "eventNote", eventNote, 0x40 | 0x80 | 0x20 | 0x08 | 0x02 | kFlagsOut, 0, 12});
+  into.push_back({0x2b4ec, "pauseKeys", pauseKeys, 0, 0, 10});
+  into.push_back({0x308e7, "timedBytes", timedBytes, 0, 0, 50});
+  into.push_back({0x2ed15, "lampLists", lampLists, 0, 0, 40});
+  into.push_back({0x2d080, "scriptRunner", scriptRunner, 0, 0, 200});
+  into.push_back({0x2ef7a, "animations", animations, 0, 0, 150});
   into.push_back({0x2c7fc, "touchedEvents", touchedEvents, 0, 0, 100});
   into.push_back({0x2c8c2, "touchedKind0", touchedKind0, 0, 0, 100});
   into.push_back({0x2cbcf, "countdowns", countdowns, 0, 0, 70});

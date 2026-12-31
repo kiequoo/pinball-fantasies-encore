@@ -680,7 +680,7 @@ class IllusionsMachine : public Bus {
     int shown = 0;
     auto say = [&](const std::string& s) { if (problem.empty()) problem = s; if (shown++ < 3) std::fprintf(stderr, "%s at frame %llu, call %llu: %s\n", routine.name, static_cast<unsigned long long>(frame()), static_cast<unsigned long long>(hookStats_[routine.name].calls + 1), s.c_str()); };
     // The timer's interrupt can fall inside the original's run and never inside ours: what its handler keeps (a tick count and its flag) is not compared.
-    auto timerOwned = [](u32 linear) { const u32 o = linear - kImageBase; return o == 0xbad4 || o == 0x5aecb7; };
+    auto timerOwned = [](u32 linear) { const u32 o = linear - kImageBase; return (o >= 0xbad4 && o < 0xbad8) || o == 0x5aecb7; };
     for (const auto& w : origPost) {
       if (!timerOwned(w.first) && mem_[w.first] != w.second) { char b[120]; std::snprintf(b, sizeof b, "offset %x: original %02x, ours %02x", w.first - kImageBase, w.second, mem_[w.first]); say(b); }
     }
