@@ -336,3 +336,11 @@ unexercised; widening coverage (forcing the events) comes before porting them.
 `ENCORE_TOUR=n` (referee): every n-th look at the trigger areas puts the first object into the next area of its list. On City Jail it
 reaches the same 7 kinds of handler (0 1 2 3 6 12 15) as long flipper play does, so the other kinds of the jump table are probably not
 used by that table (the table's words after the 16th entry already point into the code: it is not a table of 40 kinds).
+
+### The tables' own code is small (coverage of the four tables, about 500 to 12,000 frames each)
+
+Instructions run inside the table programs (`T00n.BPC`, loaded above the main program): City Jail 65, Babewatch 224, Extreme Sports 136,
+Vikings 55 (the first of them are an `0x…b4` entry: a few setup routines). The main program runs about 31,000 distinct instructions.
+So the rules are not code of the tables: they are data (areas, records, events, scripts of steps) that the main program interprets with
+the routines ported so far (triggers, events, score, modes). What is left to port is that interpreter and the display, not four rule books.
+That makes Phase 3 shorter than first guessed; the risk moves to widening coverage of the interpreter (modes, multiball, bonus, game flow).
