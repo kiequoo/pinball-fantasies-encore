@@ -557,7 +557,9 @@ class IllusionsMachine : public Bus {
     u64 executed = 0;
     encore::illusions::Regs in;
   } active_;
-  bool checking_ = false;                      ///< a routine of the original is being run for a comparison: its writes are logged
+  bool checking_ = false;                      ///< (also set while ours runs in a check, so that what a routine of the original called from ours wrote can be put back)
+  bool quiet_ = false;                         ///< a routine of the original is run for ours: hooks stay out of it in a check
+  bool unused_ = false;                      ///< a routine of the original is being run for a comparison: its writes are logged
   std::vector<std::pair<u32, u8>> undo_;       ///< (linear address, the byte before) for every write of that routine
   struct HookStat { u64 calls = 0, bad = 0, instructions = 0; };
   std::map<std::string, HookStat> hookStats_;
@@ -579,8 +581,21 @@ class IllusionsMachine : public Bus {
       if (list == ",all," || list.find(std::string(",") + r.name + ",") != std::string::npos) hooks_[r.entry] = &r;
     std::fprintf(stderr, "%s: %zu routines\n", replace ? "replacing" : "checking", hooks_.size());
   }
+  /// What ours calls that is not yet ours: the original's routine, run on the machine.
+  void hostCall(u32 entry, encore::illusions::Regs& regs) {
+    quiet_ = hookMode_ == HookMode::Check;
+    try {
+      cpu.callNear(entry, regs.r, regs.flags, 50'000'000);
+    } catch (const std::exception& e) {
+      std::fprintf(stderr, "the original, called from ours at %x, stopped: %s\n%s", entry, e.what(), cpu.history().c_str());
+      quiet_ = false;
+      throw;
+    }
+    quiet_ = false;
+  }
   void hook(u32 eip) {
     using encore::illusions::Regs;
+    if (quiet_) return;
     if (checking_) {  // inside a routine being checked: wait for its return
       if (eip == active_.ret && cpu.r[Cpu32::ESP] == active_.esp0 + 4 + active_.routine->popBytes) finishCheck();
       return;
@@ -597,6 +612,7 @@ class IllusionsMachine : public Bus {
     }
     Regs regs = regsNow();
     encore::illusions::Space space(&mem_[kImageBase], mem_.size() - kImageBase);
+    space.host = [this](u32 e, Regs& rg) { hostCall(e, rg); };
     const u32 ret = cpu.read32(Cpu32::SS, esp);
     routine.run(space, regs);
     for (int i = 0; i < 8; i++) if (routine.outputs >> i & 1) cpu.r[i] = regs.r[i];
@@ -619,22 +635,30 @@ class IllusionsMachine : public Bus {
     std::vector<std::pair<u32, u8>> mine;
     encore::illusions::Space space(&mem_[kImageBase], mem_.size() - kImageBase);
     space.log = &mine;
+    space.host = [this](u32 e, Regs& rg) { hostCall(e, rg); };
+    checking_ = true;  // (writes of routines ours calls are logged too)
     Regs ours = active_.in;
     std::string problem;
     try {
       routine.run(space, ours);
     } catch (const std::exception& e) {
       problem = std::string("ours stopped: ") + e.what();
+      std::fprintf(stderr, "%s at frame %llu: %s\n", routine.name, static_cast<unsigned long long>(frame()), problem.c_str());
     }
+    checking_ = false;
     std::map<u32, u8> before;  // (linear) what ours overwrote, as it was
     for (const auto& w : mine) before.emplace(w.first + kImageBase, w.second);
+    for (const auto& w : undo_) before.emplace(w.first, w.second);
+    undo_.clear();
     int shown = 0;
     auto say = [&](const std::string& s) { if (problem.empty()) problem = s; if (shown++ < 3) std::fprintf(stderr, "%s at frame %llu, call %llu: %s\n", routine.name, static_cast<unsigned long long>(frame()), static_cast<unsigned long long>(hookStats_[routine.name].calls + 1), s.c_str()); };
+    // The timer's interrupt can fall inside the original's run and never inside ours: what its handler keeps (a tick count and its flag) is not compared.
+    auto timerOwned = [](u32 linear) { const u32 o = linear - kImageBase; return o == 0xbad4 || o == 0x5aecb7; };
     for (const auto& w : origPost) {
-      if (mem_[w.first] != w.second) { char b[120]; std::snprintf(b, sizeof b, "offset %x: original %02x, ours %02x", w.first - kImageBase, w.second, mem_[w.first]); say(b); }
+      if (!timerOwned(w.first) && mem_[w.first] != w.second) { char b[120]; std::snprintf(b, sizeof b, "offset %x: original %02x, ours %02x", w.first - kImageBase, w.second, mem_[w.first]); say(b); }
     }
     for (const auto& w : before) {
-      if (!origPost.count(w.first) && mem_[w.first] != w.second) { char b[120]; std::snprintf(b, sizeof b, "offset %x: original left %02x, ours wrote %02x", w.first - kImageBase, w.second, mem_[w.first]); say(b); }
+      if (!timerOwned(w.first) && !origPost.count(w.first) && mem_[w.first] != w.second) { char b[120]; std::snprintf(b, sizeof b, "offset %x: original left %02x, ours wrote %02x", w.first - kImageBase, w.second, mem_[w.first]); say(b); }
     }
     for (int i = 0; i < 8; i++)
       if ((routine.outputs >> i & 1) && ours.r[i] != post.r[i]) { char b[120]; std::snprintf(b, sizeof b, "register %d: original %08x, ours %08x", i, post.r[i], ours.r[i]); say(b); }

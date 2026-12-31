@@ -87,6 +87,9 @@ class Cpu32 {
   /// Calls a far routine (an interrupt handler or callback of the machine's) and runs until it returns (retf, or iretd if `iret`);
   /// every register is as it was afterwards. Returns what the routine left in eax.
   u32 callFar(u16 selector, u32 offset, u64 limit = 100'000'000, bool iret = false);
+  /// Calls a near routine of the current code segment with the registers and flags in `regs` (eax to edi in order, flags last), runs it until its `ret`,
+  /// leaves what it left in `regs`, and puts every register of the caller back.
+  void callNear(u32 entry, u32 (&regs)[8], u32& flags, u64 limit = 100'000'000);
 
   std::string where() const;
   std::string history() const;

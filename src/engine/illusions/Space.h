@@ -4,6 +4,7 @@
 // original are written again as functions over this (docs/illusions.md, "The rewrite"); a function names the address it
 // comes from, and the referee compares the memory it leaves with the original's, byte for byte.
 #include <cstddef>
+#include <functional>
 #include <cstring>
 #include <stdexcept>
 #include <utility>
@@ -63,6 +64,11 @@ class Space {
   void setD(u32 at, u32 v) { note(at, 4); std::memcpy(base_ + check(at, 4), &v, 4); }
 
   std::vector<std::pair<u32, u8>>* log = nullptr;
+
+  /// Calls the routine at `entry` (an offset from the image base) with these registers: ours if it has been written again, else the original's,
+  /// which the referee runs (`host`; the finished engine has none, because by then every routine is ours). Returns what it leaves in `regs`.
+  void call(u32 entry, Regs& regs);
+  std::function<void(u32, Regs&)> host;
 
  private:
   std::size_t check(u32 at, std::size_t n) const {

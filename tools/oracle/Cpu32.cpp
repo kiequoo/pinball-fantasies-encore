@@ -615,6 +615,25 @@ void Cpu32::run(u64 limit) {
   for (u64 i = 0; i < limit && !halted; i++) step();
 }
 
+void Cpu32::callNear(u32 entry, u32 (&regs)[8], u32& flags, u64 limit) {
+  u32 savedR[8];
+  for (int i = 0; i < 8; i++) { savedR[i] = r[i]; if (i != ESP) r[i] = regs[i]; }  // (the stack is the caller's)
+  const u32 savedEip = eip, savedFlags = eflags, savedStart = startEip_;
+  const u16 savedStartSel = startSel_;
+  eflags = flags;
+  constexpr u32 sentinel = 0xfffffff0u;
+  push(sentinel, 4);
+  eip = entry;
+  const u64 start = executed;
+  while (eip != sentinel) {
+    if (executed - start > limit) throw CpuError("a called routine did not return");
+    step();
+  }
+  for (int i = 0; i < 8; i++) { regs[i] = r[i]; r[i] = savedR[i]; }
+  flags = eflags;
+  eip = savedEip; eflags = savedFlags; startEip_ = savedStart; startSel_ = savedStartSel;
+}
+
 u32 Cpu32::callFar(u16 selector, u32 offset, u64 limit, bool iret) {
   const u32 savedR[8] = {r[0], r[1], r[2], r[3], r[4], r[5], r[6], r[7]};
   const u16 savedSel[6] = {sel[0], sel[1], sel[2], sel[3], sel[4], sel[5]};
