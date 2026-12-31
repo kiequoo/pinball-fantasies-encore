@@ -47,6 +47,7 @@ class IllusionsMachine : public Bus {
   struct Config {
     std::string soundDriver = "NOSOUND";  ///< the sound driver of the library to load (NOSOUND, SB16, ...)
     bool skipRetraceWaits = false;         ///< a spin on the retrace flag (3da) jumps the clock to the retrace: the same program, in a fraction of the time (for starting a table)
+    std::vector<std::string> replace;      ///< routines of ours that stand in for the original's (the same as ENCORE_REPLACE=name,...), for a quicker start
     int table = 0;                         ///< 1 to 4: the table to open at once, as the chooser would say (0: the game asks)
   };
 
@@ -559,7 +560,7 @@ class IllusionsMachine : public Bus {
   std::map<u32, const encore::illusions::Routine*> hooks_;
   struct Active {
     const encore::illusions::Routine* routine = nullptr;
-    u32 esp0 = 0, ret = 0;
+    u32 esp0 = 0, ret = 0, espEnd = 0;
     u64 executed = 0;
     encore::illusions::Regs in;
   } active_;
@@ -575,6 +576,9 @@ class IllusionsMachine : public Bus {
     encore::illusions::Regs r;
     for (int i = 0; i < 8; i++) r.r[i] = cpu.r[i];
     r.flags = cpu.eflags;
+    r.esBase = cpu.desc[Cpu32::ES].base;
+    r.fsBase = cpu.desc[Cpu32::FS].base;
+    r.gsBase = cpu.desc[Cpu32::GS].base;
     return r;
   }
   static constexpr u32 kCmpFlags = 0x8c5;      ///< CF PF ZF SF OF (not AF, which the logical instructions leave undefined)
@@ -582,6 +586,12 @@ class IllusionsMachine : public Bus {
     const char* check = std::getenv("ENCORE_CHECK");
     const char* replace = std::getenv("ENCORE_REPLACE");
     const char* spec = replace ? replace : check;
+    if (!spec && !config_.replace.empty()) {
+      hookMode_ = HookMode::Replace;
+      for (const auto& r : encore::illusions::routines())
+        for (const auto& n : config_.replace) if (n == r.name) hooks_[r.entry] = &r;
+      return;
+    }
     if (!spec) return;
     hookMode_ = replace ? HookMode::Replace : HookMode::Check;
     const std::string list = std::string(",") + spec + ",";
@@ -712,7 +722,7 @@ public:
       return;
     }
     if (checking_) {  // inside a routine being checked: wait for its return
-      if (eip == active_.ret && cpu.r[Cpu32::ESP] == active_.esp0 + 4 + active_.routine->popBytes) finishCheck();
+      if (eip == active_.ret && cpu.r[Cpu32::ESP] == active_.espEnd) finishCheck();
       return;
     }
     if (snapshotEntry_ && eip == snapshotEntry_) { snapshot = snapshotBytes(); snapshotEntry_ = 0; cpu.halted = true; return; }
@@ -724,7 +734,7 @@ public:
     const encore::illusions::Routine& routine = *it->second;
     const u32 esp = cpu.r[Cpu32::ESP];
     if (hookMode_ == HookMode::Check) {
-      active_ = {&routine, esp, cpu.read32(Cpu32::SS, esp), cpu.executed, regsNow()};
+      active_ = {&routine, esp, routine.resume ? routine.resume : cpu.read32(Cpu32::SS, esp), routine.resume ? esp : esp + 4 + routine.popBytes, cpu.executed, regsNow()};
       if (routine.video) vgaPre_ = vgaSave();
       undo_.clear();
       checking_ = true;
@@ -733,7 +743,7 @@ public:
     Regs regs = regsNow();
     encore::illusions::Space space(&mem_[kImageBase], mem_.size() - kImageBase);
     connect(space);
-    const u32 ret = cpu.read32(Cpu32::SS, esp);
+    const u32 ret = routine.resume ? routine.resume : cpu.read32(Cpu32::SS, esp);
     // Ours runs with its writes noted, so that a branch it has never been given (it throws) can be undone and the original run instead.
     std::vector<std::pair<u32, u8>> noted;
     if (!routine.longRun) space.log = &noted;
@@ -756,7 +766,7 @@ public:
     undo_.clear();
     for (int i = 0; i < 8; i++) if (routine.outputs >> i & 1) cpu.r[i] = regs.r[i];
     if (routine.outputs & encore::illusions::kFlagsOut) cpu.eflags = (cpu.eflags & ~kCmpFlags) | (regs.flags & kCmpFlags);
-    cpu.r[Cpu32::ESP] = esp + 4 + routine.popBytes;
+    cpu.r[Cpu32::ESP] = routine.resume ? esp : esp + 4 + routine.popBytes;
     cpu.eip = ret;
     hookStats_[routine.name].calls++;
     cpu.executed += routine.cost;

@@ -583,9 +583,169 @@ void spriteOnOff(Space& m, bool on) {
 void spriteOn(Space& m, Regs&) { spriteOnOff(m, true); }
 void spriteOff(Space& m, Regs&) { spriteOnOff(m, false); }
 
+// 933f: the stage's picture, kept as a bitmap of nibbles in 0x30-byte steps (the program's own file format), put on the card's four planes: for each
+// plane (the map mask 0x11 turned left, a byte at 933e that is back at its start after the four), 600 rows of 42 words, each byte of a word the
+// plane's bit of eight source bytes (0x30 apart), shifted by the plane's number (and by that plus 4 for the word's second byte), from the video offset 0x1500.
+void pictureToPlanes(Space& m, Regs& r) {
+  const u32 source = r.ebp();
+  u8 mask = m.b(0x933e);
+  auto gather = [&](u32 at, u32 shift) {
+    u32 al = 0;
+    for (int k = 0; k < 8; k++) {
+      u32 bh = static_cast<u8>(m.b(at + static_cast<u32>(k) * 0x30) << shift);
+      al = (al >> 1) | ((bh << 1 & 0x100) ? 0x80u : 0u);
+    }
+    return static_cast<u8>(al);
+  };
+  for (u32 plane = 0; plane < 4; plane++) {
+    m.portOut(0x3c4, 2);
+    m.portOut(0x3c5, mask);
+    u32 at = source, edi = 0x1500;
+    for (u32 row = 0; row < 0x258; row++) {
+      for (u32 i = 0; i < 0x2a; i++) {
+        const u8 first = gather(at, plane);
+        const u8 second = gather(at, plane ^ 4);
+        m.setLB(kVideoBase + edi, first);
+        m.setLB(kVideoBase + edi + 1, second);
+        edi += 2;
+        at++;
+      }
+      at += 0x156;
+    }
+    mask = static_cast<u8>(mask << 1 | mask >> 7);
+    m.setB(0x933e, mask);
+  }
+}
+
+// The stage's drawing code is compiled here (2e35 and 2f14: one routine each, two variants of it), cell by cell, into a block at [153c] that is later
+// copied into a segment of its own and run: a `mov al, [ebp+n]` and a `mov [ebp+n], dl` (or the stores of the register `bl`) for each cell of the
+// stage that has something, with a `mov esi, [..]` / `add esi, [..]` pair of reads at the start of each 0x92-byte row (2df6, and 2e23 which first
+// moves the source on). What is ported is the stretch from the first store of the block's start to its end (the original goes on with the block's
+// copying and the selectors).
+struct CodeWriter {
+  Space& m;
+  Regs& r;
+  u32 base;  // linear
+  u32 at(u32 edi) const { return base + edi; }
+  void b(u8 v) { m.setLB(base + r.edi(), v); r.edi()++; }
+  void w(u16 v) { b(static_cast<u8>(v)); b(static_cast<u8>(v >> 8)); }
+  void offset(u32 ebp) {  // 2d72: a read of the stage's byte (al, [ebp+n])
+    if (ebp == 0) { w(0x048a); r.setLow16(Regs::EAX, 0x048a); }
+    else if (ebp < 0x80) { w(0x448a); r.eax() = ebp; b(static_cast<u8>(ebp)); }
+    else { w(0x848a); r.eax() = ebp; w(static_cast<u16>(ebp)); }
+  }
+  void store(u32 ebx, u8 dl) {  // 2d9b: the store of a constant
+    if (ebx == 0) { w(0x05c6); r.setLow16(Regs::EAX, 0x05c6); r.setLow8(Regs::EAX, dl); b(dl); }
+    else if (ebx < 0x80) { w(0x45c6); r.eax() = ebx; b(static_cast<u8>(ebx)); r.setLow8(Regs::EAX, dl); b(dl); }
+    else { w(0x85c6); r.eax() = ebx; w(static_cast<u16>(ebx)); r.setLow8(Regs::EAX, dl); b(dl); }
+  }
+  void storeBl(u32 ebx) {  // 2dcd: the store of the register
+    if (ebx == 0) { w(0x3d88); r.setLow16(Regs::EAX, 0x3d88); }
+    else if (ebx < 0x80) { w(0x7d88); r.eax() = ebx; b(static_cast<u8>(ebx)); }
+    else { w(0xbd88); r.eax() = ebx; w(static_cast<u16>(ebx)); }
+  }
+  void rowStart(u8& dh) {  // 2df6
+    b(0x26);
+    w(0x368b);
+    u32 e = static_cast<u32>(dh) * 2 + 0x150c;
+    w(static_cast<u16>(e));
+    b(0x26);
+    w(0x3603);
+    e = static_cast<u32>(dh) * 2 + 0x151c;
+    r.eax() = e;
+    w(static_cast<u16>(e));
+    dh++;
+  }
+  void nextRows(u8& dh) {  // 2e23
+    w(0xc781);
+    w(0x05c0);
+    r.setLow16(Regs::EAX, 0x05c0);
+    rowStart(dh);
+  }
+};
+
+void compileStage(Space& m, Regs& r, bool variantA) {
+  CodeWriter c{m, r, r.esBase};
+  const u32 fs = r.fsBase;
+  m.setD(0x2e31, r.edi());
+  r.edi() = m.d(0x153c);
+  u8 dh = 0, dl = 0;
+  u32 ebx = 0, ebp = 0;
+  c.rowStart(dh);
+  for (u32 ch = 0xe0; ch > 0; ch--) {
+    for (u32 cl = 0x26; cl > 0; cl--) {
+      dl = m.lb(fs + ebx + r.esi());
+      const u32 sel = m.d(0x2e31);
+      const u8 al = m.lb(fs + sel + ebx);
+      r.eax() = (sel & ~0xffu) | al;
+      if (dl != 0) {
+        if (variantA) c.offset(ebp);
+        c.store(ebx, dl);
+      } else if (al != 0) {
+        if (variantA) {
+          if (ch > 0x20) { c.offset(ebp); c.storeBl(ebx); }
+        } else {
+          c.store(ebx, dl);
+        }
+      }
+      ebx++;
+      ebp++;
+    }
+    ebx += 8;
+    ebp += 0x92;
+    if (ebp >= 0x1700) {
+      ebp = 0;
+      ebx -= 0x5c0;
+      r.esi() += 0x5c0;
+      m.setD(0x2e31, m.d(0x2e31) + 0x5c0);
+      c.nextRows(dh);
+    }
+  }
+  r.ebx() = ebx;
+  r.ebp() = ebp;
+  r.setLow16(Regs::ECX, 0);
+  r.setLow8(Regs::EDX, dl);
+  r.edx() = (r.edx() & ~0xff00u) | static_cast<u32>(dh) << 8;
+}
+void compileStageA(Space& m, Regs& r) { compileStage(m, r, true); }
+void compileStageB(Space& m, Regs& r) { compileStage(m, r, false); }
+
+// 93fb: the same picture put in memory (at fs:0, the four planes one after the other) instead of on the card.
+void pictureToMemory(Space& m, Regs& r) {
+  const u32 source = r.ebp();
+  u8 mask = m.b(0x933e);
+  auto gather = [&](u32 at, u32 shift) {
+    u32 al = 0;
+    for (int k = 0; k < 8; k++) {
+      const u32 bh = static_cast<u8>(m.b(at + static_cast<u32>(k) * 0x30) << shift);
+      al = (al >> 1) | ((bh << 1 & 0x100) ? 0x80u : 0u);
+    }
+    return static_cast<u8>(al);
+  };
+  u32 edi = 0;
+  for (u32 plane = 0; plane < 4; plane++) {
+    u32 at = source;
+    for (u32 row = 0; row < 0x258; row++) {
+      for (u32 i = 0; i < 0x2a; i++) {
+        m.setLB(r.fsBase + edi, gather(at, plane));
+        m.setLB(r.fsBase + edi + 1, gather(at, plane ^ 4));
+        edi += 2;
+        at++;
+      }
+      at += 0x156;
+    }
+    mask = static_cast<u8>(mask << 1 | mask >> 7);
+  }
+  m.setB(0x933e, mask);
+}
+
 }  // namespace
 
 void addDisplayRoutines(std::vector<Routine>& into) {
+  into.push_back({0x2e38, "compileStageA", compileStageA, 0xef, 0, 142612, false, true, 0x2ebe});
+  into.push_back({0x2f17, "compileStageB", compileStageB, 0xef, 0, 117577, false, true, 0x2f8e});
+  into.push_back({0x93fb, "pictureToMemory", pictureToMemory, 0, 0, 5000000, false, true});
+  into.push_back({0x933f, "pictureToPlanes", pictureToPlanes, 0, 0, 10394546, true, true});
   into.push_back({0x28ea6, "objectSweep", objectSweep, 0, 0, 2500, true});
   into.push_back({0x28f41, "spriteSweep2", spriteSweep2, 0, 0, 2500, true});
   into.push_back({0x27d0a, "overlayRows", overlayRows, 0, 0, 6500, true});

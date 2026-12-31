@@ -17,6 +17,7 @@ struct Routine {
   u32 cost;                          ///< the instructions the original takes on average (the referee's check prints it); in `replace` mode the clock is credited with it
   bool video = false;                ///< draws into the video memory: the referee compares the card's planes too
   bool longRun = false;              ///< runs many frames: no note is kept of its writes, so it cannot be undone (and falls back only before it begins)
+  u32 resume = 0;                    ///< not a whole routine: a stretch inside one, from its entry to this address (where the original goes on, with the stack as it is)
 };
 
 constexpr u32 kFlagsOut = 0x100;
