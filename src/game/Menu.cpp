@@ -11,11 +11,11 @@ constexpr int kGroupFirst = 200;  // the options page's sub-pages, by number
 
 // The options, by id.
 enum Option : int {
-  oBalls, oAngle, oScroll, oMusic, oScreen, oDisplay, oSize, oShape, oSmooth, oColour, oArtwork, oAudio, oDots, oPad, oButtons, oRumble,
+  oBalls, oAngle, oScroll, oMusic, oMusicVol, oEffectsVol, oScreen, oDisplay, oSize, oShape, oSmooth, oColour, oArtwork, oAudio, oDots, oPad, oButtons, oRumble,
   oBumpers, oFlippers, oLaunch, oNudge, oAmiga, oSpeed, oRules, oPortable, oImport, oBack, oCount
 };
 constexpr const char* kOptionLabel[oCount] = {
-    "BALLS",   "ANGLE",   "SCROLLING", "MUSIC",   "SCREEN",        "DISPLAY", "RESOLUTION", "SHAPE", "SMOOTH SCROLL", "COLOUR",       "ARTWORK",
+    "BALLS",   "ANGLE",   "SCROLLING", "MUSIC",   "MUSIC VOLUME", "EFFECTS VOLUME", "SCREEN",        "DISPLAY", "RESOLUTION", "SHAPE", "SMOOTH SCROLL", "COLOUR",       "ARTWORK",
     "AUDIO",   "DOTS",    "PAD",       "BUTTONS", "RUMBLE",        "BUMPERS",      "FLIPPERS",
     "LAUNCH",  "NUDGE",   "PHYSICS", "BALL SPEED", "DREAMS RULES", "PORTABLE", "IMPORT GAME FILES", "BACK"};
 
@@ -28,7 +28,7 @@ const std::vector<OptionGroup>& optionGroups() {
   static const std::vector<OptionGroup> groups = {
       {"GAME", {oBalls, oAngle, oScroll, oAmiga, oSpeed, oRules}},
       {"VIDEO", {oScreen, oDisplay, oSize, oShape, oSmooth, oColour, oArtwork, oDots}},
-      {"SOUND", {oMusic, oAudio}},
+      {"SOUND", {oMusic, oMusicVol, oEffectsVol, oAudio}},
       {"CONTROLLER", {oPad, oButtons, oRumble, oBumpers, oFlippers, oLaunch, oNudge}},
       {"FILES", {oPortable, oImport}},
   };
@@ -103,6 +103,8 @@ std::string Menu::valueOf(int o) const {
     case oAngle: return v.angle == Angle::Low ? "LOW" : v.angle == Angle::Higher ? "HIGHER" : "HIGH";
     case oScroll: return v.scrollSpeed == ScrollSpeed::Hard ? "HARD" : v.scrollSpeed == ScrollSpeed::Soft ? "SOFT" : "MEDIUM";
     case oMusic: return on(!v.noMusic);
+    case oMusicVol: return std::to_string(v.musicVolume * 10) + "%";
+    case oEffectsVol: return std::to_string(v.effectsVolume * 10) + "%";
     case oScreen: return v.resolution == Resolution::Normal ? "NORMAL" : v.resolution == Resolution::High ? "HIGH" : v.resolution == Resolution::Full ? "FULL" : "TALL";
     case oDisplay: return std::string(displayModeName(display_.setting.mode)) + (display_.setting.mode != applied_.mode ? " *" : "");
     case oSize: {
@@ -147,6 +149,8 @@ void Menu::change(int o, int dir) {
     }
     case oScroll: v.scrollSpeed = static_cast<ScrollSpeed>(step(static_cast<int>(v.scrollSpeed), 3)); break;
     case oMusic: v.noMusic = !v.noMusic; break;
+    case oMusicVol: v.musicVolume = static_cast<u8>(step(v.musicVolume, 11)); break;
+    case oEffectsVol: v.effectsVolume = static_cast<u8>(step(v.effectsVolume, 11)); break;
     case oScreen: v.resolution = static_cast<Resolution>(step(static_cast<int>(v.resolution), 4)); break;
     case oDisplay:  // (a choice, not yet a change: A applies it, see input)
       display_.setting = stepMode(display_, dir);
@@ -187,7 +191,9 @@ void Menu::change(int o, int dir) {
 }
 
 void Menu::setLooks(bool originalSound, bool originalPictures, DotMatrix dotMatrix, bool portable, PortableLock portableLock,
-                    bool portableError, bool squarePixels, bool smoothScroll) {
+                    bool portableError, bool squarePixels, bool smoothScroll, u8 musicVolume, u8 effectsVolume) {
+  options_.musicVolume = musicVolume;
+  options_.effectsVolume = effectsVolume;
   options_.squarePixels = squarePixels;
   options_.smoothScroll = smoothScroll;
   options_.originalSound = originalSound;

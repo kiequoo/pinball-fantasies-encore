@@ -251,6 +251,14 @@ bool App::init() {
   }
   renderer_.setSmoothEdges(smooth_);
   {
+    const auto saved = file::readAll(saveDir_ / "volume.txt");  // "music effects", in tenths
+    int m = 10, e = 10;
+    if (saved && std::sscanf(std::string(saved->begin(), saved->end()).c_str(), "%d %d", &m, &e) == 2) {
+      musicVolume_ = std::clamp(m, 0, 10);
+      effectsVolume_ = std::clamp(e, 0, 10);
+    }
+  }
+  {
     const auto saved = file::readAll(saveDir_ / "crt.txt");
     setCrt(options_.crt.value_or(saved && !saved->empty() && (*saved)[0] == '1'));
   }
@@ -371,6 +379,15 @@ void App::setSquarePixels(bool on) {
   const char c = on ? '1' : '0';
   file::writeAll(saveDir_ / "shape.txt", ByteView(reinterpret_cast<const u8*>(&c), 1));
   log::info(std::string("picture shape: ") + (on ? "square pixels" : "the original's 4:3"));
+}
+
+/// The music's or the effects' volume, in tenths, remembered for next time.
+void App::setVolume(bool music, int tenths) {
+  (music ? musicVolume_ : effectsVolume_) = std::clamp(tenths, 0, 10);
+  const std::string text = std::to_string(musicVolume_) + " " + std::to_string(effectsVolume_);
+  file::writeAll(saveDir_ / "volume.txt", ByteView(reinterpret_cast<const u8*>(text.data()), text.size()));
+  log::info("volume: music " + std::to_string(musicVolume_ * 10) + "%, effects " + std::to_string(effectsVolume_ * 10) + "%");
+  showLooks();
 }
 
 void App::setSmooth(bool on) {
@@ -603,12 +620,18 @@ void App::showLooks() {
   config_.options.portable = portable_;
   config_.options.squarePixels = squarePixels_;
   config_.options.smoothScroll = smooth_;
+  config_.options.musicVolume = static_cast<u8>(musicVolume_);
+  config_.options.effectsVolume = static_cast<u8>(effectsVolume_);
   if (menu_) {
     menu_->setLooks(config_.options.originalSound, config_.options.originalPictures, dotMatrix_, portable_, portableLock_,
-                    portableError_, squarePixels_, smooth_);
+                    portableError_, squarePixels_, smooth_, config_.options.musicVolume, config_.options.effectsVolume);
     if (menuMusic_) menuMusic_->setBalanced(balancedSound_);
+    if (menuMusic_) menuMusic_->setVolumes(static_cast<float>(musicVolume_) / 10, static_cast<float>(effectsVolume_) / 10);
   }
-  if (table_) table_->music().setBalanced(balancedSound_);
+  if (table_) {
+    table_->music().setBalanced(balancedSound_);
+    table_->music().setVolumes(static_cast<float>(musicVolume_) / 10, static_cast<float>(effectsVolume_) / 10);
+  }
 }
 
 /// The ball's trail on or off, remembered for next time.
@@ -1178,6 +1201,8 @@ PauseValues App::pauseValues() const {
   v.confirm = displayConfirmSeconds();
   v.squarePixels = squarePixels_;
   v.smooth = smooth_;
+  v.musicVolume = musicVolume_;
+  v.effectsVolume = effectsVolume_;
   return v;
 }
 
@@ -1223,6 +1248,11 @@ void App::pauseMenuChange(int by, bool select) {
     DisplayChoices c = displayChoices();
     if (displayEdit_) c.setting = *displayEdit_;
     displayEdit_ = item == PauseItem::Display ? stepMode(c, by) : stepSize(c, by);
+    return;
+  }
+  if (item == PauseItem::MusicVolume || item == PauseItem::EffectsVolume) {  // (one step either way, round the ends)
+    const bool music = item == PauseItem::MusicVolume;
+    setVolume(music, ((music ? musicVolume_ : effectsVolume_) + (by < 0 ? -1 : 1) + 11) % 11);
     return;
   }
   // A step back is the way round the others on: the keys only go one way.
@@ -1323,6 +1353,8 @@ void App::saveMenuOptions() {
   if (config_.options.dotMatrix != dotMatrix_) setDotMatrix(config_.options.dotMatrix);
   if (config_.options.squarePixels != squarePixels_) setSquarePixels(config_.options.squarePixels);
   if (config_.options.smoothScroll != smooth_) setSmooth(config_.options.smoothScroll);
+  if (config_.options.musicVolume != musicVolume_) setVolume(true, config_.options.musicVolume);
+  if (config_.options.effectsVolume != effectsVolume_) setVolume(false, config_.options.effectsVolume);
   if (config_.options.classicPad != (padMap_.layout == PadLayout::Classic)) setPadLayout(config_.options.classicPad);
   {
     saveRumble();

@@ -96,6 +96,11 @@ class MusicDriver : public SoundDriver {
   /// the same either way.
   void setBalanced(bool on) { balanced_.store(on, std::memory_order_relaxed); }
   bool balanced() const { return balanced_.load(std::memory_order_relaxed); }
+  /// This version's volumes, 0 to 1: the music's own notes, and the effects played over it.
+  void setVolumes(float music, float effects) {
+    musicGain_.store(music, std::memory_order_relaxed);
+    effectsGain_.store(effects, std::memory_order_relaxed);
+  }
   /// int66::position: where the music is: its place in the song and the row there.
   int position() const { return position_; }
   int row() const { return (rowAt_ % 0x300) / 12; }
@@ -177,6 +182,7 @@ class MusicDriver : public SoundDriver {
   u32 clock_ = kAmigaClock;
   bool playing_ = false, loaded_ = false;
   std::atomic<bool> balanced_{true};
+  std::atomic<float> musicGain_{1.0f}, effectsGain_{1.0f};
   /// The balanced mixing's tone: a little more bass and treble, the middle as it is. Two
   /// shelving filters (the RBJ cookbook's) on each side, their state carried from one helping
   /// of sound to the next.

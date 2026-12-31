@@ -70,6 +70,26 @@ TEST(menu_quits_on_the_second_escape) {
   CHECK(m.frame().kind == Menu::Action::Kind::None);
 }
 
+TEST(menu_music_and_effects_have_their_own_volumes) {
+  Config config;
+  Menu m(libraryOf(true, false), config, -1);
+  while (m.rows()[static_cast<std::size_t>(m.cursor())].id != 101) m.input(Menu::Input::Down);  // OPTIONS
+  m.input(Menu::Input::Take);
+  m.input(Menu::Input::Down);
+  m.input(Menu::Input::Down);
+  m.input(Menu::Input::Take);  // the SOUND sub-page: MUSIC, MUSIC VOLUME, EFFECTS VOLUME, AUDIO
+  m.input(Menu::Input::Down);
+  CHECK(m.options().musicVolume == 10 && m.options().effectsVolume == 10);
+  m.input(Menu::Input::Left);
+  CHECK(m.options().musicVolume == 9 && m.options().effectsVolume == 10);
+  m.input(Menu::Input::Down);
+  m.input(Menu::Input::Left);
+  CHECK(m.options().musicVolume == 9 && m.options().effectsVolume == 9);
+  m.input(Menu::Input::Right);
+  m.input(Menu::Input::Right);  // (round the end, to nothing)
+  CHECK(m.options().effectsVolume == 0);
+}
+
 TEST(menu_options_change_and_are_saved_on_leaving) {
   Config config;
   config.options.angle = Angle::High;

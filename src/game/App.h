@@ -142,6 +142,7 @@ class App {
   void setCrt(bool on);
   void setSquarePixels(bool on);
   void setSmooth(bool on);
+  void setVolume(bool music, int tenths);
   /// The display: the window's mode and size, carried out and kept in display.txt. A screen mode of its own
   /// (exclusive fullscreen) is put back after ten seconds if it is not kept, in case the screen cannot show it.
   void applyDisplay(DisplaySetting next, bool confirm);
@@ -190,6 +191,7 @@ class App {
   std::vector<Size> fullscreenSizes_;
   Size desktopSize_;
   bool squarePixels_ = false, smooth_ = true;
+  int musicVolume_ = 10, effectsVolume_ = 10;  ///< in tenths, kept in volume.txt
   Renderer renderer_;
   AudioDevice audio_;
   Gamepads pads_;
