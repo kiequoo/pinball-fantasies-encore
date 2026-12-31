@@ -464,7 +464,12 @@ void Menu::draw(Framebuffer& frame, const AskFont& font) const {
   else if (view_ == View::Options && !(display_.setting == applied_)) hint(pad_ ? "A:APPLY DISPLAY  B:BACK" : "ENTER:APPLY DISPLAY  ESC:BACK");
   else if (quitArmed_) hint(pad_ ? "PRESS B AGAIN TO QUIT" : "PRESS ESC AGAIN TO QUIT");
   else if (view_ == View::Main) hint(pad_ ? "A:PLAY" : "ENTER:PLAY  F1-F8:TABLE");
-  else hint(pad_ ? "A:CHANGE  B:BACK" : "ENTER:CHANGE  ESC:BACK");
+  else {  // the options: what the buttons do on the row (left and right choose; A opens a sub-page or goes back)
+    const int id = rows_.empty() ? -1 : rows_[static_cast<std::size_t>(at_)].id;
+    if (id >= kGroupFirst) hint(pad_ ? "A:OPEN  B:BACK" : "ENTER:OPEN  ESC:BACK");
+    else if (id == oBack || id == oImport) hint(pad_ ? "A:SELECT  B:BACK" : "ENTER:SELECT  ESC:BACK");
+    else hint(pad_ ? "LEFT RIGHT:CHANGE  B:BACK" : "LEFT RIGHT:CHANGE  ESC:BACK");
+  }
 }
 
 }  // namespace encore

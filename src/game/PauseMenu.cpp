@@ -169,16 +169,26 @@ DotBoard PauseMenu::board(const PauseValues& v, PadStyle style) const {
     if (!val.empty()) board::write(b, b.width - kPad - board::textWidth(val, 1), y, val, 1, c);
     y += kPitch;
   }
-  const bool keepAsked = v.confirm > 0 && ((*page_)[at_] == PauseItem::Display || (*page_)[at_] == PauseItem::WindowSize);
-  const bool apply = v.displayPending && ((*page_)[at_] == PauseItem::Display || (*page_)[at_] == PauseItem::WindowSize);
-  std::string foot = apply ? "ENTER APPLY  TAB CLOSE" : "ENTER CHANGE  TAB CLOSE";
-  if (style != PadStyle::Keys) {
+  const PauseItem now = (*page_)[at_];
+  const bool display = now == PauseItem::Display || now == PauseItem::WindowSize;
+  const bool keepAsked = v.confirm > 0 && display;
+  const bool apply = v.displayPending && display;
+  // What the buttons do on the row: left and right choose a value, A (Enter) only opens, applies or presses
+  const char* verb = "LEFT RIGHT CHANGE";
+  if (now == PauseItem::GroupGame || now == PauseItem::GroupVideo || now == PauseItem::GroupSound || now == PauseItem::GroupController) verb = "OPEN";
+  else if (now == PauseItem::Back) verb = "BACK";
+  else if (now == PauseItem::Resume) verb = "RESUME";
+  else if (now == PauseItem::GiveUp || now == PauseItem::Leave) verb = "SELECT";
+  else if (apply) verb = "APPLY";
+  const bool acts = std::string_view(verb) != "LEFT RIGHT CHANGE";  // (A does the verb; else the verb is the arrows')
+  std::string foot;
+  if (style == PadStyle::Keys) foot = acts ? std::string("ENTER ") + verb + "  TAB CLOSE" : std::string(verb) + "  TAB CLOSE";
+  else {
     const PadNames& n = padNames(style);
-    foot = std::string(n.south) + (apply ? " APPLY  " : " CHANGE  ") + std::string(n.east) + " RESUME";
+    foot = (acts ? std::string(n.south) + " " + verb : std::string(verb)) + "  " + std::string(n.east) + " RESUME";
   }
   if (keepAsked) {  // (a new screen mode: the old one comes back unless right keeps it)
-    foot = "ENTER UNDO  RIGHT KEEP";
-    if (style != PadStyle::Keys) foot = std::string(padNames(style).south) + " UNDO  RIGHT KEEP";
+    foot = style == PadStyle::Keys ? "ENTER UNDO  RIGHT KEEP" : std::string(padNames(style).south) + " UNDO  RIGHT KEEP";
   }
   board::write(b, (b.width - board::textWidth(foot, 1)) / 2, b.height - kPad - 7, foot, 1, kFoot);
   return b;
