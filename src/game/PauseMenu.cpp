@@ -93,8 +93,8 @@ std::string PauseMenu::value(PauseItem item, const PauseValues& v) {
     case PauseItem::PadLayout: return v.classicPad ? "CLASSIC" : "SHOULDER";
     case PauseItem::ButtonNames: return v.buttonNames == 1 ? "XBOX" : v.buttonNames == 2 ? "SONY" : v.buttonNames == 3 ? "NINTENDO" : "AUTO";
     case PauseItem::Display:
-      return v.confirm > 0 ? "KEEP? " + std::to_string(v.confirm) : std::string(displayModeName(v.display));
-    case PauseItem::WindowSize: return v.confirm > 0 ? "KEEP? " + std::to_string(v.confirm) : v.size;
+      return v.confirm > 0 ? "KEEP? " + std::to_string(v.confirm) : std::string(displayModeName(v.display)) + (v.displayPending ? " *" : "");
+    case PauseItem::WindowSize: return v.confirm > 0 ? "KEEP? " + std::to_string(v.confirm) : v.size + (v.displayPending ? " *" : "");
     case PauseItem::Shape: return v.squarePixels ? "SQUARE" : "4:3";
     case PauseItem::Smooth: return onOff(v.smooth);
     default: return "";
@@ -129,10 +129,11 @@ DotBoard PauseMenu::board(const PauseValues& v, PadStyle style) const {
     if (!val.empty()) board::write(b, b.width - kPad - board::textWidth(val, 1), y, val, 1, c);
     y += kPitch;
   }
-  std::string foot = "ENTER CHANGE  TAB CLOSE";
+  const bool apply = v.displayPending && (items_[at_] == PauseItem::Display || items_[at_] == PauseItem::WindowSize);
+  std::string foot = apply ? "ENTER APPLY  TAB CLOSE" : "ENTER CHANGE  TAB CLOSE";
   if (style != PadStyle::Keys) {
     const PadNames& n = padNames(style);
-    foot = std::string(n.south) + " CHANGE  " + std::string(n.east) + " RESUME";
+    foot = std::string(n.south) + (apply ? " APPLY  " : " CHANGE  ") + std::string(n.east) + " RESUME";
   }
   board::write(b, (b.width - board::textWidth(foot, 1)) / 2, b.height - kPad - 7, foot, 1, kFoot);
   return b;

@@ -7,6 +7,7 @@ namespace {
 
 // The main list's own rows, after the tables (a table's id is its number, 0 to 7).
 constexpr int kScores = 100, kOptions = 101, kCredits = 102, kQuit = 103, kHeader = -1;
+constexpr int kGroupFirst = 200;  // the options page's sub-pages, by number
 
 // The options, by id.
 enum Option : int {
@@ -17,6 +18,22 @@ constexpr const char* kOptionLabel[oCount] = {
     "BALLS",   "ANGLE",   "SCROLLING", "MUSIC",   "SCREEN",        "DISPLAY", "RESOLUTION", "SHAPE", "SMOOTH SCROLL", "COLOUR",       "ARTWORK",
     "AUDIO",   "DOTS",    "PAD",       "BUTTONS", "RUMBLE",        "BUMPERS",      "FLIPPERS",
     "LAUNCH",  "NUDGE",   "PHYSICS", "BALL SPEED", "DREAMS RULES", "PORTABLE", "IMPORT GAME FILES", "BACK"};
+
+// The options page is a list of sub-pages, each with its own rows.
+struct OptionGroup {
+  const char* name;
+  std::vector<int> options;
+};
+const std::vector<OptionGroup>& optionGroups() {
+  static const std::vector<OptionGroup> groups = {
+      {"GAME", {oBalls, oAngle, oScroll, oAmiga, oSpeed, oRules}},
+      {"VIDEO", {oScreen, oDisplay, oSize, oShape, oSmooth, oColour, oArtwork, oDots}},
+      {"SOUND", {oMusic, oAudio}},
+      {"CONTROLLER", {oPad, oButtons, oRumble, oBumpers, oFlippers, oLaunch, oNudge}},
+      {"FILES", {oPortable, oImport}},
+  };
+  return groups;
+}
 
 const char* kCredit[] = {"ORIGINAL GAMES BY", "DIGITAL ILLUSIONS", "PUBLISHED BY",   "21ST CENTURY ENTERTAINMENT",
                          "",                  "THIS ANTHOLOGY IS A FAN", "PROJECT, NOT AFFILIATED", "WITH THEM"};
@@ -61,7 +78,15 @@ void Menu::rebuild() {
       rows_.push_back({"QUIT", "", kQuit, true});
       break;
     case View::Options:
-      for (int o = 0; o < oCount; ++o) rows_.push_back({kOptionLabel[o], valueOf(o), o, true});
+      if (group_ < 0) {
+        for (std::size_t g = 0; g < optionGroups().size(); ++g)
+          rows_.push_back({optionGroups()[g].name, "", kGroupFirst + static_cast<int>(g), true});
+      } else {
+        const OptionGroup& group = optionGroups()[static_cast<std::size_t>(group_)];
+        rows_.push_back({group.name, "", kHeader, false});
+        for (const int o : group.options) rows_.push_back({kOptionLabel[o], valueOf(o), o, true});
+      }
+      rows_.push_back({kOptionLabel[oBack], "", oBack, true});
       break;
     case View::Scores:
     case View::Credits: break;
@@ -79,8 +104,14 @@ std::string Menu::valueOf(int o) const {
     case oScroll: return v.scrollSpeed == ScrollSpeed::Hard ? "HARD" : v.scrollSpeed == ScrollSpeed::Soft ? "SOFT" : "MEDIUM";
     case oMusic: return on(!v.noMusic);
     case oScreen: return v.resolution == Resolution::Normal ? "NORMAL" : v.resolution == Resolution::High ? "HIGH" : v.resolution == Resolution::Full ? "FULL" : "TALL";
-    case oDisplay: return displayModeName(display_.setting.mode);
-    case oSize: return shownSize(display_).empty() ? "" : sizeText(shownSize(display_));
+    case oDisplay: return std::string(displayModeName(display_.setting.mode)) + (display_.setting.mode != applied_.mode ? " *" : "");
+    case oSize: {
+      const Size now = shownSize(display_);
+      if (now.empty()) return "";
+      DisplayChoices was = display_;
+      was.setting = applied_;
+      return sizeText(now) + (now != shownSize(was) ? " *" : "");
+    }
     case oShape: return v.squarePixels ? "SQUARE" : "4:3";
     case oSmooth: return on(v.smoothScroll);
     case oColour: return v.mono ? "MONO" : "COLOUR";
@@ -117,16 +148,12 @@ void Menu::change(int o, int dir) {
     case oScroll: v.scrollSpeed = static_cast<ScrollSpeed>(step(static_cast<int>(v.scrollSpeed), 3)); break;
     case oMusic: v.noMusic = !v.noMusic; break;
     case oScreen: v.resolution = static_cast<Resolution>(step(static_cast<int>(v.resolution), 4)); break;
-    case oDisplay:  // (the window is not the menu's: App is told, and shows the result in setDisplay)
+    case oDisplay:  // (a choice, not yet a change: A applies it, see input)
       display_.setting = stepMode(display_, dir);
-      pending_.kind = Action::Kind::Display;
-      pending_.display = display_.setting;
       break;
     case oSize:
       if (display_.setting.mode == DisplayMode::Borderless) return;
       display_.setting = stepSize(display_, dir);
-      pending_.kind = Action::Kind::Display;
-      pending_.display = display_.setting;
       break;
     case oShape: v.squarePixels = !v.squarePixels; break;
     case oSmooth: v.smoothScroll = !v.smoothScroll; break;
@@ -173,10 +200,14 @@ void Menu::setLooks(bool originalSound, bool originalPictures, DotMatrix dotMatr
 }
 
 void Menu::setDisplay(const DisplayChoices& choices, int confirmSeconds) {
-  const bool same = display_.setting == choices.setting && display_.desktop == choices.desktop &&
-                    display_.windowed == choices.windowed && display_.fullscreen == choices.fullscreen && confirm_ == confirmSeconds;
+  // What is chosen on the page is kept until it is applied or the window changes some other way (F11, a refused mode).
+  DisplayChoices now = choices;
+  if (choices.setting == applied_) now.setting = display_.setting;
+  const bool same = display_.setting == now.setting && display_.desktop == now.desktop && applied_ == choices.setting &&
+                    display_.windowed == now.windowed && display_.fullscreen == now.fullscreen && confirm_ == confirmSeconds;
   if (same) return;
-  display_ = choices;
+  applied_ = choices.setting;
+  display_ = now;
   confirm_ = confirmSeconds;
   if (view_ == View::Options) rebuild();
 }
@@ -191,13 +222,29 @@ void Menu::move(int by) {
 }
 
 void Menu::show(View view) {
+  display_.setting = applied_;  // (a choice not applied is let go)
   if (view_ == View::Main) mainAt_ = at_;
   view_ = view;
   at_ = view == View::Main ? mainAt_ : 0;
   rebuild();
 }
 
+/// Back from a sub-page to the list of them, and from the list to the main page (saving what was changed).
+void Menu::leaveGroup() {
+  if (group_ < 0) {
+    leaveOptions(false);
+    return;
+  }
+  display_.setting = applied_;  // (a choice not applied is let go)
+  const int was = group_;
+  group_ = -1;
+  rebuild();
+  for (std::size_t i = 0; i < rows_.size(); ++i)
+    if (rows_[i].id == kGroupFirst + was) at_ = static_cast<int>(i);
+}
+
 void Menu::leaveOptions(bool importToo) {
+  group_ = -1;
   if (dirty_ || importToo) pending_.kind = Action::Kind::SaveOptions;
   pending_.importFiles = importToo;
   dirty_ = false;
@@ -240,12 +287,32 @@ void Menu::input(Input in) {
     case View::Options:
       if (in == Input::Up) move(-1);
       else if (in == Input::Down) move(1);
-      else if (in == Input::Back) leaveOptions(false);
+      else if (in == Input::Back) leaveGroup();
       else {
         const int id = rows_[static_cast<std::size_t>(at_)].id;
-        if (id == oBack) leaveOptions(false);
+        if (id >= kGroupFirst) {  // a sub-page
+          if (in == Input::Take) {
+            group_ = id - kGroupFirst;
+            at_ = 0;
+            rebuild();
+          }
+        } else if (id == oBack) leaveGroup();
         else if (id == oImport) leaveOptions(true);
-        else change(id, in == Input::Left ? -1 : 1);
+        else if (id == oDisplay || id == oSize) {
+          // Left and right choose; A applies, with the screen asking whether to keep it
+          if (in == Input::Take) {
+            if (!(display_.setting == applied_)) {
+              pending_.kind = Action::Kind::Display;
+              pending_.display = display_.setting;
+            }
+          } else {
+            change(id, in == Input::Left ? -1 : 1);
+            rows_[static_cast<std::size_t>(at_)].value = valueOf(id);
+            rebuild();
+          }
+        } else if (in != Input::Take) {  // (left and right choose, on every row; A does not go round the values)
+          change(id, in == Input::Left ? -1 : 1);
+        }
       }
       break;
     case View::Scores: {
@@ -392,6 +459,7 @@ void Menu::draw(Framebuffer& frame, const AskFont& font) const {
   if (first > 0) putMore(frame, ox + 612, kTop - 6, true, 1);
   if (first + visible < static_cast<int>(rows_.size())) putMore(frame, ox + 612, kTop + visible * kStep, false, 1);
   if (confirm_ > 0) hint((pad_ ? "KEEP THIS DISPLAY? A:KEEP B:UNDO  " : "KEEP DISPLAY? ENTER:KEEP ESC:UNDO  ") + std::to_string(confirm_));
+  else if (view_ == View::Options && !(display_.setting == applied_)) hint(pad_ ? "A:APPLY DISPLAY  B:BACK" : "ENTER:APPLY DISPLAY  ESC:BACK");
   else if (quitArmed_) hint(pad_ ? "PRESS B AGAIN TO QUIT" : "PRESS ESC AGAIN TO QUIT");
   else if (view_ == View::Main) hint(pad_ ? "A:PLAY" : "ENTER:PLAY  F1-F8:TABLE");
   else hint(pad_ ? "A:CHANGE  B:BACK" : "ENTER:CHANGE  ESC:BACK");

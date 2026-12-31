@@ -77,12 +77,18 @@ TEST(menu_options_change_and_are_saved_on_leaving) {
   while (m.rows()[static_cast<std::size_t>(m.cursor())].id != 101) m.input(Menu::Input::Down);  // OPTIONS
   m.input(Menu::Input::Take);
   CHECK(m.view() == Menu::View::Options);
-  m.input(Menu::Input::Down);  // ANGLE
-  m.input(Menu::Input::Take);
+  m.input(Menu::Input::Take);  // the GAME sub-page
+  m.input(Menu::Input::Down);  // ANGLE (BALLS is the first row)
+  m.input(Menu::Input::Take);  // (A does not go round the values)
+  CHECK(m.options().angle == Angle::High);
+  m.input(Menu::Input::Right);
   CHECK(m.options().angle == Angle::Higher);
   m.input(Menu::Input::Left);
   CHECK(m.options().angle == Angle::High);
-  m.input(Menu::Input::Take);
+  m.input(Menu::Input::Right);
+  m.input(Menu::Input::Back);  // to the list of sub-pages: nothing saved yet
+  CHECK(m.view() == Menu::View::Options);
+  CHECK(m.frame().kind == Menu::Action::Kind::None);
   m.input(Menu::Input::Back);
   const auto a = m.frame();
   CHECK(m.view() == Menu::View::Main);
@@ -94,6 +100,8 @@ TEST(menu_import_is_asked_for_after_saving) {
   Config config;
   Menu m(libraryOf(false, false), config, -1);
   while (m.rows()[static_cast<std::size_t>(m.cursor())].id != 101) m.input(Menu::Input::Down);
+  m.input(Menu::Input::Take);
+  while (m.rows()[static_cast<std::size_t>(m.cursor())].text != "FILES") m.input(Menu::Input::Down);
   m.input(Menu::Input::Take);
   while (m.rows()[static_cast<std::size_t>(m.cursor())].text != "IMPORT GAME FILES") m.input(Menu::Input::Down);
   m.input(Menu::Input::Take);

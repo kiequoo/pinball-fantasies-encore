@@ -83,11 +83,29 @@ TEST(options_page_changes_the_display_at_once_and_waits_for_it_to_be_kept) {
     if (rows[static_cast<std::size_t>(menu.cursor())].text == "OPTIONS") go(Menu::Input::Take);
     else go(Menu::Input::Down);
   }
+  while (menu.rows()[static_cast<std::size_t>(menu.cursor())].text != "VIDEO") go(Menu::Input::Down);
+  go(Menu::Input::Take);
   while (menu.rows()[static_cast<std::size_t>(menu.cursor())].text != "DISPLAY") go(Menu::Input::Down);
+  // left and right only choose: nothing is asked of the window until A
   go(Menu::Input::Right);
+  CHECK(menu.frame().kind == Menu::Action::Kind::None);
+  go(Menu::Input::Right);
+  go(Menu::Input::Left);
+  CHECK(menu.frame().kind == Menu::Action::Kind::None);
+  go(Menu::Input::Take);
   Menu::Action a = menu.frame();
   CHECK(a.kind == Menu::Action::Kind::Display);
   CHECK(a.display.mode == DisplayMode::Borderless);
+  // A again, with nothing new chosen, asks for nothing
+  menu.setDisplay([&] { DisplayChoices n = c; n.setting = a.display; return n; }(), 0);
+  go(Menu::Input::Take);
+  CHECK(menu.frame().kind == Menu::Action::Kind::None);
+  // a choice let go on leaving the page is not kept
+  go(Menu::Input::Right);
+  go(Menu::Input::Back);
+  go(Menu::Input::Take);
+  while (menu.rows()[static_cast<std::size_t>(menu.cursor())].text != "DISPLAY") go(Menu::Input::Down);
+  CHECK(menu.rows()[static_cast<std::size_t>(menu.cursor())].value == "BORDERLESS");
   // told a screen mode waits, the menu takes nothing but keeping it or putting it back
   c.setting.mode = DisplayMode::Fullscreen;
   menu.setDisplay(c, 9);

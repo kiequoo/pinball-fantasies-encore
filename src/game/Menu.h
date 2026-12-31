@@ -105,6 +105,7 @@ class Menu {
   void move(int by);
   void change(int option, int dir);
   void leaveOptions(bool importToo);
+  void leaveGroup();
   void show(View view);
   std::string valueOf(int option) const;
   int scoresTableNumber() const;  ///< the app's number for the table the scores page shows, or -1
@@ -120,8 +121,10 @@ class Menu {
   bool scoresAmiga_ = false;  ///< the page shows the Amiga physics' list, not the PC's
   int scoresTable_ = 0;  ///< the table the scores page shows: an index into every table of every game listed
   int mainAt_ = 0;       ///< where the cursor was in the main list, for coming back to it
-  DisplayChoices display_;
+  DisplayChoices display_;  ///< what the page shows: the window as chosen on it, not yet applied if it differs from `applied_`
+  DisplaySetting applied_;  ///< the window as it is
   int confirm_ = 0;
+  int group_ = -1;  ///< the options sub-page shown, or -1 for the list of them
   bool quitArmed_ = false, dirty_ = false, pad_ = false, banners_ = false;
   PortableLock portableLock_;
   bool portableError_, portableErrorShown_ = false;

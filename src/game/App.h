@@ -182,6 +182,7 @@ class App {
     u64 deadline;  ///< SDL_GetTicks
   };
   std::optional<DisplayRevert> displayRevert_;
+  std::optional<DisplaySetting> displayEdit_;  ///< the pause menu's choice of display, not yet applied
   std::optional<u64> displaySaveDue_;  ///< a window dragged to a size: kept once it has settled
   DisplayMode lastFullscreen_ = DisplayMode::Borderless;  ///< what F11 goes to from a window
   u64 displayEventsIgnoredUntil_ = 0;  ///< the window system's word of a change made here is not news

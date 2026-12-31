@@ -37,6 +37,7 @@ struct PauseValues {
   DisplayMode display = DisplayMode::Windowed;
   std::string size;  ///< the display's size as shown (1920X1080)
   int confirm = 0;   ///< seconds left to keep a new screen mode, or 0
+  bool displayPending = false;  ///< DISPLAY and RESOLUTION are chosen and not applied: A applies
   bool squarePixels = false, smooth = true;
 };
 

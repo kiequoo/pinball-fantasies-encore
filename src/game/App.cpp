@@ -413,6 +413,7 @@ void App::applyDisplay(DisplaySetting next, bool confirm) {
   fullscreenSizes_ = window_.fullscreenSizes();
   if (next.mode != DisplayMode::Windowed) lastFullscreen_ = next.mode;
   display_ = next;
+  log::info("window is " + sizeText(window_.pixelSize()) + " (" + (SDL_GetCurrentVideoDriver() ? SDL_GetCurrentVideoDriver() : "?") + ")");
   log::info(std::string("display: ") + displayModeName(next.mode) + " " + sizeText(next.mode == DisplayMode::Fullscreen ? next.fullscreen : next.mode == DisplayMode::Windowed ? next.window : desktopSize_));
   // A screen mode of its own may be one the screen cannot show: it stays only if it is kept.
   const bool risky = next.mode == DisplayMode::Fullscreen && (previous.mode != DisplayMode::Fullscreen || previous.fullscreen != next.fullscreen);
@@ -1119,12 +1120,14 @@ bool App::hdForTable() const {
 }
 
 void App::openPauseMenu() {
+  displayEdit_.reset();
   pauseMenu_.emplace(hdForTable(), !onDreams());
   if (table_) table_->menuShown = true;
 }
 
 void App::closePauseMenu() {
   menuPending_ = 0;
+  displayEdit_.reset();
   if (!pauseMenu_) return;
   pauseMenu_.reset();
   renderer_.clearOverlay();
@@ -1151,8 +1154,11 @@ PauseValues App::pauseValues() const {
   v.rumbleNudge = config_.options.rumbleNudge;
   v.classicPad = padMap_.layout == PadLayout::Classic;
   v.buttonNames = config_.options.buttonNames;
-  v.display = display_.mode;
-  v.size = sizeText(shownSize(displayChoices()));
+  DisplayChoices shown = displayChoices();
+  if (displayEdit_) shown.setting = *displayEdit_;
+  v.display = shown.setting.mode;
+  v.size = sizeText(shownSize(shown));
+  v.displayPending = displayEdit_ && !(*displayEdit_ == display_);
   v.confirm = displayConfirmSeconds();
   v.squarePixels = squarePixels_;
   v.smooth = smooth_;
@@ -1184,10 +1190,17 @@ void App::pauseMenuChange(int by, bool select) {
       else undoDisplay();
       return;
     }
-    const DisplayChoices c = displayChoices();
-    applyDisplay(item == PauseItem::Display ? stepMode(c, by) : stepSize(c, by), true);
+    if (select) {  // A applies what left and right chose
+      if (displayEdit_ && !(*displayEdit_ == display_)) applyDisplay(*displayEdit_, true);
+      displayEdit_.reset();
+      return;
+    }
+    DisplayChoices c = displayChoices();
+    if (displayEdit_) c.setting = *displayEdit_;
+    displayEdit_ = item == PauseItem::Display ? stepMode(c, by) : stepSize(c, by);
     return;
   }
+  if (select) return;  // (left and right choose, on every row; A only applies what is asked for above)
   // A step back is the way round the others on: the keys only go one way.
   const int times = by >= 0 ? 1 : PauseMenu::values(item) - 1;
   for (int i = 0; i < times; ++i) {

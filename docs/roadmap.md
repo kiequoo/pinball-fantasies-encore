@@ -30,7 +30,9 @@ the larger features, then the build and release work.
   A new screen mode is put back after ten seconds if it is not kept (A or Enter), in case the screen cannot show it. F11 still
   goes between the window and the last full screen. The pause menu's old RESOLUTION is now SCREEN, as on the options page. Also
   in both menus, which were flags only: SHAPE (4:3 or square pixels) and SMOOTH SCROLL (on unless `smooth.txt` or `--no-smooth`
-  says not). `Window::setDisplay`, `game/DisplaySetting.h`, `App::applyDisplay`.
+  says not). `Window::setDisplay`, `game/DisplaySetting.h`, `App::applyDisplay`. The options page is now sub-pages (GAME,
+  VIDEO, SOUND, CONTROLLER, FILES); in both menus left and right choose a value on every row, and A applies only what has to
+  be asked for (DISPLAY and RESOLUTION, marked `*` until A), so a screen mode is not tried on every step.
 
 - [ ] **Vsync and frame-rate options**: vsync off, on or adaptive, and a frame cap. First find out how a 120 or 144 Hz screen
   shows the 60 Hz game now (frames repeated, or stutter).
