@@ -440,6 +440,82 @@ void clearStrip(Space& m, Regs&) {
 }
 void objectSeventy(Space& m, Regs&) { m.setW(m.d(0x10) + 0x70, 0xdbd8); }
 
+// ---------------------------------------------------------------------------------------------------------------------------------
+// The score on the matrix (2758b, 275e4): the eight bytes of a score at [0] (the world's +0xd76 points to it, its header first) are laid out as
+// digits (the nibbles, leading zeros left out) with a comma at every third, into the string that ends at 27711, and drawn by 27783 with the header
+// (place [0x2c], [0x30], and the two [0x34], [0x38]) in front of it. Carry is set (and nothing drawn) for a nibble above 9.
+// ---------------------------------------------------------------------------------------------------------------------------------
+void scoreText(Space& m, Regs& r) {  // 275e4
+  const u32 edi0 = m.d(0);
+  m.setB(0x26ecb, 0);  // 2750d: the digits in the order they are shown
+  m.setB(0x26ecc, 0);
+  m.setB(0x26ecd, m.b(edi0 - 7));
+  m.setB(0x26ece, m.b(edi0 - 8));
+  m.setB(0x26ecf, m.b(edi0 - 1));
+  m.setB(0x26ed0, m.b(edi0 - 2));
+  m.setB(0x26ed1, m.b(edi0 - 3));
+  m.setB(0x26ed2, m.b(edi0 - 4));
+  m.setD(0, 0x26ed3);
+  u32 edi = 0x26ed3 - 8;
+  u32 ebp = 0;
+  do {
+    if (m.b(edi) & 0xf0) break;
+    ebp++;
+    if (m.b(edi) & 0x0f) break;
+    ebp++;
+    edi++;
+  } while (ebp < 0x10);
+  u32 esi = 0x26ed3 - 1;
+  m.setB(0x2771a, 0xff);
+  edi = 0x27711;
+  m.setB(edi, 0);
+  edi--;
+  m.setD(0x2771f, 0);
+  const u32 count = 0x10 - ebp;
+  m.setD(0x2771b, count);
+  ebp = 0;
+  do {
+    if (m.d(0x2771f) >= 3) {
+      m.setB(edi--, 0x2c);
+      m.setD(0x2771f, 0);
+    }
+    m.setD(0x2771f, m.d(0x2771f) + 1);
+    u32 al = m.b(esi);
+    if (m.b(0x2771a) == 0xff) {
+      al &= 0xf;
+      if (al > 9) { r.flags |= CF; return; }
+      m.setB(edi--, static_cast<u8>(al + 0x30));
+      m.setB(0x2771a, 0);
+    } else {
+      al >>= 4;
+      if (al > 9) { r.flags |= CF; return; }
+      m.setB(edi--, static_cast<u8>(al + 0x30));
+      esi--;
+      m.setB(0x2771a, 0xff);
+    }
+    ebp++;
+  } while (ebp < m.d(0x2771b));
+  edi = edi + 1 - 8;
+  m.setD(0, edi);
+  m.setW(edi, m.w(0x2c));
+  m.setW(edi + 2, m.w(0x30));
+  m.setW(edi + 4, m.w(0x34));
+  m.setW(edi + 6, m.w(0x38));
+  callPlain(m, r, 0x27783);
+  r.flags &= ~CF;
+}
+
+void scoreShown(Space& m, Regs& r) {  // 2758b
+  m.setD(0x2c, 0x140);
+  m.setD(0x30, 2);
+  m.setD(0x34, 1);
+  m.setD(0x38, 1);
+  const u32 eax = m.d(m.d(0x14) + 0xd76) + 8;
+  m.setD(0, eax);
+  if (m.w(eax - 8) != 0) m.setD(0x34, m.d(0x34) + 2);
+  scoreText(m, r);
+}
+
 // 2b76e: one frame of the table. The display's sweep and the wait for the frame's time (29889) come first, then the frame's work (2b49a); with
 // the game on (+0xfc5 clear) the balls are stepped (1023e) and the lost ones taken off (2c0c7; the sign set when none is left, which goes to the
 // end of the ball, 2b922: not here); then the rules (2b4b9), the pause keys (2b4ec), the scripts (2f35c) and the dot matrix (27a0e); the message
@@ -770,6 +846,8 @@ void addFrameRoutines(std::vector<Routine>& into) {
   into.push_back({0x122f8, "meetsSixNeg", meetsSixNeg, 0, 0, 20, false});
   into.push_back({0x2994a, "clearStrip", clearStrip, 0, 0, 20, true});
   into.push_back({0x2996f, "objectSeventy", objectSeventy, 0, 0, 5, false});
+  into.push_back({0x2758b, "scoreShown", scoreShown, kFlagsOut, 0, 300, true});
+  into.push_back({0x275e4, "scoreText", scoreText, kFlagsOut, 0, 280, true});
   into.push_back({0x2b49a, "frameStart", frameStart, 0, 0, 300, false});
   into.push_back({0x2b4b9, "frameRules", frameRules, 0, 0, 3000, false});
   into.push_back({0x2b76e, "tableFrame", tableFrame, 0, 0, 800000, false});

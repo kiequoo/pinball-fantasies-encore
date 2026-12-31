@@ -31,5 +31,6 @@ void loadAreas(Space& m, u32 from, u8 up);
 void addBallRoutines(std::vector<Routine>& into);
 void addDisplayRoutines(std::vector<Routine>& into);
 void addFrameRoutines(std::vector<Routine>& into);
+void addBallPictureRoutines(std::vector<Routine>& into);
 
 }  // namespace encore::illusions
