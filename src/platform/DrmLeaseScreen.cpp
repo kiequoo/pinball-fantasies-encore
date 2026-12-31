@@ -359,7 +359,7 @@ class LeasedScreen final : public DotScreen {
     // How the panel is mounted, which the picture is turned to meet: the connector's own word for it,
     // or ENCORE_SECOND_SCREEN_ROTATION in degrees.
     const std::string orientation = enumValue(fd, connectorId, DRM_MODE_OBJECT_CONNECTOR, "panel orientation");
-    int degrees = orientation == "Left Side Up" ? 90 : orientation == "Upside Down" ? 180 : orientation == "Right Side Up" ? 270 : 0;
+    int degrees = degreesForOrientation(orientation);
     if (const char* forced = std::getenv("ENCORE_SECOND_SCREEN_ROTATION"); forced && *forced) degrees = std::atoi(forced);
     turn_ = turnFromDegrees(degrees);
 

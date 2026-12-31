@@ -303,6 +303,16 @@ TEST(the_dot_boards_fill_a_screen_of_their_own) {
     wideGame.scores[0] = Bcd::of("1234567");
   }
 
+  // a panel with its left edge up shows the picture's top at that edge: turned a quarter anticlockwise
+  CHECK(degreesForOrientation("Left Side Up") == 270 && degreesForOrientation("Right Side Up") == 90);
+  CHECK(degreesForOrientation("Upside Down") == 180 && degreesForOrientation("Normal") == 0 && degreesForOrientation("") == 0);
+  {
+    const Point top = panelPixel(5, 0, 1240, 1080, turnFromDegrees(degreesForOrientation("Left Side Up")));
+    CHECK(top.x == 0);  // (the picture's top row on the panel's left column)
+    const Point topRight = panelPixel(5, 0, 1240, 1080, turnFromDegrees(degreesForOrientation("Right Side Up")));
+    CHECK(topRight.x == 1239);
+  }
+
   // the display as it is, with a dot of margin round it
   std::vector<Rgb> display(DotBoard::kDisplayWide * DotBoard::kDisplayHigh, Rgb{0, 0, 0});
   display[0] = {255, 0, 0};

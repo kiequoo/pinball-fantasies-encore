@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
+#include <string_view>
 
 #include "core/Types.h"
 #include "gfx/DotBoard.h"
@@ -24,6 +25,16 @@ inline Turn turnFromDegrees(int degrees) {
     case 270: return Turn::ThreeQuarters;
     default: return Turn::None;
   }
+}
+
+/// How far the picture is turned clockwise to stand upright, for a connector's "panel orientation". "Left Side Up" says the
+/// panel's left edge is at the device's top, the panel itself turned clockwise a quarter, so the picture is turned a quarter
+/// against it: 270.
+inline int degreesForOrientation(std::string_view orientation) {
+  if (orientation == "Left Side Up") return 270;
+  if (orientation == "Right Side Up") return 90;
+  if (orientation == "Upside Down") return 180;
+  return 0;
 }
 
 struct PanelSize {
