@@ -1745,6 +1745,20 @@ bool App::offerRelease() {
   return false;
 }
 
+/// What the numbers' board says. While a game is played, the score to beat is the next of the table's best ten above the
+/// player's, from the long list (twenty kept, game/ScoreList.h), not only the four the table keeps; the game as played
+/// back is the recording's, and keeps the table's own.
+encore::BoardGame App::boardGame() const {
+  encore::BoardGame game = table_->boardGame();
+  if (!game.inGame || fromReplay_) return game;
+  const bool amiga = onDreams() ? table_->dreamsRecording() && table_->dreamsRecording()->amiga : table_->recording().options.amiga;
+  const int player = std::clamp(game.player, 1, std::max(game.players, 1));
+  const auto chase = encore::chaseScore(scores_.list(tableIndex_, amiga), game.scores[static_cast<std::size_t>(player - 1)]);
+  game.toBeat = chase ? std::optional<Bcd>(chase->score) : std::nullopt;
+  game.beatRank = chase ? chase->rank : 0;
+  return game;
+}
+
 /// The boards beside the table: the display's dots out of the frame as it has just been drawn,
 /// turned, and the game's own numbers.
 void App::setBoards(const std::array<Rgb, 256>& colours) {
@@ -1760,7 +1774,7 @@ void App::setBoards(const std::array<Rgb, 256>& colours) {
   for (Rgb& dot : display)
     if (dot.r == grid.r && dot.g == grid.g && dot.b == grid.b) dot = unlit;
   renderer_.setBoards(encore::turnedBoard(display, dotMatrix_ == DotMatrix::Left, unlit),
-                      encore::numbersBoard(table_->boardGame(), colours[table_->litDot()], unlit));
+                      encore::numbersBoard(boardGame(), colours[table_->litDot()], unlit));
 }
 
 void App::render() {

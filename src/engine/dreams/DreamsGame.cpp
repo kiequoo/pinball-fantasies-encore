@@ -722,6 +722,7 @@ BoardGame DreamsGame::boardGame() const {
   g.ball = flow_.ballNumber;
   g.balls = options_.balls;
   for (int p = 0; p < g.players; ++p) g.scores[static_cast<std::size_t>(p)] = score(p);
+  g.inGame = flow_.mode == Mode::Game && g.player >= 1 && g.player <= g.players;
   if (flow_.mode == Mode::Game && g.player >= 1 && g.player <= g.players) {
     const Bcd& own = g.scores[static_cast<std::size_t>(g.player - 1)];
     for (std::size_t i = 0; i < bestAtStart_.size(); ++i) {

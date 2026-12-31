@@ -53,7 +53,8 @@ class ScoreBook {
   ScoreList& list(int table, bool amiga) { return (amiga ? amiga_ : pc_)[static_cast<std::size_t>(table)]; }
   const ScoreList& list(int table, bool amiga) const { return (amiga ? amiga_ : pc_)[static_cast<std::size_t>(table)]; }
 
-  /// scores.txt in `dir`. Without one (the first run), each table's PC list begins as the four of its TABLEn.HI.
+  /// scores.txt in `dir`. Without one (the first run), each table's PC list begins as the four of its TABLEn.HI, and its Amiga
+  /// list as the four the game is made with.
   static ScoreBook load(const std::filesystem::path& dir, const Config& config);
   void save(const std::filesystem::path& dir) const;
 

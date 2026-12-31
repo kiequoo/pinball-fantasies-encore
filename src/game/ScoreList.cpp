@@ -118,8 +118,12 @@ ScoreBook ScoreBook::load(const std::filesystem::path& dir, const Config& config
     return fromText(std::string_view(reinterpret_cast<const char*>(raw->data()), raw->size()));
   }
   ScoreBook book;
-  for (std::size_t t = 0; t < kTables; ++t)
+  const Config builtIn = Config::defaults();
+  for (std::size_t t = 0; t < kTables; ++t) {
     for (const HighScore& h : config.highScores[t]) addScore(book.pc_[t], ScoreEntry{h.score, h.name, {}});
+    // (the Amiga's physics have no TABLEn.HI: they begin with the four the game is made with, never a player's own PC scores)
+    for (const HighScore& h : builtIn.highScores[t]) addScore(book.amiga_[t], ScoreEntry{h.score, h.name, {}});
+  }
   return book;
 }
 

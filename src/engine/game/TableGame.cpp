@@ -184,6 +184,7 @@ BoardGame TableGame::boardGame() const {
     const u16 at = engine_->A(at::score);
     for (u16 i = 0; i < 12; ++i) s.digits[i] = engine_->nativeB(static_cast<u16>(at + i));
   }
+  g.inGame = playing_ && g.player >= 1 && g.player <= g.players;
   if (playing_ && g.player >= 1 && g.player <= g.players) {
     const Bcd& own = g.scores[static_cast<std::size_t>(g.player - 1)];
     for (std::size_t i = 0; i < bestAtStart_.size(); ++i) {

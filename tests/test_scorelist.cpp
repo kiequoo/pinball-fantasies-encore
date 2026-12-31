@@ -88,11 +88,14 @@ TEST(scorebook_first_run_begins_with_the_four_of_each_table) {
   CHECK_EQ(b.list(0, false).size(), std::size_t{4});
   CHECK_EQ(b.list(4, false).size(), std::size_t{4});
   CHECK(b.list(0, false)[3].score == Bcd::of("5000001"));
-  CHECK(b.list(0, true).empty());
+  // (the Amiga list begins with the built-in four, not with the player's own scores from the PC's file)
+  CHECK_EQ(b.list(0, true).size(), std::size_t{4});
+  CHECK(b.list(0, true)[3].score == Config::defaults().highScores[0][3].score);
   addScore(b.list(0, false), e("1"));
   b.save(dir);
   const ScoreBook again = ScoreBook::load(dir, config);  // the file wins over TABLEn.HI from now on
   CHECK(again.list(0, false) == b.list(0, false));
+  CHECK(again.list(0, true) == b.list(0, true));
   std::filesystem::remove_all(dir);
 }
 
