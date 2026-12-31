@@ -755,6 +755,49 @@ void stateReady(Space& m, Regs& r) {
   m.setW(W + 0x8e, 4);
 }
 
+// 2a976: state 2, a game begins: the balls of the game (+0xe38 set by the start screen) go to +0xd36, the player and the ball counters to nothing, the first player's record
+// (world +0xd7a, 0x16 bytes each, eight of them) and the other players' are cleared, the table is made ready (the objects, the lists, the regions, the lamps, the matrix), the
+// first ball is announced (the sound at 0x1009a) and the table's own start (the routine at +0x2946) is run; the next state is 6.
+void stateStartGame(Space& m, Regs& r) {
+  auto S = [&](u32 o, u32 v) { m.setD(o, v); };
+  u32 W = m.d(0x14);
+  m.setW(W + 0xd36, m.w(W + 0xe38));
+  S(0x24, 0);
+  m.setW(W + 0xd38, 0);
+  m.setW(W + 0xd72, 0);
+  m.setW(W + 0xd74, 1);
+  S(0, W + 0xd7a);
+  m.setD(W + 0xd76, W + 0xd7a);
+  for (int i = 0; i < 8; i++) {
+    const u32 at = m.d(0);
+    m.setD(at, 0);
+    m.setD(at + 4, 0);
+    m.setD(at + 8, 0);
+    m.setD(at + 0xc, 0);
+    m.setB(at + 0x10, 0);
+    m.setW(at + 0x12, 0);
+    m.setB(at + 0x11, 0);
+    m.setB(at + 0x14, 0);
+    S(0, at + 0x16);
+  }
+  S(0x20, (m.d(0x20) & 0xffff0000u) | 0xffff);
+  for (u32 entry : {0x29ab3u, 0x29af9u, 0x29ffau, 0x29ed6u, 0x2a39au, 0x2a30eu}) callPlain(m, r, entry);
+  W = m.d(0x14);
+  m.setW(W + 0xd32, 1);
+  m.setB(W + 0xd3c, 0xff);
+  m.setB(W + 0xd3d, 0);
+  m.setW(W + 0xd3a, 0);
+  m.setB(W + 0xd30, 0xff);
+  S(0, 0x1009a);
+  callPlain(m, r, 0x9f2c);
+  W = m.d(0x14);
+  m.setB(W + 0x2a7f, 0xff);
+  callPlain(m, r, m.d(W + 0x2946));
+  W = m.d(0x14);
+  m.setW(W + 0x2a78, 0);
+  m.setW(W + 0x8e, 6);
+}
+
 // 2b76e: one frame of the table. The display's sweep and the wait for the frame's time (29889) come first, then the frame's work (2b49a); with
 // the game on (+0xfc5 clear) the balls are stepped (1023e) and the lost ones taken off (2c0c7; the sign set when none is left, which goes to the
 // end of the ball, 2b922: not here); then the rules (2b4b9), the pause keys (2b4ec), the scripts (2f35c) and the dot matrix (27a0e); the message
@@ -1082,6 +1125,7 @@ void addFrameRoutines(std::vector<Routine>& into) {
   into.push_back({0x2c037, "delayFrames", delayFrames, 0, 0, 50000, false, true});
   into.push_back({0x2bd95, "bonusTotal", bonusTotal, 0, 0, 3000, false, true});
   into.push_back({0x2bbc6, "stateNextBall", stateNextBall, 0, 0, 3000, false, true});
+  into.push_back({0x2a976, "stateStartGame", stateStartGame, 0, 0, 12000, false, true});
   into.push_back({0x2b1dc, "stateReady", stateReady, 0, 0, 170000, false});
   into.push_back({0x2bad5, "stateWait", stateWait, 0, 0, 200, false});
   into.push_back({0x12336, "meetsFirst", meetsFirst, 0, 0, 40, false});
