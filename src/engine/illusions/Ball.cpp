@@ -1501,6 +1501,7 @@ void ballTriggers(Space& m, Regs& r) {
           S(0x28, edi);
           Regs c;
           c.eax() = entry; c.ebx() = saved8; c.ebp() = ebp; c.edi() = edi; c.ecx() = static_cast<u32>(sx(edi));
+          c.esi() = V(0x24); c.edx() = static_cast<u32>(sx(m.w(trig + 6)));
           c.r[Regs::ESP] = r.r[Regs::ESP] - 8;
           c.flags = r.flags;
           m.call(entry, c);
@@ -1706,9 +1707,221 @@ static void scoreAdd(Space& m, Regs& r, u32 offset, int blocks) {
 void scoreAddOnce(Space& m, Regs& r) { scoreAdd(m, r, 8, 1); }
 void scoreAddTwice(Space& m, Regs& r) { scoreAdd(m, r, 0x10, 2); }
 
+
+// ---------------------------------------------------------------------------------------------------------------------------------
+// The handlers of the trigger kinds (the jump table at 2c3dd), the ones the tables use so far:
+//  1 (2c4b5): a target is hit: the object holds the target's byte (+0x68), the byte takes the object's kind, the points (record +0x1e,
+//     or +0x26 when a lamp bit was already set) are scored, and the event of the record (+2 to do, +6 to queue) is sent on.
+//  0 (2c59c): the same for a target that is taken only once a ball has gone through its gate (+0xd2f), with the queueing of +0x2912 or +0x2916.
+//  2, 3 and 15 (2c462, 2c40f, 2c41a): change which list of areas the object looks at (its +0x50 to +0x64 are loaded from the world's
+//     +0x28be or +0x28a6) and whether it is "up" (+8).
+// ---------------------------------------------------------------------------------------------------------------------------------
+static void scoreFrom(Space& m, Regs& r, u32 record) {  // 2c54b / 2c6c3: score the points of the record, the event of +2, queue the one of +6
+  m.setD(0xc, record + 0x1e);
+  { Regs c; c.r[Regs::ESP] = r.r[Regs::ESP] - 4; c.flags = r.flags; m.call(0x2fbbf, c); }
+}
+static void sendEvents(Space& m, Regs& r) {  // 2c55f / 2c6d7
+  u32 rec = m.d(4);
+  u32 e = m.d(rec + 2);
+  m.setD(0x20, e);
+  if (e != 0) { m.setD(0, e); Regs c; c.r[Regs::ESP] = r.r[Regs::ESP] - 4; c.flags = r.flags; m.call(0x3007a, c); }
+  rec = m.d(4);
+  e = m.d(rec + 6);
+  m.setD(0x20, e);
+  if (e != 0) { m.setD(0, e); Regs c; c.r[Regs::ESP] = r.r[Regs::ESP] - 4; c.flags = r.flags; m.call(0x2fe8e, c); }
+}
+static void lampBitScore(Space& m, Regs& r, u32 ecx, u32 edx) {  // 2c4f2 / 2c670: the record names a byte of lamp bits (+0xa)
+  const u32 W = m.d(0x14);
+  u32 cx = (ecx & 0xffff0000u) | m.w(W + 0xd72);
+  m.setD(0x20, cx);
+  const u32 bit = cx & 7;
+  const bool old = m.b(edx) >> bit & 1;
+  m.setB(edx, static_cast<u8>(m.b(edx) | 1 << bit));
+  Regs c;
+  c.r[Regs::ESP] = r.r[Regs::ESP] - 4;
+  c.flags = r.flags;
+  if (!old) {
+    m.setD(0x20, (m.d(0x20) & 0xffff0000u) | 0xc);
+    m.call(0x2ecce, c);
+    scoreFrom(m, r, m.d(4));
+  } else {
+    cx = (cx & 0xffff0000u) | 8;
+    m.setD(0x20, cx);
+    m.call(0x2ecce, c);
+    m.setD(0xc, m.d(4) + 0x26);
+    Regs d;
+    d.r[Regs::ESP] = r.r[Regs::ESP] - 4;
+    d.flags = c.flags;
+    m.call(0x2fd11, d);
+  }
+  sendEvents(m, r);
+}
+
+void triggerTarget(Space& m, Regs& r) {  // 1
+  const u32 trig = m.d(0);
+  const u32 record = m.d(trig + 0xa);
+  m.setD(4, record);
+  const u32 obj = m.d(0x10);
+  m.setD(obj + 0x68, record);
+  if (m.b(record) != 0) return;
+  m.setB(record, m.b(obj + 0xa));
+  const u32 ecx = m.d(record + 0xa);
+  m.setD(0x20, ecx);
+  m.setD(8, ecx);
+  if (ecx != 0) { lampBitScore(m, r, ecx, ecx); return; }
+  scoreFrom(m, r, m.d(4));
+  sendEvents(m, r);
+}
+
+void triggerGate(Space& m, Regs& r) {  // 0
+  const u32 trig = m.d(0);
+  const u32 record = m.d(trig + 0xa);
+  m.setD(4, record);
+  const u32 obj = m.d(0x10);
+  m.setD(0x20, (m.d(0x20) & 0xffffff00u) | m.b(obj + 0xa));
+  if (m.b(obj + 0xa) != m.b(record)) {
+    const u32 W = m.d(0x14);
+    if (m.b(W + 0xd2f) != 0) {
+      m.setD(0, m.d(W + 0x2912));
+      m.setD(0x24, (m.d(0x24) & 0xffff0000u) | m.w(W + 0xe38));
+      if (m.w(W + 0xe38) != m.w(W + 0xd36)) m.setD(0, m.d(W + 0x2916));
+      const u32 saved = m.d(4);
+      { Regs c; c.esi() = saved; c.r[Regs::ESP] = r.r[Regs::ESP] - 4; c.flags = r.flags; m.call(0x2fe8e, c); }
+      m.setD(4, saved);
+    }
+    m.setW(W + 0x2a78, 0);
+    m.setB(W + 0xd2f, 0);
+    const u32 o = m.d(0x10);
+    const u32 rec = m.d(4);
+    m.setB(rec, m.b(o + 0xa));
+    m.setB(W + 0xd3c, 0);
+    m.setB(W + 0xd3d, 0);
+    m.setB(o + 0xb, 0);
+    const u32 ecx = m.d(rec + 0xa);
+    m.setD(0x20, ecx);
+    m.setD(8, ecx);
+    if (ecx != 0) { lampBitScore(m, r, ecx, ecx); return; }
+    scoreFrom(m, r, rec);
+    sendEvents(m, r);
+  }
+  releaseHeld(m);
+}
+
+static void loadAreas(Space& m, u32 from, u8 up) {  // 2c41a / 2c467
+  const u32 W = m.d(0x14);
+  const u32 obj = m.d(0x10);
+  for (u32 i = 0; i < 6; i++) m.setD(obj + 0x50 + i * 4, m.d(W + from + i * 4));
+  m.setB(obj + 8, up);
+}
+void triggerAreasA(Space& m, Regs&) { loadAreas(m, 0x28a6, 0); }                       // 15
+void triggerAreasAHeld(Space& m, Regs&) { releaseHeld(m); loadAreas(m, 0x28a6, 0); }  // 3
+void triggerAreasB(Space& m, Regs&) { releaseHeld(m); loadAreas(m, 0x28be, 0xff); }   // 2
+
+
+// 12 (2cedd, entered in the middle of a routine): with no mode running (edi is zero), clears the world's mode state (+0xd66, +0xd62,
+// +0xd6a, +0xd50, +0xd4f, +0xd51). With one running (the rest of that routine, 2ceeb) it has not been seen.
+void triggerResetModes(Space& m, Regs& r) {
+  m.setD(0x20, r.edi());
+  r.logicFlags(r.edi());
+  const u32 W = m.d(0x14);
+  r.esi() = W;
+  if (r.edi() != 0) {  // 2ceeb: a script of the table (a list of steps at [edi]) is running: take its next step
+    u32 edi = r.edi();
+    m.setD(0, edi);
+    m.setB(W + 0xd50, 0);
+    m.setD(W + 0xd66, 0);
+    edi = m.d(0);
+    u32 ebp = (m.d(0x20) & 0xffff0000u) | m.w(edi + 2);
+    const u32 ebx = static_cast<u32>(static_cast<i32>(static_cast<i16>(ebp & 0xffff)));
+    const u32 ecx = edi + ebx + 4;
+    m.setD(4, ecx);
+    ebp = (ebp & 0xffff0000u) | m.w(ecx);
+    m.setD(0x20, ebp);
+    if ((ebp & 0xffff) != 0) {
+      const u32 step = static_cast<u32>(static_cast<i32>(static_cast<i16>(ebp & 0xffff)));
+      const u32 edx = step * 4 + 0x2d18f;
+      const u32 first = static_cast<u32>(static_cast<i32>(m.sw(edx)));
+      m.setD(0x20, first);
+      const u32 second = static_cast<u32>(static_cast<i32>(m.sw(edx + 2)));
+      m.setD(0x24, second);
+      m.setW(edi + 2, static_cast<u16>(m.w(edi + 2) + (second & 0xffff)));
+      const u32 target = static_cast<u32>(static_cast<i32>(static_cast<i16>(first & 0xffff))) + 0x2d193;
+      Regs c;
+      c.edi() = edi; c.ebp() = first; c.esi() = second; c.ebx() = first; c.ecx() = ecx; c.edx() = target; c.eax() = r.eax();
+      c.r[Regs::ESP] = r.r[Regs::ESP] - 4;
+      c.flags = r.flags;
+      m.call(target, c);
+      for (int i = 0; i < 8; i++) if (i != Regs::ESP) r.r[i] = c.r[i];
+      r.flags = c.flags;
+      return;
+    }
+    m.setW(m.d(0) + 2, 0);
+    m.setD(W + 0xd5e, 0);
+    m.setD(W + 0x2a5c, 0);
+    m.setD(W + 0x2a58, 0);
+  }
+  m.setD(W + 0xd66, 0);
+  m.setW(W + 0xd62, 0);
+  m.setW(W + 0xd6a, 0);
+  m.setB(W + 0xd50, 0);
+  m.setB(W + 0xd4f, 0);
+  m.setB(W + 0xd51, 0);
+}
+
+// 6 (2c3ed, entered in the middle of releaseHeld with esi as the caller left it: the object's address in the original's own use, but
+// the trigger code reaches it with esi = [0x24], so what it reads at esi+0x68 is whatever lies there): lets go of the held byte.
+void triggerRelease(Space& m, Regs& r) {
+  const u32 edi = m.d(r.esi() + 0x68);
+  r.edi() = edi;
+  m.setD(0x20, edi);
+  r.logicFlags(edi);
+  if (edi == 0) return;
+  m.setD(0, edi);
+  r.ebp() = edi;
+  m.setB(edi, 0);
+  m.setD(r.esi() + 0x68, 0);
+}
+
+
+// 2ecce: notes that the area record at [8] has been lit (bit 0 of its byte +2), once, by putting the number at [0x20] and the record on
+// the world's list (the place in world +0x17b8, which moves on six bytes).
+void eventNote(Space& m, Regs& r) {
+  const u32 saved4 = m.d(4);
+  const u32 edi = m.d(8);
+  const bool old = m.b(edi + 2) & 1;
+  m.setB(edi + 2, m.b(edi + 2) | 1);
+  r.edi() = edi;
+  r.ebp() = old ? 0xffffffffu : 0;
+  r.flags &= ~(CF | PF | AF | ZF | SF | OF);
+  r.flags |= old ? (CF | AF | SF | PF) : (ZF | PF);
+  if (!old) {
+    const u32 W = m.d(0x14);
+    r.ebx() = W;
+    u32 esi = m.d(W + 0x17b8);
+    const u32 ecx = m.d(0x20);
+    r.ecx() = ecx;
+    m.setW(esi, static_cast<u16>(ecx));
+    esi += 2;
+    m.setD(esi, edi);
+    esi += 4;
+    m.setD(4, esi);
+    m.setD(W + 0x17b8, esi);
+  }
+  r.esi() = saved4;
+  m.setD(4, saved4);
+}
+
 }  // namespace
 
 void addBallRoutines(std::vector<Routine>& into) {
+  into.push_back({0x2c4b5, "triggerTarget", triggerTarget, 0, 0, 80});
+  into.push_back({0x2c59c, "triggerGate", triggerGate, 0, 0, 120});
+  into.push_back({0x2c41a, "triggerAreasA", triggerAreasA, 0, 0, 20});
+  into.push_back({0x2c40f, "triggerAreasAHeld", triggerAreasAHeld, 0, 0, 30});
+  into.push_back({0x2c462, "triggerAreasB", triggerAreasB, 0, 0, 30});
+  into.push_back({0x2cedd, "triggerResetModes", triggerResetModes, 0x40 | 0x20 | 0x80 | kFlagsOut, 0, 15});
+  into.push_back({0x2c3ed, "triggerRelease", triggerRelease, 0x20 | 0x80 | kFlagsOut | 0x4, 0, 8});
+  into.push_back({0x2ecce, "eventNote", eventNote, 0x40 | 0x80 | 0x20 | 0x08 | 0x02 | kFlagsOut, 0, 12});
   into.push_back({0x2fd11, "scoreAddOnce", scoreAddOnce, 0xef | kFlagsOut, 0, 60});
   into.push_back({0x2fbbf, "scoreAddTwice", scoreAddTwice, 0xef | kFlagsOut, 0, 130});
   into.push_back({0x2fe8e, "eventQueue", eventQueue, 0, 0, 15});
