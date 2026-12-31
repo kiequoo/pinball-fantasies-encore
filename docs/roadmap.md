@@ -297,13 +297,170 @@ the larger features, then the build and release work.
   - *Plan:* RetroAchievements gives achievements to emulators through `rcheevos`, which reads an
     emulated machine's memory. This engine isn't an emulator, so the game's own state has to be
     exposed: a table of what the achievement logic can read (score, ball number, lamps, mode), or
-    the game raising its own events. First find out, from the RetroAchievements side, whether a
-    native game with its own set can be listed at all, as their rules are about emulators and
-    game IDs; do that before writing code.
+    the game raising its own events.
+  - *Found (2026-12-31, from blogs, forums and READMEs; RetroAchievements' own docs were not read, so check
+    them before building on this):* since early December RetroAchievements lets native ports of recompiled and
+    decompiled games use its existing sets, in casual mode only (no hardcore, no leaderboards), unchanged, with
+    the port naming itself to the servers. Ports do it by keeping a copy of the original machine's memory
+    where the set expects it and running `rcheevos` over that (HarbourMasters' Lighthouse, GT4Recomp, Contra
+    Hard Comp). **It is for games that already have a set, and neither of ours has one:** RetroAchievements has
+    no MS-DOS or Amiga sets and no pinball set for either (MS-DOS is announced as in development, with no date
+    found). Pinball Dreams has sets on Game Boy, Game Gear and PSP, and Pinball Fantasies on Atari Jaguar, but
+    those are other games with other tables, not ours. So this route is shut until DOS sets exist and someone
+    writes them for these games; the Dreams engine's memory layout (`PD.EXE`'s) would be what to fill then.
+  - *The other route, RecompAchievements* (`elripalda/RecompAchievements`, the SDK, and recompachievements.org):
+    an open-source SDK and list format, said to be free for any game, where achievements fire from the game's
+    own code and not from memory addresses, with profiles and leaderboards on the site, and an optional build
+    flag that also reports to RetroAchievements in casual mode. Read the SDK and its list format before
+    committing; it needs the game's state exposed read-only (the same one the cabinet mode's web view wants).
   - *Open questions:* needs an account and a login screen; the game sends nothing anywhere today
     and says so in the README, so this must be opt-in and say what it sends. An online check also
     conflicts with the "no data sent" promise unless it is only on when turned on.
   - *Done when:* a first achievement unlocks on a real account, with the option off by default.
+
+- [ ] **Cabinet mode: the dot display on a second screen**
+  - *Why:* with two screens (two monitors, or a dual-screen handheld such as the AYN Thor, which runs Armada OS
+    like the Odin 3 and so should take the Linux build) the dot display can have a screen of its own and the table
+    all of the other, as on a real machine, where the display is apart from the playfield. Today the display is
+    drawn in the table's window, under it or turned on its side beside it (`differences-from-the-original.md`),
+    and takes room the table could use.
+  - *Plan:* give each display a role (table, dot display) and draw each into its own window; SDL 3 lists displays
+    and opens a window on each, so no new library. The table's window then is the table alone, and the scrolling
+    screen, which already shows 33 more rows when the display is not under it, uses that room. In order: (1) desktop,
+    two windows, the dot display on the second with the score, ball and text as the original draws them, and a
+    DISPLAY ON choice for which screen; it builds on "Choose the monitor" above. (2) Touch on the display's screen
+    for flippers, plunger and nudge, so a handheld's lower screen is a control surface as well. (3) The same display as a
+    web page on the local network (needs the game's state, or the display's dots, exposed read-only, as
+    RetroAchievements does), so a phone, tablet or the Odin can be the second screen; off by default, local only,
+    and said so in the README. (4) The Thor, tested by someone who has one.
+  - *Open, not known without a Thor:* whether Armada OS shows the second screen as a display SDL sees, and which
+    screen the touches land on. A first run on one should report the display list and where a touch goes. Also the
+    shape: the Thor's lower screen is wide and short, and the display is wide and short (33 rows), so it should
+    fit; check the size at which the dots stay square and legible.
+  - *Risk:* none to the rules or the referee (it only reads what is drawn). The display is drawn for one window now;
+    check that it can be drawn into another, in Fantasies' and Dreams' screens both, and the Illusions one to come.
+  - *Done when:* with two displays the dot display shows on the second and follows the game, the table fills the
+    first, with one display nothing changes, and it is looked at on real hardware.
+
+### Ideas to look at
+
+Less settled than the items above: each is a first guess from a round of ideas (including a look at other
+recompilation projects: OpenRCT2, Zelda 64: Recompiled, SpaceCadetPinball, and the RecompLauncher catalogue), to be
+checked and cut down by whoever takes it. Any of them that touches input, timing or the recordings must keep
+`kept_recordings_play_again_exactly` and both referees unchanged.
+
+- [ ] **A read-only game state, for other things to read**
+  - *Why:* cabinet mode's web view, the phone controller, achievements and stream overlays all want the same
+    thing: score, ball, lamps, mode and the dot display's dots, out of the game, with nothing going back in.
+  - *Plan:* one small struct the shell fills each frame behind `PlayableTable`, and a local-only, off-by-default
+    way to read it (a socket or a file), said so in the README. Plugins on top of it (OpenRCT2 has them) only
+    after this exists.
+  - *Done when:* a small program on the same machine shows the live score and lamps of a running table.
+
+- [ ] **Ghost replays and shareable replays**
+  - *Why:* recordings are exact and checked, so a friend's `.RPL` file (or your own best) can be raced as a
+    translucent ball trail, and a seed plus keys can be a "daily challenge" with no server.
+  - *Plan:* draw a second ball from a recording while another game is played; a short code or file to trade.
+    A replay scrubber that rewinds and lets one flipper press be changed (to see where the game parts) is the
+    same machinery.
+  - *Done when:* a ghost follows its recording's ball exactly while a live game is played, and the live game
+    is unaffected.
+
+- [ ] **Resume a game, and practice from a snapshot**
+  - *Why:* a handheld that sleeps or runs flat loses a game; and a snapshot of a good moment (a locked ball, a
+    multiball ready) can be replayed until it is learned. Zelda 64: Recompiled autosaves; the Illusions engine
+    already takes snapshots.
+  - *Plan:* find whether the Fantasies and Dreams engines can save and restore cleanly (state, lamps, sound,
+    display). A RESUME GAME entry on the menu; a practice slot in the pause menu. A save is a snapshot plus the
+    keys since, so recordings keep working.
+  - *Done when:* quitting mid-ball and starting again resumes at the same frame, on both games.
+
+- [ ] **Smooth drawing above the game's tick**
+  - *Why:* the game ticks at 60 or 70 Hz; on a 120 or 144 Hz screen the ball and flippers can be drawn
+    between ticks (Zelda 64: Recompiled does this for the picture only). Complements "Vsync and frame-rate options".
+  - *Plan:* draw-only interpolation of what moves, with the logic untouched, so the referee and recordings
+    cannot change. Off by default; judge by eye, as there is nothing to compare with.
+  - *Done when:* a ball crossing the table is smooth on a 144 Hz screen, and a replay is byte-identical.
+
+- [ ] **Measure and trim input latency**
+  - *Why:* a flipper press can wait up to one tick before the engine sees it.
+  - *Plan:* a latency test (the screen flashes on a button press, filmed with a phone), then read input as
+    late in the frame as is safe. Recordings store input by frame, so how the frame is chosen must not change.
+  - *Risk:* the one idea here most likely to disturb replay timing; measure first.
+  - *Done when:* a number before and after, and every kept recording still plays exactly.
+
+- [ ] **Skip the waits, and fast-forward**
+  - *Why:* the bonus count, the new-ball jingle and message (PD.EXE's wait is about 6 s) and the attract
+    screens are dead time; OpenRCT2 has fast-forward.
+  - *Plan:* an option, off by default, that skips what the original makes you wait for; recorded in a
+    replay like any other option so it plays again the same.
+  - *Done when:* with it on a ball is served at once after the last, and with it off nothing differs.
+
+- [ ] **A phone as a controller**
+  - *Why:* a phone has touch and an accelerometer, so it can be flippers and a nudge for people whose pad has
+    no sensors (see "Use the gyro for tilt and nudge").
+  - *Plan:* the state's web page (above) sends back key events only; it asks the phone for motion permission.
+    Events go through the usual input path so recordings stay exact. Local network only, off by default.
+  - *Done when:* a phone on the same network plays a table, and nudges tilt it by the same rules.
+
+- [ ] **Real pinball cabinets**
+  - *Why:* people build cabinets with a TV standing upright, button encoders, an analog plunger and an
+    accelerometer board.
+  - *Plan:* a rotate-by-90 display option, the plunger on an analog axis (pulled by distance, not time held), an
+    accelerometer as the nudge. Shares the display work with cabinet mode.
+  - *Done when:* a table is playable upright with an analog plunger. Needs someone with a cabinet to test it.
+
+- [ ] **A lamp and rules explainer**
+  - *Why:* the tables are hard to learn and the originals have nothing like it.
+  - *Plan:* a pause-menu overlay that points at a lamp and says what lights it and what it is worth, from what
+    the ported rules already know, checked by hand against the original.
+  - *Done when:* every lamp of one table has a line, found right by someone who plays it.
+
+- [ ] **Art and sound packs**
+  - *Why:* Zelda 64: Recompiled has texture packs managed like mods. The HD art is one fixed set on GitHub
+    Pages; a pack format would let anyone make another (and recorded music in place of the modules).
+  - *Plan:* a pack manifest and a menu to pick the pack, the HD art as the first pack. Packs are the player's
+    files and are not shipped here.
+  - *Done when:* a second pack can be chosen from the menu without touching the program.
+
+- [ ] **Session statistics and ball heatmaps**
+  - *Why:* replays hold everything; BEST SCORES could show games played, time per table, where balls are lost
+    and a heatmap of where the ball spent its time. The bot's games could also report stalls and lamps that
+    were never lit.
+  - *Done when:* a screen shows them for one table, local and read-only.
+
+- [ ] **A web build**
+  - *Why:* `IllusionsEngine` and the engines run with no machine; SpaceCadetPinball has a community Emscripten
+    port, so it can be done. It also reaches Macs while the macOS build is broken.
+  - *Plan:* compile to WebAssembly, with the player's own files loaded in the browser, never uploaded.
+  - *Done when:* a table plays in a browser from files the player chooses.
+
+- [ ] **Steam Deck and Flatpak packaging**
+  - *Why:* `packaging/linux` has only `install.sh`; the Deck's desktop mode and Linux in general expect a
+    Flatpak or an AppImage, with Steam Input set up.
+  - *Done when:* a one-click install and a controller layout that works on a Deck.
+
+- [ ] **List the game on RecompLauncher**
+  - *Why:* a launcher with one-click install and updates, "bring your own game files", with a "Submit a Game" page,
+    listing reimplementations (Aleph One, PsyDoom) beside the console ports. Its readers are mostly on Windows.
+  - *Plan:* read its submission rules first; it needs a release per platform and a stable download link.
+  - *Done when:* the game is listed and installs from it.
+
+- [ ] **Screen looks: CRT and the original's palette**
+  - *Why:* the anthology has the HD art at one end; the other end is the 1990s: scanlines, the VGA palette, the
+    Amiga's pixel shape. `shaders/` is there already.
+  - *Done when:* a VIDEO row picks the look, and the default is unchanged.
+
+- [ ] **A music player**
+  - *Why:* the music is much of why the games are loved; a jukebox of each game's modules, with channel
+    scopes, costs little.
+  - *Done when:* every installed game's tunes can be played from the menu.
+
+- [ ] **Turn-based play over the network, by replay**
+  - *Why:* the engine is exact, so each player can play a ball on their own machine and send the replay; the
+    referee can check it. No latency problem and no server of ours.
+  - *Risk:* needs somewhere to send files to, which the project does not have; may be better as files passed by hand.
+  - *Done when:* two people play a game of alternating balls from files exchanged between them.
 
 ### Files and import
 
@@ -455,6 +612,25 @@ the larger features, then the build and release work.
   - *Still to check:* the zip on a real Apple Silicon and a real Intel Mac, which no CI run shows.
   - *Done when:* the macOS job is green on main and a release attaches a zip that starts on both
     an Apple Silicon and an Intel Mac. The README's macOS first-run notes are checked against it.
+
+- [ ] **Android version**
+  - *Why:* phones, tablets and handhelds that run stock Android (the Thor and Odin 3 can run Armada OS, but
+    others cannot). Also a way to play on a phone with touch controls, which nothing here has.
+  - *Plan:* SDL 3 supports Android (its own Gradle project over the NDK), and the engine is plain C++ with no
+    system calls beyond SDL, so the first step is a build that opens a window and plays a table from files
+    already on the device. Then, in order: (1) the game's files: Android's storage rules mean the import
+    screen needs the system file picker (Storage Access Framework) and a copy into the app's own folder, so
+    "Recognise and import" must read from a stream, not a path; (2) touch controls for flippers, plunger and
+    nudge, laid out per screen size; (3) audio latency and the frame rate on real devices; (4) a signed APK
+    in the release, built by CI.
+  - *Open:* the gyro and rumble items work through SDL on a pad, but a phone's own vibration and sensors are a
+    different path; whether the HD art (a large download) belongs in the app or a download; how a release
+    is distributed (a plain APK from GitHub, or a store, which has its own rules for an app that needs
+    the player's own game files).
+  - *Risk:* touch is a new way to play, so the layout is design work and not only code. The macOS item shows
+    CI runners can be the bottleneck; an Android build needs the SDK and NDK on the existing Linux job.
+  - *Done when:* a signed APK from a release installs on a phone and a tablet, imports the player's files from
+    the file picker, and plays a table with touch controls.
 
 - [x] **Build setup with a private repo**: the games' files are one encrypted archive in the private repository
   `pinball-mirage-anthology-testdata`, fetched with a read-only deploy key; the Linux x86_64 job runs the whole-game tests on both
