@@ -2152,6 +2152,259 @@ void modes(Space& m, Regs& r) {  // 2cd3c
   if (!(m.b(list + 1) >> player & 1)) { start(m.d(W + 0xd5e)); }
 }
 
+
+// ---------------------------------------------------------------------------------------------------------------------------------
+// 2b3be: the number of the extra display (world +0xd70, at most 8) follows the keys: with the second key group down (+0xd30), the
+// bytes from +0xe88 down to +0xe81 are cleared; the first one found set sets the number to its index plus one (2b435), or the end of
+// the scan with the key +0xee2 adds one (2b463).
+// ---------------------------------------------------------------------------------------------------------------------------------
+void keyLevels(Space& m, Regs&) {
+  auto V = [&](u32 o) { return m.d(o); };
+  auto S = [&](u32 o, u32 v) { m.setD(o, v); };
+  const u32 W = V(0x14);
+  if (m.b(W + 0xd30) != 0) {
+    S(0x20, 7);
+    S(0, W + 0xe81);
+    for (;;) {
+      u32 esi = V(0x20);
+      const u32 edi = static_cast<u32>(static_cast<i32>(static_cast<i16>(esi & 0xffff)));
+      const u32 base = V(0);
+      if (m.b(base + edi) != 0) {  // 2b435
+        m.setB(base + edi, 0);
+        esi = (esi & 0xffff0000u) | ((esi + 1) & 0xffff);
+        S(0x20, esi);
+        m.setW(V(0x14) + 0xd70, static_cast<u16>(esi));
+        break;
+      }
+      m.setB(base + edi, 0);
+      const bool borrow = (esi & 0xffff) == 0;
+      esi = (esi & 0xffff0000u) | ((esi - 1) & 0xffff);
+      S(0x20, esi);
+      if (borrow) {
+        S(0x20, 0);
+        const u32 w2 = V(0x14);
+        if (m.b(w2 + 0xee2) != 0) {  // 2b42c (not seen)
+          m.setB(w2 + 0xee2, 0);
+          esi = V(0x20);
+          esi = (esi & 0xffff0000u) | ((esi + 1) & 0xffff);
+          S(0x20, esi);
+          const u32 w3 = V(0x14);
+          m.setW(w3 + 0xd70, static_cast<u16>(m.w(w3 + 0xd70) + (esi & 0xffff)));
+        }
+        break;
+      }
+    }
+  }
+  const u32 w4 = V(0x14);
+  if (m.w(w4 + 0xd70) > 8) m.setW(w4 + 0xd70, 8);
+}
+
+
+// ---------------------------------------------------------------------------------------------------------------------------------
+// 301c9 (which ends in 29813): the view follows the ball. The distance between the wanted place (world +0xd5c) and the view (+0xd58, less
+// the offset +0xd52) is divided by the table's follow rate (+0xe3c); the view (+0xd58, limited by +0xd54) moves that much, the result is kept
+// in +0x9a, and the line the screen starts at (the word at bad2) is made from the view plus the scroll (+0xd4c) times 0x54 plus 0x1500.
+// ---------------------------------------------------------------------------------------------------------------------------------
+void cameraFollow(Space& m, Regs&) {
+  auto V = [&](u32 o) { return m.d(o); };
+  auto S = [&](u32 o, u32 v) { m.setD(o, v); };
+  auto lo = [](u32 x, u32 v) { return (x & 0xffff0000u) | (v & 0xffff); };
+  auto sx = [](u32 x) { return static_cast<i32>(static_cast<i16>(x & 0xffff)); };
+  const u32 W = V(0x14);
+  u32 edi = lo(V(0x20), m.w(W + 0xd5c));
+  u32 ebp = lo(V(0x24), m.w(W + 0xd58));
+  S(0x24, ebp);
+  edi = lo(edi, edi - ebp);
+  edi = lo(edi, edi - m.w(W + 0xd52));
+  const i32 dividend = sx(edi);
+  const i32 divisor = sx(m.w(W + 0xe3c));
+  if (divisor == 0) throw std::runtime_error("illusions: division by zero at 30203");
+  const i32 q = dividend / divisor, rem = dividend % divisor;
+  if (q > 32767 || q < -32768) throw std::runtime_error("illusions: division overflow at 30203");
+  edi = (static_cast<u32>(rem) << 16) | (static_cast<u32>(q) & 0xffff);
+  S(0x20, edi);
+  if (edi & 0x8000) {  // the view is behind
+    if (sx(ebp) > 0x20) {}
+    else { edi = lo(edi, static_cast<u32>(sx(edi) >> 1)); S(0x20, edi); }
+    const u32 si = V(0x20);
+    const u16 v = static_cast<u16>(m.w(W + 0xd58) + (si & 0xffff));
+    m.setW(W + 0xd58, v);
+    if (v & 0x8000) m.setW(W + 0xd58, 0);
+  } else {
+    u32 e28 = lo(V(0x28), m.w(W + 0xd54));
+    e28 = lo(e28, e28 - ebp);
+    S(0x28, e28);
+    if (!((e28 & 0xffff) > 0xffce)) {
+      u32 ebx = V(0x20);
+      ebx = lo(ebx, static_cast<u32>(sx(ebx) >> 1));
+      S(0x20, ebx);
+      m.setW(W + 0xd58, static_cast<u16>(m.w(W + 0xd58) + (ebx & 0xffff)));
+      e28 = lo(e28, m.w(W + 0xd54));
+      S(0x28, e28);
+      if (!((e28 & 0xffff) > m.w(W + 0xd58))) m.setW(W + 0xd58, static_cast<u16>(e28));
+    }
+  }
+  edi = lo(V(0x20), m.w(W + 0xd58));
+  S(0x20, edi);
+  m.setW(W + 0x9a, static_cast<u16>(edi));
+  edi = lo(edi, edi + m.w(W + 0xd4c));
+  S(0x20, edi);
+  ebp = lo(V(0x24), m.w(W + 0xd4a));
+  S(0x24, ebp);
+  // 29813
+  u32 ebx = V(0x20);
+  ebx = lo(ebx, (ebx & 0xffff) * 0x54);
+  ebx = lo(ebx, ebx + 0x1500);
+  m.setW(0xbad2, static_cast<u16>(ebx));
+}
+
+
+// ---------------------------------------------------------------------------------------------------------------------------------
+// 2cbcf: the countdowns of the table's lists. Two lists of word offsets (world +0x28d6, +0x28da) name bytes (+1 of a record at the
+// start of the list's block) that go down by one while above zero; two lists of records (+0x28b6, +0x28ce) have their byte +2 go down
+// while their word at +0 is zero.
+// ---------------------------------------------------------------------------------------------------------------------------------
+void countdowns(Space& m, Regs&) {
+  auto V = [&](u32 o) { return m.d(o); };
+  auto S = [&](u32 o, u32 v) { m.setD(o, v); };
+  const u32 W = V(0x14);
+  for (u32 which : {0x28d6u, 0x28dau}) {
+    const u32 base = m.d(W + which);
+    S(0, base);
+    S(4, base);
+    for (;;) {
+      const u32 at = V(0);
+      const u32 edi = (V(0x20) & 0xffff0000u) | m.w(at);
+      S(0x20, edi);
+      S(0, at + 2);
+      if ((edi & 0xffff) == 0) break;
+      const u32 index = static_cast<u32>(static_cast<i32>(static_cast<i16>(edi & 0xffff)));
+      const u32 block = V(4);
+      if (m.b(block + index + 1) != 0) m.setB(block + index + 1, static_cast<u8>(m.b(block + index + 1) - 1));
+    }
+  }
+  for (u32 which : {0x28b6u, 0x28ceu}) {
+    S(0, m.d(W + which));
+    for (;;) {
+      const u32 at = V(0);
+      const u32 rec = m.d(at);
+      S(0x20, rec);
+      S(0, at + 4);
+      if (rec == 0) break;
+      S(4, rec);
+      if (m.w(rec) != 0) continue;
+      if (m.b(rec + 2) == 0) continue;
+      m.setB(rec + 2, static_cast<u8>(m.b(rec + 2) - 1));
+    }
+  }
+}
+
+
+// ---------------------------------------------------------------------------------------------------------------------------------
+// 2c7fc: what an object has just touched (the word at its +0x6c, set by the step, or negative for nothing) names an entry in the list
+// at its +0x60: a record whose first word says which kind of event it is (a jump table at 2c8bc; the original's own code is called
+// for the kinds not ported yet). 2c8c2 is the kind 0: the object scores the record (+0x12, or +0x1a when its lamp bit was set), its
+// events (+8 to do, +0x1a and +0x10 to queue) are sent on.
+// ---------------------------------------------------------------------------------------------------------------------------------
+void touchedKind0(Space& m, Regs& r) {  // 2c8c2
+  auto S = [&](u32 o, u32 v) { m.setD(o, v); };
+  auto V = [&](u32 o) { return m.d(o); };
+  auto call = [&](u32 entry) { Regs c; c.r[Regs::ESP] = r.r[Regs::ESP] - 4; c.flags = r.flags; m.call(entry, c); };
+  const u32 esi0 = V(0x20);
+  const u32 rec = V(0);
+  if ((esi0 & 0xffff) < 0x20) {
+    if (m.b(rec + 2) != 0) return;
+    m.setB(rec + 2, 6);
+  }
+  const u32 edi = m.d(rec + 0xc);
+  S(4, edi);
+  u32 ebp = m.d(rec + 4);
+  S(0x20, ebp);
+  bool lampSet = false;
+  if (ebp != 0) {
+    S(8, ebp);
+    const u32 W = V(0x14);
+    ebp = (ebp & 0xffff0000u) | m.w(W + 0xd72);
+    S(0x20, ebp);
+    const u32 bit = ebp & 7;
+    const u32 target = V(8);
+    const bool old = m.b(target) >> bit & 1;
+    m.setB(target, static_cast<u8>(m.b(target) | 1 << bit));
+    if (!old) {
+      S(0x20, (V(0x20) & 0xffff0000u) | 0xc);
+      call(0x2ecce);
+    } else {
+      lampSet = true;
+      S(0x20, (ebp & 0xffff0000u) | 8);
+      call(0x2ecce);
+      S(0xc, V(4) + 0x1a);
+      call(0x2fd11);
+    }
+  }
+  if (!lampSet) {
+    S(0xc, V(4) + 0x12);
+    call(0x2fbbf);
+  }
+  S(0xc, V(0));
+  const u32 ev = m.d(V(0) + 8);
+  S(0x20, ev);
+  if (ev != 0) { S(0, ev); call(0x3007a); }
+  const u32 q = m.d(V(4) + 0x1a);
+  S(0x20, q);
+  if (q != 0) { S(0, q); call(0x2fe8e); }
+  const u32 q2 = m.d(V(0xc) + 0x10);
+  S(0x20, q2);
+  if (q2 != 0) { S(0, q2); call(0x2fe8e); }
+}
+
+void touchedEvents(Space& m, Regs& r) {  // 2c7fc
+  auto S = [&](u32 o, u32 v) { m.setD(o, v); };
+  auto V = [&](u32 o) { return m.d(o); };
+  u32 W = V(0x14);
+  S(8, W + 0x1046);
+  const u32 count = m.w(W + 0xd32);
+  m.setW(W + 0xd34, static_cast<u16>(count));
+  if (count == 0) return;
+  for (;;) {
+    u32 at = V(8);
+    const u32 obj = m.d(at);
+    S(0x10, obj);
+    at += 4;
+    S(8, at);
+    if (m.b(obj + 9) == 0) {
+      u32 ebp = (V(0x20) & 0xffff0000u) | m.w(obj + 0x6c);
+      S(0x20, ebp);
+      if (!(ebp & 0x8000)) {
+        const u32 list = m.d(obj + 0x60);
+        S(0, list);
+        const u32 index = static_cast<u32>(static_cast<i32>(static_cast<i16>(ebp & 0xffff)));
+        const u32 rec = m.d(list + index * 4);
+        S(0x24, rec);
+        if (rec != 0) {
+          S(0, rec);
+          u32 esi = (V(0x28) & 0xffff0000u) | m.w(rec);
+          const u32 saved8 = V(8);
+          const u32 kindIndex = static_cast<u32>(static_cast<i32>(static_cast<i16>(esi & 0xffff)));
+          esi = (esi & 0xffff0000u) | m.w(0x2c8bc + kindIndex * 2);
+          S(0x28, esi);
+          const u32 target = 0x2c8bc + static_cast<u32>(static_cast<i32>(static_cast<i16>(esi & 0xffff)));
+          Regs c;
+          c.esi() = esi; c.edi() = target; c.ebx() = rec; c.ebp() = ebp;
+          c.ecx() = static_cast<u32>(static_cast<i32>(static_cast<i16>(esi & 0xffff)));
+          c.r[Regs::ESP] = r.r[Regs::ESP] - 4;
+          c.flags = r.flags;
+          m.call(target, c);
+          S(8, saved8);
+        }
+      }
+    }
+    W = V(0x14);
+    const u16 left = static_cast<u16>(m.w(W + 0xd34) - 1);
+    m.setW(W + 0xd34, left);
+    if (left == 0) return;
+  }
+}
+
 }  // namespace
 
 void addBallRoutines(std::vector<Routine>& into) {
@@ -2163,6 +2416,11 @@ void addBallRoutines(std::vector<Routine>& into) {
   into.push_back({0x2cedd, "triggerResetModes", triggerResetModes, 0x40 | 0x20 | 0x80 | kFlagsOut, 0, 15});
   into.push_back({0x2c3ed, "triggerRelease", triggerRelease, 0x20 | 0x80 | kFlagsOut | 0x4, 0, 8});
   into.push_back({0x2ecce, "eventNote", eventNote, 0x40 | 0x80 | 0x20 | 0x08 | 0x02 | kFlagsOut, 0, 12});
+  into.push_back({0x2c7fc, "touchedEvents", touchedEvents, 0, 0, 100});
+  into.push_back({0x2c8c2, "touchedKind0", touchedKind0, 0, 0, 100});
+  into.push_back({0x2cbcf, "countdowns", countdowns, 0, 0, 70});
+  into.push_back({0x301c9, "cameraFollow", cameraFollow, 0, 0, 60});
+  into.push_back({0x2b3be, "keyLevels", keyLevels, 0, 0, 30});
   into.push_back({0x2cb69, "timedRecords", timedRecords, 0, 0, 30});
   into.push_back({0x2eac9, "movingRecords", movingRecords, 0, 0, 30});
   into.push_back({0x2cd3c, "modes", modes, 0, 0, 50});
