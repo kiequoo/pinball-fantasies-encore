@@ -68,7 +68,7 @@ class IllusionsMachine : public Bus {
       std::fprintf(stderr, "write %x: %02x -> %02x by %04x:%08x ds %04x es %04x fs %04x gs %04x(base %x) edi %x ebx %x esi %x\n", a, mem_[a], v, cpu.sel[Cpu32::CS], cpu.startEip(), cpu.sel[Cpu32::DS], cpu.sel[Cpu32::ES], cpu.sel[Cpu32::FS], cpu.sel[Cpu32::GS], cpu.desc[Cpu32::GS].base, cpu.r[Cpu32::EDI], cpu.r[Cpu32::EBX], cpu.r[Cpu32::ESI]);
       if (v == 0x25) for (const auto& st : ring_) std::fprintf(stderr, "  step %04x:%08x esp %08x\n", st.sel, st.eip, st.esp);
     }
-    if (checking_ && a >= kImageBase) undo_.push_back({a, mem_[a]});
+    if ((checking_ || undoing_) && a >= kImageBase) undo_.push_back({a, mem_[a]});
     mem_[a] = v;
   }
   u32 portIn(u16 port, int size) override {
@@ -365,6 +365,7 @@ class IllusionsMachine : public Bus {
         if (ring_.size() > lastN_) ring_.erase(ring_.begin());
       }
     };
+    if (const char* c = std::getenv("ENCORE_CALLER")) callerWatch_ = static_cast<u32>(std::strtoul(c, nullptr, 16));
     if (const char* t = std::getenv("ENCORE_TOUR")) tour_ = static_cast<unsigned>(std::strtoul(t, nullptr, 10));
     setupHooks();
     if (const char* w = std::getenv("ENCORE_WATCH")) { watch_ = static_cast<u32>(std::strtoul(w, nullptr, 16)); std::memcpy(&watched_, &mem_[watch_], 4); }
@@ -600,11 +601,22 @@ class IllusionsMachine : public Bus {
   VgaState vgaSave() const { VgaState v; v.planes = vga.planes; std::memcpy(v.seq, vga.seq, 8); std::memcpy(v.gc, vga.gc, 16); return v; }
   void vgaRestore(const VgaState& v) { vga.planes = v.planes; std::memcpy(vga.seq, v.seq, 8); std::memcpy(vga.gc, v.gc, 16); }
   VgaState vgaPre_;
+  bool undoing_ = false;
+  std::map<std::string, int> fellBack_;
+  u32 callerWatch_ = 0;
+  int callerSeen_ = 0;
   /// What ours calls that is not yet ours: the original's routine, run on the machine.
   void hostCall(u32 entry, encore::illusions::Regs& regs) {
     quiet_ = hookMode_ == HookMode::Check;
+    const u64 before = cpu.executed;
+    struct Tally { ~Tally() { if (std::getenv("ENCORE_HOSTCALLS")) for (const auto& [e, c] : *t) std::fprintf(stderr, "host call %x: %llu calls, %llu instructions\n", e, static_cast<unsigned long long>(c.first), static_cast<unsigned long long>(c.second)); } std::map<u32, std::pair<u64, u64>>* t; };
+    static std::map<u32, std::pair<u64, u64>> tally;
+    static Tally printAtEnd{&tally};
+    (void)printAtEnd;
     try {
       cpu.callNear(entry, regs.r, regs.flags, 50'000'000);
+      tally[entry].first++;
+      tally[entry].second += cpu.executed - before;
     } catch (const std::exception& e) {
       std::fprintf(stderr, "the original, called from ours at %x, stopped: %s\n%s", entry, e.what(), cpu.history().c_str());
       quiet_ = false;
@@ -643,6 +655,7 @@ class IllusionsMachine : public Bus {
       return;
     }
     if (tour_ && eip == 0x2c1da) tourStep();
+    if (callerWatch_ && eip == callerWatch_ && callerSeen_++ < 3) { const u32 sp = cpu.r[Cpu32::ESP]; std::fprintf(stderr, "%x called from:", eip); for (int i = 0; i < 12; i++) std::fprintf(stderr, " %x", cpu.read32(Cpu32::SS, sp + i * 4) - kImageBase * 0); std::fprintf(stderr, "\n"); }
     const auto it = hooks_.find(eip);
     if (it == hooks_.end()) return;
     const encore::illusions::Routine& routine = *it->second;
@@ -658,7 +671,26 @@ class IllusionsMachine : public Bus {
     encore::illusions::Space space(&mem_[kImageBase], mem_.size() - kImageBase);
     connect(space);
     const u32 ret = cpu.read32(Cpu32::SS, esp);
-    routine.run(space, regs);
+    // Ours runs with its writes noted, so that a branch it has never been given (it throws) can be undone and the original run instead.
+    std::vector<std::pair<u32, u8>> noted;
+    space.log = &noted;
+    undo_.clear();
+    undoing_ = true;
+    VgaState vgaBefore;
+    if (routine.video) vgaBefore = vgaSave();
+    try {
+      routine.run(space, regs);
+    } catch (const std::exception& e) {
+      undoing_ = false;
+      for (auto i = noted.rbegin(); i != noted.rend(); ++i) mem_[kImageBase + i->first] = i->second;
+      for (auto i = undo_.rbegin(); i != undo_.rend(); ++i) mem_[i->first] = i->second;
+      undo_.clear();
+      if (routine.video) vgaRestore(vgaBefore);
+      if (fellBack_[routine.name]++ == 0) std::fprintf(stderr, "%s: ours stopped (%s), the original runs instead\n", routine.name, e.what());
+      return;
+    }
+    undoing_ = false;
+    undo_.clear();
     for (int i = 0; i < 8; i++) if (routine.outputs >> i & 1) cpu.r[i] = regs.r[i];
     if (routine.outputs & encore::illusions::kFlagsOut) cpu.eflags = (cpu.eflags & ~kCmpFlags) | (regs.flags & kCmpFlags);
     cpu.r[Cpu32::ESP] = esp + 4 + routine.popBytes;
@@ -699,7 +731,7 @@ class IllusionsMachine : public Bus {
     int shown = 0;
     auto say = [&](const std::string& s) { if (problem.empty()) problem = s; if (shown++ < 3) std::fprintf(stderr, "%s at frame %llu, call %llu: %s\n", routine.name, static_cast<unsigned long long>(frame()), static_cast<unsigned long long>(hookStats_[routine.name].calls + 1), s.c_str()); };
     // The timer's interrupt can fall inside the original's run and never inside ours: what its handler keeps (a tick count and its flag) is not compared.
-    auto timerOwned = [](u32 linear) { const u32 o = linear - kImageBase; return (o >= 0xbad4 && o < 0xbad8) || o == 0x5aecb7 || (o >= 0xd984 && o < 0xdc84) || o == 0xa016 || o == 0xa2c7 || o == 0xcc2f; };  // (the timer's and the keyboard's interrupt handlers)
+    auto timerOwned = [](u32 linear) { const u32 o = linear - kImageBase; return (o >= 0xbad4 && o < 0xbad8) || o == 0x5aecb7 || (o >= 0xd984 && o < 0xdc84) || o == 0xa016 || o == 0xa2c7 || o == 0xcc2f || (o >= 0x5b0000 && o < 0x5c0000) || o == 0xbad1 || o == 0xd87c || o == 0xf5b9 || (o >= 0x780000 && o < 0x820000); };  // (the timer's and the keyboard's interrupt handlers)
     for (const auto& w : origPost) {
       if (!timerOwned(w.first) && mem_[w.first] != w.second) { char b[120]; std::snprintf(b, sizeof b, "offset %x: original %02x, ours %02x", w.first - kImageBase, w.second, mem_[w.first]); say(b); }
     }

@@ -358,3 +358,12 @@ frame's order of work (2b76e, 2b49a, 2b4b9, 29889 less its wait), the balls lost
 original's. With `ENCORE_REPLACE=all` the table plays its frames through `tableFrame` (a picture of City Jail at frame 2500 shows the table and
 a score), which is the first time the table's frame is ours as a whole; the rarely run branches of these routines throw "never seen" until they
 are read from the listing and checked.
+
+### Playing with our routines in place
+
+`encore-illusions-play` now sets `ENCORE_REPLACE=all` unless it is already set (`ENCORE_REPLACE=none` runs the original alone). In replace mode a
+routine of ours that stops on a branch nobody has run (it throws "never seen") has its writes undone and the original's code runs in its place, and
+the first time per routine a line says so on stderr. That makes replace mode safe to play, and it lists which branches still need reading.
+`ENCORE_HOSTCALLS=1` prints, at the end, which routines of the original ours still calls and how many instructions they ran.
+With all routines ours, a frame still runs about 12,000 instructions of the original: the sound driver's interrupt (most of it), the ball's picture
+(`2690e`, `269d7` and the unrolled drawing at 36320) and the start-up and loading code, which has not been ported.
