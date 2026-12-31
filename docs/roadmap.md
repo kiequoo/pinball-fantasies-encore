@@ -20,6 +20,28 @@ the larger features, then the build and release work.
   joins, `rules-interface.md` ("What a game owes the long list"). Ten, not more, because a real table keeps a champion and four
   (Stern's and Williams' manuals) and the original's four, and ten is what the page shows at once and the panel chases.
 
+- [x] **Main menu fills a widescreen display**: the menu's frame was always 640 by 480, so on a 16:9 screen (the Odin 3's) it sat
+  in a 4:3 box with black bars. Now the frame is as wide as the window (640 to 1280 dots, 480 high): the page's lists and the
+  table banner stay in the middle and the scroll arrows go to the edge. `Menu::frameWidth`, `App::menuWidth`.
+
+- [x] **Display mode and resolution**: DISPLAY (WINDOWED, BORDERLESS, FULLSCREEN: a screen mode of its own) and RESOLUTION
+  (the window's size from a list, the screen's own modes in FULLSCREEN, the desktop's in BORDERLESS) on the options page and in
+  the pause menu, kept in `display.txt` (a game with only the old `fullscreen.txt` starts as it was, borderless or in a window).
+  A new screen mode is put back after ten seconds if it is not kept (right keeps it; A, Enter, Esc, left and the time running out put the old one back), in case the screen cannot show it. F11 still
+  goes between the window and the last full screen. The pause menu's old RESOLUTION is now SCREEN, as on the options page. Also
+  in both menus, which were flags only: SHAPE (4:3 or square pixels) and SMOOTH SCROLL (on unless `smooth.txt` or `--no-smooth`
+  says not). `Window::setDisplay`, `game/DisplaySetting.h`, `App::applyDisplay`. The options page is now sub-pages (GAME,
+  VIDEO, SOUND, CONTROLLER, FILES); in both menus left and right choose a value on every row, A steps on to the next value on
+  the rows that change live, and on DISPLAY and RESOLUTION (marked `*` until A) A applies the choice, so a screen mode is not
+  tried on every step.
+
+- [ ] **Vsync and frame-rate options**: vsync off, on or adaptive, and a frame cap. First find out how a 120 or 144 Hz screen
+  shows the 60 Hz game now (frames repeated, or stutter).
+
+- [ ] **Choose the monitor**: a DISPLAY ON row for more than one screen, remembering the window's monitor and place.
+
+- [ ] **Losing focus**: pause the table, and lower or mute the sound, when the window loses focus (Alt-Tab), as an option.
+
 - [ ] **Use the gyro for tilt and nudge**
   - *Why:* on a handheld or a controller with motion sensors (Steam Deck, Switch Pro, DualSense,
     Odin) shaking the device is the natural nudge.
@@ -53,6 +75,16 @@ the larger features, then the build and release work.
     before promising all of them.
   - *Done when:* the tables play, with their rules and music, checked against the original, with a
     file check like `game-files.md`. Each table ticked in `illusions.md` (new, like `dreams.md`).
+
+- [ ] **The GOG games have more tables than are implemented**
+  - *Why:* the GOG releases of Pinball Dreams and Pinball Fantasies hold many more tables than the four each this game plays
+    (noted by the owner from the installed games; not yet counted or checked here).
+  - *Plan:* survey first: list every table each GOG release carries (`DREAMS1/`, `DELUXE/`, `PFD/FANTASY`; see `game-files.md`),
+    and for each say whether it is a table of the games already ported, one with files of its own, or another game's. Then decide per
+    table whether it can use the existing engine (as Stones N' Bones and the Deluxe tables did) or needs work, and put each in this
+    list as an item of its own.
+  - *Done when:* `game-files.md` lists every table the two releases carry with what is needed to play it, and each is either playing
+    (and in the menu) or has its own item here.
 
 - [ ] **Referee the recorded Dreams games**
   - *Why:* a recorded game shows that our engine plays the same game twice, not that it plays it as PD.EXE

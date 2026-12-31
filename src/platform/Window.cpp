@@ -1,5 +1,7 @@
 #include "platform/Window.h"
 
+#include <algorithm>
+
 #include "core/Log.h"
 #include "platform/AppIcon.h"
 #ifdef __APPLE__
@@ -58,16 +60,68 @@ bool Window::create(const std::string& title, int width, int height) {
 
 void Window::swap() { SDL_GL_SwapWindow(window_); }
 
-void Window::setFullscreen(bool on) {
-  fullscreen_ = on;
-  SDL_SetWindowFullscreen(window_, on);
+void Window::setFullscreen(bool on) { setDisplay(on ? DisplayMode::Borderless : DisplayMode::Windowed); }
+
+void Window::setDisplay(DisplayMode mode, Size size) {
+  const SDL_DisplayID display = SDL_GetDisplayForWindow(window_);
+  const float density = std::max(0.1f, SDL_GetWindowPixelDensity(window_));
+  if (mode == DisplayMode::Fullscreen) {
+    // The screen's own mode nearest the size, at its best refresh; with none, the desktop's.
+    SDL_DisplayMode wanted;
+    if (!size.empty() && SDL_GetClosestFullscreenDisplayMode(display, size.w, size.h, 0.0f, true, &wanted) &&
+        SDL_SetWindowFullscreenMode(window_, &wanted)) {
+      // (set)
+    } else {
+      if (!size.empty()) log::error(std::string("no screen mode for ") + sizeText(size) + ", borderless instead: " + SDL_GetError());
+      SDL_SetWindowFullscreenMode(window_, nullptr);
+      mode = DisplayMode::Borderless;
+    }
+    SDL_SetWindowFullscreen(window_, true);
+  } else if (mode == DisplayMode::Borderless) {
+    SDL_SetWindowFullscreenMode(window_, nullptr);
+    SDL_SetWindowFullscreen(window_, true);
+  } else {
+    SDL_SetWindowFullscreen(window_, false);
+    if (!size.empty()) {
+      SDL_SyncWindow(window_);
+      SDL_SetWindowSize(window_, static_cast<int>(static_cast<float>(size.w) / density + 0.5f), static_cast<int>(static_cast<float>(size.h) / density + 0.5f));
+      SDL_SetWindowPosition(window_, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED);
+    }
+  }
+  mode_ = mode;
+  fullscreen_ = mode != DisplayMode::Windowed;
   // Fullscreen, the keys go to the game rather than to the system: no window switching on
   // Alt-Tab, no menu on the Windows or Super key. Alt-Tab still works, so nobody is trapped,
   // and in a window the system keeps its shortcuts, where the player expects them, but while
   // a ball is in play.
-  SDL_SetWindowKeyboardGrab(window_, on || playing_);
+  SDL_SetWindowKeyboardGrab(window_, fullscreen_ || playing_);
   // Fullscreen there is nothing else on the screen for the pointer to do.
-  if (on) hidePointer(true);
+  if (fullscreen_) hidePointer(true);
+}
+
+std::vector<Size> Window::fullscreenSizes() const {
+  std::vector<Size> out;
+  int count = 0;
+  SDL_DisplayMode** modes = SDL_GetFullscreenDisplayModes(SDL_GetDisplayForWindow(window_), &count);
+  if (!modes) return out;
+  for (int i = 0; i < count; ++i) {
+    const Size s{static_cast<int>(static_cast<float>(modes[i]->w) * modes[i]->pixel_density + 0.5f), static_cast<int>(static_cast<float>(modes[i]->h) * modes[i]->pixel_density + 0.5f)};
+    if (s.w >= 640 && s.h >= 480 && std::find(out.begin(), out.end(), s) == out.end()) out.push_back(s);
+  }
+  SDL_free(modes);
+  std::sort(out.begin(), out.end(), [](Size a, Size b) { return a.w != b.w ? a.w > b.w : a.h > b.h; });
+  return out;
+}
+
+Size Window::desktopSize() const {
+  const SDL_DisplayMode* m = SDL_GetDesktopDisplayMode(SDL_GetDisplayForWindow(window_));
+  return m ? Size{static_cast<int>(static_cast<float>(m->w) * m->pixel_density + 0.5f), static_cast<int>(static_cast<float>(m->h) * m->pixel_density + 0.5f)} : Size{};
+}
+
+Size Window::pixelSize() const {
+  Size s;
+  SDL_GetWindowSizeInPixels(window_, &s.w, &s.h);
+  return s;
 }
 
 void Window::setPlaying(bool on) {
