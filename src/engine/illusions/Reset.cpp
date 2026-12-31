@@ -6,6 +6,7 @@
 
 #include "engine/illusions/Decimal.h"
 #include "engine/illusions/Routines.h"
+#include "engine/illusions/TableCode.h"
 
 namespace encore::illusions {
 namespace {
@@ -1908,6 +1909,12 @@ void addResetRoutines(std::vector<Routine>& into) {
   into.push_back({0x2fb17, "cmdText", cmdText, 0, 0, 30, false});
   into.push_back({0x2fb2c, "cmdNumberFrom", cmdNumberFrom, 0, 0, 30, false});
   into.push_back({0x2fb6f, "cmdMessageTime", cmdMessageTime, 0, 0, 30, false});
+  into.push_back({0x8257ad, "tableBonus1", [](Space& m, Regs& r) { runTableCode(m, r, 0x8257ad); }, 0, 0, 1000, false, true});
+  into.push_back({0x8220b6, "tableBall1", [](Space& m, Regs& r) { runTableCode(m, r, 0x8220b6); }, 0, 0, 1000, false, true});
+  into.push_back({0x80881d, "tableBonus2", [](Space& m, Regs& r) { runTableCode(m, r, 0x80881d); }, 0, 0, 1000, false, true});
+  into.push_back({0x8050bb, "tableBall2", [](Space& m, Regs& r) { runTableCode(m, r, 0x8050bb); }, 0, 0, 1000, false, true});
+  into.push_back({0x7d870d, "tableBonus3", [](Space& m, Regs& r) { runTableCode(m, r, 0x7d870d); }, 0, 0, 1000, false, true});
+  into.push_back({0x7bb6d1, "tableBonus4", [](Space& m, Regs& r) { runTableCode(m, r, 0x7bb6d1); }, 0, 0, 1000, false, true});
   into.push_back({0x29a5a, "objectHome", objectHome, 0, 0, 20, false});
   into.push_back({0x29ab3, "objectsHome", objectsHome, 0, 0, 400, false});
   into.push_back({0x29af9, "objectsOut", objectsOut, 0, 0, 200, false});
