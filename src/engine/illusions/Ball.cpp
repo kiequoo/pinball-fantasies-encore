@@ -1544,9 +1544,56 @@ void ballTriggers(Space& m, Regs& r) {
   }
 }
 
+
+// ---------------------------------------------------------------------------------------------------------------------------------
+// 2f2af: the plunger. When a ball is waiting to be put in play (world +0xd3a, and the latch +0xd3c clear) one more object joins the
+// list (+0xd32) and 9f2c is told (10009a). Otherwise, when the plunger key was struck (+0xe62), the ball the launch place holds
+// (the byte list at +0x2906) is let go: its object's word at +0x10 gets 0x1770 less, which is its launch speed.
+// ---------------------------------------------------------------------------------------------------------------------------------
+void ballLaunch(Space& m, Regs& r) {
+  auto V = [&](u32 o) { return m.d(o); };
+  auto S = [&](u32 o, u32 v) { m.setD(o, v); };
+  const u32 W = V(0x14);
+  r.esi() = W;
+  bool release = false;
+  if (m.b(W + 0xd3d) != 0) {
+    release = true;
+  } else if (m.w(W + 0xd3a) != 0 && m.b(W + 0xd3c) == 0) {
+    m.setW(W + 0xd32, static_cast<u16>(m.w(W + 0xd32) + 1));
+    m.setW(W + 0xd3a, static_cast<u16>(m.w(W + 0xd3a) - 1));
+    m.setB(W + 0xd3d, 0xff);
+    m.setB(W + 0xd3c, 0xff);
+    r.edi() = 0x1009a;
+    S(0, r.edi());
+    m.call(0x9f2c, r);
+    return;
+  } else {
+    r.esi() = V(0x14);
+    if (m.b(W + 0xe62) == 0) return;
+    m.setB(W + 0xe62, 0);
+    release = true;
+  }
+  if (!release) return;
+  const u32 w2 = V(0x14);
+  r.esi() = w2;
+  u32 edi = m.d(w2 + 0x2906);
+  S(0, edi);
+  r.ebp() = 0;
+  u32 ebx = (r.ebp() & 0xffffff00u) | m.b(edi);
+  r.ebx() = ebx;
+  S(0x20, ebx);
+  if ((ebx & 0xff) == 0) return;
+  m.setB(edi, 0);
+  const u32 index = static_cast<u32>(static_cast<i32>(static_cast<i16>(ebx & 0xffff)));
+  edi = m.d(w2 + index * 4 + 0x1076);
+  S(0, edi);
+  m.setW(edi + 0x10, static_cast<u16>(m.w(edi + 0x10) - 0x1770));
+}
+
 }  // namespace
 
 void addBallRoutines(std::vector<Routine>& into) {
+  into.push_back({0x2f2af, "ballLaunch", ballLaunch, 0, 0, 20});
   into.push_back({0x2c1da, "ballTriggers", ballTriggers, 0, 0, 400});
   into.push_back({0x1023e, "ballFrame", ballFrame, 0, 0, 3000});
   into.push_back({0x1048b, "ballFrameEmpty", ballFrameEmpty, 0, 0, 1000});
