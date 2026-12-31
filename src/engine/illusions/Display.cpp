@@ -803,6 +803,112 @@ void drawFrame64(Space& m, Regs& r) {
   }
 }
 
+// 16494: the same image as 16399 made as a 128-bit-wide strip in the program's own memory (a buffer the record's +0x1c names, for the next draw): the
+// pixels at the record's place less the run table's offsets and 32, as bytes shifted left by the place's low three bits (a word read and turned, its low
+// byte kept); thirty-two rows of sixteen bytes above, thirty-two below, and between them the image's own rows (the table's third byte plus one), where the
+// middle eight of a row's sixteen bytes also have the sprite's four planes at gs:(image) ORed in. The words at rec+0xb0.. keep where the buffer's rows end.
+void spriteStrip(Space& m, Regs& r) {
+  const u32 rec = r.esi();
+  const u32 ds = r.dsBase;
+  auto sx = [](u32 x) { return static_cast<i32>(static_cast<i16>(x & 0xffff)); };
+  u32 cx = m.w(rec + 6);
+  cx = (cx + m.w(rec + 0x1a)) & 0xffff;
+  if (m.w(rec + 0xa) != 0) cx = (cx - m.w(rec + 0x1a) - m.w(rec + 0x1a)) & 0xffff;
+  if (!(sx(cx) < 0x78)) cx = (cx - 0x78) & 0xffff;
+  if (sx(cx) < 0) cx = (cx + 0x78) & 0xffff;
+  Regs runs;
+  runs.eax() = 0;
+  runs.ebx() = 0x14e4e;
+  runs.ecx() = cx;
+  m.call(0x16482, runs);
+  const u32 ebx = runs.ebx();
+  u32 image = runs.eax() * 0x20;
+  u32 xw = m.w(rec + 2), yw = m.w(rec + 4);
+  const u32 frame = m.w(rec + 0x1a);
+  u32 ebp = (static_cast<u32>(m.w(rec + frame * 2 + 0xb0)) << 4) + m.d(rec + 0x28);
+  yw = (yw - m.b(ebx + 1)) & 0xffff;
+  xw = (xw - m.b(ebx)) & 0xffff;
+  xw = (xw - 0x20) & 0xffff;
+  yw = (yw - 0x20) & 0xffff;
+  yw = (yw * 0x2a) & 0xffff;
+  const u32 turn = xw & 7;
+  yw = (yw + static_cast<u32>(sx(xw) >> 3)) & 0xffff;
+  m.setB(0x167e3, static_cast<u8>(turn));
+  u32 edi = yw + m.d(rec + 0x1c);
+  const u32 gs = m.base(static_cast<u16>(m.w(0x1502e)));
+  u32 esi = image;
+  auto rolByte = [&](u32 at) {
+    const u32 ax = m.lb(ds + at) | static_cast<u32>(m.lb(ds + at + 1)) << 8;
+    return static_cast<u8>((ax << turn | ax >> (16 - turn)) & 0xff);
+  };
+  auto plainRows = [&]() {
+    for (u32 row = 0; row < 0x20; row++) {
+      for (u32 k = 0; k < 16; k++) { m.setLB(ds + ebp, rolByte(edi)); edi++; ebp++; }
+      edi += 0x1a;
+    }
+  };
+  plainRows();
+  const u32 rows = static_cast<u32>(m.b(ebx + 2)) + 1;
+  for (u32 n = 0; n < rows; n++) {
+    for (u32 k : {0u, 1u, 2u, 3u, 0xcu, 0xdu, 0xeu, 0xfu}) m.setLB(ds + ebp + k, rolByte(edi + k));
+    for (u32 j = 0; j < 8; j++) {
+      u8 al = rolByte(edi + 4);
+      al |= m.lb(gs + esi) | m.lb(gs + esi + 8) | m.lb(gs + esi + 0x10) | m.lb(gs + esi + 0x18);
+      m.setLB(ds + ebp + 4, al);
+      ebp++; esi++; edi++;
+    }
+    esi += 0x18;
+    ebp += 8;
+    edi += 0x22;
+  }
+  plainRows();
+  const u32 mark = ebp;
+  ebp = (ebp - m.d(rec + 0x28)) >> 4;
+  const u32 eax = m.w(rec + 0x1a);
+  m.setW(rec + eax * 2 + 0xb2, static_cast<u16>(ebp));
+  (void)mark;
+  r.eax() = eax;
+  r.ebx() = ebx;
+  r.ecx() = 0;
+  r.edx() = (r.edx() & 0xffff0000u) | yw;
+  r.edi() = edi;
+  r.esi() = rec;
+  r.ebp() = ebp;
+}
+
+// 6f43: a step of a palette fade: while the fade's counter (the byte at 6988, signed) is above 0, its step (6989) is taken off it and the palette at 6680 made of
+// the two (the pointers at 6980 and 6984) in the counter's sixty-fourths (the first by the counter, the second by what is left of 64); then a wait for the
+// retrace (6e26) and the card's palette written from it. With the counter at 0 or less, only the wait.
+void paletteFade(Space& m, Regs& r) {
+  if (static_cast<i8>(m.b(0x6988)) <= 0) { m.call(0x6e26, r); return; }
+  m.setB(0x6988, static_cast<u8>(m.b(0x6988) - m.b(0x6989)));
+  const u32 dl = m.b(0x6988), dh = (0x40 - dl) & 0xff;
+  u32 esi = m.d(0x6980), ebx = m.d(0x6984), edi = 0x6680;
+  u32 bp = 0, ax = 0;
+  for (u32 n = 0; n < 0x300; n++) {
+    bp = (m.b(esi) * dl) & 0xffff;
+    ax = (m.b(ebx) * dh + bp) & 0xffff;
+    m.setB(edi, static_cast<u8>(ax >> 6));
+    ax >>= 6;
+    edi++; esi++; ebx++;
+  }
+  m.setB(0x673d, 0);
+  m.setW(0x673e, 0);
+  Regs wait;
+  wait.eax() = r.eax();
+  wait.edx() = r.edx();
+  m.call(0x6e26, wait);
+  m.portOut(0x3c8, 0);
+  for (u32 n = 0; n < 0x300; n++) m.portOut(0x3c9, m.b(0x6680 + n));
+  r.eax() = (wait.eax() & 0xffff0000u);
+  r.ebx() = ebx;
+  r.ecx() = 0;
+  r.edx() = (wait.edx() & 0xffff0000u) | 0x3c9;
+  r.esi() = 0x6980;
+  r.edi() = edi;
+  r.ebp() = (r.ebp() & 0xffff0000u) | bp;
+}
+
 // 26fd: a picture of 32 rows of 184 bytes (0x2e0 apart, from 0x3a in the segment eax names) put on the four planes with each of four bit turns (the
 // pixels shifted by 0, 2, 4 and 6 bits across the bytes: the shifted copies a sprite is drawn from), from the video offset 0x72a4 on.
 void shiftedPlanesFor(Space& m, Regs& r, bool progress) {
@@ -956,6 +1062,8 @@ void addDisplayRoutines(std::vector<Routine>& into) {
   into.push_back({0x154eb, "changedBlocks", changedBlocks, 0xef & ~(1u << Regs::EDX) & ~(1u << Regs::EBP), 0, 19788, true, true});
   into.push_back({0x2789, "shiftedPlanesCounted", shiftedPlanesCounted, 0xef, 0, 2200000, true});
   into.push_back({0x26fd, "shiftedPlanes", shiftedPlanes, 0xef, 0, 567943, true});
+  into.push_back({0x16494, "spriteStrip", spriteStrip, 0xef, 0, 9992, false});
+  into.push_back({0x6f43, "paletteFade", paletteFade, 0xef, 0, 14000, true});
   into.push_back({0x16399, "drawFrame64", drawFrame64, 0, 0, 95603, true});
   into.push_back({0x93fb, "pictureToMemory", pictureToMemory, 0, 0, 5000000, false, true});
   into.push_back({0x933f, "pictureToPlanes", pictureToPlanes, 0, 0, 10394546, true, true});

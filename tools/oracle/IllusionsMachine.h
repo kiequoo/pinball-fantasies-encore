@@ -584,7 +584,7 @@ public:
     for (const auto& c : incl_) v.push_back({c.second, c.first});
     std::sort(v.rbegin(), v.rend());
     std::fprintf(stderr, "routine: inclusive / own instructions, calls\n");
-    for (size_t i = 0; i < v.size() && i < 60; i++) {
+    for (size_t i = 0; i < v.size() && i < 100000; i++) {
       const u32 f = v[i].second;
       std::fprintf(stderr, "  %x: %llu / %llu, %llu\n", f, static_cast<unsigned long long>(v[i].first), static_cast<unsigned long long>(self_.count(f) ? self_.at(f) : 0), static_cast<unsigned long long>(calls_.count(f) ? calls_.at(f) : 0));
     }
