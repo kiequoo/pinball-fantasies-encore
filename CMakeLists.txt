@@ -65,9 +65,11 @@ add_library(encore_core STATIC
   src/game/Import.cpp
   src/game/FileBrowser.cpp
   src/game/Config.cpp
+  src/game/ScoreList.cpp
   src/gfx/Framebuffer.cpp
   src/gfx/Letters.cpp
   src/game/Menu.cpp
+  src/game/DisplaySetting.cpp
   src/gfx/Palette.cpp
 )
 target_include_directories(encore_core PUBLIC src)
@@ -216,6 +218,8 @@ add_executable(encore-tests
   tests/test_pad.cpp
   tests/test_pause_menu.cpp
   tests/test_menu.cpp
+  tests/test_display.cpp
+  tests/test_scorelist.cpp
   tests/test_cpu32.cpp
   tests/test_illusions_machine.cpp
   tests/test_illusions_game.cpp

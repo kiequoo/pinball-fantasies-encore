@@ -133,3 +133,28 @@ TEST(two_effects_at_most_sound_at_once) {
   lastTwo.effect(kFlipper, 18, 0, 4);
   CHECK(apart(render(three, 2400), render(lastTwo, 2400)) < 0.05);
 }
+
+// The music's volume and the effects' volume are separate: with the effects at nothing the music
+// is as if none were asked for, and with the music at nothing only the effect is heard.
+TEST(music_and_effects_have_volumes_of_their_own) {
+  if (!haveData()) return;
+  const Bytes mod = module();
+  const auto energy = [](const std::vector<float>& v) {
+    double e = 0;
+    for (const float x : v) e += static_cast<double>(x) * x;
+    return e;
+  };
+  MusicDriver quiet, plain, silent;
+  CHECK(quiet.load(mod) && plain.load(mod) && silent.load(mod));
+  quiet.setVolumes(1.0f, 0.0f);
+  silent.setVolumes(0.0f, 1.0f);
+  quiet.start(), plain.start(), silent.start();
+  render(quiet, 4800), render(plain, 4800), render(silent, 4800);
+  CHECK(energy(render(silent, 4800)) == 0);  // (the music alone, at nothing)
+  quiet.stampTime(now()), silent.stampTime(now());
+  quiet.effect(kSlingshot, 18, 0, 4);
+  silent.effect(kSlingshot, 18, 0, 4);
+  const auto heardQuiet = render(quiet, 4800), heardPlain = render(plain, 4800);
+  CHECK(firstDifference(heardQuiet, heardPlain) == -1);  // the effect at nothing leaves the music as it was
+  CHECK(energy(render(silent, 4800)) > 0);                // and the effect alone is heard
+}

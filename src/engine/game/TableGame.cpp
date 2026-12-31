@@ -153,6 +153,8 @@ TableGame::TableGame(ByteView prg, ByteView module, int table, const Setup& setu
   recording_.seed = setup.seed;
   recording_.options = options_;
   recording_.highScores = setup.highScores;
+  recording_.longFloor = setup.longFloor;
+  longFloor_ = setup.longFloor;
   recording_.carry = carry;
   recording_.carry.balls = engine_->B(at::balls);
   bestAtStart_ = highScores();
@@ -182,6 +184,7 @@ BoardGame TableGame::boardGame() const {
     const u16 at = engine_->A(at::score);
     for (u16 i = 0; i < 12; ++i) s.digits[i] = engine_->nativeB(static_cast<u16>(at + i));
   }
+  g.inGame = playing_ && g.player >= 1 && g.player <= g.players;
   if (playing_ && g.player >= 1 && g.player <= g.players) {
     const Bcd& own = g.scores[static_cast<std::size_t>(g.player - 1)];
     for (std::size_t i = 0; i < bestAtStart_.size(); ++i) {
@@ -393,6 +396,7 @@ void TableGame::frame() {
   constexpr std::size_t kDisplayBytes = std::size_t{TableScreen::kDisplayRows} * 0x54;
   for (std::size_t plane = 0; plane < 4; ++plane)
     std::copy_n(engine_->videoMemory()[plane].begin(), kDisplayBytes, display_[plane].begin());
+  engine_->longFloor = cheats_ ? std::nullopt : longFloor_;  // (a game played with a cheat is in no list)
   try {
     engine_->frame();
   } catch (const std::exception& e) {
@@ -434,6 +438,7 @@ void TableGame::frame() {
   }
 
   const bool now = !waiting() && failure_.empty() && !engine_->exited();
+  if (now && !playing_) engine_->longNames = {};  // (a new game: nobody has named themselves yet)
   // How the recorded game is played (the first: a recording is of one game). The cheats are
   // typed only while no game is played, so they are as the game starts: no tilt, the other
   // pace, or more balls than the options give.
@@ -450,6 +455,12 @@ void TableGame::frame() {
     // (the last ball's number is one past the balls there are, once it has been played)
     g.abandoned = !failure_.empty() || engine_->B(at::ball) <= engine_->B(at::balls);
     for (int p = 0; p < players(); ++p) g.scores.push_back(score(p));
+    if (longFloor_)
+      for (int p = 0; p < players() && p < static_cast<int>(engine_->longNames.size()); ++p) {
+        std::array<u8, 3> name = engine_->longNames[static_cast<std::size_t>(p)];
+        for (u8& c : name) c = c == '*' ? ' ' : c;  // (as for the initials below)
+        g.names.push_back(name);
+      }
     const HighScores best = highScores();
     if (!g.scores.empty())
       for (std::size_t entry = 0; entry < 4 && g.initials[0] == 0; ++entry) {

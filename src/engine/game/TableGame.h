@@ -36,6 +36,7 @@ class TableGame : public PlayableTable {
   struct Setup {
     Options options;
     HighScores highScores{};
+    std::optional<Bcd> longFloor;  ///< see Recording::longFloor
     /// What the table's chance is begun from (Engine::seedChance).
     u64 seed = 0;
     Recording::Carry carry;
@@ -77,7 +78,12 @@ class TableGame : public PlayableTable {
   /// frame to its last, whatever the recording's header says: whether a cheat was on (a word
   /// typed before the start), and the gentlest angle it was played at (the angle can be changed
   /// while paused). Until a game has started, no cheat and no angle (-1).
-  bool playedWithCheats() const { return cheats_; }
+  bool playedWithCheats() const override { return cheats_; }
+  std::vector<Recording::Game> takeFinishedGames() override {
+    std::vector<Recording::Game> done(recording_.games.begin() + static_cast<std::ptrdiff_t>(taken_), recording_.games.end());
+    taken_ = recording_.games.size();
+    return done;
+  }
   int gentlestAngle() const { return gentlest_; }
 
   /// The options as they now are, the ones changed while paused among them.
@@ -162,6 +168,8 @@ class TableGame : public PlayableTable {
   u32 frames_ = 0;
   bool playing_ = false;
   bool cheats_ = false;  ///< playedWithCheats()
+  std::size_t taken_ = 0;  ///< the games of the recording that takeFinishedGames has given
+  std::optional<Bcd> longFloor_;  ///< Setup::longFloor, which a game played with cheats ignores
   int gentlest_ = -1;    ///< gentlestAngle()
   HighScores bestAtStart_{};
   Recording recording_;

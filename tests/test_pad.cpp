@@ -79,6 +79,13 @@ TEST(pad_the_menu_takes_b_and_back_as_escape) {
   CHECK(pad.press(PadButton::Back) == Outputs{down(Key::Escape)});
 }
 
+TEST(pad_the_menu_chooses_with_left_and_right_and_takes_with_a) {
+  PadMap pad = on(PadContext::Options);
+  CHECK(pad.press(PadButton::Left) == Outputs{down(Key::ArrowLeft)});
+  CHECK(pad.press(PadButton::Right) == Outputs{down(Key::ArrowRight)});
+  CHECK(pad.press(PadButton::A) == Outputs{down(Key::Enter)});
+}
+
 TEST(pad_names_fit_where_the_game_says_y_or_n) {
   for (const PadStyle style : {PadStyle::Xbox, PadStyle::PlayStation, PadStyle::Nintendo})
     CHECK(padNames(style).south.size() == 1 && padNames(style).east.size() == 1);

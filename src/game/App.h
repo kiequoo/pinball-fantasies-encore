@@ -18,11 +18,13 @@
 #include "game/Art.h"
 #include "game/Release.h"
 #include "game/Config.h"
+#include "game/DisplaySetting.h"
 #include "game/Online.h"
 #include "game/PauseMenu.h"
 #include "gfx/Framebuffer.h"
 #include "gfx/Letters.h"
 #include "game/Menu.h"
+#include "game/ScoreList.h"
 #include "engine/audio/MusicDriver.h"
 #include "gfx/Palette.h"
 #include "gfx/Renderer.h"
@@ -48,10 +50,12 @@ struct AppOptions {
   /// Which Dreams table --dreams goes straight to: 0 Ignition, 1 Steel Wheel, 2 Beat Box.
   int dreamsTable = -1;  ///< --dreams-table: a Pinball Dreams table to open at once, 0 to 3
   int table = 0;           ///< open a table directly (1..4), or 0 to start with the intro
-  bool fullscreen = false;
+  bool fullscreen = false;   ///< --fullscreen: borderless over the desktop
+  std::optional<DisplayMode> display;  ///< --windowed, --borderless: overrides the saved display
   bool skipIntro = false;
   bool squarePixels = false;  ///< show the picture unstretched instead of the original 4:3
-  bool smoothEdges = false;   ///< soften the one pixel that straddles two source pixels
+  bool keepPlayingUnfocused = false;  ///< --no-pause-on-focus-loss: a table plays on when the window loses focus
+  std::optional<bool> smoothEdges;  ///< soften the one pixel that straddles two source pixels; overrides the saved choice
   std::optional<Resolution> resolution;  ///< overrides the saved screen mode
   std::optional<bool> crt;               ///< overrides the saved CRT look
   std::optional<bool> hd;                ///< overrides the saved choice of replacement pictures
@@ -134,9 +138,22 @@ class App {
   /// (escape, then Y), the questions answered as they come.
   void stepLeave();
   /// The frame's size, and how many of its last rows are a table's dot display (0: none).
+  int menuWidth() const;  ///< the menu frame's width for the window as it is
+
   void resizeFrame(int width, int height, double pixelAspect, int displayRows = 0, DotMatrix place = DotMatrix::Bottom,
                    bool displayGrid = true);
   void setCrt(bool on);
+  void setSquarePixels(bool on);
+  void setSmooth(bool on);
+  void setVolume(bool music, int tenths);
+  /// The display: the window's mode and size, carried out and kept in display.txt. A screen mode of its own
+  /// (exclusive fullscreen) is put back after ten seconds if it is not kept, in case the screen cannot show it.
+  void applyDisplay(DisplaySetting next, bool confirm);
+  void keepDisplay();
+  void undoDisplay();
+  void saveDisplay();
+  DisplayChoices displayChoices() const;
+  int displayConfirmSeconds() const;  ///< seconds left to keep the new screen mode, or 0
   void loadHdPictures();
   /// `dreams`: which of Pinball Dreams' tables (0 to 3) is open, or -1 for one of the four.
   void loadFlipperPictures(int table, int dreams = -1);
@@ -162,7 +179,22 @@ class App {
   GameFiles files_;  ///< Pinball Fantasies' files (library_.fantasies, once there is one)
   Library library_;  ///< the games found
   Config config_;
+  ScoreBook scores_;  ///< the long lists of best scores (game/ScoreList.h), beside config_'s four
   Window window_;
+  DisplaySetting display_;  ///< the window as it is (saved, once kept)
+  struct DisplayRevert {
+    DisplaySetting previous;
+    u64 deadline;  ///< SDL_GetTicks
+  };
+  std::optional<DisplayRevert> displayRevert_;
+  std::optional<DisplaySetting> displayEdit_;  ///< the pause menu's choice of display, not yet applied
+  std::optional<u64> displaySaveDue_;  ///< a window dragged to a size: kept once it has settled
+  DisplayMode lastFullscreen_ = DisplayMode::Borderless;  ///< what F11 goes to from a window
+  u64 displayEventsIgnoredUntil_ = 0;  ///< the window system's word of a change made here is not news
+  std::vector<Size> fullscreenSizes_;
+  Size desktopSize_;
+  bool squarePixels_ = false, smooth_ = true;
+  int musicVolume_ = 10, effectsVolume_ = 10;  ///< in tenths, kept in volume.txt
   Renderer renderer_;
   AudioDevice audio_;
   Gamepads pads_;
@@ -198,6 +230,9 @@ class App {
   bool leavePending_ = false; ///< LEAVE TABLE chosen, and not yet done
   int leaveWait_ = 0, leaveFrames_ = 0;
   std::vector<encore::DreamsData> dreams_;  ///< Pinball Dreams' tables, where its files are
+  /// The games that ended on the open table go into its long list (not a played-back one, nor one played with a cheat).
+  void keepScores();
+  encore::BoardGame boardGame() const;
   int tableIndex_ = 0;  ///< which table is open: 0 to 3, or kDreamsFirst or the next
   std::optional<bool> hdBeforeIgnition_;  ///< the HD pictures' setting, held while Ignition is open
   /// The redrawn pictures are the four tables' own: off for Ignition, and back after it.

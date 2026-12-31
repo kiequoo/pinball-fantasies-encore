@@ -535,9 +535,11 @@ void MusicDriver::mixVoiceBalanced(Channel& c, bool left, float* out, std::size_
 
 void MusicDriver::mix(float* out, std::size_t frames) {
   const float master = static_cast<float>(master_) / 255.0f;
-  for (std::size_t n = 0; n < 4; ++n) mixVoice(ch_[n], n < 2, out, frames, master);
+  const float music = master * musicGain_.load(std::memory_order_relaxed);
+  const float effects = master * effectsGain_.load(std::memory_order_relaxed);
+  for (std::size_t n = 0; n < 4; ++n) mixVoice(ch_[n], n < 2, out, frames, ch_[n].byEffect ? effects : music);
   for (Voice& v : voices_) {
-    mixVoice(v.c, v.left, out, frames, master);
+    mixVoice(v.c, v.left, out, frames, effects);
     if (v.c.data && v.c.position >= v.c.end) v.c.data = nullptr;  // played out: free again
   }
 }

@@ -5,6 +5,7 @@
 #include <array>
 #include <functional>
 #include <memory>
+#include <optional>
 
 #include "engine/dreams/FlowState.h"
 #include "engine/dreams/NameEntry.h"
@@ -26,8 +27,8 @@ class GameOver {
   /// The memory and the rules are held as their owner holds them (the rules are made again with each game); `probing` is
   /// read each time: it is set when the referee runs PD.EXE's flow beside this one.
   GameOver(const std::unique_ptr<dreams::PdMemory>& memory, const std::unique_ptr<dreams::PdRules>& rules, WaitScript& script,
-           FlowState& flow, HighScores& best, NameEntry& entry, const bool& probing, Calls calls)
-      : memory_(memory), rules_(rules), script_(script), flow_(flow), best_(best), entry_(entry), probing_(probing),
+           FlowState& flow, HighScores& best, NameEntry& entry, const bool& probing, const std::optional<Bcd>& longFloor, Calls calls)
+      : memory_(memory), rules_(rules), script_(script), flow_(flow), best_(best), entry_(entry), probing_(probing), longFloor_(longFloor),
         score_(std::move(calls.score)), putBest_(std::move(calls.putBest)), named_(std::move(calls.named)),
         finish_(std::move(calls.finish)) {}
 
@@ -49,6 +50,7 @@ class GameOver {
   HighScores& best_;
   NameEntry& entry_;
   const bool& probing_;
+  const std::optional<Bcd>& longFloor_;  ///< a score above it is asked a name for even where it takes no place among the four
   bool pending_ = false;
   std::function<Bcd(int)> score_;
   std::function<void()> putBest_;

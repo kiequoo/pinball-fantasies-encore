@@ -4,6 +4,7 @@
 // of these, gives it keys and frames, and draws and listens to it.
 #include <string>
 #include <string_view>
+#include <optional>
 #include <vector>
 
 #include "core/Keys.h"
@@ -56,6 +57,13 @@ class PlayableTable {
   virtual const Recording& recording() const = 0;
   /// A Pinball Dreams table's game as it is played (engine/dreams/DreamsRecording.h); the others have none.
   virtual const DreamsRecording* dreamsRecording() const { return nullptr; }
+  /// The games that have ended on this table since this was last asked, each as the recording has it (with every player's
+  /// `names` when the long list is on). A recording keeps the first game only; a Pinball Dreams table plays one after another.
+  virtual std::vector<Recording::Game> takeFinishedGames() { return {}; }
+  /// Whether the game on the table is being played with a cheat that makes it easier (the long list has no place for it).
+  virtual bool playedWithCheats() const { return false; }
+  /// The long list's floor for the games to come (a table that plays several, which is Pinball Dreams'; the others are made again for each).
+  virtual void setLongFloor(const std::optional<Bcd>&) {}
   /// What has happened on the table since this was last asked.
   virtual Feel takeFeel() = 0;
 

@@ -25,6 +25,8 @@ struct BoardGame {
   std::optional<Bcd> toBeat;  ///< the lowest of the table's best scores above the player's; none once all are passed
   int beatRank = 0;  ///< its place among the best scores, 1 the top; 0 if not known
   int bonusMultiplier = 1;
+  /// A game is on and `player` is the one playing: what `toBeat` is for (the app puts the long list's in its place; see App::setBoards).
+  bool inGame = false;
 };
 
 struct DotBoard {
@@ -81,6 +83,9 @@ inline std::array<u8, 7> glyph(char c) {
     case 'W': return {0x11, 0x11, 0x11, 0x15, 0x15, 0x1b, 0x11};
     case 'Z': return {0x1f, 0x01, 0x02, 0x04, 0x08, 0x10, 0x1f};
     case '-': return {0x00, 0x00, 0x00, 0x1f, 0x00, 0x00, 0x00};
+    case ':': return {0x00, 0x04, 0x04, 0x00, 0x04, 0x04, 0x00};
+    case '*': return {0x00, 0x15, 0x0e, 0x1f, 0x0e, 0x15, 0x00};
+    case '?': return {0x0e, 0x11, 0x01, 0x02, 0x04, 0x00, 0x04};
     default: return {};
   }
 }
@@ -222,7 +227,11 @@ inline DotBoard numbersBoard(const BoardGame& game, Rgb lit, Rgb unlit) {
   y += kSmall + kLine;
   if (game.toBeat) board::writeScore(b, y, kSmall, *game.toBeat, lit, 1);
   y += kSmall + kLine;
-  if (game.toBeat && game.beatRank > 0) centred(y, "RANK " + std::to_string(std::clamp(game.beatRank, 1, 9)), 1);
+  // ("RANK 10" is a dot wider than the board: two digits close up on the word)
+  if (game.toBeat && game.beatRank > 0) {
+    const int rank = std::clamp(game.beatRank, 1, 99);
+    centred(y, (rank < 10 ? "RANK " : "RANK") + std::to_string(rank), 1);
+  }
   y += kSmall + kBlock;
   centred(y, "BONUS", 1);
   y += kSmall + kLine;

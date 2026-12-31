@@ -55,6 +55,23 @@ J L 50,000,000 · ICE 25,000,000 · ANY 10,000,000; Billion Dollar Gameshow TSP 
 ANY 25,000,000 · J L 10,000,000 · ICE 5,000,000; Stones 'n Bones TSP 100,000,000 · ICE 50,000,000 ·
 ANY 25,000,000 · J L 10,000,000.
 
+## The long list of best scores (`scores.txt`)
+
+This anthology's own, beside the four of `TABLEn.HI` and never in their place: ten scores a table, in `src/game/ScoreList.{h,cpp}`
+(`ScoreBook`). Plain text, one line a score, in order, written after every game and safe to edit with the game closed:
+
+    # Best scores: table (1-8), list (PC or AMIGA), score, "initials", date. ...
+    1 PC 000000123456 "RDX" 2026-12-31
+    5 AMIGA 000000002000 "TSP" -
+
+The table is numbered as `Config::highScores` is (Fantasies' four, then Dreams'); the score is twelve digits; the initials are
+always three characters, between quotes; the date is `-` for a score carried over from the four. The PC's physics and the Amiga's
+have a list each (the games differ, and comparing them is unfair). A line that cannot be read is passed over, and a file out
+of order is put in order. Without the file (the first run) each table's PC list begins as its `TABLEn.HI`, and its Amiga list
+as the four the game is made with, never a player's own PC scores. `TABLEn.HI` was not extended because this app's reader and the tables'
+insert code take exactly 64 bytes, the DOS programs very likely do too (not checked: a longer file might be cut back to 64 bytes by
+them), and it has no place for a date or the second list.
+
 ## Configuration (`PINBALL.CFG`)
 
 Six bytes written by the original setup program; meaning documented in

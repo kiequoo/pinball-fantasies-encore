@@ -230,7 +230,7 @@ at once, see below). Choose with <kbd>↑</kbd> <kbd>↓</kbd>, change with <kbd
 | <kbd>F9</kbd> | CRT look on or off |
 | <kbd>F10</kbd> | redrawn or original pictures (ARTWORK in the options) |
 | <kbd>0</kbd> | balanced or original sound (AUDIO in the options) |
-| <kbd>F11</kbd> | full screen or window (on a Mac, <kbd>⌘</kbd> <kbd>F</kbd> too) |
+| <kbd>F11</kbd> | full screen or window (on a Mac, <kbd>⌘</kbd> <kbd>F</kbd> too); DISPLAY and RESOLUTION in the options choose window, borderless or a screen mode |
 
 **With a controller**
 

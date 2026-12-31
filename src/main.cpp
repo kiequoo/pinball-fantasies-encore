@@ -33,10 +33,12 @@ void usage() {
             "  --import <path>  copy a game in from where you have it: a folder, a zip, a disc image, GOG's\n"
             "                   installer (.sh) or the folder GOG installed. Also by dropping it on the window\n"
             "  --table <1-4>    open a table directly instead of the menu\n"
-            "  --fullscreen     start in fullscreen\n"
+            "  --fullscreen     start borderless over the whole desktop (F11; DISPLAY in the options picks a screen mode)\n"
+            "  --windowed, --borderless  start in a window, or borderless, whatever was saved\n"
             "  --skip-intro     go straight to the table chooser\n"
             "  --square-pixels  do not stretch the picture to the original 4:3 shape\n"
-            "  --smooth         soften pixel edges, which steadies the picture while scrolling\n"
+            "  --no-pause-on-focus-loss  keep playing when the window loses focus (otherwise the table is paused)\n"
+            "  --smooth, --no-smooth  soften pixel edges, which steadies the picture while scrolling (on unless said; SMOOTH SCROLL in the options)\n"
             "  --crt            CRT look: scanlines, shadow mask, glow (F9 switches it); remembered\n"
             "  --no-crt         the original crisp pixels\n"
             "  --hd, --no-hd    the remastered pictures, or the originals (F10); remembered\n"
@@ -70,9 +72,13 @@ int main(int argc, char** argv) {
     else if (a == "--dreams-table") options.dreamsTable = std::atoi(next()) - 1;
     else if (a == "--table") options.table = std::atoi(next());
     else if (a == "--fullscreen") options.fullscreen = true;
+    else if (a == "--windowed") options.display = encore::DisplayMode::Windowed;
+    else if (a == "--borderless") options.display = encore::DisplayMode::Borderless;
     else if (a == "--skip-intro") options.skipIntro = true;
     else if (a == "--square-pixels") options.squarePixels = true;
     else if (a == "--smooth") options.smoothEdges = true;
+    else if (a == "--no-smooth") options.smoothEdges = false;
+    else if (a == "--no-pause-on-focus-loss") options.keepPlayingUnfocused = true;
     else if (a == "--crt") options.crt = true;
     else if (a == "--no-crt") options.crt = false;
     else if (a == "--hd") options.hd = true;
