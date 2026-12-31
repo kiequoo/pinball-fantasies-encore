@@ -36,7 +36,8 @@ the larger features, then the build and release work.
   tried on every step.
 
 - [ ] **Vsync and frame-rate options**: vsync off, on or adaptive, and a frame cap. First find out how a 120 or 144 Hz screen
-  shows the 60 Hz game now (frames repeated, or stutter).
+  shows the 60 Hz game now (frames repeated, or stutter). (The Odin can cap the frame rate itself, so
+  a battery saver in the game is not needed there.)
 
 - [ ] **Choose the monitor**: a DISPLAY ON row for more than one screen, remembering the window's monitor and place.
 
@@ -56,8 +57,6 @@ the larger features, then the build and release work.
 - [ ] **Nudge sensitivity**: how hard a nudge is, beside the existing RUMBLE strength and switches.
 
 - [ ] **Remember the window position**: with the monitor choice above, reopen where the window was.
-
-- [ ] **Battery saver**: a 60 Hz cap, only if the Odin turns out to run at 120 Hz (see the vsync item above).
 
 - [ ] **Screenshot key**: a key and pad button that save a picture, as `--screenshot` does from the command line.
 
