@@ -61,6 +61,10 @@ class FakeCompositor {
   /// What to hand over as the lease: a descriptor made on the server's thread.
   std::function<int()> makeFd = [] { int p[2]; return pipe(p) == 0 ? (close(p[0]), p[1]) : -1; };
   bool refuse = false;
+  /// Accepts connections and then says nothing at all.
+  std::atomic<bool> mute{false};
+  /// Closes the connection of whoever asks for a lease, instead of answering.
+  bool hangUp = false;
 
   std::vector<uint32_t> requested() { std::lock_guard<std::mutex> g(m_); return requested_; }
   int leases() { std::lock_guard<std::mutex> g(m_); return leases_; }
@@ -78,6 +82,10 @@ class FakeCompositor {
 
   void run() {
     while (!stop_) {
+      if (mute) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+        continue;
+      }
       wl_event_loop_dispatch(wl_display_get_event_loop(display_), 10);
       wl_display_flush_clients(display_);
       if (finish_.exchange(false) && lease_) wp_drm_lease_v1_send_finished(lease_);
@@ -101,6 +109,10 @@ class FakeCompositor {
                 {
                   std::lock_guard<std::mutex> g(owner->m_);
                   owner->requested_.push_back(st->connector);
+                }
+                if (owner->hangUp) {
+                  wl_client_destroy(c2);
+                  return;
                 }
                 wl_resource* lease = wl_resource_create(c2, &wp_drm_lease_v1_interface, wl_resource_get_version(req), leaseId);
                 static const struct wp_drm_lease_v1_interface leaseImpl = {[](wl_client*, wl_resource* l) { wl_resource_destroy(l); }};
@@ -212,6 +224,33 @@ TEST(without_a_compositor_there_is_nothing_to_say) {
   setenv("WAYLAND_DISPLAY", "no-such-socket", 1);
   unsetenv("GAMESCOPE_WAYLAND_DISPLAY");
   CHECK(openLeasedDotScreen() == nullptr);
+}
+
+// A compositor that takes the connection and never answers must not hold the game's start-up.
+TEST(a_compositor_that_says_nothing_does_not_hold_the_game) {
+  clearEnv();
+  FakeCompositor compositor({{"DSI-1", 31}});
+  compositor.mute = true;
+  std::atomic<bool> done{false};
+  std::thread asker([&] {
+    CHECK(openLeasedDotScreen() == nullptr);
+    done = true;
+  });
+  for (int i = 0; i < 200 && !done; ++i) std::this_thread::sleep_for(std::chrono::milliseconds(50));
+  const bool returned = done;
+  compositor.mute = false;  // (let a stuck asker go, so the test ends either way)
+  asker.join();
+  CHECK(returned);
+  CHECK(compositor.requested().empty());
+}
+
+// A compositor that drops the connection when the lease is asked for gives no panel, and no crash.
+TEST(a_compositor_that_hangs_up_on_the_request_gives_no_panel) {
+  clearEnv();
+  FakeCompositor compositor({{"DSI-1", 31}});
+  compositor.hangUp = true;
+  CHECK(openLeasedDotScreen() == nullptr);
+  CHECK_EQ(compositor.leases(), 0);
 }
 
 // With a virtual card (ENCORE_TEST_DRM_CARD): the whole of it, the mode set and the picture included.

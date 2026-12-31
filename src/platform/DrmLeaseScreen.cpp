@@ -41,7 +41,7 @@ namespace {
 
 #define ENCORE_WAYLAND_FUNCTIONS(X)                                                                                              \
   X(wl_display_connect) X(wl_display_disconnect) X(wl_display_flush) X(wl_display_get_fd) X(wl_display_prepare_read)           \
-  X(wl_display_cancel_read) X(wl_display_read_events) X(wl_display_dispatch_pending) X(wl_display_roundtrip)                  \
+  X(wl_display_cancel_read) X(wl_display_read_events) X(wl_display_dispatch_pending)                                       \
   X(wl_proxy_marshal_array_flags) X(wl_proxy_add_listener) X(wl_proxy_get_version) X(wl_proxy_destroy)
 
 #define ENCORE_DRM_FUNCTIONS(X)                                                                                                  \
@@ -56,7 +56,7 @@ struct Api {
   ENCORE_WAYLAND_FUNCTIONS(X)
   ENCORE_DRM_FUNCTIONS(X)
 #undef X
-  const wl_interface* registryInterface = nullptr;
+  const wl_interface *registryInterface = nullptr, *callbackInterface = nullptr;
   bool loaded = false, tried = false;
 };
 Api api;
@@ -75,7 +75,8 @@ bool loadApi() {
   ENCORE_DRM_FUNCTIONS(X)
 #undef X
   api.registryInterface = static_cast<const wl_interface*>(dlsym(wayland, "wl_registry_interface"));
-  api.loaded = all && api.registryInterface;
+  api.callbackInterface = static_cast<const wl_interface*>(dlsym(wayland, "wl_callback_interface"));
+  api.loaded = all && api.registryInterface && api.callbackInterface;
   return api.loaded;
 }
 
@@ -127,7 +128,7 @@ struct Wayland {
   std::vector<Device*> devices;
   void* lease = nullptr;
   int leaseFd = -1;
-  bool finished = false;
+  bool finished = false, synced = false;
 
   ~Wayland() {
     if (leaseFd >= 0) close(leaseFd);
@@ -162,6 +163,9 @@ struct Wayland {
       api.wl_display_cancel_read(display);
     return r >= 0 && api.wl_display_dispatch_pending(display) >= 0;
   }
+
+  /// A roundtrip that gives up: false if the compositor has not answered in `ms` (or has gone away).
+  bool sync(int ms);
 };
 
 // --- the protocol's events ---------------------------------------------------------------------
@@ -193,6 +197,22 @@ void (*const kDevice[])() = {reinterpret_cast<Listener>(deviceFd), reinterpret_c
 void leaseFdEvent(void* data, void*, int fd) { static_cast<Wayland*>(data)->leaseFd = fd; }
 void leaseFinished(void* data, void*) { static_cast<Wayland*>(data)->finished = true; }
 void (*const kLease[])() = {reinterpret_cast<Listener>(leaseFdEvent), reinterpret_cast<Listener>(leaseFinished)};
+
+void callbackDone(void* data, void*, u32) { static_cast<Wayland*>(data)->synced = true; }
+void (*const kCallback[])() = {reinterpret_cast<Listener>(callbackDone)};
+
+bool Wayland::sync(int ms) {
+  synced = false;
+  wl_argument args[1] = {};
+  args[0].o = nullptr;
+  wl_proxy* callback = marshal(display, 0, api.callbackInterface, 0, args);  // (wl_display.sync)
+  if (!callback) return false;
+  listen(callback, kCallback, this);
+  for (int waited = 0; !synced && waited < ms; waited += 50)
+    if (!pump(50)) break;
+  api.wl_proxy_destroy(callback);
+  return synced;
+}
 
 void registryGlobal(void* data, void* registry, u32 name, const char* interface, u32 version) {
   auto* wl = static_cast<Wayland*>(data);
@@ -454,7 +474,10 @@ std::unique_ptr<DotScreen> openLeasedDotScreen() {
   wl->registry = marshal(wl->display, 1, api.registryInterface, 0, none);  // (wl_display.get_registry)
   listen(wl->registry, kRegistry, wl.get());
   for (int round = 0; round < 3; ++round)
-    if (api.wl_display_roundtrip(wl->display) < 0) return nullptr;
+    if (!wl->sync(1500)) {
+      log::info("the second panel: the compositor does not answer");
+      return nullptr;
+    }
   if (wl->devices.empty()) {
     log::info("the second panel: the compositor does not lease displays");
     return nullptr;
