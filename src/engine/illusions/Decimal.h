@@ -6,6 +6,7 @@ namespace encore::illusions {
 
 struct Decimal {
   u32 f;
+  static constexpr u32 CF_ = CF;
   static constexpr u32 kAll = CF | PF | AF | ZF | SF | OF;
   void szp(u32 res) {
     f &= ~(PF | ZF | SF);

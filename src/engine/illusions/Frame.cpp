@@ -701,6 +701,57 @@ void stateNextBall(Space& m, Regs& r) {
   m.setB(W + 0x2a7f, 0xff);
 }
 
+// 2b1dc: state 6, the ball is made ready: the player's turn is announced on the matrix ("PLAYER n", or the number of players, and the ball) with the table's own start
+// message (the one at +0x292e), and the frame runs (the display, the balls and the lists, the scores and the keys) while the message timer (+0xd3c) is set. A start key
+// (+0xe47) sends to state 1; the end of the timer to state 4 (the game).
+void stateReady(Space& m, Regs& r) {
+  auto V = [&](u32 o) { return m.d(o); };
+  auto S = [&](u32 o, u32 v) { m.setD(o, v); };
+  u32 W = V(0x14);
+  const u32 edi = m.w(W + 0xe42) * m.w(W + 0x50);
+  S(0x20, edi);
+  m.setW(W + 0xd3e, static_cast<u16>(edi));
+  m.setB(W + 0xd2f, 0xff);
+  S(0, m.d(W + 0x292e));
+  callPlain(m, r, 0x2f85c);
+  for (;;) {
+    frameDraw(m, r);
+    for (u32 entry : {0x2b49au, 0x1023eu, 0x2c1dau, 0x2f2afu, 0x2fba8u}) callPlain(m, r, entry);
+    W = V(0x14);
+    auto number = [&](u32 value, u32 text) {
+      S(0x20, (V(0x20) & 0xffff0000u) | (value & 0xffff));
+      callPlain(m, r, 0x30368);
+      S(0, text);
+      callPlain(m, r, 0x27783);
+    };
+    if (m.b(W + 0xd30) == 0) {
+      S(0, 0x2b39a);
+      number(m.w(W + 0xd72) + 1, 0x2b38a);
+    } else {
+      S(0, 0x2b3ad);
+      number(m.w(W + 0xd70), 0x2b39c);
+    }
+    S(0, 0x2b3bc);
+    W = V(0x14);
+    number(m.w(W + 0xd38) + 1, 0x2b3ae);
+    for (u32 entry : {0x2758bu, 0x2ed15u, 0x2b3beu}) callPlain(m, r, entry);
+    W = V(0x14);
+    if (m.b(W + 0xe47) != 0) {
+      m.setB(W + 0xe47, 0);
+      m.setB(W + 0xe35, 1);
+      m.setW(W + 0x8e, 1);
+      m.setW(W + 0x2a88, 1);
+      m.setW(W + 0x2a8a, 0);
+      m.setW(W + 0x2a84, 0xfffe);
+      return;
+    }
+    if (m.b(W + 0xd3c) == 0) break;
+  }
+  m.setW(W + 0x2a78, 0);
+  m.setB(W + 0x2a75, 0);
+  m.setW(W + 0x8e, 4);
+}
+
 // 2b76e: one frame of the table. The display's sweep and the wait for the frame's time (29889) come first, then the frame's work (2b49a); with
 // the game on (+0xfc5 clear) the balls are stepped (1023e) and the lost ones taken off (2c0c7; the sign set when none is left, which goes to the
 // end of the ball, 2b922: not here); then the rules (2b4b9), the pause keys (2b4ec), the scripts (2f35c) and the dot matrix (27a0e); the message
@@ -1028,6 +1079,7 @@ void addFrameRoutines(std::vector<Routine>& into) {
   into.push_back({0x2c037, "delayFrames", delayFrames, 0, 0, 50000, false});
   into.push_back({0x2bd95, "bonusTotal", bonusTotal, 0, 0, 3000, false});
   into.push_back({0x2bbc6, "stateNextBall", stateNextBall, 0, 0, 3000, false});
+  into.push_back({0x2b1dc, "stateReady", stateReady, 0, 0, 20000, false});
   into.push_back({0x2bad5, "stateWait", stateWait, 0, 0, 200, false});
   into.push_back({0x12336, "meetsFirst", meetsFirst, 0, 0, 40, false});
   into.push_back({0x12359, "meetsSecond", meetsSecond, 0, 0, 40, false});

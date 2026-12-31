@@ -46,7 +46,13 @@ int playIllusions(const std::filesystem::path& folder, int table) {
   try {
     // Our own routines run the table's rules and drawing in place of the original's (docs/illusions.md); a branch of one that has not been
     // checked yet is undone and the original's runs instead. ENCORE_REPLACE=none plays the original's code alone.
-    if (!std::getenv("ENCORE_CHECK")) setenv("ENCORE_REPLACE", "all", 0);
+    if (!std::getenv("ENCORE_CHECK")) {
+#ifdef _WIN32
+      if (!std::getenv("ENCORE_REPLACE")) _putenv_s("ENCORE_REPLACE", "all");
+#else
+      setenv("ENCORE_REPLACE", "all", 0);
+#endif
+    }
     oracle32::IllusionsMachine::Config config;
     if (const char* d = std::getenv("ENCORE_SOUND")) config.soundDriver = d;
     if (!std::getenv("ENCORE_SOUND")) config.soundDriver = "SB20";  // a Sound Blaster, which the machine has: the sound is the original driver's own mixing  // a driver of the library: SB20, SB16, ...

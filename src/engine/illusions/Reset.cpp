@@ -516,10 +516,135 @@ void lampSet(Space& m, Regs& r) {
   r.eax() = (r.eax() & ~0xffu) | (m.d(0x20) & 0xff);
 }
 
+
+// 30368: the number in [0x20] (up to 0xfff, taken as binary in its three nibbles) is made into decimal digits, as ASCII (the base is [0x2c], 0x30) written
+// backwards from the pointer [0], which moves down by the digits' number. The sum is formed in the packed decimal at 0x30581 by adding, for each nibble that is not 0, the
+// decimal value of that nibble at its place (the tables at 0x30585, 0x305a5 and 0x305c5), and the digits are taken from it, the leading zeros left out (but one).
+void numberText(Space& m, Regs& r) {
+  m.setD(0x2c, 0x30);
+  m.setW(0x30581, 0);
+  m.setD(8, 0x30583);
+  u32 esi = 0, ebx = m.d(0x20), ecx = ebx & 0xf, edi = r.edi();
+  m.setD(0x28, ecx);
+  Decimal d{r.flags};
+  auto add = [&](u32 nibble, u32 table, u32 reg) {
+    const u32 t = nibble * 2 + table;
+    m.setD(4, t);
+    d.f &= ~Decimal::CF_;
+    const u32 src = t - 2, dst = 0x30581;
+    for (u32 i = 0; i < 2; i++) m.setB(dst + i, d.daa(d.adc(m.b(dst + i), m.b(src + i))));
+    m.setD(4, t - 2);
+    m.setD(8, 0x30583);
+    if (reg == 1) edi = t;
+  };
+  if (ecx != 0) { esi = ecx; add(ecx, 0x30585, 0); }
+  esi = m.d(0x20);
+  esi = (esi & 0xffff0000u) | ((esi & 0xffff) >> 4);
+  m.setD(0x20, esi);
+  ebx = esi;
+  ecx = (m.d(0x28) & ~0xffu) | (ebx & 0xf);
+  m.setD(0x28, ecx);
+  if ((ecx & 0xff) != 0) { esi = sx16(ecx); add(ecx & 0xff, 0x305a5, 1); }
+  esi = m.d(0x20);
+  esi = (esi & 0xffff0000u) | ((esi & 0xffff) >> 4);
+  m.setD(0x20, esi);
+  ebx = esi;
+  ecx = (m.d(0x28) & ~0xffu) | (ebx & 0xf);
+  m.setD(0x28, ecx);
+  if ((ecx & 0xff) != 0) { esi = sx16(ecx); add(ecx & 0xff, 0x305c5, 1); }
+  esi = (m.d(0x20) & 0xffff0000u) | m.w(0x30581);
+  ebx = esi;
+  ecx = m.d(0x24);
+  u32 edx = m.d(0x2c);
+  auto digit = [&]() {
+    ecx = (ecx & ~0xffu) | ((ebx & 0xf) + (edx & 0xff) & 0xff);
+    m.setD(0x24, ecx);
+    esi = m.d(0) - 1;
+    m.setD(0, esi);
+    m.setB(esi, static_cast<u8>(ecx));
+  };
+  auto shift = [&](bool store) {
+    ebx = (ebx & 0xffff0000u) | ((ebx & 0xffff) >> 4);
+    if (store) m.setD(0x20, ebx);
+    return (ebx & 0xffff) == 0;
+  };
+  digit();
+  if (!shift(true)) {
+    digit();
+    if (!shift(true)) digit();
+  }
+  r.ecx() = ecx;
+  r.edx() = edx;
+  r.ebx() = ebx;
+  r.esi() = esi;
+  r.edi() = edi;
+  r.ebp() = 0x30583;
+}
+
+// 2f85c: the start of a matrix message (the record at [0]): its first word (+8) is kept for the message's own (+0x2a80) unless the frame is the first (2bad3), the
+// byte +0xa goes to +0x59 of the world (with bit 1 set then), and when the record's +2 is not negative its +4, +6 and +2 become the three words at +0x2a88, +0x2a8a and
+// +0x2a84. (A negative one is a command of the script: not here.)
+void matrixStart(Space& m, Regs& r) {
+  const u32 W = m.d(0x14);
+  u32 esi = m.d(0), edi = r.edi(), ebp, ebx = r.ebx();
+  if (m.b(0x2bad3) == 0) {
+    edi = (edi & 0xffff0000u) | m.w(esi + 8);
+    m.setW(W + 0x2a80, static_cast<u16>(edi));
+    ebx = (edi & ~0xffu) | m.b(esi + 0xa);
+    m.setB(W + 0x59, m.b(esi + 0xa));
+  } else {
+    m.setB(W + 0x59, static_cast<u8>(m.b(esi + 0xa) | 2));
+    ebx = (ebx & ~0xffu) | m.b(esi + 0xa);
+  }
+  esi = m.d(0);
+  edi = (m.d(0x20) & 0xffff0000u) | m.w(esi + 2);
+  m.setD(0x20, edi);
+  if (static_cast<i16>(edi & 0xffff) < 0) {
+    // The two commands the table at 2f91c has (-1 and -2): the byte +0x59 and the word +0x2a80 are kept (+0x5a, +0x2a82), the command's number becomes the table's
+    // word, and both go on as the plain record does (their code is a copy of it).
+    m.setB(W + 0x5a, m.b(W + 0x59));
+    ebx = (ebx & ~0xffu) | m.b(W + 0x59);
+    ebx = (ebx & 0xffff0000u) | m.w(W + 0x2a80);
+    m.setW(W + 0x2a82, static_cast<u16>(ebx));
+    u32 s = m.d(0x20);
+    s = (s & 0xffff0000u) | (~s & 0xffff);
+    const i32 index = static_cast<i16>(s & 0xffff);
+    if (index != 0 && index != 1) throw std::runtime_error("a script command of the matrix never seen");
+    const u32 word = m.w(0x2f91c + static_cast<u32>(index) * 2);
+    m.setD(0x20, (s & 0xffff0000u) | word);
+    edi = word;
+    esi = m.d(0);
+    edi = (edi & 0xffff0000u) | m.w(esi + 4);
+    ebp = m.d(0x14);
+    m.setW(ebp + 0x2a88, static_cast<u16>(edi));
+    edi = (edi & 0xffff0000u) | m.w(esi + 6);
+    m.setW(ebp + 0x2a8a, static_cast<u16>(edi));
+    edi = (edi & 0xffff0000u) | m.w(esi + 2);
+    m.setW(ebp + 0x2a84, static_cast<u16>(edi));
+    r.ebx() = ebx;
+    r.esi() = esi;
+    r.edi() = edi;
+    r.ebp() = ebp;
+    return;
+  }
+  ebp = (W & 0xffff0000u) | m.w(esi + 4);
+  ebx = m.d(0x14);
+  m.setW(ebx + 0x2a88, static_cast<u16>(ebp));
+  ebp = (ebp & 0xffff0000u) | m.w(esi + 6);
+  m.setW(ebx + 0x2a8a, static_cast<u16>(ebp));
+  m.setW(ebx + 0x2a84, static_cast<u16>(edi));
+  r.esi() = esi;
+  r.edi() = edi;
+  r.ebp() = ebp;
+  r.ebx() = ebx;
+}
+
 }  // namespace
 
 void addResetRoutines(std::vector<Routine>& into) {
   into.push_back({0x28e5d, "lampSet", lampSet, (1u << Regs::EAX) | (1u << Regs::EBX) | (1u << Regs::ESI), 0, 6, false});
+  into.push_back({0x30368, "numberText", numberText, (1u << Regs::ECX) | (1u << Regs::EDX) | (1u << Regs::EBX) | (1u << Regs::ESI) | (1u << Regs::EDI) | (1u << Regs::EBP), 0, 120, false});
+  into.push_back({0x2f85c, "matrixStart", matrixStart, (1u << Regs::EBX) | (1u << Regs::ESI) | (1u << Regs::EDI) | (1u << Regs::EBP), 0, 40, false});
   into.push_back({0x29a5a, "objectHome", objectHome, 0, 0, 20, false});
   into.push_back({0x29ab3, "objectsHome", objectsHome, 0, 0, 400, false});
   into.push_back({0x29af9, "objectsOut", objectsOut, 0, 0, 200, false});
