@@ -65,6 +65,7 @@ add_library(encore_core STATIC
   src/game/Import.cpp
   src/game/FileBrowser.cpp
   src/game/Config.cpp
+  src/game/ScoreList.cpp
   src/gfx/Framebuffer.cpp
   src/gfx/Letters.cpp
   src/game/Menu.cpp
@@ -210,6 +211,7 @@ add_executable(encore-tests
   tests/test_pad.cpp
   tests/test_pause_menu.cpp
   tests/test_menu.cpp
+  tests/test_scorelist.cpp
   tests/test_cpu32.cpp
   tools/oracle/Cpu32.cpp
 )
