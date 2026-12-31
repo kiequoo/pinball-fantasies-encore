@@ -379,6 +379,67 @@ void ballEnds(Space& m, Regs& r) {
   m.setW(W + 0x8e, 7);
 }
 
+// ---------------------------------------------------------------------------------------------------------------------------------
+// State 7 (2bad5): the wait after a ball has gone, one frame at a time: the display, the frame's rules, the message of 2bb2b on the matrix, and,
+// when balls are left in play (+0xd32) and none is held (+0xd3c), the result code (+0x8e) goes to 4: the table plays again.
+// ---------------------------------------------------------------------------------------------------------------------------------
+void stateWait(Space& m, Regs& r) {
+  frameDraw(m, r);
+  callPlain(m, r, 0x2b49a);
+  callPlain(m, r, 0x1023e);
+  callPlain(m, r, 0x2b4b9);
+  callPlain(m, r, 0x2b4ec);
+  callPlain(m, r, 0x2fba8);
+  m.setD(0, 0x2bb2b);
+  callPlain(m, r, 0x27783);
+  callPlain(m, r, 0x2b3be);
+  const u32 W = m.d(0x14);
+  if (m.w(W + 0xd32) != 0 && m.b(W + 0xd3c) == 0) m.setW(W + 0x8e, 4);
+}
+
+// The handlers of what the ball meets (the table at the object's +0x64 names them): 12336 and 12359 take the ball into the areas of the first or
+// the second list (2c414, 2c467), stop it (+0xe) and ask for the sound at 0x100b4.
+void meetsSend(Space& m, Regs& r, u32 from, u8 up) {
+  loadAreas(m, from, up);
+  m.setD(m.d(0x10) + 0xe, 0);
+  m.setD(0, 0x100b4);
+  callPlain(m, r, 0x9f2c);
+}
+void meetsFirst(Space& m, Regs& r) { meetsSend(m, r, 0x28a6, 0); }       // 12336
+void meetsSecond(Space& m, Regs& r) { meetsSend(m, r, 0x28be, 0xff); }   // 12359
+
+// 122c1, 122ea, 122f8 and 12304: a value in [0x2c] is made a byte of the object (unless the world's +0x2a75 is set): 122c1 takes 0xf off a word of
+// it and puts the byte at +4; 122ea and 122f8 set the object's +6 to 0x190 or 0xfe70 and go on to 12304, which makes the byte at +5 from
+// ((word - 0x16) / 2 + 1).
+void meetsDraw5(Space& m) {  // 12304
+  const u32 W = m.d(0x14);
+  if (m.b(W + 0x2a75) != 0) return;
+  u32 di = m.d(0x2c);
+  di = (di & 0xffff0000u) | ((((di & 0xffff) - 0x16) & 0xffff) >> 1);
+  di = (di & 0xffff0000u) | ((di + 1) & 0xffff);
+  m.setD(0x2c, di);
+  m.setB(m.d(0x10) + 5, static_cast<u8>(di));
+}
+void meetsSix(Space& m, Regs&) { m.setW(m.d(0x10) + 6, 0x190); meetsDraw5(m); }     // 122ea
+void meetsSixNeg(Space& m, Regs&) { m.setW(m.d(0x10) + 6, 0xfe70); meetsDraw5(m); }  // 122f8
+void meetsByte4(Space& m, Regs&) {  // 122c1
+  const u32 W = m.d(0x14);
+  if (m.b(W + 0x2a75) != 0) return;
+  u32 v = m.d(0x2c);
+  v = (v & 0xffff0000u) | ((v - 0xf) & 0xffff);
+  m.setD(0x2c, v);
+  m.setB(m.d(0x10) + 4, static_cast<u8>(v));
+}
+
+// 2994a: the video memory's 0x54 dwords at 0xd9e0, all four planes, cleared. 2996f: the object's +0x70 is set to 0xdbd8.
+void clearStrip(Space& m, Regs&) {
+  const u32 es = m.base(static_cast<u16>(m.w(0xa117)));
+  m.portOut(0x3c4, 2);
+  m.portOut(0x3c5, 0xf);
+  for (u32 i = 0; i < 0x54 * 4; i++) m.setLB(es + 0xd9e0 + i, 0);
+}
+void objectSeventy(Space& m, Regs&) { m.setW(m.d(0x10) + 0x70, 0xdbd8); }
+
 // 2b76e: one frame of the table. The display's sweep and the wait for the frame's time (29889) come first, then the frame's work (2b49a); with
 // the game on (+0xfc5 clear) the balls are stepped (1023e) and the lost ones taken off (2c0c7; the sign set when none is left, which goes to the
 // end of the ball, 2b922: not here); then the rules (2b4b9), the pause keys (2b4ec), the scripts (2f35c) and the dot matrix (27a0e); the message
@@ -571,6 +632,33 @@ void matrixPicture(Space& m, Regs&) {  // 27cec
   for (u32 i = 0; i < 0x1400; i++) m.setLB(es + i, 0xfc);
 }
 
+void matrixClear(Space& m, Regs&) {  // 27259: the dot matrix's lit picture (27d00) cleared to dark, 0x1400 bytes
+  const u32 es = m.base(static_cast<u16>(m.w(0x27d00)));
+  for (u32 i = 0; i < 0x1400; i++) m.setLB(es + i, 0);
+}
+
+void matrixBoth(Space& m, Regs& r) {  // 2fba8: both pictures cleared
+  matrixClear(m, r);
+  matrixPicture(m, r);
+}
+
+// The places the original's code has a bare `ret` at, which its callers name (14c44/14c45, 14de0/14de1, 156c3).
+void returnOnly(Space&, Regs&) {}
+
+// 11804: esi and the scratch [0x20] are cleared (and the flags are those of `or esi, esi` on zero: ZF and PF).
+void clearSi(Space& m, Regs& r) {
+  r.esi() = 0;
+  m.setD(0x20, 0);
+  r.flags = (r.flags & ~0x8c5u) | 0x44u;
+}
+
+// 298ef: the first of the display's four routines: the sound driver's work (9dc7) and its tick (9c0c) around a clear of the registers.
+void displaySound(Space& m, Regs& r) {
+  callPlain(m, r, 0x9dc7);
+  for (int i = 0; i < 8; i++) if (i != Regs::ESP) r.r[i] = 0;
+  r.eax() = 6;  // (9c0c asks the sound driver for its function 6 and the driver gives the number back)
+}
+
 void matrixStepRoutine(Space& m, Regs& r) {  // 27c2a
   r.ebx() = matrixStep(m, r.ebp());
 }
@@ -668,7 +756,20 @@ void addFrameRoutines(std::vector<Routine>& into) {
   into.push_back({0x2f35c, "matrixScripts", matrixScripts, 0, 0, 80, false});
   into.push_back({0x27a0e, "matrixAnimations", matrixAnimations, 0, 0, 800, false});
   into.push_back({0x27c2a, "matrixStep", matrixStepRoutine, 1u << 3, 0, 300, false});
-  into.push_back({0x27cec, "matrixPicture", matrixPicture, 0, 0, 5200, false});
+  for (u32 at : {0x14c44u, 0x14c45u, 0x14de0u, 0x14de1u, 0x156c3u}) into.push_back({at, "returnOnly", returnOnly, 0, 0, 1, false});
+  into.push_back({0x11804, "clearSi", clearSi, (1u << Regs::ESI) | kFlagsOut, 0, 5, false});
+  into.push_back({0x298ef, "displaySound", displaySound, 0xff & ~(1u << Regs::ESP), 0, 5, false});
+  into.push_back({0x27259, "matrixClear", matrixClear, 0, 0, 7, false});
+  into.push_back({0x2fba8, "matrixBoth", matrixBoth, 0, 0, 17, false});
+  into.push_back({0x27cec, "matrixPicture", matrixPicture, 0, 0, 7, false});
+  into.push_back({0x2bad5, "stateWait", stateWait, 0, 0, 200, false});
+  into.push_back({0x12336, "meetsFirst", meetsFirst, 0, 0, 40, false});
+  into.push_back({0x12359, "meetsSecond", meetsSecond, 0, 0, 40, false});
+  into.push_back({0x122c1, "meetsByte4", meetsByte4, 0, 0, 20, false});
+  into.push_back({0x122ea, "meetsSix", meetsSix, 0, 0, 20, false});
+  into.push_back({0x122f8, "meetsSixNeg", meetsSixNeg, 0, 0, 20, false});
+  into.push_back({0x2994a, "clearStrip", clearStrip, 0, 0, 20, true});
+  into.push_back({0x2996f, "objectSeventy", objectSeventy, 0, 0, 5, false});
   into.push_back({0x2b49a, "frameStart", frameStart, 0, 0, 300, false});
   into.push_back({0x2b4b9, "frameRules", frameRules, 0, 0, 3000, false});
   into.push_back({0x2b76e, "tableFrame", tableFrame, 0, 0, 800000, false});

@@ -1,0 +1,50 @@
+// encore-illusions-native <snapshot> [--frames n] [--keys <frame>:<scancode>,...] [--png file]: Pinball Illusions run by the engine alone,
+// from a snapshot of the machine (ENCORE_SNAPSHOT), with no machine: what the original has that is not ours is listed as missing.
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <map>
+
+#include "core/Png.h"
+#include "engine/illusions/IllusionsEngine.h"
+
+int main(int argc, char** argv) {
+  if (argc < 2) {
+    std::puts("usage: encore-illusions-native <snapshot> [--frames n] [--keys frame:scancode,...] [--png file]");
+    return 2;
+  }
+  try {
+    encore::illusions::IllusionsEngine engine(argv[1]);
+    unsigned long frames = 1000;
+    std::multimap<unsigned long, unsigned> keys;
+    const char* png = nullptr;
+    for (int i = 2; i + 1 < argc; i++) {
+      if (!std::strcmp(argv[i], "--frames")) frames = std::strtoul(argv[i + 1], nullptr, 10);
+      if (!std::strcmp(argv[i], "--png")) png = argv[i + 1];
+      if (!std::strcmp(argv[i], "--keys"))
+        for (const char* p = argv[i + 1]; *p;) {
+          char* end = nullptr;
+          const unsigned long at = std::strtoul(p, &end, 10);
+          if (*end != ':') break;
+          const unsigned long code = std::strtoul(end + 1, &end, 16);
+          keys.insert({at, static_cast<unsigned>(code)});
+          p = *end == ',' ? end + 1 : end;
+        }
+    }
+    std::size_t sounds = 0;
+    engine.onSound = [&](const encore::illusions::SoundRequest&) { sounds++; };
+    for (unsigned long f = 0; f < frames; f++) {
+      for (auto [it, end] = keys.equal_range(f); it != end; ++it) engine.key(static_cast<encore::u8>(it->second));
+      engine.frame();
+    }
+    std::fprintf(stderr, "%lu frames, %zu sounds asked for, %zu routines of the original missing\n", frames, sounds, engine.missing().size());
+    for (const auto& [entry, n] : engine.missing()) std::fprintf(stderr, "  missing %x: %llu calls\n", entry, static_cast<unsigned long long>(n));
+    if (png) {
+      const auto pic = engine.picture();
+      encore::writeRgbPng(png, pic.rgb.data(), pic.width, pic.height);
+    }
+  } catch (const std::exception& e) {
+    std::fprintf(stderr, "error: %s\n", e.what());
+    return 1;
+  }
+}

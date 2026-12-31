@@ -17,6 +17,7 @@
 #include <vector>
 
 #include "Cpu32.h"
+#include "engine/illusions/VgaPicture.h"
 #include "SoundBlaster.h"
 #include "Vga.h"
 #include "data/PmaxLibrary.h"
@@ -356,7 +357,7 @@ class IllusionsMachine : public Bus {
     // Coverage: every address an instruction was run at.
     cpu.trace = [this](u16 sel, u32 eip) {
       covered_[eip]++;
-      if (!hooks_.empty() && cpu.desc[Cpu32::CS].base == kImageBase) hook(eip);
+      if ((!hooks_.empty() || snapshotPath_) && cpu.desc[Cpu32::CS].base == kImageBase) hook(eip);
       if (forceTable_ && eip == 0xa32a) cpu.r[Cpu32::EAX] = (cpu.r[Cpu32::EAX] & ~0xffu) | forceTable_;  // ENCORE_TABLE: the table the game is told to open
       if (eip == 0xa0e && sel >= 0x6d0 && std::getenv("ENCORE_WHERE")) std::fprintf(stderr, "init stores fs=%x edi=%x ebx=%x eax=%x\n", cpu.sel[Cpu32::FS], cpu.r[Cpu32::EDI], cpu.r[Cpu32::EBX], cpu.r[Cpu32::EAX]);
       if (eip == 0 && sel >= 0x6d0 && std::getenv("ENCORE_WHERE")) std::fprintf(stderr, "entered %04x:0 eax=%x ebx=%x edi=%x fs=%x es=%x ds=%x\n", sel, cpu.r[Cpu32::EAX], cpu.r[Cpu32::EBX], cpu.r[Cpu32::EDI], cpu.sel[Cpu32::FS], cpu.sel[Cpu32::ES], cpu.sel[Cpu32::DS]);
@@ -365,6 +366,7 @@ class IllusionsMachine : public Bus {
         if (ring_.size() > lastN_) ring_.erase(ring_.begin());
       }
     };
+    if (const char* sp = std::getenv("ENCORE_SNAPSHOT")) { snapshotPath_ = sp; snapshotAt_ = std::getenv("ENCORE_SNAPSHOT_AT") ? std::strtoull(std::getenv("ENCORE_SNAPSHOT_AT"), nullptr, 10) : 0; }
     if (const char* c = std::getenv("ENCORE_CALLER")) callerWatch_ = static_cast<u32>(std::strtoul(c, nullptr, 16));
     if (const char* t = std::getenv("ENCORE_TOUR")) tour_ = static_cast<unsigned>(std::strtoul(t, nullptr, 10));
     setupHooks();
@@ -394,38 +396,8 @@ class IllusionsMachine : public Bus {
   u64 frames(u64 t) const { return t / (1193182 / 70); }
   u64 now() const { return cpu.executed * 1193182 / kInstructionsPerSecond; }
 
-  /// The picture as the monitor shows it: width, height and RGB bytes. The game uses 16-colour planar mode for its chooser and an unchained
-  /// 256-colour mode (rows doubled, 448 lines, a split screen for the dot matrix) for the tables.
-  struct Picture { int width = 320, height = 200; std::vector<u8> rgb; };
-  Picture picture() const {
-    Picture out;
-    const int scan = (vga.crtc[9] & 0x1f) + 1;
-    const int lines = (((vga.crtc[7] >> 1) & 1) << 8 | ((vga.crtc[7] >> 6) & 1) << 9 | vga.crtc[0x12]) + 1;
-    std::vector<u8> index;
-    if ((vga.seq[4] & 4) == 0 || (vga.gc[5] & 0x40) == 0) {  // planar 16 colours (not the 256-colour shift mode), the attribute registers choosing the DAC colour
-      out.height = 200;
-      out.width = (vga.crtc[1] + 1) * 8;  // the characters across, of eight pixels (the credits: 38, 304 pixels; the border is not drawn)
-      if (out.width < 160 || out.width > 400) out.width = 320;
-      const std::size_t start = vga.startAddress(), pitch = vga.crtc[0x13] ? vga.crtc[0x13] * 2u : 40u;
-      for (int y = 0; y < out.height; y++)
-        for (int x = 0; x < out.width; x++) {
-          int colour = 0;
-          for (int pl = 0; pl < 4; pl++) colour |= ((vga.planes[static_cast<std::size_t>(pl)][(start + static_cast<std::size_t>(y) * pitch + static_cast<std::size_t>(x / 8)) & 0xffff] >> (7 - (x & 7))) & 1) << pl;
-          index.push_back(vga.attr[colour]);
-        }
-    } else {
-      out.width = (vga.crtc[1] + 1) * 4;  // the characters across, of four pixels each in the unchained mode (the tables: 84, 336 pixels)
-      if (out.width < 160 || out.width > 400) out.width = 320;
-      const auto full = vga.picture(lines, out.width);
-      out.height = std::max(1, lines / scan);
-      for (int y = 0; y < out.height; y++)
-        index.insert(index.end(), full.begin() + static_cast<std::ptrdiff_t>(y * scan * out.width), full.begin() + static_cast<std::ptrdiff_t>((y * scan + 1) * out.width));
-    }
-    out.rgb.resize(index.size() * 3);
-    for (std::size_t p = 0; p < index.size(); p++)
-      for (std::size_t c = 0; c < 3; c++) out.rgb[p * 3 + c] = static_cast<u8>(vga.dac[index[p] * 3 + c] * 255 / 63);
-    return out;
-  }
+  using Picture = encore::illusions::VgaPicture;
+  Picture picture() const { return encore::illusions::vgaPicture(vga); }
   /// Runs until the video frame `frame` (70 a second) has begun.
   void runToFrame(u64 frame) {
     while (frames(now()) < frame && !cpu.halted) run(2000);
@@ -600,6 +572,28 @@ class IllusionsMachine : public Bus {
   struct VgaState { std::array<std::vector<u8>, 4> planes; u8 seq[8]; u8 gc[16]; };
   VgaState vgaSave() const { VgaState v; v.planes = vga.planes; std::memcpy(v.seq, vga.seq, 8); std::memcpy(v.gc, vga.gc, 16); return v; }
   void vgaRestore(const VgaState& v) { vga.planes = v.planes; std::memcpy(vga.seq, v.seq, 8); std::memcpy(vga.gc, v.gc, 16); }
+  /// ENCORE_SNAPSHOT=<file> with ENCORE_SNAPSHOT_AT=<frame>: at the first call of a table's frame (2b76e) from that video frame on, the program's memory,
+  /// the card and the segments are written to the file and the run ends. The engine (src/engine/illusions/IllusionsEngine) starts from it with no machine.
+  void saveSnapshot(const char* path) {
+    FILE* f = std::fopen(path, "wb");
+    if (!f) throw CpuError("cannot write the snapshot");
+    auto put32 = [&](u32 v) { std::fwrite(&v, 4, 1, f); };
+    std::fwrite("ILSN", 1, 4, f);
+    put32(1);
+    put32(static_cast<u32>(mem_.size() - kImageBase));
+    std::fwrite(&mem_[kImageBase], 1, mem_.size() - kImageBase, f);
+    put32(static_cast<u32>(cpu.gdt.size()));
+    for (const auto& d : cpu.gdt) put32(d.base);
+    for (const auto& pl : vga.planes) std::fwrite(pl.data(), 1, pl.size(), f);
+    std::fwrite(vga.seq, 1, 8, f);
+    std::fwrite(vga.gc, 1, 16, f);
+    std::fwrite(vga.crtc, 1, 32, f);
+    std::fwrite(vga.attr, 1, 32, f);
+    std::fwrite(vga.dac.data(), 1, 768, f);
+    std::fclose(f);
+  }
+  const char* snapshotPath_ = nullptr;
+  u64 snapshotAt_ = 0;
   VgaState vgaPre_;
   bool undoing_ = false;
   std::map<std::string, int> fellBack_;
@@ -654,6 +648,7 @@ class IllusionsMachine : public Bus {
       if (eip == active_.ret && cpu.r[Cpu32::ESP] == active_.esp0 + 4 + active_.routine->popBytes) finishCheck();
       return;
     }
+    if (snapshotPath_ && eip == 0x2b76e && frames(now()) >= snapshotAt_) { saveSnapshot(snapshotPath_); std::fprintf(stderr, "snapshot written at frame %llu\n", static_cast<unsigned long long>(frames(now()))); snapshotPath_ = nullptr; cpu.halted = true; return; }
     if (tour_ && eip == 0x2c1da) tourStep();
     if (callerWatch_ && eip == callerWatch_ && callerSeen_++ < 3) { const u32 sp = cpu.r[Cpu32::ESP]; std::fprintf(stderr, "%x called from:", eip); for (int i = 0; i < 12; i++) std::fprintf(stderr, " %x", cpu.read32(Cpu32::SS, sp + i * 4) - kImageBase * 0); std::fprintf(stderr, "\n"); }
     const auto it = hooks_.find(eip);
