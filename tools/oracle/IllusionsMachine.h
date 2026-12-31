@@ -405,6 +405,14 @@ class IllusionsMachine : public Bus {
     std::fprintf(stderr, "%llu instructions run;", static_cast<unsigned long long>(total));
     for (size_t i = 0; i < v.size() && i < 8; i++) std::fprintf(stderr, " %x:%u", v[i].second, v[i].first);
     std::fprintf(stderr, "\n");
+    std::map<u32, u64> blocks;
+    for (const auto& c : covered_) blocks[c.first >> 6] += c.second;
+    std::vector<std::pair<u64, u32>> b;
+    for (const auto& k : blocks) b.push_back({k.second, k.first << 6});
+    std::sort(b.rbegin(), b.rend());
+    std::fprintf(stderr, "by 64 bytes:");
+    for (size_t i = 0; i < b.size() && i < 14; i++) std::fprintf(stderr, " %x:%llu", b[i].second, static_cast<unsigned long long>(b[i].first));
+    std::fprintf(stderr, "\n");
   }
   u32 retraceStatus() const {
     const u64 frame = 1193182 / 70;

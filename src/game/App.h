@@ -3,6 +3,8 @@
 // screen or a table, both at the original's 60 frames a second.
 #include <array>
 #include <chrono>
+#include <condition_variable>
+#include <mutex>
 #include <cstdio>
 #include <filesystem>
 #include <future>
@@ -264,7 +266,15 @@ class App {
   std::vector<u8> clipFrame_;
   bool running_ = true;
   int illusionsRequest_ = 0;
-  std::future<void> illusionsWarm_;  ///< the tables' start-ups being made in the background, for the tables to open at once
+  /// The tables' start-ups made in the background (the one asked for first), for the tables to open at once.
+  struct IllusionsWarm {
+    std::mutex mutex;
+    std::condition_variable changed;
+    bool ready[5]{};  // (by table 1 to 4)
+    int wanted = 0;
+    bool finished = false;
+  };
+  std::shared_ptr<IllusionsWarm> illusionsWarm_;
   bool sound_ = false;            ///< a sound card is playing the music
 };
 

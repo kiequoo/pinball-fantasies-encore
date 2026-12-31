@@ -233,9 +233,9 @@ std::vector<u8> illusionsSnapshot(const std::filesystem::path& folder, int table
       u64 waiting = 0;
       while (!machine.cpu.halted && machine.frame() < 6000) {
         machine.runToFrame(machine.frame() + 1);
-        if (std::getenv("ENCORE_NATIVE_LOG") && machine.frame() % 250 == 0) std::fprintf(stderr, "frame %llu state %u\n", static_cast<unsigned long long>(machine.frame()), machine.word(0xcbcc));
+        if (std::getenv("ENCORE_NATIVE_LOG") && machine.frame() % 50 == 0) std::fprintf(stderr, "frame %llu state %u\n", static_cast<unsigned long long>(machine.frame()), machine.word(0xcbcc));
         if (machine.frame() == 200) { machine.key(201, 0x01); machine.key(230, 0x81); }  // (the intro is skipped)
-        if (machine.frame() >= 900 && machine.frame() % 250 == 150 && machine.word(0xcbcc) == 0) { machine.key(machine.frame() + 1, 0x39); machine.key(machine.frame() + 9, 0xb9); }
+        if (machine.frame() >= 300 && machine.frame() % 40 == 10 && machine.word(0xcbcc) == 0) { machine.key(machine.frame() + 1, 0x39); machine.key(machine.frame() + 9, 0xb9); }
         if (machine.word(0xcbcc) == 1 && !pressed && ++waiting > 30) {  // the start screen: a game is asked for
           machine.key(machine.frame() + 1, 0x3b);
           machine.key(machine.frame() + 9, 0xbb);
