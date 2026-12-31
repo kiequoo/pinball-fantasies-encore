@@ -63,11 +63,10 @@ class Menu {
   /// The long lists of best scores, which the scores page shows (twenty a table, the PC's physics and the Amiga's apart).
   /// Without them it shows the four the config has, as the DOS game keeps them. The book must outlive the menu.
   void setScores(const ScoreBook* scores) { scores_ = scores; }
-  /// What the scores page shows now, for tests: the app's number of the table, which list, and the first line shown.
+  /// What the scores page shows now, for tests: the app's number of the table, and which list.
   int scoresTableShown() const { return scoresTableNumber(); }
   bool scoresAmiga() const { return scoresAmiga_; }
-  int scoresScroll() const { return scoresScroll_; }
-  static constexpr int kScoreRows = 9;  ///< lines of the list the page shows at a time
+  static constexpr int kScoreRows = 10;  ///< lines of the list the page has room for: all of it
   /// What the options page shows that the app changes elsewhere (keys, a failed move).
   void setLooks(bool originalSound, bool originalPictures, DotMatrix dotMatrix, bool portable, PortableLock portableLock,
                 bool portableError);
@@ -112,7 +111,6 @@ class Menu {
   int at_ = 0;
   const ScoreBook* scores_ = nullptr;
   bool scoresAmiga_ = false;  ///< the page shows the Amiga physics' list, not the PC's
-  int scoresScroll_ = 0;      ///< the first line of the list shown
   int scoresTable_ = 0;  ///< the table the scores page shows: an index into every table of every game listed
   int mainAt_ = 0;       ///< where the cursor was in the main list, for coming back to it
   bool quitArmed_ = false, dirty_ = false, pad_ = false, banners_ = false;

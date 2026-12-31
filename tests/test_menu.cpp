@@ -121,43 +121,41 @@ Menu& onScoresPage(Menu& m) {
 }
 }  // namespace
 
-TEST(menu_scores_page_scrolls_the_long_list_and_switches_physics_and_table) {
+TEST(menu_scores_page_switches_physics_and_table) {
   Config config;
   ScoreBook book;
-  for (int i = 1; i <= 15; ++i) addScore(book.list(0, false), ScoreEntry{Bcd::of(std::to_string(i * 1000)), {'A', 'B', 'C'}, "2026-12-31"});
+  for (int i = 1; i <= 12; ++i) addScore(book.list(0, false), ScoreEntry{Bcd::of(std::to_string(i * 1000)), {'A', 'B', 'C'}, "2026-12-31"});
+  CHECK_EQ(book.list(0, false).size(), kScoreListSize);  // (ten are kept, and the page has room for all of them)
   addScore(book.list(0, true), ScoreEntry{Bcd::of("77"), {'X', 'Y', 'Z'}, "2026-12-31"});
   Menu m(libraryOf(true, true), config, -1);
   m.setScores(&book);
   onScoresPage(m);
   CHECK(m.view() == Menu::View::Scores);
-  CHECK(m.scoresTableShown() == 0 && !m.scoresAmiga() && m.scoresScroll() == 0);
-  m.input(Menu::Input::Up);  // (already at the top)
-  CHECK_EQ(m.scoresScroll(), 0);
-  for (int i = 0; i < 20; ++i) m.input(Menu::Input::Down);  // (fifteen scores, nine to a page: six lines of scrolling)
-  CHECK_EQ(m.scoresScroll(), 15 - Menu::kScoreRows);
-  m.input(Menu::Input::Right);  // another table: the list is shown from its top
-  CHECK(m.scoresTableShown() == 1 && m.scoresScroll() == 0);
-  m.input(Menu::Input::Left);
-  for (int i = 0; i < 3; ++i) m.input(Menu::Input::Down);
-  m.input(Menu::Input::Take);  // the Amiga physics' list, from its top
-  CHECK(m.scoresAmiga() && m.scoresScroll() == 0);
-  for (int i = 0; i < 3; ++i) m.input(Menu::Input::Down);  // (one score: nothing to scroll)
-  CHECK_EQ(m.scoresScroll(), 0);
+  CHECK(m.scoresTableShown() == 0 && !m.scoresAmiga());
+  m.input(Menu::Input::Right);  // another table
+  CHECK_EQ(m.scoresTableShown(), 1);
+  m.input(Menu::Input::Up);
+  CHECK_EQ(m.scoresTableShown(), 0);
+  m.input(Menu::Input::Left);  // (round the games' eight tables)
+  CHECK_EQ(m.scoresTableShown(), 7);
+  m.input(Menu::Input::Down);
+  CHECK_EQ(m.scoresTableShown(), 0);
+  m.input(Menu::Input::Take);  // the Amiga physics' list
+  CHECK(m.scoresAmiga());
+  m.input(Menu::Input::Take);
+  CHECK(!m.scoresAmiga());
   Framebuffer fb(Menu::kWidth, Menu::kHeight);
   AskFont font;
   m.draw(fb, font);  // (it draws, as every page does)
   m.input(Menu::Input::Back);
   CHECK(m.view() == Menu::View::Main);
-  onScoresPage(m);  // (the page begins at the top again)
-  CHECK_EQ(m.scoresScroll(), 0);
 }
 
 TEST(menu_scores_page_without_the_long_lists_shows_the_four_of_the_config) {
   Config config = Config::defaults();
   Menu m(libraryOf(true, false), config, -1);
   onScoresPage(m);
-  m.input(Menu::Input::Down);
-  CHECK_EQ(m.scoresScroll(), 0);  // four scores: nothing to scroll
+  CHECK(m.view() == Menu::View::Scores);
   Framebuffer fb(Menu::kWidth, Menu::kHeight);
   AskFont font;
   m.draw(fb, font);

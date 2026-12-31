@@ -9,7 +9,7 @@ namespace {
 ScoreEntry e(std::string_view score, const char* name = "ABC", const char* date = "2026-12-31") {
   return {Bcd::of(score), {static_cast<u8>(name[0]), static_cast<u8>(name[1]), static_cast<u8>(name[2])}, date};
 }
-ScoreList filled(int n) {  // n, n-1 ... 1 thousand
+ScoreList filled(int n) {  // n, n-1 ... 1 thousand (at most ten fit)
   ScoreList l;
   for (int i = n; i >= 1; --i) addScore(l, e(std::to_string(i * 1000)));
   return l;
@@ -27,28 +27,30 @@ TEST(scorelist_keeps_order_and_puts_equal_scores_after_the_older) {
   CHECK_EQ(addScore(l, e("0")), -1);
 }
 
-TEST(scorelist_keeps_twenty_and_floors_at_the_twentieth) {
-  ScoreList l = filled(19);
+TEST(scorelist_keeps_ten_and_floors_at_the_tenth) {
+  ScoreList l = filled(9);
   CHECK(scoreFloor(l).isZero());  // room left: any score above nought is kept
-  CHECK_EQ(addScore(l, e("500")), 19);
-  CHECK_EQ(l.size(), std::size_t{20});
+  CHECK_EQ(addScore(l, e("500")), 9);
+  CHECK_EQ(l.size(), kScoreListSize);
   CHECK(scoreFloor(l) == Bcd::of("500"));
-  CHECK_EQ(addScore(l, e("400")), -1);  // below the twentieth: not kept
+  CHECK_EQ(addScore(l, e("400")), -1);  // below the tenth: not kept
   CHECK_EQ(addScore(l, e("500")), -1);  // equal to it: the older stays
-  CHECK_EQ(addScore(l, e("1500")), 18);
-  CHECK_EQ(l.size(), std::size_t{20});
+  CHECK_EQ(addScore(l, e("1500")), 8);
+  CHECK_EQ(l.size(), kScoreListSize);
   CHECK(l.back().score == Bcd::of("1000"));  // the 500 fell off
 }
 
-TEST(scorelist_chase_gives_the_lowest_of_the_top_ten_above) {
-  const ScoreList l = filled(20);  // 20000 ... 1000
+TEST(scorelist_chase_gives_the_lowest_of_the_places_above) {
+  const ScoreList l = filled(10);  // 10000 ... 1000
   const auto below = chaseScore(l, Bcd::of("100"));
-  CHECK(below && below->rank == 10 && below->score == Bcd::of("11000"));  // 10th, not 20th
-  const auto between = chaseScore(l, Bcd::of("15500"));
-  CHECK(between && between->rank == 5 && between->score == Bcd::of("16000"));
-  CHECK(!chaseScore(l, Bcd::of("20000")));  // past the top: nothing above it
-  const auto equal = chaseScore(l, Bcd::of("11000"));  // level with the 10th: the 9th is the one above
-  CHECK(equal && equal->rank == 9 && equal->score == Bcd::of("12000"));
+  CHECK(below && below->rank == 10 && below->score == Bcd::of("1000"));
+  const auto shallow = chaseScore(l, Bcd::of("100"), 5);  // (only the first five count)
+  CHECK(shallow && shallow->rank == 5 && shallow->score == Bcd::of("6000"));
+  const auto between = chaseScore(l, Bcd::of("5500"));
+  CHECK(between && between->rank == 5 && between->score == Bcd::of("6000"));
+  CHECK(!chaseScore(l, Bcd::of("10000")));  // past the top: nothing above it
+  const auto equal = chaseScore(l, Bcd::of("1000"));  // level with the 10th: the 9th is the one above
+  CHECK(equal && equal->rank == 9 && equal->score == Bcd::of("2000"));
 }
 
 TEST(scorelist_chase_with_fewer_than_ten) {

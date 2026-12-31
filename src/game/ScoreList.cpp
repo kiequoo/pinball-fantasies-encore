@@ -63,7 +63,7 @@ std::string today() {
 
 std::string ScoreBook::toText() const {
   std::string out =
-      "# Best scores: table (1-8), list (PC or AMIGA), score, \"initials\", date. Twenty a list; edit with the game closed.\n";
+      "# Best scores: table (1-8), list (PC or AMIGA), score, \"initials\", date. Ten a list; edit with the game closed.\n";
   for (const bool amiga : {false, true})
     for (std::size_t t = 0; t < kTables; ++t)
       for (const ScoreEntry& e : (amiga ? amiga_ : pc_)[t]) {

@@ -165,7 +165,6 @@ void Menu::move(int by) {
 void Menu::show(View view) {
   if (view_ == View::Main) mainAt_ = at_;
   view_ = view;
-  if (view == View::Scores) scoresScroll_ = 0;
   at_ = view == View::Main ? mainAt_ : 0;
   rebuild();
 }
@@ -221,15 +220,10 @@ void Menu::input(Input in) {
       for (const MenuGame& g : games_) count += static_cast<int>(g.tables.size());
       if (in == Input::Back) {
         show(View::Main);
-      } else if (in == Input::Up || in == Input::Down) {  // (the list, when there are more lines than fit)
-        const int most = std::max(0, static_cast<int>(shownScores().size()) - kScoreRows);
-        scoresScroll_ = std::clamp(scoresScroll_ + (in == Input::Up ? -1 : 1), 0, most);
       } else if (in == Input::Take) {  // (the PC's physics' list, or the Amiga's)
         scoresAmiga_ = !scoresAmiga_;
-        scoresScroll_ = 0;
-      } else if (count > 0) {  // left and right: another table
-        scoresTable_ = (scoresTable_ + (in == Input::Left ? -1 : 1) + count) % count;
-        scoresScroll_ = 0;
+      } else if (count > 0) {  // another table
+        scoresTable_ = (scoresTable_ + (in == Input::Left || in == Input::Up ? -1 : 1) + count) % count;
       }
       break;
     }
@@ -293,6 +287,8 @@ ScoreList Menu::shownScores() const {
   return list;
 }
 
+static_assert(static_cast<int>(kScoreListSize) <= Menu::kScoreRows, "the scores page shows a whole list");
+
 namespace {
 /// " 1. ABC      1234567 2026-12-31": 31 letters, which the page's 640 dots hold.
 std::string scoreLine(int rank, const ScoreEntry& e) {
@@ -330,18 +326,13 @@ void Menu::draw(Framebuffer& frame, const AskFont& font) const {
         continue;
       }
       const std::string& table = g.tables[static_cast<std::size_t>(n)];
-      putTextCentred(frame, font, g.title, kTop + 6, 0x30);
+      putTextCentred(frame, font, g.title + (scoresAmiga_ ? " - AMIGA PHYSICS" : " - PC PHYSICS"), kTop + 6, 0x30);
       putTextCentred(frame, font, table, kTop + 6 + kStep + 8, 0x20);
-      putTextCentred(frame, font, scoresAmiga_ ? "AMIGA PHYSICS" : "PC PHYSICS", kTop + 6 + 2 * kStep + 8, 0x30);
       const ScoreList list = shownScores();
-      const int y0 = kTop + 6 + 3 * kStep + 12;
+      const int y0 = kTop + 6 + 2 * kStep + 12;
       if (list.empty()) putTextCentred(frame, font, "NO SCORES YET", y0, 0x30);
-      for (int i = 0; i < kScoreRows && scoresScroll_ + i < static_cast<int>(list.size()); ++i) {
-        const int rank = scoresScroll_ + i;
-        putTextCentred(frame, font, scoreLine(rank + 1, list[static_cast<std::size_t>(rank)]), y0 + i * kStep, 0x10);
-      }
-      if (scoresScroll_ > 0) putMore(frame, 612, y0 - 6, true, 1);
-      if (scoresScroll_ + kScoreRows < static_cast<int>(list.size())) putMore(frame, 612, y0 + kScoreRows * kStep, false, 1);
+      for (std::size_t i = 0; i < list.size() && static_cast<int>(i) < kScoreRows; ++i)
+        putTextCentred(frame, font, scoreLine(static_cast<int>(i) + 1, list[i]), y0 + static_cast<int>(i) * kStep, 0x10);
       break;
     }
     // (the letters have no slash or angle brackets)
