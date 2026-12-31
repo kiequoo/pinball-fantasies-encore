@@ -1436,9 +1436,118 @@ void ballFrame(Space& m, Regs& r) {
   cameraEdges(m, r);
 }
 
+
+// ---------------------------------------------------------------------------------------------------------------------------------
+// 2c1da: for every live object, goes through the table's trigger areas (the list at the object's +0x64: a rectangle of four words, a
+// kind at +8, and the next entry 0xe on). When the object is inside one, the routine for its kind (a jump table at 2c3dd; these are
+// the table's own code, still the original's, called as such) acts on it; the entries of kind 0 and 1 that name a byte (+0xa) are
+// cleared when the object leaves, and the ones that name the object's own kind (+0xa of the object) in a list of kind 4 are cleared too.
+// 2c3e7: a dead object lets go of the byte it was holding (+0x68).
+// ---------------------------------------------------------------------------------------------------------------------------------
+void releaseHeld(Space& m) {
+  const u32 obj = m.d(0x10);
+  const u32 held = m.d(obj + 0x68);
+  m.setD(0x20, held);
+  if (held == 0) return;
+  m.setD(0, held);
+  m.setB(held, 0);
+  m.setD(obj + 0x68, 0);
+}
+
+void ballTriggers(Space& m, Regs& r) {
+  auto V = [&](u32 o) { return m.d(o); };
+  auto S = [&](u32 o, u32 v) { m.setD(o, v); };
+  auto lo = [](u32 x, u32 v) { return (x & 0xffff0000u) | (v & 0xffff); };
+  auto lo8 = [](u32 x, u32 v) { return (x & 0xffffff00u) | (v & 0xff); };
+  auto sx = [](u32 x) { return static_cast<i32>(static_cast<i16>(x & 0xffff)); };
+  u32 W = V(0x14);
+  S(8, W + 0x1046);
+  u32 count = m.w(W + 0xd32);
+  m.setW(W + 0xd34, static_cast<u16>(count));
+  if (count == 0) return;
+  for (;;) {
+    u32 at = V(8);
+    const u32 obj = m.d(at);
+    S(0x10, obj);
+    S(8, at + 4);
+    if (m.b(obj + 9) != 0) {
+      releaseHeld(m);
+    } else {
+      u32 ebx = static_cast<u32>(sx(m.w(obj + 0x12)));
+      u32 ecx = static_cast<u32>(sx(m.w(obj + 0x14)));
+      ebx = lo(ebx, ebx + 8);
+      S(0x20, ebx);
+      ecx = lo(ecx, ecx + 8);
+      S(0x24, ecx);
+      S(0, m.d(obj + 0x64));
+      S(0x38, lo8(V(0x38), m.b(obj + 0xa)));
+      for (;;) {  // 2c258
+        u32 trig = V(0);
+        u32 edi = lo(V(0x28), m.w(trig));
+        S(0x28, edi);
+        if (edi & 0x8000) { releaseHeld(m); break; }  // (2c38c)
+        const u32 left = m.w(trig + 2), top = m.w(trig + 4), right = m.w(trig + 6);  // (as the original reads them: x0, then y0, x1, y1)
+        S(0x2c, static_cast<u32>(sx(left)));
+        S(0x30, static_cast<u32>(sx(top)));
+        S(0x34, static_cast<u32>(sx(right)));
+        const u32 x = V(0x20) & 0xffff, y = V(0x24) & 0xffff;
+        const bool inside = !(x < (edi & 0xffff)) && !(y < left) && !(x > top) && !(y > right);
+        if (inside) {
+          const u32 ebp = V(0);
+          const u32 di = m.w(ebp + 8);
+          const u32 saved8 = V(8);
+          const u32 entry = 0x2c3dd + static_cast<u32>(m.sw(0x2c3dd + static_cast<u32>(sx(di)) * 2));
+          edi = lo(edi, static_cast<u32>(m.sw(0x2c3dd + static_cast<u32>(sx(di)) * 2)));
+          S(0x28, edi);
+          Regs c;
+          c.eax() = entry; c.ebx() = saved8; c.ebp() = ebp; c.edi() = edi; c.ecx() = static_cast<u32>(sx(edi));
+          c.r[Regs::ESP] = r.r[Regs::ESP] - 8;
+          c.flags = r.flags;
+          m.call(entry, c);
+          S(0, ebp);
+          S(8, saved8);
+          S(0x38, lo8(V(0x38), m.b(V(0x10) + 0xa)));
+        } else {
+          const u32 at2 = V(0);
+          if (m.w(at2 + 8) <= 1) {
+            const u32 target = m.d(at2 + 0xa);
+            S(4, target);
+            if ((V(0x38) & 0xff) == m.b(target)) m.setB(target, 0);
+          }
+          S(0, at2 + 0xe);
+          continue;
+        }
+        // 2c31c
+        for (;;) {
+          const u32 next = V(0) + 0xe;
+          S(0, next);
+          if (m.w(next) & 0x8000) break;
+          if (m.w(next + 8) == 4) {
+            const u32 target = m.d(next + 0xa);
+            S(4, target);
+            if ((V(0x38) & 0xff) == m.b(target + 1)) m.setB(target + 1, 0);
+          } else {
+            if (m.w(next + 8) <= 1) {
+              const u32 target = m.d(next + 0xa);
+              S(4, target);
+              if ((V(0x38) & 0xff) == m.b(target)) m.setB(target, 0);
+            }
+          }
+        }
+        break;
+      }
+    }
+    const u32 W2 = V(0x14);
+    const u16 more = static_cast<u16>(m.w(W2 + 0xd34) - 1);
+    m.setW(W2 + 0xd34, more);
+    if (more == 0) return;
+  }
+}
+
 }  // namespace
 
 void addBallRoutines(std::vector<Routine>& into) {
+  into.push_back({0x2c1da, "ballTriggers", ballTriggers, 0, 0, 400});
   into.push_back({0x1023e, "ballFrame", ballFrame, 0, 0, 3000});
   into.push_back({0x1048b, "ballFrameEmpty", ballFrameEmpty, 0, 0, 1000});
   into.push_back({0x104a5, "cameraEdges", cameraEdges, 0, 0, 20});
