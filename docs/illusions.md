@@ -367,3 +367,17 @@ the first time per routine a line says so on stderr. That makes replace mode saf
 `ENCORE_HOSTCALLS=1` prints, at the end, which routines of the original ours still calls and how many instructions they ran.
 With all routines ours, a frame still runs about 12,000 instructions of the original: the sound driver's interrupt (most of it), the ball's picture
 (`2690e`, `269d7` and the unrolled drawing at 36320) and the start-up and loading code, which has not been ported.
+
+### The engine with no machine (`IllusionsEngine`)
+
+`ENCORE_SNAPSHOT=<file> ENCORE_SNAPSHOT_AT=<frame>` makes the machine write its memory, the segments' bases and the video card to a file at the first call
+of the table's frame routine from that frame on. `encore-illusions-native <snapshot> --frames n --keys frame:scancode,... --png file` loads it in
+`IllusionsEngine` (src/engine/illusions) and plays it with our routines alone: the retrace's frame flag and scroll, the timer's count and the keyboard's
+tables are done in `IllusionsEngine::frame()` and `::key()`; the original's routines that ours still calls are listed as "missing" at the end (they
+do nothing). The ball's pictures are run by `PixelCode` (src/engine/illusions/PixelCode.cpp), a small interpreter of the few dozen instruction forms the
+program's own shape code uses (it reads the code from the program's memory, so the shapes stay the player's own).
+
+Where it stands (all four tables, from a snapshot at the start of play): the table plays and is drawn, the dot matrix's score and animations too;
+missing are the game's other states (the bonus and next-ball states 5 and 6, the attract and menu states 0 to 3, 8 and 9), a few script steps and handlers
+of what the ball meets, the sound (requests are handed to `onSound`; nothing plays) and the start-up, which the snapshot stands in for (the plan is to
+make it when a game is imported, running the original's own loader once, as the pictures are made at import).
