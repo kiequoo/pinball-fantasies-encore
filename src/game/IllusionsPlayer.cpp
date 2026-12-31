@@ -18,6 +18,7 @@
 #include <vector>
 
 #include "IllusionsMachine.h"
+#include "game/IllusionsPlayer.h"
 #include "engine/illusions/IllusionsEngine.h"
 #include "engine/illusions/SoundMixer.h"
 
@@ -199,68 +200,6 @@ int playIllusions(const std::filesystem::path& folder, int table) {
     std::fprintf(stderr, "error: %s\n", e.what());
     return 1;
   }
-}
-
-std::vector<u8> illusionsSnapshot(const std::filesystem::path& folder, int table, const std::filesystem::path& cacheDir) {
-    if (table < 1 || table > 4) table = 1;
-    // The program's own start-up (its files, its tables' pictures and sounds laid out in memory) is run by the machine, once, to the moment the first
-    // ball waits for its plunger; from there our own routines play the table, with no machine (docs/illusions.md).
-    std::vector<u8> snapshot;
-    // (what the start-up made is kept in the cache folder, for this game file, so that the next time the table opens at once)
-    std::error_code ec;
-    const auto exeSize = std::filesystem::file_size(folder / "ILLUSION.EXE", ec);
-    const auto cacheFile = cacheDir.empty() ? std::filesystem::path() : cacheDir / ("table" + std::to_string(table) + ".snap");
-    if (!cacheFile.empty() && !ec) {
-      if (std::FILE* f = std::fopen(cacheFile.string().c_str(), "rb")) {
-        std::uint64_t size = 0;
-        if (std::fread(&size, 8, 1, f) == 1 && size == exeSize) {
-          u8 buf[65536];
-          for (std::size_t n; (n = std::fread(buf, 1, sizeof buf, f)) > 0;) snapshot.insert(snapshot.end(), buf, buf + n);
-        }
-        std::fclose(f);
-      }
-    }
-    if (snapshot.empty()) {
-      oracle32::IllusionsMachine::Config config;
-      config.soundDriver = "SB20";
-      config.table = table;
-      config.skipRetraceWaits = true;
-      config.replace = {"pictureToPlanes", "compileStageA", "compileStageB", "pictureToMemory"};
-      oracle32::IllusionsMachine machine(folder, config);
-      machine.load();
-      machine.snapshotAtEntry(0x2b1dc);
-      std::fprintf(stderr, "starting the table...\n");
-      bool pressed = false;
-      u64 waiting = 0;
-      while (!machine.cpu.halted && machine.frame() < 6000) {
-        machine.runToFrame(machine.frame() + 1);
-        if (std::getenv("ENCORE_NATIVE_LOG") && machine.frame() % 50 == 0) std::fprintf(stderr, "frame %llu state %u\n", static_cast<unsigned long long>(machine.frame()), machine.word(0xcbcc));
-        if (machine.frame() == 200) { machine.key(201, 0x01); machine.key(230, 0x81); }  // (the intro is skipped)
-        if (machine.frame() >= 300 && machine.frame() % 40 == 10 && machine.word(0xcbcc) == 0) { machine.key(machine.frame() + 1, 0x39); machine.key(machine.frame() + 9, 0xb9); }
-        if (machine.word(0xcbcc) == 1 && !pressed && ++waiting > 30) {  // the start screen: a game is asked for
-          machine.key(machine.frame() + 1, 0x3b);
-          machine.key(machine.frame() + 9, 0xbb);
-          pressed = true;
-        }
-      }
-      snapshot = machine.snapshot;
-      if (std::getenv("ENCORE_NATIVE_LOG")) { machine.hotSpots(); machine.summary(); }
-      if (std::getenv("ENCORE_NATIVE_LOG")) std::fprintf(stderr, "started after %llu instructions, frame %llu\n", static_cast<unsigned long long>(machine.cpu.executed), static_cast<unsigned long long>(machine.frame()));
-      if (snapshot.empty()) throw std::runtime_error("the table did not start");
-      if (!cacheFile.empty() && !ec) {
-        std::filesystem::create_directories(cacheDir, ec);
-        const auto temporary = std::filesystem::path(cacheFile.string() + ".tmp");
-        if (std::FILE* f = std::fopen(temporary.string().c_str(), "wb")) {
-          const std::uint64_t size = exeSize;
-          std::fwrite(&size, 8, 1, f);
-          const bool whole = std::fwrite(snapshot.data(), 1, snapshot.size(), f) == snapshot.size();
-          std::fclose(f);
-          if (whole) std::filesystem::rename(temporary, cacheFile, ec);
-          else std::filesystem::remove(temporary, ec);
-        }
-      }
-    }
-    return snapshot;
 }
 
 int playIllusionsNative(const std::filesystem::path& folder, int table, const std::filesystem::path& cacheDir) {

@@ -112,7 +112,8 @@ void IllusionsGame::frame() {
     due_ -= 1;
     try {
       engine_.frame();
-    } catch (const std::exception&) {
+    } catch (const std::exception& e) {
+      std::fprintf(stderr, "illusions: the table stopped: %s\n", e.what());
       left_ = true;
       return;
     }

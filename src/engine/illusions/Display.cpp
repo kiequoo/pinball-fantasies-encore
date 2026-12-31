@@ -739,11 +739,122 @@ void pictureToMemory(Space& m, Regs& r) {
   m.setB(0x933e, mask);
 }
 
+// 16399: an image of 64 pixels in a row, from the sprite file at gs:(image number * 0x20) in four bit-planes of eight bytes' step (16440: four bytes at
+// 8 apart give a nibble), put on the card (at the video offset of the record's place: +4 the row (times 0x54 and the byte offset 0x1500 kept) and +2 the
+// column over 4, the plane mask 0x11 turned by the column's low bits), one pixel a plane step, nothing where the nibble is 0. The image's number is the
+// frame (1634f: the record's +6 and +0x1a, the other way if +0xa is set, wrapped to 0..0x77) summed along the table at 14e4e by sumRuns.
+void drawFrame64(Space& m, Regs& r) {
+  const u32 rec = r.esi();
+  auto sx = [](u32 x) { return static_cast<i32>(static_cast<i16>(x & 0xffff)); };
+  u32 cx = m.w(rec + 6);
+  cx = (cx + m.w(rec + 0x1a)) & 0xffff;
+  if (m.w(rec + 0xa) != 0) cx = (cx - m.w(rec + 0x1a) - m.w(rec + 0x1a)) & 0xffff;
+  if (!(sx(cx) < 0x78)) cx = (cx - 0x78) & 0xffff;
+  if (sx(cx) < 0) cx = (cx + 0x78) & 0xffff;
+  Regs runs;
+  runs.eax() = 0;
+  runs.ebx() = 0x14e4e;
+  runs.ecx() = cx;
+  m.call(0x16482, runs);
+  u32 ebx = runs.ebx();
+  const u32 image = runs.eax() * 0x20;
+  u16 col = m.w(rec + 2), row = m.w(rec + 4);
+  u8 mask = 0x11;
+  m.setB(0x16398, mask);
+  const u32 gs = m.base(static_cast<u16>(m.w(0x1502e)));
+  const u8 b1 = m.b(ebx + 1), b0 = m.b(ebx);
+  u8 dl = static_cast<u8>(row), dh = static_cast<u8>(row >> 8);
+  const unsigned borrow1 = dl < b1;
+  dl = static_cast<u8>(dl - b1);
+  dh = static_cast<u8>(dh - borrow1);
+  u8 cl = static_cast<u8>(col), ch = static_cast<u8>(col >> 8);
+  const unsigned borrow2 = cl < b0;
+  cl = static_cast<u8>(cl - b0);
+  ch = static_cast<u8>(ch - borrow2);
+  u16 dx = static_cast<u16>((static_cast<u16>(dh) << 8 | dl) * 0x54);
+  const unsigned turn = cl & 3;
+  mask = static_cast<u8>(mask << turn | mask >> ((8 - turn) & 7));
+  m.setB(0x16398, mask);
+  const u16 cxw = static_cast<u16>((static_cast<u16>(ch) << 8 | cl) >> 2);
+  dx = static_cast<u16>(dx + cxw + 0x1500);
+  u32 edi = dx;
+  u32 esi = image;
+  const u32 rows = static_cast<u32>(m.b(ebx + 2)) + 1;
+  for (u32 n = 0; n < rows; n++) {
+    u16 bp = 0;
+    for (u32 c = 0; c < 0x40; c++, bp++) {
+      const u32 shift = bp & 7;
+      const u32 at = esi + (bp >> 3);
+      u32 al = 0;
+      for (int k = 0; k < 4; k++) {
+        const u32 bh = static_cast<u8>(m.lb(gs + at + static_cast<u32>(k) * 8) << shift);
+        al = (al >> 1) | ((bh << 1 & 0x100) ? 0x80u : 0u);
+      }
+      al >>= 4;
+      m.portOut(0x3c4, 2);
+      m.portOut(0x3c5, m.b(0x16398));
+      if (al != 0) m.setLB(r.esBase + edi, static_cast<u8>(al));
+      const u8 old = m.b(0x16398);
+      m.setB(0x16398, static_cast<u8>(old << 1 | old >> 7));
+      edi += old >> 7;
+    }
+    esi += 0x20;
+    edi += 0x44;
+  }
+}
+
+// 26fd: a picture of 32 rows of 184 bytes (0x2e0 apart, from 0x3a in the segment eax names) put on the four planes with each of four bit turns (the
+// pixels shifted by 0, 2, 4 and 6 bits across the bytes: the shifted copies a sprite is drawn from), from the video offset 0x72a4 on.
+void shiftedPlanes(Space& m, Regs& r) {
+  const u32 ds = m.base(static_cast<u16>(r.eax()));
+  const u32 es = m.base(static_cast<u16>(m.w(0x130f)));
+  u32 edi = 0x72a4, esi = 0x3a;
+  m.portOut(0x3ce, 3);
+  m.portOut(0x3cf, 0);
+  m.portOut(0x3c4, 2);
+  u32 bl = 1;
+  m.portOut(0x3c5, static_cast<u8>(bl));
+  for (;;) {
+    u32 cl = 0;
+    do {
+      for (u32 row = 0; row < 0x20; row++) {
+        const u32 start = esi;
+        for (u32 n = 0; n < 0xb7; n++) {
+          const u16 ax = static_cast<u16>(m.lb(ds + esi) | m.lb(ds + esi + 1) << 8);
+          const u16 rot = static_cast<u16>(ax << cl | ax >> (16 - cl));
+          m.setLB(es + edi++, static_cast<u8>(rot));
+          esi++;
+        }
+        const u16 ax = static_cast<u16>(m.lb(ds + esi) | m.lb(ds + start) << 8);
+        const u16 rot = static_cast<u16>(ax << cl | ax >> (16 - cl));
+        m.setLB(es + edi++, static_cast<u8>(rot));
+        esi = start + 0x2e0;
+      }
+      esi -= 0x5c00;
+      cl += 2;
+    } while (cl < 8);
+    esi += 0xb8;
+    edi -= 0x5c00;
+    bl <<= 1;
+    m.portOut(0x3c5, static_cast<u8>(bl));
+    if (bl >= 0x10) break;
+  }
+  r.edi() = edi;
+  r.ebx() = edi;
+  r.esi() = esi;
+  r.setLow16(Regs::EAX, 0x0810);
+  r.setLow16(Regs::ECX, 8);
+  r.setLow16(Regs::EDX, 0x3c5);
+  r.ebp() = 0;
+}
+
 }  // namespace
 
 void addDisplayRoutines(std::vector<Routine>& into) {
   into.push_back({0x2e38, "compileStageA", compileStageA, 0xef, 0, 142612, false, true, 0x2ebe});
   into.push_back({0x2f17, "compileStageB", compileStageB, 0xef, 0, 117577, false, true, 0x2f8e});
+  into.push_back({0x26fd, "shiftedPlanes", shiftedPlanes, 0xef, 0, 567943, true});
+  into.push_back({0x16399, "drawFrame64", drawFrame64, 0, 0, 95603, true});
   into.push_back({0x93fb, "pictureToMemory", pictureToMemory, 0, 0, 5000000, false, true});
   into.push_back({0x933f, "pictureToPlanes", pictureToPlanes, 0, 0, 10394546, true, true});
   into.push_back({0x28ea6, "objectSweep", objectSweep, 0, 0, 2500, true});

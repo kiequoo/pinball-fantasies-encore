@@ -466,7 +466,7 @@ class IllusionsMachine : public Bus {
             watched_ = v;
           }
         }
-        if (config_.skipRetraceWaits && pitArmed_ && handler_[0].sel && cpu.flag(Cpu32::IF) && cpu.eip >= 0x25c0 && cpu.eip <= 0x25cc && cpu.desc[Cpu32::CS].base == kImageBase && now() < pitNext_)
+        if (config_.skipRetraceWaits && pitArmed_ && handler_[0].sel && cpu.flag(Cpu32::IF) && ((cpu.eip >= 0x25c0 && cpu.eip <= 0x25cc) || cpu.eip == 0x298bc || cpu.eip == 0x298c3) && cpu.desc[Cpu32::CS].base == kImageBase && now() < pitNext_)
           cpu.executed += (pitNext_ - now()) * kInstructionsPerSecond / 1193182 + 1;  // (the wait for the timer's next tick at 25c0: it is the clock that moves)
         const u64 t = now();
         if (!keys_.empty() && keys_.front().first <= frames(t) && (!handler_[1].sel || cpu.flag(Cpu32::IF))) {  // a key: on port 60h for a program that polls it, and as IRQ 1 for one that has a handler (which waits for interrupts to be on)
