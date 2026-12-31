@@ -65,7 +65,7 @@ int main(int argc, char** argv) {
     if (a == "--data") options.dataDir = next();
     else if (a == "--dreams") options.dreams = next();
     else if (a == "--illusions") { const char* d = i + 1 < argc && argv[i + 1][0] != '-' ? argv[++i] : ""; return encore::playIllusions(*d ? std::filesystem::path(d) : encore::preferencesDir() / "ILLUSIONS"); }
-    else if (a == "--illusions-native") { const int t = i + 1 < argc && argv[i + 1][0] != '-' ? std::atoi(argv[++i]) : 1; const char* d = i + 1 < argc && argv[i + 1][0] != '-' ? argv[++i] : ""; return encore::playIllusionsNative(*d ? std::filesystem::path(d) : encore::preferencesDir() / "ILLUSIONS", t); }
+    else if (a == "--illusions-native") { const int t = i + 1 < argc && argv[i + 1][0] != '-' ? std::atoi(argv[++i]) : 1; const char* d = i + 1 < argc && argv[i + 1][0] != '-' ? argv[++i] : ""; return encore::playIllusionsNative(*d ? std::filesystem::path(d) : encore::preferencesDir() / "ILLUSIONS", t, encore::preferencesDir() / "cache"); }
     else if (a == "--import") options.imports.push_back(next());
     else if (a == "--dreams-table") options.dreamsTable = std::atoi(next()) - 1;
     else if (a == "--table") options.table = std::atoi(next());
@@ -117,7 +117,7 @@ int main(int argc, char** argv) {
       if (!illusions) return rc;
     }
     // (the app has closed its window: a table of Pinball Illusions was chosen; it plays in a window of its own, and the app comes back after it)
-    const int rc = encore::playIllusionsNative(*illusionsDir, illusions);  // (--illusions plays the original program itself, as the reference)
+    const int rc = encore::playIllusionsNative(*illusionsDir, illusions, encore::preferencesDir() / "cache");  // (--illusions plays the original program itself, as the reference)
     if (rc != 0) return rc;
     options.skipIntro = true;
     options.imports.clear();

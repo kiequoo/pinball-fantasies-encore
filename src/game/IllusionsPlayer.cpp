@@ -10,6 +10,7 @@
 #include <algorithm>
 #include <chrono>
 #include <cstdio>
+#include <cstdint>
 #include <cstdlib>
 #include <thread>
 
@@ -200,13 +201,27 @@ int playIllusions(const std::filesystem::path& folder, int table) {
   }
 }
 
-int playIllusionsNative(const std::filesystem::path& folder, int table) {
+int playIllusionsNative(const std::filesystem::path& folder, int table, const std::filesystem::path& cacheDir) {
   try {
     if (table < 1 || table > 4) table = 1;
     // The program's own start-up (its files, its tables' pictures and sounds laid out in memory) is run by the machine, once, to the moment the first
     // ball waits for its plunger; from there our own routines play the table, with no machine (docs/illusions.md).
     std::vector<u8> snapshot;
-    {
+    // (what the start-up made is kept in the cache folder, for this game file, so that the next time the table opens at once)
+    std::error_code ec;
+    const auto exeSize = std::filesystem::file_size(folder / "ILLUSION.EXE", ec);
+    const auto cacheFile = cacheDir.empty() ? std::filesystem::path() : cacheDir / ("table" + std::to_string(table) + ".snap");
+    if (!cacheFile.empty() && !ec) {
+      if (std::FILE* f = std::fopen(cacheFile.string().c_str(), "rb")) {
+        std::uint64_t size = 0;
+        if (std::fread(&size, 8, 1, f) == 1 && size == exeSize) {
+          u8 buf[65536];
+          for (std::size_t n; (n = std::fread(buf, 1, sizeof buf, f)) > 0;) snapshot.insert(snapshot.end(), buf, buf + n);
+        }
+        std::fclose(f);
+      }
+    }
+    if (snapshot.empty()) {
       oracle32::IllusionsMachine::Config config;
       config.soundDriver = "SB20";
       config.table = table;
@@ -229,6 +244,15 @@ int playIllusionsNative(const std::filesystem::path& folder, int table) {
       }
       snapshot = machine.snapshot;
       if (snapshot.empty()) throw std::runtime_error("the table did not start");
+      if (!cacheFile.empty() && !ec) {
+        std::filesystem::create_directories(cacheDir, ec);
+        if (std::FILE* f = std::fopen(cacheFile.string().c_str(), "wb")) {
+          const std::uint64_t size = exeSize;
+          std::fwrite(&size, 8, 1, f);
+          std::fwrite(snapshot.data(), 1, snapshot.size(), f);
+          std::fclose(f);
+        }
+      }
     }
     illusions::IllusionsEngine engine(snapshot);
     Driver driver;
