@@ -200,10 +200,25 @@ bool App::init() {
   if (!window_.create("Pinball Mirage Anthology", 640 * std::max(1, options_.windowScale) / 2,
                       480 * std::max(1, options_.windowScale) / 2))
     return false;
-  // Fullscreen or in a window, as it was left last time, unless told otherwise.
+  // In a window, borderless or in a screen mode of its own, as it was left last time, unless told otherwise.
   {
-    const auto saved = file::readAll(saveDir_ / "fullscreen.txt");
-    if (!options_.video && (options_.fullscreen || (saved && !saved->empty() && (*saved)[0] == '1'))) {
+    DisplaySetting d;
+    if (const auto saved = file::readAll(saveDir_ / "display.txt")) {
+      if (const auto parsed = parseDisplay(std::string(saved->begin(), saved->end()))) d = *parsed;
+    } else if (const auto old = file::readAll(saveDir_ / "fullscreen.txt")) {
+      d = displayFromLegacy(std::string(old->begin(), old->end()));  // (from before there were three)
+    }
+    // (a recording filmed, or a picture taken, is in a window of its own, unless asked for otherwise)
+    const bool plain = options_.video || options_.screenshot;
+    if (plain) d = DisplaySetting{};
+    if (options_.fullscreen) d.mode = d.mode == DisplayMode::Windowed ? DisplayMode::Borderless : d.mode;
+    if (options_.display) d.mode = *options_.display;
+    if (options_.video) d.mode = DisplayMode::Windowed;
+    desktopSize_ = window_.desktopSize();
+    fullscreenSizes_ = window_.fullscreenSizes();
+    if (d.window.empty()) d.window = window_.pixelSize();
+    else if (!plain) window_.setDisplay(DisplayMode::Windowed, d.window);
+    if (d.mode != DisplayMode::Windowed) {
       // macOS slides into fullscreen over about a second, stretching whatever the window last
       // showed to the shape of the screen as it goes: the first frames of the intro would be
       // seen pulled wide and then snap back. So the window shows black while it goes, and
@@ -211,12 +226,16 @@ bool App::init() {
       glClearColor(0, 0, 0, 1);
       glClear(GL_COLOR_BUFFER_BIT);
       window_.swap();
-      window_.setFullscreen(true);
+      window_.setDisplay(d.mode, d.mode == DisplayMode::Fullscreen ? d.fullscreen : Size{});
+      d.mode = window_.mode();
       const auto before = std::chrono::steady_clock::now();
       SDL_SyncWindow(window_.handle());
       const auto waited = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - before);
-      log::info("fullscreen reached in " + std::to_string(waited.count()) + " ms");
+      log::info(std::string(displayModeName(d.mode)) + " reached in " + std::to_string(waited.count()) + " ms");
+      lastFullscreen_ = d.mode;
     }
+    display_ = d;
+    displayEventsIgnoredUntil_ = SDL_GetTicks() + 1000;
   }
   // The window's context is current from here, so the driver can be asked for its functions.
   if (!loadGlFunctions()) {
@@ -224,7 +243,13 @@ bool App::init() {
     return false;
   }
   if (!renderer_.init(shaderDir_, 640, 480, 1.0)) return false;
-  renderer_.setSmoothEdges(options_.smoothEdges);
+  {
+    const auto shape = file::readAll(saveDir_ / "shape.txt");
+    squarePixels_ = options_.squarePixels || (shape && !shape->empty() && (*shape)[0] == '1');
+    const auto smooth = file::readAll(saveDir_ / "smooth.txt");
+    smooth_ = options_.smoothEdges.value_or(smooth && !smooth->empty() ? (*smooth)[0] == '1' : true);
+  }
+  renderer_.setSmoothEdges(smooth_);
   {
     const auto saved = file::readAll(saveDir_ / "crt.txt");
     setCrt(options_.crt.value_or(saved && !saved->empty() && (*saved)[0] == '1'));
@@ -341,6 +366,77 @@ bool App::init() {
 }
 
 /// The CRT look on or off, remembered for next time.
+void App::setSquarePixels(bool on) {
+  squarePixels_ = on;
+  const char c = on ? '1' : '0';
+  file::writeAll(saveDir_ / "shape.txt", ByteView(reinterpret_cast<const u8*>(&c), 1));
+  log::info(std::string("picture shape: ") + (on ? "square pixels" : "the original's 4:3"));
+}
+
+void App::setSmooth(bool on) {
+  smooth_ = on;
+  renderer_.setSmoothEdges(on);
+  const char c = on ? '1' : '0';
+  file::writeAll(saveDir_ / "smooth.txt", ByteView(reinterpret_cast<const u8*>(&c), 1));
+  log::info(std::string("smooth scrolling ") + (on ? "on" : "off"));
+}
+
+void App::saveDisplay() {
+  const std::string text = formatDisplay(display_);
+  file::writeAll(saveDir_ / "display.txt", ByteView(reinterpret_cast<const u8*>(text.data()), text.size()));
+  displaySaveDue_.reset();
+}
+
+DisplayChoices App::displayChoices() const {
+  DisplayChoices c;
+  c.setting = display_;
+  c.desktop = desktopSize_;
+  c.windowed = windowSizes(desktopSize_, display_.window);
+  c.fullscreen = fullscreenSizes_;
+  return c;
+}
+
+int App::displayConfirmSeconds() const {
+  if (!displayRevert_) return 0;
+  const u64 now = SDL_GetTicks();
+  return now >= displayRevert_->deadline ? 1 : static_cast<int>((displayRevert_->deadline - now + 999) / 1000);
+}
+
+void App::applyDisplay(DisplaySetting next, bool confirm) {
+  const DisplaySetting previous = display_;
+  if (next.mode == DisplayMode::Fullscreen && next.fullscreen.empty()) next.fullscreen = desktopSize_;
+  window_.setDisplay(next.mode, next.mode == DisplayMode::Fullscreen ? next.fullscreen : next.mode == DisplayMode::Windowed ? next.window : Size{});
+  next.mode = window_.mode();  // (borderless, where the screen mode was not to be had)
+  SDL_SyncWindow(window_.handle());
+  displayEventsIgnoredUntil_ = SDL_GetTicks() + 1000;
+  desktopSize_ = window_.desktopSize();
+  fullscreenSizes_ = window_.fullscreenSizes();
+  if (next.mode != DisplayMode::Windowed) lastFullscreen_ = next.mode;
+  display_ = next;
+  log::info(std::string("display: ") + displayModeName(next.mode) + " " + sizeText(next.mode == DisplayMode::Fullscreen ? next.fullscreen : next.mode == DisplayMode::Windowed ? next.window : desktopSize_));
+  // A screen mode of its own may be one the screen cannot show: it stays only if it is kept.
+  const bool risky = next.mode == DisplayMode::Fullscreen && (previous.mode != DisplayMode::Fullscreen || previous.fullscreen != next.fullscreen);
+  if (confirm && risky) {
+    const DisplaySetting back = displayRevert_ ? displayRevert_->previous : previous;
+    displayRevert_ = DisplayRevert{back, SDL_GetTicks() + 10000};
+  } else {
+    displayRevert_.reset();
+    saveDisplay();
+  }
+}
+
+void App::keepDisplay() {
+  displayRevert_.reset();
+  saveDisplay();
+}
+
+void App::undoDisplay() {
+  if (!displayRevert_) return;
+  const DisplaySetting back = displayRevert_->previous;
+  displayRevert_.reset();
+  applyDisplay(back, false);
+}
+
 void App::setCrt(bool on) {
   renderer_.setCrt(on);
   const char c = on ? '1' : '0';
@@ -483,7 +579,7 @@ DotMatrix App::placeDotMatrix() {
     table_->displaySideways = true;
     int w = 0, h = 0;
     window_.drawableSize(w, h);
-    const double aspect = options_.squarePixels ? 1.0 : tablePixelAspect(*table_);
+    const double aspect = squarePixels_ ? 1.0 : tablePixelAspect(*table_);
     if (!boardsFit(w, h, 320, table_->viewRows(), aspect)) {
       table_->displaySideways = false;
       place = DotMatrix::Bottom;
@@ -504,9 +600,11 @@ void App::showLooks() {
   config_.options.originalPictures = !renderer_.hdEnabled();
   config_.options.dotMatrix = dotMatrix_;
   config_.options.portable = portable_;
+  config_.options.squarePixels = squarePixels_;
+  config_.options.smoothScroll = smooth_;
   if (menu_) {
     menu_->setLooks(config_.options.originalSound, config_.options.originalPictures, dotMatrix_, portable_, portableLock_,
-                    portableError_);
+                    portableError_, squarePixels_, smooth_);
     if (menuMusic_) menuMusic_->setBalanced(balancedSound_);
   }
   if (table_) table_->music().setBalanced(balancedSound_);
@@ -520,9 +618,15 @@ void App::setBallTrail(bool on) {
   log::info(std::string("ball trail ") + (on ? "on" : "off"));
 }
 
+int App::menuWidth() const {
+  int w = 0, h = 0;
+  window_.drawableSize(w, h);
+  return Menu::frameWidth(w, h);
+}
+
 void App::resizeFrame(int width, int height, double pixelAspect, int displayRows, DotMatrix place, bool displayGrid) {
   if (frame_.width() != width || frame_.height() != height) frame_ = Framebuffer(width, height);
-  renderer_.setPixelAspect(options_.squarePixels ? 1.0 : pixelAspect);
+  renderer_.setPixelAspect(squarePixels_ ? 1.0 : pixelAspect);
   renderer_.setDisplay(displayRows, place, displayGrid);
 }
 
@@ -560,7 +664,7 @@ void App::openMenu(int returningFrom) {
   if (mod && menuMusic_->load(*mod)) menuMusic_->start();
   holdHd(false);
   showLooks();
-  resizeFrame(Menu::kWidth, Menu::kHeight, 1.0);
+  resizeFrame(menuWidth(), Menu::kHeight, 1.0);
   audio_.setSource([m = menuMusic_.get()](float* out, int frames) { m->render(out, frames); });
 }
 
@@ -842,15 +946,26 @@ bool App::windowEvent(const SDL_Event& e) {
   }
   if (e.type == SDL_EVENT_KEY_DOWN && !e.key.repeat &&
       (e.key.key == SDLK_F11 || (e.key.key == SDLK_F && (e.key.mod & SDL_KMOD_GUI)))) {
-    window_.setFullscreen(!window_.fullscreen());
+    DisplaySetting next = display_;
+    next.mode = display_.mode == DisplayMode::Windowed ? lastFullscreen_ : DisplayMode::Windowed;
+    applyDisplay(next, true);
     return true;
   }
+  const bool settled = SDL_GetTicks() >= displayEventsIgnoredUntil_;
   if (e.type == SDL_EVENT_WINDOW_ENTER_FULLSCREEN || e.type == SDL_EVENT_WINDOW_LEAVE_FULLSCREEN) {
+    // The system's own button on the title bar, or its own shortcut: kept for next time as the key is.
     const bool on = e.type == SDL_EVENT_WINDOW_ENTER_FULLSCREEN;
-    if (window_.fullscreen() != on) window_.setFullscreen(on);
-    const char c = on ? '1' : '0';
-    file::writeAll(saveDir_ / "fullscreen.txt", ByteView(reinterpret_cast<const u8*>(&c), 1));
+    if (settled && window_.fullscreen() != on) {
+      DisplaySetting next = display_;
+      next.mode = on ? DisplayMode::Borderless : DisplayMode::Windowed;
+      applyDisplay(next, false);
+    }
     return true;
+  }
+  if (e.type == SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED && settled && display_.mode == DisplayMode::Windowed) {
+    // A window dragged to a size keeps it, once it has stopped (not a write for every pixel of the drag).
+    display_.window = window_.pixelSize();
+    displaySaveDue_ = SDL_GetTicks() + 1000;
   }
   return false;
 }
@@ -1036,7 +1151,11 @@ PauseValues App::pauseValues() const {
   v.rumbleNudge = config_.options.rumbleNudge;
   v.classicPad = padMap_.layout == PadLayout::Classic;
   v.buttonNames = config_.options.buttonNames;
-  v.fullscreen = window_.fullscreen();
+  v.display = display_.mode;
+  v.size = sizeText(shownSize(displayChoices()));
+  v.confirm = displayConfirmSeconds();
+  v.squarePixels = squarePixels_;
+  v.smooth = smooth_;
   return v;
 }
 
@@ -1058,6 +1177,16 @@ void App::pauseMenuChange(int by, bool select) {
       }
       return;
     default: break;
+  }
+  if (item == PauseItem::Display || item == PauseItem::WindowSize) {
+    if (displayRevert_) {  // a new screen mode waits: A keeps it, anything else puts the old one back
+      if (select) keepDisplay();
+      else undoDisplay();
+      return;
+    }
+    const DisplayChoices c = displayChoices();
+    applyDisplay(item == PauseItem::Display ? stepMode(c, by) : stepSize(c, by), true);
+    return;
   }
   // A step back is the way round the others on: the keys only go one way.
   const int times = by >= 0 ? 1 : PauseMenu::values(item) - 1;
@@ -1087,7 +1216,8 @@ void App::pauseMenuChange(int by, bool select) {
         config_.options.buttonNames = static_cast<u8>((config_.options.buttonNames + 1) % 4);
         saveButtonNames();
         break;
-      case PauseItem::Fullscreen: window_.setFullscreen(!window_.fullscreen()); break;
+      case PauseItem::Shape: setSquarePixels(!squarePixels_); break;
+      case PauseItem::Smooth: setSmooth(!smooth_); break;
       default: break;
     }
   }
@@ -1154,6 +1284,8 @@ void App::saveMenuOptions() {
   if (config_.options.originalSound == balancedSound_) setBalancedSound(!config_.options.originalSound);
   if (config_.options.originalPictures == renderer_.hdEnabled()) setHd(!config_.options.originalPictures);
   if (config_.options.dotMatrix != dotMatrix_) setDotMatrix(config_.options.dotMatrix);
+  if (config_.options.squarePixels != squarePixels_) setSquarePixels(config_.options.squarePixels);
+  if (config_.options.smoothScroll != smooth_) setSmooth(config_.options.smoothScroll);
   if (config_.options.classicPad != (padMap_.layout == PadLayout::Classic)) setPadLayout(config_.options.classicPad);
   {
     saveRumble();
@@ -1165,12 +1297,15 @@ void App::saveMenuOptions() {
 }
 
 void App::update(double dt) {
+  if (displayRevert_ && SDL_GetTicks() >= displayRevert_->deadline) undoDisplay();
+  if (displaySaveDue_ && SDL_GetTicks() >= *displaySaveDue_ && !displayRevert_) saveDisplay();
   clock_ += dt;
   while (clock_ >= kFrame) {
     clock_ -= kFrame;
     if (menu_) {
       using Kind = Menu::Action::Kind;
       menu_->setPadText(padText_ ? pads_.style() : PadStyle::Keys);
+      menu_->setDisplay(displayChoices(), displayConfirmSeconds());
       const Menu::Action a = menu_->frame();
       // (without a sound card nothing else moves the music on)
       if (!sound_) menuMusic_->pass(1.0 / 60);
@@ -1182,6 +1317,9 @@ void App::update(double dt) {
           return;
         case Kind::SaveOptions: config_.options = menu_->options(); saveMenuOptions(); break;
         case Kind::Quit: running_ = false; return;
+        case Kind::Display: applyDisplay(a.display, true); break;
+        case Kind::DisplayKeep: keepDisplay(); break;
+        case Kind::DisplayUndo: undoDisplay(); break;
         case Kind::None: break;
       }
       if (a.importFiles) {
@@ -1791,7 +1929,7 @@ void App::render() {
   if (table_)
     resizeTableFrame();
   else if (menu_)
-    resizeFrame(Menu::kWidth, Menu::kHeight, 1.0);
+    resizeFrame(menuWidth(), Menu::kHeight, 1.0);
   if (table_) {
     table_->ballTrail = ballTrail_;
     const bool blink = (SDL_GetTicks() / 300) % 2 == 0;
@@ -1805,13 +1943,14 @@ void App::render() {
     askPalette();
     menu_->setBanners(hd != nullptr);
     menu_->draw(frame_, askFont_);
-    hd_.reset(Menu::kWidth, Menu::kHeight);  // (nothing of the frame is replaced but the table's banner)
+    hd_.reset(frame_.width(), Menu::kHeight);  // (nothing of the frame is replaced but the table's banner)
     if (const int t = menu_->bannerTable(); t >= 0) {
       const HdPicture is = static_cast<HdPicture>(static_cast<int>(t < kDreamsFirst ? HdPicture::Table1 : HdPicture::Dream1) + t % kDreamsFirst);
       const auto id = static_cast<std::size_t>(is);
+      const int bannerX = Menu::kBannerX + (frame_.width() - Menu::kWidth) / 2;
       for (int y = 0; y < Menu::kBannerH; ++y)
         for (int x = 0; x < Menu::kBannerW; ++x)
-          hd_.map[static_cast<std::size_t>(Menu::kBannerY + y) * Menu::kWidth + static_cast<std::size_t>(Menu::kBannerX + x)] =
+          hd_.map[static_cast<std::size_t>(Menu::kBannerY + y) * static_cast<std::size_t>(frame_.width()) + static_cast<std::size_t>(bannerX + x)] =
               HdPixel{static_cast<u16>(x * 8), static_cast<u16>(y * 8), static_cast<u16>(id), 0};
       hd_.used |= u64{1} << id;
       hd_.size[id] = {Menu::kBannerW, Menu::kBannerH};

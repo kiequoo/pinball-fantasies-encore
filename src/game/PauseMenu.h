@@ -9,12 +9,13 @@
 #include "core/PadMap.h"
 #include "core/Types.h"
 #include "game/Config.h"
+#include "game/DisplaySetting.h"
 #include "gfx/DotBoard.h"
 
 namespace encore {
 
 enum class PauseItem : u8 {
-  Resume, Angle, Scrolling, Resolution, Music, DotMatrix, Lamps, Trail, Crt, Artwork, Sound, Rumble, RumbleBumpers, RumbleFlippers, RumbleLaunch, RumbleNudge, PadLayout, ButtonNames, Fullscreen,
+  Resume, Angle, Scrolling, Resolution, Music, DotMatrix, Lamps, Trail, Crt, Shape, Smooth, Artwork, Sound, Rumble, RumbleBumpers, RumbleFlippers, RumbleLaunch, RumbleNudge, PadLayout, ButtonNames, Display, WindowSize,
   GiveUp, Leave,
 };
 
@@ -33,7 +34,10 @@ struct PauseValues {
   bool rumbleBumpers = true, rumbleFlippers = true, rumbleLaunch = true, rumbleNudge = true;
   bool classicPad = false;  ///< the pad's buttons as the original's (PadLayout::Classic)
   u8 buttonNames = 0;       ///< 0 chosen from the pad, 1 Xbox's, 2 Sony's, 3 Nintendo's
-  bool fullscreen = false;
+  DisplayMode display = DisplayMode::Windowed;
+  std::string size;  ///< the display's size as shown (1920X1080)
+  int confirm = 0;   ///< seconds left to keep a new screen mode, or 0
+  bool squarePixels = false, smooth = true;
 };
 
 class PauseMenu {

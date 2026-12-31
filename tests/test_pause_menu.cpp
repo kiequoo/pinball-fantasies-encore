@@ -95,9 +95,16 @@ TEST(pause_menu_has_the_pad_the_buttons_and_the_screen) {
     v.buttonNames = static_cast<u8>(i);
     CHECK(PauseMenu::value(PauseItem::ButtonNames, v) == names[i]);
   }
-  CHECK(PauseMenu::value(PauseItem::Fullscreen, v) == "OFF");
-  v.fullscreen = true;
-  CHECK(PauseMenu::value(PauseItem::Fullscreen, v) == "ON");
+  CHECK(PauseMenu::value(PauseItem::Display, v) == "WINDOWED");
+  v.display = DisplayMode::Fullscreen;
+  v.size = "1280X720";
+  CHECK(PauseMenu::value(PauseItem::Display, v) == "FULLSCREEN");
+  CHECK(PauseMenu::value(PauseItem::WindowSize, v) == "1280X720");
+  v.confirm = 7;  // (a new screen mode waits to be kept)
+  CHECK(PauseMenu::value(PauseItem::Display, v) == "KEEP? 7");
+  CHECK(PauseMenu::value(PauseItem::WindowSize, v) == "KEEP? 7");
+  CHECK(PauseMenu::label(PauseItem::Resolution) == "SCREEN");
+  CHECK(PauseMenu::label(PauseItem::WindowSize) == "RESOLUTION");
   v.rumbleNudge = false;
   CHECK(PauseMenu::value(PauseItem::RumbleNudge, v) == "OFF");
   CHECK(PauseMenu::value(PauseItem::RumbleBumpers, v) == "ON");

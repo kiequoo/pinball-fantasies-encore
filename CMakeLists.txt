@@ -69,6 +69,7 @@ add_library(encore_core STATIC
   src/gfx/Framebuffer.cpp
   src/gfx/Letters.cpp
   src/game/Menu.cpp
+  src/game/DisplaySetting.cpp
   src/gfx/Palette.cpp
 )
 target_include_directories(encore_core PUBLIC src)
@@ -211,6 +212,7 @@ add_executable(encore-tests
   tests/test_pad.cpp
   tests/test_pause_menu.cpp
   tests/test_menu.cpp
+  tests/test_display.cpp
   tests/test_scorelist.cpp
   tests/test_cpu32.cpp
   tools/oracle/Cpu32.cpp

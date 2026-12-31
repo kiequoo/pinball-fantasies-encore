@@ -59,9 +59,9 @@ PORTABLE option moves everything between the two (`src/core/DataMove.h`).
 | `--hd`, `--no-hd` | the remastered pictures, or the originals; remembered |
 | `--trail`, `--no-trail` | the fading ghosts behind the ball; remembered |
 | `--hd-dir <dir>` | HD pictures to use instead of the ones fetched from the art site; `--hd-dir assets/hd` shows changes to them at once |
-| `--smooth` | soften the one pixel that straddles two source pixels; steadies scrolling |
-| `--square-pixels` | show the picture unstretched instead of filling a 4:3 screen |
-| `--fullscreen`, `--scale <n>` | window options; fullscreen is otherwise as it was left last time |
+| `--smooth`, `--no-smooth` | soften the one pixel that straddles two source pixels; steadies scrolling (on unless said; SMOOTH SCROLL in the options, kept in `smooth.txt`) |
+| `--square-pixels` | show the picture unstretched instead of filling a 4:3 screen (SHAPE in the options, kept in `shape.txt`) |
+| `--fullscreen`, `--borderless`, `--windowed`, `--scale <n>` | window options; the display is otherwise as it was left last time (`display.txt`: DISPLAY and RESOLUTION in the options and the pause menu) |
 | `--screenshot <file>`, `--screenshot-frame <n>` | render one frame to a PNG and quit |
 | `--stats` | log, once a second, how long each frame takes |
 | `<file.RPL> ...` | play recordings one after another, then stay on the last one's table (dropping one on the program or its window does the same) |

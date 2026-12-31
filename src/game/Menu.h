@@ -6,6 +6,7 @@
 //
 // A table is named by its number as the app has it: 0 to 3 Pinball Fantasies', 4 to 7 Pinball Dreams'
 // (kDreamsFirst), which is what App::openTable, the high scores and the recordings use.
+#include <algorithm>
 #include <array>
 #include <string>
 #include <vector>
@@ -14,6 +15,7 @@
 #include "core/PadMap.h"
 #include "data/Library.h"
 #include "game/Config.h"
+#include "game/DisplaySetting.h"
 #include "game/ScoreList.h"
 #include "gfx/Framebuffer.h"
 #include "gfx/Letters.h"
@@ -35,7 +37,9 @@ std::vector<MenuGame> gameList(const Library& library);
 
 class Menu {
  public:
-  static constexpr int kWidth = 640, kHeight = 480;
+  static constexpr int kWidth = 640, kHeight = 480;  ///< the page; a wider screen gets a wider frame, the page in its middle
+  /// The frame's width for a window of w by h: 640, or wider to fill the window (as far as 1280).
+  static int frameWidth(int w, int h) { return h <= 0 ? kWidth : std::clamp((w * kHeight / h + 1) & ~1, +kWidth, 2 * kWidth); }
 
   /// `returningFrom` is the table come back from, which the cursor starts on, or -1.
   Menu(const Library& library, const Config& config, int returningFrom, PortableLock portableLock = PortableLock::None,
@@ -43,7 +47,8 @@ class Menu {
 
   /// What the player asked for; each is reported once, by frame().
   struct Action {
-    enum class Kind { None, OpenTable, SaveOptions, Quit } kind = Kind::None;
+    enum class Kind { None, OpenTable, SaveOptions, Quit, Display, DisplayKeep, DisplayUndo } kind = Kind::None;
+    DisplaySetting display;  ///< with Display: the window as the options page now has it
     int table = 0;
     bool importFiles = false;  ///< IMPORT GAME FILES was chosen; it comes after any saving
   };
@@ -69,7 +74,9 @@ class Menu {
   static constexpr int kScoreRows = 10;  ///< lines of the list the page has room for: all of it
   /// What the options page shows that the app changes elsewhere (keys, a failed move).
   void setLooks(bool originalSound, bool originalPictures, DotMatrix dotMatrix, bool portable, PortableLock portableLock,
-                bool portableError);
+                bool portableError, bool squarePixels, bool smoothScroll);
+  /// The window as it is and what it can be, every frame; `confirmSeconds` while a new screen mode waits to be kept (0: none).
+  void setDisplay(const DisplayChoices& choices, int confirmSeconds);
   bool portableErrorShown() const { return portableErrorShown_; }
   void setPadText(PadStyle style) { pad_ = style != PadStyle::Keys; }
 
@@ -113,6 +120,8 @@ class Menu {
   bool scoresAmiga_ = false;  ///< the page shows the Amiga physics' list, not the PC's
   int scoresTable_ = 0;  ///< the table the scores page shows: an index into every table of every game listed
   int mainAt_ = 0;       ///< where the cursor was in the main list, for coming back to it
+  DisplayChoices display_;
+  int confirm_ = 0;
   bool quitArmed_ = false, dirty_ = false, pad_ = false, banners_ = false;
   PortableLock portableLock_;
   bool portableError_, portableErrorShown_ = false;

@@ -48,6 +48,10 @@ struct Options {
   /// The controller's shaking (core/Rumble.h), kept in rumble.txt: how hard, and for what.
   RumbleStrength rumble = RumbleStrength::Light;
   bool rumbleBumpers = true, rumbleFlippers = true, rumbleLaunch = true, rumbleNudge = true;
+  /// The picture's shape and its edges (kept in shape.txt and smooth.txt, as the options page leaves them): the dots
+  /// square instead of stretched to the original's 4:3, and the soft edge on a picture scrolled by a part of a pixel.
+  bool squarePixels = false;
+  bool smoothScroll = true;
   /// The Amiga's physics (docs/amiga-comparison.md), kept in amiga.txt. A game keeps the physics
   /// it was started with.
   bool amiga = false;

@@ -10,11 +10,11 @@ constexpr int kScores = 100, kOptions = 101, kCredits = 102, kQuit = 103, kHeade
 
 // The options, by id.
 enum Option : int {
-  oBalls, oAngle, oScroll, oMusic, oScreen, oColour, oArtwork, oAudio, oDots, oPad, oButtons, oRumble,
+  oBalls, oAngle, oScroll, oMusic, oScreen, oDisplay, oSize, oShape, oSmooth, oColour, oArtwork, oAudio, oDots, oPad, oButtons, oRumble,
   oBumpers, oFlippers, oLaunch, oNudge, oAmiga, oSpeed, oRules, oPortable, oImport, oBack, oCount
 };
 constexpr const char* kOptionLabel[oCount] = {
-    "BALLS",   "ANGLE",   "SCROLLING", "MUSIC",   "SCREEN",        "COLOUR",       "ARTWORK",
+    "BALLS",   "ANGLE",   "SCROLLING", "MUSIC",   "SCREEN",        "DISPLAY", "RESOLUTION", "SHAPE", "SMOOTH SCROLL", "COLOUR",       "ARTWORK",
     "AUDIO",   "DOTS",    "PAD",       "BUTTONS", "RUMBLE",        "BUMPERS",      "FLIPPERS",
     "LAUNCH",  "NUDGE",   "PHYSICS", "BALL SPEED", "DREAMS RULES", "PORTABLE", "IMPORT GAME FILES", "BACK"};
 
@@ -79,6 +79,10 @@ std::string Menu::valueOf(int o) const {
     case oScroll: return v.scrollSpeed == ScrollSpeed::Hard ? "HARD" : v.scrollSpeed == ScrollSpeed::Soft ? "SOFT" : "MEDIUM";
     case oMusic: return on(!v.noMusic);
     case oScreen: return v.resolution == Resolution::Normal ? "NORMAL" : v.resolution == Resolution::High ? "HIGH" : v.resolution == Resolution::Full ? "FULL" : "TALL";
+    case oDisplay: return displayModeName(display_.setting.mode);
+    case oSize: return shownSize(display_).empty() ? "" : sizeText(shownSize(display_));
+    case oShape: return v.squarePixels ? "SQUARE" : "4:3";
+    case oSmooth: return on(v.smoothScroll);
     case oColour: return v.mono ? "MONO" : "COLOUR";
     case oArtwork: return v.originalPictures ? "ORIGINAL" : "REMASTERED";
     case oAudio: return v.originalSound ? "ORIGINAL" : "REMASTERED";
@@ -113,6 +117,19 @@ void Menu::change(int o, int dir) {
     case oScroll: v.scrollSpeed = static_cast<ScrollSpeed>(step(static_cast<int>(v.scrollSpeed), 3)); break;
     case oMusic: v.noMusic = !v.noMusic; break;
     case oScreen: v.resolution = static_cast<Resolution>(step(static_cast<int>(v.resolution), 4)); break;
+    case oDisplay:  // (the window is not the menu's: App is told, and shows the result in setDisplay)
+      display_.setting = stepMode(display_, dir);
+      pending_.kind = Action::Kind::Display;
+      pending_.display = display_.setting;
+      break;
+    case oSize:
+      if (display_.setting.mode == DisplayMode::Borderless) return;
+      display_.setting = stepSize(display_, dir);
+      pending_.kind = Action::Kind::Display;
+      pending_.display = display_.setting;
+      break;
+    case oShape: v.squarePixels = !v.squarePixels; break;
+    case oSmooth: v.smoothScroll = !v.smoothScroll; break;
     case oColour: v.mono = !v.mono; break;
     case oArtwork: v.originalPictures = !v.originalPictures; break;
     case oAudio: v.originalSound = !v.originalSound; break;
@@ -138,18 +155,29 @@ void Menu::change(int o, int dir) {
       break;
     default: return;
   }
-  dirty_ = true;
+  if (o != oDisplay && o != oSize) dirty_ = true;
   rows_[static_cast<std::size_t>(at_)].value = valueOf(o);
 }
 
 void Menu::setLooks(bool originalSound, bool originalPictures, DotMatrix dotMatrix, bool portable, PortableLock portableLock,
-                    bool portableError) {
+                    bool portableError, bool squarePixels, bool smoothScroll) {
+  options_.squarePixels = squarePixels;
+  options_.smoothScroll = smoothScroll;
   options_.originalSound = originalSound;
   options_.originalPictures = originalPictures;
   options_.dotMatrix = dotMatrix;
   options_.portable = portable;
   portableLock_ = portableLock;
   portableError_ = portableError;
+  if (view_ == View::Options) rebuild();
+}
+
+void Menu::setDisplay(const DisplayChoices& choices, int confirmSeconds) {
+  const bool same = display_.setting == choices.setting && display_.desktop == choices.desktop &&
+                    display_.windowed == choices.windowed && display_.fullscreen == choices.fullscreen && confirm_ == confirmSeconds;
+  if (same) return;
+  display_ = choices;
+  confirm_ = confirmSeconds;
   if (view_ == View::Options) rebuild();
 }
 
@@ -177,6 +205,11 @@ void Menu::leaveOptions(bool importToo) {
 }
 
 void Menu::input(Input in) {
+  if (confirm_ > 0) {  // a screen mode just chosen: kept, or put back (nothing else until then)
+    if (in == Input::Take) pending_.kind = Action::Kind::DisplayKeep;
+    else if (in == Input::Back) pending_.kind = Action::Kind::DisplayUndo;
+    return;
+  }
   const bool wasArmed = quitArmed_;
   quitArmed_ = false;
   switch (view_) {
@@ -307,6 +340,7 @@ void Menu::draw(Framebuffer& frame, const AskFont& font) const {
   constexpr int kTop = 52, kStep = kLetterH + 2;
   const int bottom = banners_ && view_ == View::Main ? kBannerY - 8 : kHeight - 40;
   const int visible = (bottom - kTop) / kStep;
+  const int ox = (frame.width() - kWidth) / 2;  // (the page is 640 wide; a wider screen gets it in the middle, the lists spread to its edges)
   const auto hint = [&](std::string_view text) { putTextCentred(frame, font, text, kHeight - 34, 0x30); };
 
   if (view_ == View::Credits) {
@@ -346,17 +380,19 @@ void Menu::draw(Framebuffer& frame, const AskFont& font) const {
     const int y = kTop + (i - first) * kStep;
     const bool chosen = i == at_;
     if (!r.selectable) {
-      putText(frame, font, r.text, 24, y, 0x30);
+      putText(frame, font, r.text, ox + 24, y, 0x30);
       continue;
     }
-    const int x = view_ == View::Main ? (r.id >= 0 && r.id < 8 ? 80 : 24) : 40;  // (tables stand in under their game's name; the rest is at the edge)
-    putText(frame, font, r.text, x, y, chosen ? 0x20 : 0x10);
-    if (!r.value.empty()) putText(frame, font, r.value, 40 + 20 * kLetterW, y, chosen ? 0x20 : 0x10);
-    if (chosen) putArrow(frame, x - kLetterW - 6, y + kLetterH / 2 - 10, 1);
+    const int x = view_ == View::Main ? (r.id >= 0 && r.id < 8 ? 80 : 24) : 40;
+    const int xs = ox + x;  // (tables stand in under their game's name; the rest is at the edge)
+    putText(frame, font, r.text, xs, y, chosen ? 0x20 : 0x10);
+    if (!r.value.empty()) putText(frame, font, r.value, ox + 40 + 20 * kLetterW, y, chosen ? 0x20 : 0x10);
+    if (chosen) putArrow(frame, xs - kLetterW - 6, y + kLetterH / 2 - 10, 1);
   }
-  if (first > 0) putMore(frame, 612, kTop - 6, true, 1);
-  if (first + visible < static_cast<int>(rows_.size())) putMore(frame, 612, kTop + visible * kStep, false, 1);
-  if (quitArmed_) hint(pad_ ? "PRESS B AGAIN TO QUIT" : "PRESS ESC AGAIN TO QUIT");
+  if (first > 0) putMore(frame, ox + 612, kTop - 6, true, 1);
+  if (first + visible < static_cast<int>(rows_.size())) putMore(frame, ox + 612, kTop + visible * kStep, false, 1);
+  if (confirm_ > 0) hint((pad_ ? "KEEP THIS DISPLAY? A:KEEP B:UNDO  " : "KEEP DISPLAY? ENTER:KEEP ESC:UNDO  ") + std::to_string(confirm_));
+  else if (quitArmed_) hint(pad_ ? "PRESS B AGAIN TO QUIT" : "PRESS ESC AGAIN TO QUIT");
   else if (view_ == View::Main) hint(pad_ ? "A:PLAY" : "ENTER:PLAY  F1-F8:TABLE");
   else hint(pad_ ? "A:CHANGE  B:BACK" : "ENTER:CHANGE  ESC:BACK");
 }
