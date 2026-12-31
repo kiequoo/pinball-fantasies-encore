@@ -15,6 +15,7 @@ struct Routine {
   u32 outputs;                       ///< what the original leaves that its callers use: bit n a register (Regs order), bit 8 the flags
   u32 popBytes;                      ///< the bytes a `ret n` takes off the stack besides the return address
   u32 cost;                          ///< the instructions the original takes on average (the referee's check prints it); in `replace` mode the clock is credited with it
+  bool video = false;                ///< draws into the video memory: the referee compares the card's planes too
 };
 
 constexpr u32 kFlagsOut = 0x100;
@@ -25,5 +26,6 @@ const std::vector<Routine>& routines();
 
 /// The groups, each in its own file.
 void addBallRoutines(std::vector<Routine>& into);
+void addDisplayRoutines(std::vector<Routine>& into);
 
 }  // namespace encore::illusions

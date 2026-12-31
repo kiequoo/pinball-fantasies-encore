@@ -1,0 +1,607 @@
+// Pinball Illusions' drawing routines, written again in C++ (docs/illusions.md). The program draws in the video card's unchained 256-colour
+// mode: four planes, the pixel x of a row in plane x mod 4, 0x54 bytes to a row (the card's map mask picks the planes written). Each
+// function names the address of the original it comes from and works on the same memory; the referee compares the memory and the card's
+// planes with the original's.
+#include <stdexcept>
+
+#include "engine/illusions/Routines.h"
+
+namespace encore::illusions {
+namespace {
+
+/// The selectors the program keeps in its data: the video memory, the picture it draws into and the cover picture, the sprite lists.
+constexpr u32 kVideoSel = 0xa117, kPictureSel = 0xa119, kCoverSel = 0xa11b, kListSel = 0x28c19, kSpriteSel = 0x28c25;
+/// What a sprite is drawn with (28c31 x, 28c35 y, 28c39 width, 28c3d height, 28c41 where its bytes are).
+constexpr u32 kX = 0x28c31, kY = 0x28c35, kW = 0x28c39, kH = 0x28c3d, kBytes = 0x28c41, kSkip = 0x28c00, kStart = 0x28bfc, kPlaneStarts = 0x28c01;
+
+u32 read32(const Space& m, u32 linear) { return m.lb(linear) | m.lb(linear + 1) << 8 | m.lb(linear + 2) << 16 | static_cast<u32>(m.lb(linear + 3)) << 24; }
+
+/// 29155: a sprite, drawn whole: four planes of it, the sprite's bytes plane by plane (a zero byte leaves the picture as it is), first into the
+/// picture the program keeps and then onto the screen, where the cover picture has nothing at that place. `fs` is where the sprite's bytes are.
+void spriteWhole(Space& m, u32 fs) {
+  const u32 width = m.d(kW);
+  m.setD(kSkip, 0x54);
+  m.setD(kSkip, 0x54 - width);
+  const u32 start = m.d(kY) * 0x54 + m.d(kX);
+  m.setD(kStart, start);
+  u32 esi = m.d(kBytes);
+  {  // into the picture
+    const u32 es = m.base(static_cast<u16>(m.w(kPictureSel)));
+    for (u32 plane = 4; plane >= 1; plane--) {
+      u32 edi = start + m.d(plane * 4 + kPlaneStarts);
+      for (u32 row = m.d(kH); row > 0; row--) {
+        for (u32 n = width; n > 0; n--) {
+          const u8 al = m.lb(fs + esi++);
+          if (al != 0) m.setLB(es + edi, al);
+          edi++;
+        }
+        edi += m.d(kSkip);
+      }
+    }
+  }
+  {  // onto the screen
+    const u32 gs = m.base(static_cast<u16>(m.w(kCoverSel)));
+    const u32 es = m.base(static_cast<u16>(m.w(kVideoSel)));
+    esi = m.d(kBytes);
+    u32 ebx = 0;
+    for (u32 plane = 4; plane >= 1; plane--) {
+      u32 edi = start + 0x1500;
+      m.portOut(0x3c4, 2);
+      m.portOut(0x3c5, static_cast<u8>(1u << (4 - plane)));  // (0x10 turned right by the plane count: 1, 2, 4, 8)
+      for (u32 row = m.d(kH); row > 0; row--) {
+        for (u32 n = width; n > 0; n--) {
+          if (m.lb(gs + ebx + edi - 0x1500) != 0) esi++;
+          else {
+            const u8 al = m.lb(fs + esi++);
+            if (al != 0) m.setLB(es + edi, al);
+          }
+          edi++;
+        }
+        edi += m.d(kSkip);
+      }
+      ebx += 0xc4e0;
+    }
+  }
+}
+
+// 2909f: the sprite of the list at selector 28c19 whose number is in esi: the pointer for it gives its place, size and bytes.
+void spriteAt(Space& m, Regs& r) {
+  const u32 fs = m.base(static_cast<u16>(m.w(kListSel)));
+  u32 esi = read32(m, fs + r.esi() * 4);
+  m.setD(kX, read32(m, fs + esi));
+  m.setD(kY, read32(m, fs + esi + 4));
+  m.setD(kW, read32(m, fs + esi + 8));
+  m.setD(kH, read32(m, fs + esi + 12));
+  esi += 16;
+  m.setD(kBytes, esi);
+  spriteWhole(m, fs);
+  r.esi() = esi;
+}
+
+// 29033: the table of sprites (their on/off bytes at 283be, the shown copy at 284bd): each one whose byte has changed is drawn, its
+// number taken from the first half of the list when it is on and from the second when it is off. Where it stopped is kept at 2909b.
+void spriteSweep(Space& m, Regs& r) {
+  const u32 es = m.base(static_cast<u16>(m.w(kListSel)));
+  const u32 count = read32(m, es);
+  const u32 half = count >> 1;
+  u32 esi = m.d(0x2909b);
+  while (true) {
+    if (m.b(0xbad1) == 0xff) break;
+    const u8 al = m.b(esi + 0x283be);
+    const u8 shown = m.b(esi + 0x284bd);
+    m.setB(esi + 0x284bd, al);
+    if (al != shown) {
+      if (m.b(esi + 0x283be) == 0) esi += half;
+      Regs c;
+      c.esi() = esi;
+      c.edx() = half;
+      c.r[Regs::ESP] = r.r[Regs::ESP] - 40;
+      c.flags = r.flags;
+      m.call(0x2909f, c);
+    }
+    esi++;
+    if (esi >= count) { esi = 0; break; }
+  }
+  m.setD(0x2909b, esi);
+}
+
+
+// 29265: a sprite of width and place not a multiple of four (its bytes plane by plane, each plane a quarter of the width; 0xff clear), done as
+// 29155 does, with the planes starting at the sprite's x modulo four (kept at 29427, with the plane's number at 29426 and its carry at 29428).
+void spriteShifted(Space& m, u32 fs) {
+  const u32 w4 = m.d(kW) >> 2;
+  m.setD(kSkip, 0x54);
+  m.setD(kSkip, 0x54 - w4);
+  const u32 x4 = m.d(kX) >> 2;
+  const u32 start = m.d(kY) * 0x54 + x4;
+  m.setD(kStart, start);
+  m.setB(0x29427, static_cast<u8>(m.d(kX) - (x4 << 2)));
+  u32 esi = m.d(kBytes);
+  auto nextPlane = [&]() {
+    m.setB(0x29426, static_cast<u8>(m.b(0x29426) + 1));
+    if (m.b(0x29426) == 5) { m.setB(0x29426, 1); m.setD(0x29428, 1); }
+  };
+  {  // into the picture
+    const u32 es = m.base(static_cast<u16>(m.w(kPictureSel)));
+    m.setB(0x29426, m.b(0x29427));
+    m.setD(0x29428, 0);
+    for (u32 pass = 4; pass >= 1; pass--) {
+      nextPlane();
+      u32 edi = start + m.d((5 - m.b(0x29426)) * 4 + kPlaneStarts) + m.d(0x29428);
+      for (u32 row = m.d(kH); row > 0; row--) {
+        for (u32 n = w4; n > 0; n--) {
+          const u8 al = m.lb(fs + esi++);
+          if (al != 0xff) m.setLB(es + edi, al);
+          edi++;
+        }
+        edi += m.d(kSkip);
+      }
+    }
+  }
+  {  // onto the screen
+    const u32 gs = m.base(static_cast<u16>(m.w(kCoverSel)));
+    const u32 es = m.base(static_cast<u16>(m.w(kVideoSel)));
+    esi = m.d(kBytes);
+    u32 ebx = 0;
+    m.setB(0x29426, m.b(0x29427));
+    m.setD(0x29428, 0);
+    for (u32 pass = 4; pass >= 1; pass--) {
+      nextPlane();
+      u32 edi = start + 0x1500 + m.d(0x29428);
+      m.portOut(0x3c4, 2);
+      m.portOut(0x3c5, static_cast<u8>(1u << (4 - (5 - m.b(0x29426)))));
+      for (u32 row = m.d(kH); row > 0; row--) {
+        for (u32 n = w4; n > 0; n--) {
+          if (m.lb(gs + ebx + edi - 0x1500) != 0) esi++;
+          else {
+            const u8 al = m.lb(fs + esi++);
+            if (al != 0xff) m.setLB(es + edi, al);
+          }
+          edi++;
+        }
+        edi += m.d(kSkip);
+      }
+      ebx += 0xc4e0;
+    }
+  }
+}
+
+// 29101: a sprite of the list at selector 28c25, numbered esi: its size and the start of its bytes (not its place) are read, then it is drawn.
+void spriteShiftedAt(Space& m, u32 number) {
+  const u32 fs = m.base(static_cast<u16>(m.w(kSpriteSel)));
+  u32 esi = read32(m, fs + number * 4);
+  m.setD(kW, read32(m, fs + esi));
+  m.setD(kH, read32(m, fs + esi + 4));
+  m.setD(kBytes, esi + 8);
+  spriteShifted(m, fs);
+}
+
+// 2942c: a moving thing's shape put into (or, with the byte at [0x20] set, taken out of) the bitmap the ball is tested against (one bit a pixel,
+// 0x2a bytes to a row): the shape's rows of width/8 bytes, shifted right by the thing's +0x3e and combined as 16-bit words, from the offset the
+// record gives (+0x26) in the bitmap for its state (+0x2a: 1 the one at world +0x28aa, else +0x28c2). The width is the one at 28c39.
+void shapeIntoBitmap(Space& m, u32 rec) {
+  const u32 width = m.d(kW);
+  u32 bytes;
+  switch (width) {
+    case 0x30: bytes = 6; break;
+    case 0x20: bytes = 4; break;
+    case 0x18: bytes = 3; break;
+    case 0x10: bytes = 2; break;
+    default: throw std::runtime_error("illusions: a shape of another width at 2942c, never seen");
+  }
+  const u32 shift = m.d(rec + 0x3e) & 0x1f;
+  const u32 W = m.d(0x14);
+  u32 edi = (m.d(rec + 0x2a) == 1 ? m.d(W + 0x28aa) : m.d(W + 0x28c2)) + m.d(rec + 0x26);
+  const u32 fs = m.base(static_cast<u16>(m.w(0x28c2b)));
+  u32 esi = read32(m, fs + m.d(rec + 0x3a) * 4);
+  const bool take = m.b(0x20) != 0;
+  for (u32 rows = m.d(kH); rows > 0; rows--) {
+    for (u32 i = 0; i < bytes; i++) {
+      const u16 shifted = shift > 15 ? 0 : static_cast<u16>(static_cast<u16>(m.lb(fs + esi++) << 8) >> shift);
+      const u16 swapped = static_cast<u16>(shifted << 8 | shifted >> 8);
+      const u16 old = m.w(edi + i);
+      m.setW(edi + i, take ? static_cast<u16>(old & ~swapped) : static_cast<u16>(old | swapped));
+    }
+    edi += 0x2a;
+  }
+}
+
+// 28ea6: the table of moving things (0x64 of them, a byte at 288dc, the shown copy at 288dd, eight bytes apart, and the record's address at
+// 288de): each that has changed is drawn (a sprite at the record's +0x2e, +0x32 from the picture list at +0x36) and its shape is put in or taken
+// out of the ball's bitmap (2942c).
+void objectSweep(Space& m, Regs&) {
+  for (u32 esi = m.d(0x28f3d); esi < 0x64; esi++) {
+    const u8 dl = m.b(esi * 8 + 0x288dc);
+    const u8 shown = m.b(esi * 8 + 0x288dd);
+    m.setB(esi * 8 + 0x288dd, dl);
+    m.setB(0x20, dl);
+    if (dl == shown) continue;
+    const u32 rec = m.d(esi * 8 + 0x288de);
+    m.setD(kX, m.d(rec + 0x2e));
+    m.setD(kY, m.d(rec + 0x32));
+    const u32 picture = m.d(rec + 0x36);
+    if (picture != 0) {
+      u32 number = picture << 1;
+      number = (number & ~0xffu) | ((number - (dl & 1u)) & 0xff);
+      spriteShiftedAt(m, number);
+    }
+    const u32 override = m.w(rec + 0x42);
+    if (override != 0) m.setD(kW, override);
+    shapeIntoBitmap(m, rec);
+  }
+  m.setD(0x28f3d, 0);
+}
+
+// 28f41: the second table of sprites (0x64, the byte at 285bd and its shown copy at 285bc, eight bytes apart): each changed one is drawn at
+// the place in its entry (285be, 285c0), its number from the list at 28c25 (twice the entry's, one less when it is on); the sweep stops when the
+// frame's time is out (the flag at bad1) and goes on from there next time.
+void spriteSweep2(Space& m, Regs& r) {
+  u32 esi = m.d(0x28fb6);
+  for (; esi < 0x64; esi++) {
+    if (m.b(0xbad1) == 0xff) { m.setD(0x28fb6, esi); return; }
+    const u8 dl = m.b(esi * 8 + 0x285bd);
+    const u8 shown = m.b(esi * 8 + 0x285bc);
+    m.setB(esi * 8 + 0x285bc, dl);
+    if (dl == shown) continue;
+    m.setD(kX, (r.eax() & 0xffff0000u) | m.w(esi * 8 + 0x285be));
+    m.setD(kY, (r.eax() & 0xffff0000u) | m.w(esi * 8 + 0x285c0));
+    spriteShiftedAt(m, esi * 2 - (dl != 0 ? 1 : 0));
+  }
+  m.setD(0x28fb6, 0);
+}
+
+
+// 27d0a: two pictures (selectors at 27d00 and 27d02) laid over each other with OR: sixteen rows of eighty bytes, the pictures' rows 0xa0 apart,
+// written twice, from byte 0 and from byte 1 (every second byte of the pictures' word pairs), into planes 0 and 2 of the card (map mask 1 and 4)
+// at the place kept at b922, the card's rows 0x58 further on after the eighty.
+void overlayRows(Space& m, Regs&) {
+  const u32 gs = m.base(static_cast<u16>(m.w(0x27d02)));
+  const u32 es = m.base(static_cast<u16>(m.w(0x27d08)));
+  const u32 ds = m.base(static_cast<u16>(m.w(0x27d00)));
+  for (int pass = 0; pass < 2; pass++) {
+    u32 edi = m.d(0xb922);
+    u32 esi = static_cast<u32>(pass);
+    m.portOut(0x3c4, 2);
+    m.portOut(0x3c5, pass == 0 ? 1 : 4);
+    for (int row = 0; row < 16; row++) {
+      for (u32 k = 0; k < 40; k++) {
+        const u32 at = esi + 4 * k;
+        m.setLB(es + edi, static_cast<u8>(m.lb(gs + at) | m.lb(ds + at)));
+        m.setLB(es + edi + 1, static_cast<u8>(m.lb(gs + at + 2) | m.lb(ds + at + 2)));
+        edi += 2;
+      }
+      edi += 0x58;
+      esi += 0xa0;
+    }
+  }
+}
+
+
+// The flippers (and the other things the table moves: the records at world +0x28fe, 0x1f7 bytes each, four of them) are drawn in 16 columns
+// of up to 55 rows, as a sprite's bytes in the order column by column in steps of 16 (a zero byte ends a column; the byte at +0x100 before the
+// first of them says how many rows it starts below). 157ea draws them, 15ced puts back what was under them from the saved picture.
+
+/// 157ea: one plane of a sprite onto the screen: esi where the bytes are (relative to the sprite's selector `ds`), edi the place.
+void paintColumns(Space& m, u32 ds, u32 es, u32 esi, u32 edi, u32 ebp, u32& esiOut) {
+  const u32 esi0 = esi, edi0 = edi;
+  (void)esi0; (void)edi0;
+  for (int column = 0; column < 16; column++) {
+    u32 s = esi, d = edi;
+    const u32 first = m.lb(ds + s + 0x100);
+    if (first != 0) {
+      s += first << 4;
+      d += first * 0x54;
+      for (u32 row = 0; row < 55; row++) {
+        const u8 al = m.lb(ds + ((s + 0x100 + 0x10 * row) & 0xffff));
+        if (al == 0) break;
+        m.setLB(es + ((d + 0x1500 + 0x54 * row) & 0xffff), al);
+      }
+    }
+    esi++;
+    edi++;
+  }
+  esiOut = esi - 16 + ebp * 16;
+}
+
+/// 15ced: the same columns, but the bytes put back are the saved picture's (gs, at the offset ebx further on): where the sprite has a byte.
+void restoreColumns(Space& m, u32 ds, u32 es, u32 gs, u32 esi, u32 edi, u32 ebp, u32 ebx, u32& esiOut) {
+  for (int column = 0; column < 16; column++) {
+    u32 s = esi, d = edi;
+    const u32 first = m.lb(ds + s + 0x100);
+    if (first != 0) {
+      s += first << 4;
+      d += first * 0x54;
+      for (u32 row = 0; row < 55; row++) {
+        if (m.lb(ds + s + 0x100 + 0x10 * row) == 0) break;
+        const u32 at = d + 0x1500 + 0x54 * row;
+        m.setLB(es + at, m.lb(gs + at + ebx - 0x1500));
+      }
+    }
+    esi++;
+    edi++;
+  }
+  esiOut = esi - 16 + ebp * 16;
+}
+
+/// 1637b: which of the 0x78 pictures of the moving thing's turn is shown (the angle at +6 and the turn at +0x1a, kept in 0..0x77).
+u32 turnPicture(Space& m, u32 rec) {
+  i32 cx = static_cast<i16>(m.w(rec + 6) + m.w(rec + 0x1a));
+  if (cx >= 0x78) cx -= 0x78;
+  if (cx < 0) cx += 0x78;
+  return static_cast<u32>(cx);
+}
+
+/// 15c1a (erasing) and 1572d (drawing) a moving record: the place from the record, the picture's size and offsets from the table at 14e4e.
+void flipperPass(Space& m, u32 rec, bool erase) {
+  u32 edi = m.w(rec + 4);
+  u32 eax = m.w(rec + 2);
+  i32 turn = static_cast<i16>(m.w(rec + 0x1a));
+  if (turn < 0) turn = -turn;
+  u32 esi = m.w(rec + static_cast<u32>(turn) * 2 + 0x30);
+  const u32 fs = m.base(m.w(rec + 0x1f2));
+  const u32 picture = turnPicture(m, rec);
+  const u32 ecx = m.b(picture * 4 + 0x14e50) + 2;
+  eax = (eax & 0xffff0000u) | ((eax - m.b(picture * 4 + 0x14e4e)) & 0xffff);
+  const u32 ebx = m.b(picture * 4 + 0x14e4f);
+  edi -= ebx;
+  edi *= 0x54;
+  eax >>= 2;
+  edi += eax;
+  esi -= 0x100;
+  const u32 es = m.base(static_cast<u16>(m.w(kVideoSel)));
+  u32 next = 0;
+  if (erase) {
+    const u32 gs = m.base(static_cast<u16>(m.w(kPictureSel)));
+    for (u32 plane = 0; plane < 4; plane++) {
+      m.portOut(0x3c4, 2);
+      m.portOut(0x3c5, static_cast<u8>(1u << plane));
+      restoreColumns(m, fs, es, gs, esi, edi, ecx, plane * 0xc4e0, next);
+      esi = next;
+    }
+  } else {
+    for (u32 plane = 0; plane < 4; plane++) {
+      m.portOut(0x3c4, 2);
+      m.portOut(0x3c5, static_cast<u8>(1u << plane));
+      paintColumns(m, fs, es, esi, edi, ecx, next);
+      esi = next;
+    }
+  }
+}
+
+// 156c4: the four moving records (not the kind 3): one whose turn has changed since it was drawn (+0x1f4 against +0x1a) is erased where it was
+// and drawn where it is; one marked (+0x1f6) is drawn again.
+void flippers(Space& m, Regs&) {
+  u32 rec = m.d(m.d(0x14) + 0x28fe);
+  for (int n = 0; n < 4; n++, rec += 0x1f7) {
+    if (m.b(rec) == 3) continue;
+    const u16 shown = m.w(rec + 0x1f4);
+    if (shown != m.w(rec + 0x1a)) {
+      const u16 now = m.w(rec + 0x1a);
+      m.setW(rec + 0x1a, shown);
+      flipperPass(m, rec, true);
+      m.setW(rec + 0x1a, now);
+      m.setW(rec + 0x1f4, now);
+    } else {
+      if (m.b(rec + 0x1f6) == 0) continue;
+      m.setB(rec + 0x1f6, 0);
+    }
+    flipperPass(m, rec, false);
+  }
+}
+
+
+// 35e65: a time as minutes, seconds and frames (in the bytes of eax, from the top: minutes in the next to highest byte as a word shifted by 16,
+// seconds, frames) counted in 1/75 s: minutes * 4500 + seconds * 75 + frames. Leaves the high half of the last product in edx and the flags of the last sum.
+void framesOfTime(Space&, Regs& r) {
+  const u32 in = r.eax();
+  u32 ecx = static_cast<u32>((static_cast<u64>(in >> 16)) * 0x1194);
+  const u32 mid = ((in >> 8) & 0xffff00ffu);
+  const u64 product = static_cast<u64>(mid) * 0x4b;
+  ecx += static_cast<u32>(product);
+  r.edx() = static_cast<u32>(product >> 32);
+  const u32 low = in & 0xff;
+  const u32 before = ecx;
+  ecx += low;
+  u32 f = r.flags & ~0x8c5u;
+  if (ecx < before) f |= CF;
+  if (ecx == 0) f |= ZF;
+  if (ecx & 0x80000000u) f |= SF;
+  if (((before ^ ecx) & (low ^ ecx)) & 0x80000000u) f |= OF;
+  int ones = 0;
+  for (int i = 0; i < 8; i++) ones += ecx >> i & 1;
+  if (!(ones & 1)) f |= PF;
+  r.flags = f;
+  r.eax() = ecx;
+}
+
+
+// ---------------------------------------------------------------------------------------------------------------------------------
+// Text: the dot matrix's strings. A string record (the place x, y, the font, the way it is set, then the characters) is drawn a glyph at a
+// time into the picture the overlay (27d0a) takes, 0xa0 bytes to a row. The fonts differ in the tables they take their glyphs and widths from,
+// kept in the variables 27321 (the width numbers by character), 27325 (the glyph numbers by character less 0x20), 27329 (the widths), 2732d
+// (the selector of the glyphs), 2732f (the bytes between rows of a glyph in the font's picture), 27333 (its rows).
+// ---------------------------------------------------------------------------------------------------------------------------------
+u32 flagsOfResult(u32 f, u32 res, int bits = 32) {
+  f &= ~(ZF | SF | PF);
+  const u32 mask = bits == 32 ? 0xffffffffu : (1u << bits) - 1;
+  res &= mask;
+  if (res == 0) f |= ZF;
+  if (res >> (bits - 1) & 1) f |= SF;
+  int ones = 0;
+  for (int i = 0; i < 8; i++) ones += res >> i & 1;
+  if (!(ones & 1)) f |= PF;
+  return f;
+}
+
+// 2726d: the width of the character in al (half of it in dl); the carry is set when the font has no such character.
+void glyphWidth(Space& m, Regs& r) {
+  const u32 table = m.d(0x27321);
+  u8 al = m.b(table + (r.eax() & 0xff));
+  r.eax() = (r.eax() & 0xffffff00u) | al;
+  r.ebx() = table;
+  r.flags = flagsOfResult(r.flags, al, 8) & ~(CF | OF);
+  if (al & 0x80) { r.flags |= CF; return; }
+  const u32 eax = al + m.d(0x27329);
+  r.eax() = eax;
+  const u8 dl = m.b(eax);
+  r.setLow8(Regs::EDX, dl >> 1);
+  r.flags = flagsOfResult(r.flags, dl >> 1, 8) & ~(CF | OF);
+  if (dl & 0x80) r.flags |= OF;  // (a shift by one leaves the top bit in the overflow flag)
+}
+
+// 27289: a glyph drawn: al the character, ah 0xff to draw leftwards, edi the place in the picture; edi is left after it (or before it).
+void glyph(Space& m, Regs& r) {
+  const u32 saved = r.edi();
+  m.setB(0x27337, static_cast<u8>(r.eax() >> 8));
+  const bool backwards = m.b(0x27337) == 0xff;
+  const u8 ch = static_cast<u8>(r.eax());
+  if (ch == 0x20) {  // 27305: a space
+    const u32 width = m.w(m.d(0x27325) - 2);
+    r.eax() = backwards ? 0u - width : width;
+    r.edi() = saved + r.eax();
+    r.flags = flagsOfResult(r.flags, r.edi()) & ~CF;
+    return;
+  }
+  r.setLow8(Regs::ECX, ch);
+  Regs w = r;
+  w.r[Regs::ESP] = r.r[Regs::ESP] - 4;
+  w.eax() = (r.eax() & 0xffffff00u) | ch;
+  m.call(0x2726d, w);
+  r.edx() = w.edx();
+  u8 al = static_cast<u8>(ch - 0x20);
+  al = m.b(m.d(0x27325) + al);
+  r.ebx() = m.d(0x27325);
+  if (al & 0x80) { r.eax() = (r.eax() & 0xffffff00u) | al; r.edi() = saved; r.flags |= CF; return; }  // 2731e
+  u32 esi = static_cast<u32>(al) << 3;
+  const u32 edx = r.edx() & 0xff;
+  r.edx() = edx;
+  u32 edi = saved;
+  if (backwards) edi -= edx;
+  const u32 es = m.base(static_cast<u16>(m.w(0x27d00)));
+  const u32 fs = m.base(m.w(0x2732d));
+  u32 rows = m.d(0x27333);
+  u8 last = 0;
+  while (rows-- > 0) {
+    for (u32 i = 0; i < edx; i++) { last = m.lb(fs + esi++); m.setLB(es + edi++, last); }
+    edi += 0xa0;
+    esi += m.d(0x2732f);
+    esi -= edx;
+    edi -= edx;
+  }
+  r.eax() = (r.eax() & 0xffffff00u) | last;
+  r.ecx() = 0;
+  r.esi() = esi;
+  if (backwards) { edi = saved - edx; edi -= 1; }
+  else edi = saved + edx + 1;
+  r.edi() = edi;
+  r.flags = flagsOfResult(r.flags, edi) & ~CF;
+}
+
+/// The four fonts' stubs: each sets the variables and goes on to the glyph routine.
+void font(Space& m, Regs& r, u32 widthNumbers, u32 glyphNumbers, u32 widths, u32 selectorAt, u32 rowSkip, u32 rows) {
+  m.setD(0x27321, widthNumbers);
+  m.setD(0x27325, glyphNumbers);
+  m.setD(0x27329, widths);
+  r.setLow16(Regs::EBX, m.w(selectorAt));
+  m.setW(0x2732d, m.w(selectorAt));
+  m.setD(0x2732f, rowSkip);
+  if (rows) m.setD(0x27333, rows);
+  glyph(m, r);
+}
+void fontA(Space& m, Regs& r) { font(m, r, 0x26ba0, 0x26a70, 0x26aab, 0x26ead, 0x178, 0xf); }   // 27338
+void fontB(Space& m, Regs& r) { font(m, r, 0x26ba0, 0x26a70, 0x26aab, 0x26eaf, 0x178, 0xc); }   // 2737d
+void fontC(Space& m, Regs& r) { font(m, r, 0x26ca1, 0x26ad7, 0x26b12, 0x26eb3, 0x150, 0xc); }   // 27407
+void fontD(Space& m, Regs& r) { font(m, r, 0x26da2, 0x26b3e, 0x26b79, 0x26eb5, 0x138, 5); }     // 2744c
+
+// 27783: a string record at [0]: x (+0), y (+2), the font (+4), how it is set (+6: 0 from x, 1 ending at x counted from the right, 2 centred on
+// x) and its characters (+8, ending in 0); the places are in the picture's bytes, two to a pixel pair of the card.
+void drawString(Space& m, Regs& r) {
+  const u32 rec = m.d(0);
+  const u16 mode = m.w(rec + 6);
+  if (mode > 2) throw std::runtime_error("illusions: a string is set a way never seen");
+  const u32 font = static_cast<u32>(m.w(rec + 4)) << 2;
+  m.setD(0x27321, m.d(font + 0x2773b));
+  m.setD(0x27329, m.d(font + 0x27753));
+  m.setD(0x27325, m.d(font + 0x2776b));
+  auto glyphCall = [&](u8 ah, u8 ch, u32& edi) {
+    Regs c;
+    c.eax() = (rec & 0xffff0000u) | static_cast<u32>(ah) << 8 | ch;
+    c.edi() = edi;
+    c.r[Regs::ESP] = r.r[Regs::ESP] - 64;
+    c.flags = r.flags;
+    m.call(m.d((static_cast<u32>(m.w(rec + 4)) << 2) + 0x27723), c);
+    edi = c.edi();
+  };
+  u32 edi;
+  if (mode == 0) {
+    edi = static_cast<u16>(static_cast<u16>(m.w(rec + 2) * 0xa0) + (m.w(rec) >> 1));
+    for (u32 at = rec + 8; m.b(at) != 0; at++) glyphCall(0, m.b(at), edi);
+  } else if (mode == 1) {
+    edi = static_cast<u16>(static_cast<u16>(static_cast<u16>(m.w(rec + 2) + 1) * 0xa0) - (static_cast<u16>(0x140 - m.w(rec)) >> 1));
+    u32 end = rec + 8;
+    while (m.b(++end) != 0) {}
+    for (u32 at = end - 1; at >= rec + 8 && at < end; at--) {
+      glyphCall(0xff, m.b(at), edi);
+      if (at == rec + 8) break;
+    }
+  } else {
+    u32 total = 0;
+    for (u32 at = rec + 8; m.b(at) != 0; at++) {
+      u32 dl;
+      if (m.b(at) == 0x20) dl = m.w(m.d(0x27325) - 2) & 0xff;
+      else {
+        Regs c;
+        c.eax() = m.b(at);
+        c.r[Regs::ESP] = r.r[Regs::ESP] - 8;
+        c.flags = r.flags;
+        m.call(0x2726d, c);
+        dl = (c.edx() + 1) & 0xff;
+      }
+      total += dl;
+    }
+    total >>= 1;
+    edi = static_cast<u16>(static_cast<u16>(m.w(rec + 2) * 0xa0) + (m.w(rec) >> 1));
+    edi -= total;
+    for (u32 at = rec + 8; m.b(at) != 0; at++) glyphCall(0, m.b(at), edi);
+  }
+  r.flags &= ~CF;
+}
+
+
+// 28fba and 28ff8: the record at [0] shown or hidden: unless it is a moving one (bit 3 of +2) the byte of its sprite (+0x1c) in the table at
+// 283be is set to 0xff or 0 (29033 then draws it); a moving one is drawn at once at its place (+0x14, +0x18), the picture's number twice the
+// sprite's (less one when shown).
+void spriteOnOff(Space& m, bool on) {
+  const u32 rec = m.d(0);
+  if (!(m.b(rec + 2) & 8)) { m.setB(m.w(rec + 0x1c) + 0x283beu, on ? 0xff : 0); return; }
+  u32 number = static_cast<u32>(m.w(rec + 0x1c)) << 1;
+  if (on) number -= 1;
+  m.setD(kX, m.d(rec + 0x14));
+  m.setD(kY, m.d(rec + 0x18));
+  spriteShiftedAt(m, number);
+}
+void spriteOn(Space& m, Regs&) { spriteOnOff(m, true); }
+void spriteOff(Space& m, Regs&) { spriteOnOff(m, false); }
+
+}  // namespace
+
+void addDisplayRoutines(std::vector<Routine>& into) {
+  into.push_back({0x28ea6, "objectSweep", objectSweep, 0, 0, 2500, true});
+  into.push_back({0x28f41, "spriteSweep2", spriteSweep2, 0, 0, 2500, true});
+  into.push_back({0x27d0a, "overlayRows", overlayRows, 0, 0, 6500, true});
+  into.push_back({0x156c4, "flippers", flippers, 0, 0, 100, true});
+  into.push_back({0x35e65, "framesOfTime", framesOfTime, (1u << Regs::EAX) | (1u << Regs::EDX) | kFlagsOut, 0, 25, false});
+  into.push_back({0x2726d, "glyphWidth", glyphWidth, (1u << Regs::EAX) | (1u << Regs::EBX) | (1u << Regs::EDX) | kFlagsOut, 0, 12, false});
+  into.push_back({0x27289, "glyph", glyph, 0, 0, 100, false});
+  into.push_back({0x27338, "fontA", fontA, 0, 0, 100, false});
+  into.push_back({0x2737d, "fontB", fontB, 0, 0, 100, false});
+  into.push_back({0x27407, "fontC", fontC, 0, 0, 100, false});
+  into.push_back({0x2744c, "fontD", fontD, 0, 0, 100, false});
+  into.push_back({0x27783, "drawString", drawString, 0, 0, 1000, false});
+  into.push_back({0x28fba, "spriteOn", spriteOn, 0, 0, 12, true});
+  into.push_back({0x28ff8, "spriteOff", spriteOff, 0, 0, 12, true});
+  into.push_back({0x29033, "spriteSweep", spriteSweep, 0, 0, 100, true});
+  into.push_back({0x2909f, "spriteAt", spriteAt, 1u << Regs::ESI, 0, 400, true});
+}
+
+}  // namespace encore::illusions

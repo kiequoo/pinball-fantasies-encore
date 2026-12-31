@@ -14,6 +14,10 @@
 
 namespace encore::illusions {
 
+/// Where the program's image starts in the machine's linear memory; the video memory (64 KB at 0xa0000) is below it.
+constexpr u32 kImageBase = 0x100000;
+constexpr u32 kVideoBase = 0xa0000, kVideoEnd = 0xb0000;
+
 /// The processor's registers a routine takes and leaves, in the order of the x86 (eax, ecx, edx, ebx, esp, ebp, esi, edi) and the flags.
 struct Regs {
   enum { EAX, ECX, EDX, EBX, ESP, EBP, ESI, EDI };
@@ -69,6 +73,22 @@ class Space {
   /// which the referee runs (`host`; the finished engine has none, because by then every routine is ours). Returns what it leaves in `regs`.
   void call(u32 entry, Regs& regs);
   std::function<void(u32, Regs&)> host;
+
+  /// Segments and the video card, for the routines that draw. A selector the program keeps (a word in its data) gives a linear base; a linear
+  /// address is the image's (from kImageBase) or the video memory's, which the card sees through its registers (the map mask).
+  std::function<u32(u16)> selector;
+  std::function<void(u32, u8)> videoWrite;
+  std::function<u8(u32)> videoRead;
+  std::function<void(u16, u32)> portOut;
+  u32 base(u16 sel) const { if (!selector) throw std::runtime_error("illusions: no segments"); return selector(sel); }
+  u8 lb(u32 linear) const {
+    if (linear >= kVideoBase && linear < kVideoEnd) return videoRead ? videoRead(linear - kVideoBase) : 0;
+    return b(linear - kImageBase);
+  }
+  void setLB(u32 linear, u8 v) {
+    if (linear >= kVideoBase && linear < kVideoEnd) { if (videoWrite) videoWrite(linear - kVideoBase, v); return; }
+    setB(linear - kImageBase, v);
+  }
 
  private:
   std::size_t check(u32 at, std::size_t n) const {

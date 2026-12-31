@@ -584,6 +584,22 @@ class IllusionsMachine : public Bus {
       if (list == ",all," || list.find(std::string(",") + r.name + ",") != std::string::npos) hooks_[r.entry] = &r;
     std::fprintf(stderr, "%s: %zu routines\n", replace ? "replacing" : "checking", hooks_.size());
   }
+  /// What the routines of ours need of the machine: its way to a host call, its selectors and its video card.
+  void connect(encore::illusions::Space& space) {
+    space.host = [this](u32 e, encore::illusions::Regs& rg) { hostCall(e, rg); };
+    space.selector = [this](u16 sel) -> u32 {
+      const unsigned index = sel >> 3;
+      if (index == 0 || index >= cpu.gdt.size()) throw CpuError("a selector of no segment");
+      return cpu.gdt[index].base;
+    };
+    space.videoWrite = [this](u32 off, u8 v) { vga.write(off, v); };
+    space.videoRead = [this](u32 off) { return vga.read(off); };
+    space.portOut = [this](u16 port, u32 v) { vga.portOut(port, static_cast<u8>(v)); };
+  }
+  struct VgaState { std::array<std::vector<u8>, 4> planes; u8 seq[8]; u8 gc[16]; };
+  VgaState vgaSave() const { VgaState v; v.planes = vga.planes; std::memcpy(v.seq, vga.seq, 8); std::memcpy(v.gc, vga.gc, 16); return v; }
+  void vgaRestore(const VgaState& v) { vga.planes = v.planes; std::memcpy(vga.seq, v.seq, 8); std::memcpy(vga.gc, v.gc, 16); }
+  VgaState vgaPre_;
   /// What ours calls that is not yet ours: the original's routine, run on the machine.
   void hostCall(u32 entry, encore::illusions::Regs& regs) {
     quiet_ = hookMode_ == HookMode::Check;
@@ -633,13 +649,14 @@ class IllusionsMachine : public Bus {
     const u32 esp = cpu.r[Cpu32::ESP];
     if (hookMode_ == HookMode::Check) {
       active_ = {&routine, esp, cpu.read32(Cpu32::SS, esp), cpu.executed, regsNow()};
+      if (routine.video) vgaPre_ = vgaSave();
       undo_.clear();
       checking_ = true;
       return;
     }
     Regs regs = regsNow();
     encore::illusions::Space space(&mem_[kImageBase], mem_.size() - kImageBase);
-    space.host = [this](u32 e, Regs& rg) { hostCall(e, rg); };
+    connect(space);
     const u32 ret = cpu.read32(Cpu32::SS, esp);
     routine.run(space, regs);
     for (int i = 0; i < 8; i++) if (routine.outputs >> i & 1) cpu.r[i] = regs.r[i];
@@ -662,7 +679,9 @@ class IllusionsMachine : public Bus {
     std::vector<std::pair<u32, u8>> mine;
     encore::illusions::Space space(&mem_[kImageBase], mem_.size() - kImageBase);
     space.log = &mine;
-    space.host = [this](u32 e, Regs& rg) { hostCall(e, rg); };
+    connect(space);
+    VgaState vgaOrig;
+    if (routine.video) { vgaOrig = vgaSave(); vgaRestore(vgaPre_); }
     checking_ = true;  // (writes of routines ours calls are logged too)
     Regs ours = active_.in;
     std::string problem;
@@ -680,7 +699,7 @@ class IllusionsMachine : public Bus {
     int shown = 0;
     auto say = [&](const std::string& s) { if (problem.empty()) problem = s; if (shown++ < 3) std::fprintf(stderr, "%s at frame %llu, call %llu: %s\n", routine.name, static_cast<unsigned long long>(frame()), static_cast<unsigned long long>(hookStats_[routine.name].calls + 1), s.c_str()); };
     // The timer's interrupt can fall inside the original's run and never inside ours: what its handler keeps (a tick count and its flag) is not compared.
-    auto timerOwned = [](u32 linear) { const u32 o = linear - kImageBase; return (o >= 0xbad4 && o < 0xbad8) || o == 0x5aecb7; };
+    auto timerOwned = [](u32 linear) { const u32 o = linear - kImageBase; return (o >= 0xbad4 && o < 0xbad8) || o == 0x5aecb7 || (o >= 0xd984 && o < 0xdc84) || o == 0xa016 || o == 0xa2c7 || o == 0xcc2f; };  // (the timer's and the keyboard's interrupt handlers)
     for (const auto& w : origPost) {
       if (!timerOwned(w.first) && mem_[w.first] != w.second) { char b[120]; std::snprintf(b, sizeof b, "offset %x: original %02x, ours %02x", w.first - kImageBase, w.second, mem_[w.first]); say(b); }
     }
@@ -690,6 +709,16 @@ class IllusionsMachine : public Bus {
     for (int i = 0; i < 8; i++)
       if ((routine.outputs >> i & 1) && ours.r[i] != post.r[i]) { char b[120]; std::snprintf(b, sizeof b, "register %d: original %08x, ours %08x", i, post.r[i], ours.r[i]); say(b); }
     if ((routine.outputs & encore::illusions::kFlagsOut) && ((ours.flags ^ post.flags) & kCmpFlags)) { char b[120]; std::snprintf(b, sizeof b, "flags: original %03x, ours %03x", post.flags & kCmpFlags, ours.flags & kCmpFlags); say(b); }
+    if (routine.video) {
+      for (int pl = 0; pl < 4; pl++) {
+        const auto& a = vgaOrig.planes[static_cast<std::size_t>(pl)];
+        const auto& o = vga.planes[static_cast<std::size_t>(pl)];
+        for (std::size_t i = 0; i < a.size(); i++)
+          if (a[i] != o[i]) { char b[120]; std::snprintf(b, sizeof b, "video plane %d offset %zx: original %02x, ours %02x", pl, i, a[i], o[i]); say(b); break; }
+      }
+      if (vga.seq[2] != vgaOrig.seq[2]) { char b[80]; std::snprintf(b, sizeof b, "map mask: original %02x, ours %02x", vgaOrig.seq[2], vga.seq[2]); say(b); }
+      vgaRestore(vgaOrig);
+    }
     // memory as the original left it
     for (const auto& w : before) mem_[w.first] = w.second;
     for (const auto& w : origPost) mem_[w.first] = w.second;
