@@ -39,7 +39,7 @@ std::vector<u8> illusionsSnapshot(const std::filesystem::path& folder, int table
       config.soundDriver = "SB20";
       config.table = table;
       config.skipRetraceWaits = true;
-      if (!std::getenv("ENCORE_NOREPLACE")) config.replace = {"pictureToPlanes", "compileStageA", "compileStageB", "pictureToMemory", "drawFrame64", "shiftedPlanes", "shiftedPlanesCounted", "changedBlocks", "columnsCopy", "paletteBlend", "spriteStrip", "paletteFade"};
+      if (!std::getenv("ENCORE_NOREPLACE")) config.replace = {"pictureToPlanes", "compileStageA", "compileStageB", "pictureToMemory", "drawFrame64", "shiftedPlanes", "shiftedPlanesCounted", "changedBlocks", "columnsCopy", "paletteBlend", "spriteStrip", "paletteFade", "glyphToPicture", "pictureTwice", "measureFrameRate"};
       oracle32::IllusionsMachine machine(folder, config);
       machine.load();
       machine.snapshotAtEntry(0x2b1dc);

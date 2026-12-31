@@ -909,6 +909,119 @@ void paletteFade(Space& m, Regs& r) {
   r.ebp() = (r.ebp() & 0xffff0000u) | bp;
 }
 
+// 2ce3: a glyph put into the picture in memory (at fs:, 0x2e bytes a row, the second plane's copy 0x2e04 on): the glyph al names (its rows' words at the
+// table of 140a, its row count at 55e8 + 3 * al, its row offset at 55e9 and its width in bits at 55e7), each row's two words (a plane's bits, then the
+// mask's: where both are set the second word keeps only what the first has not), turned across the byte order by the place's low three bits (bl) and ORed
+// in. The place's x (ebx) goes on by the glyph's width.
+void glyphToPicture(Space& m, Regs& r) {
+  const u32 es = m.base(static_cast<u16>(m.w(0x1317)));
+  const u32 fs = r.fsBase;
+  const u32 cl = r.ebx() & 7;
+  const u32 index = r.eax() & 0xff;
+  u32 esi = m.w(0x140a + index * 2);
+  u32 rows = m.b(0x55e8 + index * 3);
+  u32 al = (m.b(0x55e9 + index * 3) + 1u) & 0xff;
+  u32 edi = (r.ebx() >> 3) + ((al * 0x2e) & 0xffff);
+  const u32 width = m.b(0x55e7 + index * 3);
+  u32 ebx = r.ebx() + width;
+  u32 eax = (al * 0x2e) & 0xffff, edx = width;
+  auto swapLow = [](u32 x) { return (x & 0xffff0000u) | (x << 8 & 0xff00u) | (x >> 8 & 0xffu); };
+  auto rol = [](u32 x, u32 n) { n &= 31; return n ? (x << n | x >> (32 - n)) : x; };
+  auto ror = [](u32 x, u32 n) { n &= 31; return n ? (x >> n | x << (32 - n)) : x; };
+  auto turned = [&](u32 x) {
+    x = swapLow(x);
+    x = rol(x, 16);
+    x = ror(x, cl);
+    x = swapLow(x);
+    x = ror(x, 16);
+    return swapLow(x);
+  };
+  auto orD = [&](u32 at, u32 v) {
+    for (u32 k = 0; k < 4; k++) m.setLB(fs + at + k, static_cast<u8>(m.lb(fs + at + k) | (v >> (8 * k) & 0xff)));
+  };
+  while (rows--) {
+    eax = m.lb(es + esi) | static_cast<u32>(m.lb(es + esi + 1)) << 8;
+    edx = m.lb(es + esi + 2) | static_cast<u32>(m.lb(es + esi + 3)) << 8;
+    const u32 both = edx & eax;
+    eax ^= both;
+    edx ^= both;
+    edx |= eax;
+    eax = turned(eax);
+    edx = turned(edx);
+    orD(edi, eax);
+    orD(edi + 0x2e04, edx);
+    esi += 8;
+    edi += 0x2e;
+  }
+  r.eax() = eax;
+  r.edx() = edx;
+  r.ebx() = ebx;
+}
+
+// 29155: a picture (the source at fs:[28c41], a width of [28c39] by [28c3d] rows, four planes one after the other) put in two places, a byte at a time with
+// nothing where the byte is 0: first into the memory picture (the segment a119, its place [28c31] + 0x54 * [28c35] and each plane's offset from the table at
+// 28c01), then on the card (the segment a117, one plane at a time by the map mask, the place at 0x1500 on) where the mask picture (the segment a11b, a plane's
+// bytes 0xc4e0 apart) has a 0; the source's bytes are skipped where it has not.
+void pictureTwice(Space& m, Regs& r) {
+  const u32 fs = r.fsBase;
+  const u32 cols = m.d(0x28c39), rows = m.d(0x28c3d);
+  u32 eax = r.eax(), ebx = 0, edi = 0, esi = m.d(0x28c41);
+  m.setD(0x28c00, (0x54 - cols) & 0xffffffffu);
+  m.setD(0x28bfc, m.d(0x28c35) * 0x54 + m.d(0x28c31));
+  {
+    const u32 es = m.base(static_cast<u16>(m.w(0xa119)));
+    for (u32 plane = 4; plane >= 1; plane--) {
+      edi = m.d(0x28bfc) + m.d(plane * 4 + 0x28c01);
+      for (u32 row = 0; row < rows; row++) {
+        for (u32 c = 0; c < cols; c++) {
+          eax = (eax & ~0xffu) | m.lb(fs + esi);
+          esi++;
+          if ((eax & 0xff) != 0) m.setLB(es + edi, static_cast<u8>(eax));
+          edi++;
+        }
+        edi += m.d(0x28c00);
+      }
+    }
+  }
+  const u32 es = m.base(static_cast<u16>(m.w(0xa117)));
+  const u32 gs = m.base(static_cast<u16>(m.w(0xa11b)));
+  esi = m.d(0x28c41);
+  ebx = 0;
+  for (u32 plane = 4; plane >= 1; plane--) {
+    edi = m.d(0x28bfc) + 0x1500;
+    const u32 maskBits = (0x10u >> (plane & 31)) & 0xff;
+    eax = (eax & 0xffff0000u) | maskBits << 8 | maskBits;
+    m.portOut(0x3c4, 2);
+    m.portOut(0x3c5, maskBits);
+    for (u32 row = 0; row < rows; row++) {
+      for (u32 c = 0; c < cols; c++) {
+        const u32 ah = m.lb(gs + ebx + edi - 0x1500);
+        eax = (eax & 0xffff00ffu) | ah << 8;
+        if (ah != 0) { esi++; edi++; continue; }
+        eax = (eax & ~0xffu) | m.lb(fs + esi);
+        esi++;
+        if ((eax & 0xff) != 0) m.setLB(es + edi, static_cast<u8>(eax));
+        edi++;
+      }
+      edi += m.d(0x28c00);
+    }
+    ebx += 0xc4e0;
+  }
+  r.eax() = eax;
+  r.ebx() = ebx;
+  r.ecx() = 0;
+  r.edx() = 0;
+  r.edi() = edi;
+  r.esi() = esi;
+}
+
+// 9265: the card's frame rate measured (a retrace, the timer's count over the next one, 1193180 over it) and kept, at most 61, in the word at cb8e. The card
+// we play on (the machine's, and the program's own at 70 a second) is above 61, so it is the cap.
+void measureFrameRate(Space& m, Regs& r) {
+  m.setW(0xcb8e, 0x3d);
+  r.eax() = (r.eax() & 0xffff0000u) | 0x3d;
+}
+
 // 26fd: a picture of 32 rows of 184 bytes (0x2e0 apart, from 0x3a in the segment eax names) put on the four planes with each of four bit turns (the
 // pixels shifted by 0, 2, 4 and 6 bits across the bytes: the shifted copies a sprite is drawn from), from the video offset 0x72a4 on.
 void shiftedPlanesFor(Space& m, Regs& r, bool progress) {
@@ -1064,6 +1177,9 @@ void addDisplayRoutines(std::vector<Routine>& into) {
   into.push_back({0x26fd, "shiftedPlanes", shiftedPlanes, 0xef, 0, 567943, true});
   into.push_back({0x16494, "spriteStrip", spriteStrip, 0xef, 0, 9992, false});
   into.push_back({0x6f43, "paletteFade", paletteFade, 0xef, 0, 14000, true});
+  into.push_back({0x2ce3, "glyphToPicture", glyphToPicture, 0x0f, 0, 285, false});
+  into.push_back({0x29155, "pictureTwice", pictureTwice, 0xef, 0, 15845, true});
+  into.push_back({0x9265, "measureFrameRate", measureFrameRate, 0x01, 0, 509136, true});
   into.push_back({0x16399, "drawFrame64", drawFrame64, 0, 0, 95603, true});
   into.push_back({0x93fb, "pictureToMemory", pictureToMemory, 0, 0, 5000000, false, true});
   into.push_back({0x933f, "pictureToPlanes", pictureToPlanes, 0, 0, 10394546, true, true});
