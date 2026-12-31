@@ -964,9 +964,116 @@ struct Velocity {
 
 void ballVelocity(Space& m, Regs& r) { Velocity{m, r}.run(); }
 
+
+// ---------------------------------------------------------------------------------------------------------------------------------
+// 133bf: moves every object of the world's list (world +0x1046, a word count at +0xd32) by its velocity, in fixed point with the table's
+// scale (the word at cb8e), takes its place on the table from the table's own motion (+0x21e6, the byte map at the object's +0x5c, the
+// list at world +0x28ee) and lets a counter at +0x26 run down to zero. Objects that meet each other (13597 on) have not been seen yet.
+// ---------------------------------------------------------------------------------------------------------------------------------
+void ballObjects(Space& m, Regs& r) {
+  (void)r;
+  auto V = [&](u32 o) { return m.d(o); };
+  auto S = [&](u32 o, u32 v) { m.setD(o, v); };
+  auto lo = [](u32 x, u32 v) { return (x & 0xffff0000u) | (v & 0xffff); };
+  auto sx = [](u32 x) { return static_cast<i32>(static_cast<i16>(x & 0xffff)); };
+  u32 world = V(0x14);
+  u32 di = m.w(world + 0xd32);
+  m.setW(world + 0xd34, static_cast<u16>(di));
+  if (di == 0) return;
+  S(0, world + 0x1046);
+  for (;;) {
+    u32 esi = V(0);
+    const u32 edi = m.d(esi);
+    S(0x10, edi);
+    esi += 4;
+    S(0, esi);
+    const u32 pushed = esi;
+    if (m.b(edi + 9) == 0 && !(m.b(edi + 1) & 0x80)) {
+      u32 ebx = static_cast<u32>(sx(m.w(edi + 0xe)));
+      u32 ecx = static_cast<u32>(sx(m.w(edi + 0x10)));
+      const u32 scale = m.w(0xcb8e);
+      if (scale == 0) throw std::runtime_error("illusions: division by zero at 13431");
+      ebx = static_cast<u32>(static_cast<i64>(0x32) * static_cast<i32>(ebx) / static_cast<i64>(scale));
+      ecx = static_cast<u32>(static_cast<i64>(0x32) * static_cast<i32>(ecx) / static_cast<i64>(scale));
+      ebx = lo(ebx, static_cast<u32>(sx(ebx) >> 1));
+      ecx = lo(ecx, static_cast<u32>(sx(ecx) >> 1));
+      ebx += m.d(edi + 0x1e);
+      ecx += m.d(edi + 0x22);
+      S(0x24, ecx);
+      m.setD(edi + 0x1e, ebx);
+      m.setD(edi + 0x22, ecx);
+      u32 esiv = V(0x24);
+      ebx = static_cast<u32>(static_cast<i32>(ebx) >> 10);
+      esiv = static_cast<u32>(static_cast<i32>(esiv) >> 10);
+      m.setW(edi + 0x12, static_cast<u16>(ebx));
+      m.setW(edi + 0x14, static_cast<u16>(esiv));
+      ebx = lo(ebx, ebx + 8);
+      esiv = lo(esiv, esiv + 8);
+      S(0x28, 3);
+      ebx = lo(ebx, static_cast<u32>(sx(ebx) >> 3));
+      esiv = lo(esiv, static_cast<u32>(sx(esiv) >> 3));
+      world = V(0x14);
+      esiv = lo(esiv, m.w(world + static_cast<u32>(sx(esiv)) * 2 + 0x21e6));
+      esiv = lo(esiv, esiv + ebx);
+      S(0x24, esiv);
+      const u32 map = m.d(edi + 0x5c);
+      S(4, map);
+      u32 bx = m.b(map + static_cast<u32>(sx(esiv)));
+      const u32 list = m.d(world + 0x28ee);
+      S(8, list);
+      const u32 rec = list + static_cast<u32>(sx(bx)) * 4;
+      u32 px = static_cast<u32>(sx(m.w(rec)));
+      u32 py = static_cast<u32>(sx(m.w(rec + 2)));
+      px = lo(px, px + m.w(world + 0xe40));
+      S(0x20, px);
+      py = lo(py, py + m.w(world + 0xe3a));
+      S(0x24, py);
+      const u32 obj = V(0x10);
+      m.setW(obj + 0x3c, static_cast<u16>(px));
+      m.setW(obj + 0x3e, static_cast<u16>(py));
+      if (m.b(obj + 3) == 0) {
+        m.setW(obj + 0xe, static_cast<u16>(m.w(obj + 0xe) + px));
+        m.setW(obj + 0x10, static_cast<u16>(m.w(obj + 0x10) + py));
+      }
+      // 1352d: the counter runs down to zero
+      const u32 o2 = V(0x10);
+      u32 e20 = V(0x20);
+      e20 = lo(e20, m.w(o2 + 0x26));
+      S(0x20, e20);
+      const i32 counter = sx(e20);
+      if (counter != 0) {
+        const u32 at = o2 + 0x26;
+        if (counter > 0) {
+          const u16 v = static_cast<u16>(m.w(at) - 1);
+          m.setW(at, v);
+          if (v & 0x8000) m.setW(at, 0);
+        } else {
+          const u16 v = static_cast<u16>(m.w(V(0x10) + 0x26) + 1);
+          m.setW(V(0x10) + 0x26, v);
+          if (!(v & 0x8000)) m.setW(V(0x10) + 0x26, 0);
+        }
+      }
+      // 1356c
+      S(8, pushed);
+      const u32 w2 = V(0x14);
+      m.setW(w2 + 0xd40, m.w(w2 + 0xd34));
+      const u16 left = static_cast<u16>(m.w(w2 + 0xd40) - 1);
+      m.setW(w2 + 0xd40, left);
+      if (left != 0) throw std::runtime_error("illusions: two objects meet (13597), never seen");
+    }
+    // 14477
+    S(0, pushed);
+    const u32 w3 = V(0x14);
+    const u16 more = static_cast<u16>(m.w(w3 + 0xd34) - 1);
+    m.setW(w3 + 0xd34, more);
+    if (more == 0) return;
+  }
+}
+
 }  // namespace
 
 void addBallRoutines(std::vector<Routine>& into) {
+  into.push_back({0x133bf, "ballObjects", ballObjects, 0, 0, 400});
   into.push_back({0x12c20, "ballVelocity", ballVelocity, 0, 0, 450});
   into.push_back({0x10540, "ballStep", ballStep, kFlagsOut, 0, 1500});
   into.push_back({0x1237c, "ballMeets", ballMeets, (1u << Regs::EAX) | kFlagsOut, 0, 333});
