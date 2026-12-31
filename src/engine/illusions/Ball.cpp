@@ -1630,9 +1630,87 @@ void eventAct(Space& m, Regs& r) {
   m.setD(0x24, saved24);
 }
 
+
+// ---------------------------------------------------------------------------------------------------------------------------------
+// 2fd11 and 2fbbf: add points to the player's score. The score is packed decimal, six bytes, kept in the record at world +0xd76 (the
+// place named by +8, or +0x10 and again 8 bytes lower for 2fbbf, which counts the points twice: for the game and for the bonus); the points
+// are at [0xc]. Both go through `adc` and `daa` byte by byte, so the carry out of the sixth byte (a score that has overflowed) is the
+// flag they leave. They leave [0xc] six (2fbbf: fourteen) lower, which is where the next points are read from.
+// ---------------------------------------------------------------------------------------------------------------------------------
+struct Decimal {
+  u32 f;
+  static constexpr u32 kAll = CF | PF | AF | ZF | SF | OF;
+  void szp(u32 res) {
+    f &= ~(PF | ZF | SF);
+    if (res == 0) f |= ZF;
+    if (res & 0x80) f |= SF;
+    int ones = 0;
+    for (int i = 0; i < 8; i++) ones += res >> i & 1;
+    if (!(ones & 1)) f |= PF;
+  }
+  u8 adc(u8 a, u8 b) {
+    const u32 cin = f & CF;
+    const u32 sum = u32{a} + b + cin;
+    const u8 res = static_cast<u8>(sum);
+    f &= ~(CF | AF | OF);
+    if (sum > 0xff) f |= CF;
+    if (((a & 15) + (b & 15) + cin) > 15) f |= AF;
+    if ((a ^ res) & (b ^ res) & 0x80) f |= OF;
+    szp(res);
+    return res;
+  }
+  u8 daa(u8 al) {
+    const u8 old = al;
+    const bool oc = f & CF;
+    if ((al & 15) > 9 || (f & AF)) { al = static_cast<u8>(al + 6); f |= AF; } else f &= ~AF;
+    if (old > 0x99 || oc) { al = static_cast<u8>(al + 0x60); f |= CF; } else f &= ~CF;
+    szp(al);
+    return al;
+  }
+};
+
+static void addPoints(Space& m, Decimal& d, u32 from, u32 to) {  // six packed bytes: four below the pointers, then two eight below them
+  d.f &= ~CF;  // clc
+  const u32 s0 = from - 4, d0 = to - 4;
+  for (u32 i = 0; i < 4; i++) m.setB(d0 + i, d.daa(d.adc(m.b(d0 + i), m.b(s0 + i))));
+  const u32 s1 = from - 8, d1 = to - 8;
+  for (u32 i = 0; i < 2; i++) m.setB(d1 + i, d.daa(d.adc(m.b(d1 + i), m.b(s1 + i))));
+}
+
+static void scoreAdd(Space& m, Regs& r, u32 offset, int blocks) {
+  m.setB(0x2f35b, 0xff);
+  const u32 saved10 = m.d(0x10), saved0 = m.d(0);
+  const u32 W = m.d(0x14);
+  r.ebp() = W;
+  const u32 record = m.d(W + 0xd76);
+  m.setD(0x10, record);
+  m.setD(0, record + offset);
+  Decimal d{r.flags};
+  d.f &= ~CF;
+  for (int b = 0; b < blocks; b++) {
+    if (b > 0) {
+      m.setD(0xc, m.d(0xc) - 2);
+      m.setD(0, m.d(0) - 2);
+    }
+    addPoints(m, d, m.d(0xc), m.d(0));
+    m.setD(0xc, m.d(0xc) - 6);
+    m.setD(0, m.d(0) - 6);
+  }
+  r.flags = d.f;
+  r.esi() = saved0;
+  r.edi() = saved10;
+  m.setD(0, saved0);
+  m.setD(0x10, saved10);
+}
+
+void scoreAddOnce(Space& m, Regs& r) { scoreAdd(m, r, 8, 1); }
+void scoreAddTwice(Space& m, Regs& r) { scoreAdd(m, r, 0x10, 2); }
+
 }  // namespace
 
 void addBallRoutines(std::vector<Routine>& into) {
+  into.push_back({0x2fd11, "scoreAddOnce", scoreAddOnce, 0xef | kFlagsOut, 0, 60});
+  into.push_back({0x2fbbf, "scoreAddTwice", scoreAddTwice, 0xef | kFlagsOut, 0, 130});
   into.push_back({0x2fe8e, "eventQueue", eventQueue, 0, 0, 15});
   into.push_back({0x3007a, "eventAct", eventAct, 0, 0, 30});
   into.push_back({0x2f2af, "ballLaunch", ballLaunch, 0, 0, 20});
