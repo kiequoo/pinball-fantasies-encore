@@ -149,11 +149,22 @@ void viewTarget(Space& m, Regs& r) {
 // 30784: the lists of timed things. 3086d takes the next action off the stack at world +0x2a60 (only the empty stack is here), 308e7 counts
 // the timed bytes (timedBytes), 30996 the timed object at +0x2a68 and 30799 the waiting list at +0x2ad0 (the empty stack, too).
 // ---------------------------------------------------------------------------------------------------------------------------------
-void actionStack(Space& m, Regs&) {  // 3086d
+void actionStack(Space& m, Regs& r) {  // 3086d
   const u32 W = m.d(0x14);
   const u32 edi = m.d(W + 0x2a60);
   m.setD(4, edi);
-  if (edi != 0xf920) throw std::runtime_error("illusions: an action on the stack at 3086d, never seen");
+  if (edi == 0xf920) return;  // nothing waits
+  // An action: a word (which), the argument (a pointer, put in [0]), and the stack moves on by six. Two kinds are known: 0 does nothing,
+  // 1 sets the lamp of the record the argument points to (its colour is the byte at +0xb).
+  const u32 which = m.w(edi);
+  const u32 arg = m.d(edi + 2);
+  m.setD(0, arg);
+  m.setD(4, edi + 6);
+  m.setD(W + 0x2a60, edi + 6);
+  if (which == 0) return;
+  if (which != 1) throw std::runtime_error("illusions: an action on the stack at 3086d of a kind never seen");
+  m.setD(0x20, (m.d(0x20) & ~0xffu) | m.b(arg + 0xb));
+  callPlain(m, r, 0x28e5d);
 }
 
 void waitingList(Space& m, Regs&) {  // 30799

@@ -57,6 +57,11 @@ void IllusionsEngine::host(u32 entry, Regs& regs) {
     if (onSound) onSound({rec, space_.d(rec + 0x16), space_.w(rec + 8), space_.b(rec + 6), space_.b(rec + 4)});
     return;
   }
+  if (entry == 0x9f88) {  // the other request of the driver (its eax is 7): two numbers from the record
+    const u32 rec = space_.d(0);
+    if (onSound) onSound({rec, static_cast<u32>(space_.b(rec + 0x14) | space_.b(rec + 0x12) << 8), 0, space_.b(rec + 6), space_.b(rec + 4), 1});
+    return;
+  }
   if (entry == 0x9dc7 || entry == 0x9c0c) return;  // the sound driver's work and tick: not here
   if (missing_[entry]++ == 0) std::fprintf(stderr, "illusions: the original's routine %x is called and is not ours yet\n", entry);
   (void)regs;

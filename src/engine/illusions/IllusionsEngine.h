@@ -23,6 +23,7 @@ struct SoundRequest {
   u32 data = 0;    ///< the sample (+0x16)
   u32 length = 0;  ///< its length (+8)
   u8 volume = 0, pan = 0;  ///< (+6, +4)
+  u8 kind = 0;             ///< 0: a sample played (9f2c); 1: the other request (9f88), its two numbers in `data` (+0x14 low, +0x12 high)
 };
 
 class IllusionsEngine {
