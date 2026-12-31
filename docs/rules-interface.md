@@ -77,6 +77,26 @@ start). With those, the quit question, the name entry and the pause's timing, wh
 asks a `TableStatus` where it is and a `TableInput` to act. The picture, the lamps and the sound stay behind each game's own
 screen and driver.
 
+## What a game owes the long list of best scores
+
+The long list (`scores.txt`, ten a table: `file-formats.md`) is kept by the app and the menu, which know nothing of a game's rules.
+A game that joins (Illusions, Dreams 2) is on it by meeting this, which both games do now (Fantasies in `Flow.cpp`, Dreams in
+`GameOver.cpp`):
+
+1. **Take a floor.** `Setup::longFloor`, an optional `Bcd`: the score a game must beat to be in the list (nought while it has room).
+   None means the game is the original's, and it must be, to the byte: the referee and every kept recording run so.
+2. **Ask for initials above it.** A score above the floor that takes no place among the game's own best scores is asked its
+   initials as the original asks, but not put among its own; the letters are kept, not written into its table. Not asked in a game
+   played with a cheat (`PlayableTable::playedWithCheats`).
+3. **Report the games that end.** `PlayableTable::takeFinishedGames` gives each game's `Recording::Game`: every player's score
+   and, in `names`, every player's initials (zeros for none) when a floor was set. A table that plays several games in a row (as
+   Dreams' does) must give each, not only the first that its recording keeps; `setLongFloor` gives it the new floor between games.
+4. **Keep the floor in the recording.** An optional trailer of the file (the floor, then the names of each game) so that a game
+   played back asks what it asked then. A recording made without a floor is byte for byte as it was.
+5. **Fill in `BoardGame::inGame`** while a game is played, so that the side panel chases the list.
+
+The app does the rest: it picks the list by the game's physics, adds the scores with the date, and shows them.
+
 ## An order that keeps the referee and the recordings unchanged
 
 1. Move Dreams' flow out of `DreamsGame` into its own class (`DreamsFlow`), whose only public surface is what the shell reads
