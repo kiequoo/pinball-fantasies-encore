@@ -300,7 +300,7 @@ between them.
 
 ### Ported so far (checked against the original, 0 differences on all four tables)
 
-`sumRuns`, `ballAgainstBitmap`, `ballBackToStart`, `objectTakesWorldSix`, `ballMeets`, `ballStep` (10540), `ballVelocity` (12c20), `ballCamera` (144ad; the branches for the keys at +0xe7e and +0xefe have not run yet), `ballObjects` (133bf; the case of two objects meeting, at 13597, has not been seen yet and stops the check).
+`sumRuns`, `ballAgainstBitmap`, `ballBackToStart`, `objectTakesWorldSix`, `ballMeets`, `ballStep` (10540), `ballVelocity` (12c20), `ballFrame` (1023e, the whole step loop), `ballFrameEmpty` (1048b), `cameraEdges` (104a5), `ballCamera` (144ad; the branches for the keys at +0xe7e and +0xefe have not run yet), `ballObjects` (133bf; the case of two objects meeting, at 13597, has not been seen yet and stops the check).
 Routines of the original that ours still calls (for example the contact handlers) are run on the machine through `Space::call`.
 
 To compare when the three games play natively (Phase 4 and after): the dot matrix (drawing and its options are likely shared; whether

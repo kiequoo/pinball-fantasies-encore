@@ -1340,9 +1340,108 @@ void ballCamera(Space& m, Regs& r) {
   if (m.w(W + 0x2a78) != 0) m.setW(W + 0x2a78, static_cast<u16>(m.w(W + 0x2a78) - 1));
 }
 
+
+// ---------------------------------------------------------------------------------------------------------------------------------
+// 104a5: when the camera has reached an end of its travel (the bytes at world +0x2a7d and +0x2a7e), tells 9f2c once, with the place of
+// the word that says which end (10066 or 1004c). The last values seen are kept in the program's own bytes at 1053e and 1053f.
+// ---------------------------------------------------------------------------------------------------------------------------------
+void cameraEdges(Space& m, Regs& r) {
+  auto V = [&](u32 o) { return m.d(o); };
+  auto S = [&](u32 o, u32 v) { m.setD(o, v); };
+  auto lo8 = [](u32 x, u32 v) { return (x & 0xffffff00u) | (v & 0xff); };
+  u32 ebx = lo8(V(0x20), m.b(0x1053e));
+  S(0x20, ebx);
+  u32 W = V(0x14);
+  r.esi() = W;
+  auto cmpSigned = [](u32 a, u32 b) { return static_cast<i8>(static_cast<u8>(a - b)) < 0; };  // js after `cmp a, b` on bytes
+  if ((ebx & 0xff) != m.b(W + 0x2a7d)) {
+    const bool negative = cmpSigned(ebx & 0xff, m.b(W + 0x2a7d));
+    r.ebx() = ebx;
+    r.edi() = negative ? 0x10066 : 0x1004c;
+    S(0, r.edi());
+    m.call(0x9f2c, r);
+  }
+  W = V(0x14);
+  r.esi() = W;
+  ebx = lo8(ebx, m.b(W + 0x2a7d));
+  r.ebx() = ebx;
+  m.setB(0x1053e, static_cast<u8>(ebx));
+  u32 ecx = V(0x20);
+  ecx = lo8(ecx, m.b(0x1053f));
+  S(0x20, ecx);
+  r.ecx() = ecx;
+  if ((ecx & 0xff) != m.b(W + 0x2a7e)) {
+    const bool negative = cmpSigned(ecx & 0xff, m.b(W + 0x2a7e));
+    r.edi() = negative ? 0x10066 : 0x1004c;
+    S(0, r.edi());
+    m.call(0x9f2c, r);
+  }
+  W = V(0x14);
+  r.esi() = W;
+  ebx = lo8(r.ebx(), m.b(W + 0x2a7e));
+  r.ebx() = ebx;
+  m.setB(0x1053f, static_cast<u8>(ebx));
+}
+
+// 1048b: four camera steps without objects, then the edges.
+void ballFrameEmpty(Space& m, Regs& r) {
+  for (int i = 0; i < 4; i++) { Regs c; m.call(0x144ad, c); }
+  cameraEdges(m, r);
+}
+
+// ---------------------------------------------------------------------------------------------------------------------------------
+// 1023e: a frame of the table's motion: four passes (the original unrolls them), each moving every live object by its velocity
+// (10540 finds what it meets, 12c20 turns that into a new velocity), then the camera (144ad) and the objects themselves (133bf, twice).
+// After the first pass, a flag (world +0xfc5) ends the frame early. The routine at 104a5 follows.
+// ---------------------------------------------------------------------------------------------------------------------------------
+void ballFrame(Space& m, Regs& r) {
+  auto V = [&](u32 o) { return m.d(o); };
+  auto S = [&](u32 o, u32 v) { m.setD(o, v); };
+  u32 W = V(0x14);
+  S(0xc, W + 0x21e6);
+  for (int pass = 1; pass <= 4; pass++) {
+    W = V(0x14);
+    const u32 count = m.w(W + 0xd32);
+    m.setW(W + 0xd34, static_cast<u16>(count));
+    if (count == 0) {
+      for (int i = 0; i < 5 - pass; i++) { Regs c; m.call(0x144ad, c); }
+      cameraEdges(m, r);
+      return;
+    }
+    S(0, W + 0x1046);
+    for (;;) {
+      u32 at = V(0);
+      const u32 obj = m.d(at);
+      S(0x10, obj);
+      at += 4;
+      S(0, at);
+      if (m.b(obj + 9) == 0 && !(m.b(obj + 1) & 0x80)) {
+        m.setB(obj + 3, 0);
+        if (pass == 1) m.setW(obj + 0x6c, 0xffff);
+        Regs c;
+        m.call(0x10540, c);
+        if (!(c.flags & SF)) { Regs d; m.call(0x12c20, d); }
+      }
+      S(0, at);
+      const u32 W2 = V(0x14);
+      const u16 left = static_cast<u16>(m.w(W2 + 0xd34) - 1);
+      m.setW(W2 + 0xd34, left);
+      if (left == 0) break;
+    }
+    { Regs c; m.call(0x144ad, c); }
+    { Regs c; m.call(0x133bf, c); }
+    { Regs c; m.call(0x133bf, c); }
+    if (pass == 1 && m.b(V(0x14) + 0xfc5) != 0) break;
+  }
+  cameraEdges(m, r);
+}
+
 }  // namespace
 
 void addBallRoutines(std::vector<Routine>& into) {
+  into.push_back({0x1023e, "ballFrame", ballFrame, 0, 0, 3000});
+  into.push_back({0x1048b, "ballFrameEmpty", ballFrameEmpty, 0, 0, 1000});
+  into.push_back({0x104a5, "cameraEdges", cameraEdges, 0, 0, 20});
   into.push_back({0x144ad, "ballCamera", ballCamera, 0, 0, 300});
   into.push_back({0x133bf, "ballObjects", ballObjects, 0, 0, 400});
   into.push_back({0x12c20, "ballVelocity", ballVelocity, 0, 0, 450});
