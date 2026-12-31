@@ -42,6 +42,31 @@ the larger features, then the build and release work.
 
 - [ ] **Losing focus**: pause the table, and lower or mute the sound, when the window loses focus (Alt-Tab), as an option.
 
+- [ ] **Separate music and effects volume**: two rows in SOUND instead of one volume, as most modern games have.
+
+- [ ] **Remap the controller buttons**: a CONTROLLER sub-page to rebind each action. The pad map already has contexts, so
+  this is mostly a menu on top of it; keyboard rebinding can share the same page. Remembered in a file, with a reset.
+
+- [ ] **Brightness or gamma**: a row in VIDEO, for screens that show the dark tables differently (the Odin's, for one).
+
+- [ ] **Controller hot-plug**: pick up a pad plugged in or removed during play or in the menus, without a restart.
+
+- [ ] **Accessibility options**: reduce flashing and screen shake, and a larger dot-matrix font.
+
+- [ ] **Rumble and nudge strength**: strength for rumble and sensitivity for nudge, beside the existing rumble switches.
+
+- [ ] **Remember the window position**: with the monitor choice above, reopen where the window was.
+
+- [ ] **Battery saver**: a 60 Hz cap, only if the Odin turns out to run at 120 Hz (see the vsync item above).
+
+- [ ] **Screenshot key**: a key and pad button that save a picture, as `--screenshot` does from the command line.
+
+- [ ] **Confirm before leaving a game in progress**: the pause menu's Leave and Give up are one press away.
+
+- [ ] **Reset to defaults**: one row that puts every setting back, useful now that there are this many.
+
+- [ ] **Per-table settings**: difficulty or ball-save time for each table.
+
 - [ ] **Use the gyro for tilt and nudge**
   - *Why:* on a handheld or a controller with motion sensors (Steam Deck, Switch Pro, DualSense,
     Odin) shaking the device is the natural nudge.
