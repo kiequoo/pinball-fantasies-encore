@@ -1004,7 +1004,10 @@ bool App::pausedKey(const SDL_Event& e) {
     else if (sym == SDLK_DOWN) pauseMenu_->move(1);
     else if (sym == SDLK_LEFT) pauseMenuChange(-1, false);
     else if (sym == SDLK_RIGHT) pauseMenuChange(1, false);
-    else if (sym == SDLK_ESCAPE) closePauseMenu();
+    else if (sym == SDLK_ESCAPE) {  // (from a sub-page, back to the list; from the list, the menu is closed)
+      displayEdit_.reset();
+      if (!pauseMenu_->back()) closePauseMenu();
+    }
     else pauseMenuChange(1, true);
     return true;
   }
@@ -1159,6 +1162,12 @@ PauseValues App::pauseValues() const {
   v.display = shown.setting.mode;
   v.size = sizeText(shownSize(shown));
   v.displayPending = displayEdit_ && !(*displayEdit_ == display_);
+  if (v.displayPending) {
+    DisplayChoices now = displayChoices();
+    v.modePending = shown.setting.mode != display_.mode;
+    v.sizePending = shownSize(shown) != shownSize(now);
+    v.displayPending = v.modePending || v.sizePending;
+  }
   v.confirm = displayConfirmSeconds();
   v.squarePixels = squarePixels_;
   v.smooth = smooth_;
@@ -1171,6 +1180,15 @@ void App::pauseMenuChange(int by, bool select) {
   switch (item) {
     case PauseItem::Resume:
       if (select) pressKey(Key::P);
+      return;
+    case PauseItem::GroupGame: case PauseItem::GroupVideo: case PauseItem::GroupSound: case PauseItem::GroupController:
+      if (select) pauseMenu_->enter(item);
+      return;
+    case PauseItem::Back:
+      if (select) {
+        displayEdit_.reset();  // (a display chosen and not applied is let go)
+        pauseMenu_->back();
+      }
       return;
     case PauseItem::GiveUp:
       if (select) pressKey(Key::Escape);

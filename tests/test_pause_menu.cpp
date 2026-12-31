@@ -5,13 +5,8 @@
 using namespace encore;
 
 TEST(pause_menu_has_the_artwork_row_only_where_there_is_artwork) {
-  const auto has = [](const PauseMenu& m) {
-    for (const PauseItem i : m.items())
-      if (i == PauseItem::Artwork) return true;
-    return false;
-  };
-  CHECK(has(PauseMenu(true)));
-  CHECK(!has(PauseMenu(false)));
+  CHECK(PauseMenu(true).has(PauseItem::Artwork));
+  CHECK(!PauseMenu(false).has(PauseItem::Artwork));
 }
 
 TEST(pause_menu_cursor_goes_round_the_ends_and_starts_on_resume) {
@@ -22,7 +17,27 @@ TEST(pause_menu_cursor_goes_round_the_ends_and_starts_on_resume) {
   m.move(1);
   CHECK(m.current() == PauseItem::Resume);
   m.move(2);
-  CHECK(m.current() == PauseItem::Scrolling);
+  CHECK(m.current() == PauseItem::GroupVideo);
+}
+
+TEST(pause_menu_settings_are_on_sub_pages_that_go_back_to_their_row) {
+  PauseMenu m(true);
+  CHECK(!m.inGroup());
+  m.move(2);  // VIDEO
+  m.enter(m.current());
+  CHECK(m.inGroup());
+  CHECK(m.current() == PauseItem::Resolution);
+  bool display = false;
+  for (const PauseItem i : m.items()) display = display || i == PauseItem::Display;
+  CHECK(display);
+  CHECK(m.items().back() == PauseItem::Back);
+  CHECK(m.back());
+  CHECK(!m.inGroup());
+  CHECK(m.current() == PauseItem::GroupVideo);  // (the cursor is on the row it went in by)
+  CHECK(!m.back());
+  // a sub-page's panel is shorter than the list of everything was
+  m.enter(PauseItem::GroupSound);
+  CHECK(m.items().size() == 3);
 }
 
 TEST(pause_menu_settings_say_their_values_and_actions_say_none) {
@@ -52,8 +67,8 @@ TEST(pause_menu_panel_is_as_wide_as_a_row_of_its_letters_and_lit_where_chosen) {
 
 TEST(pause_menu_has_no_angle_where_the_table_has_none) {
   const PauseMenu dreams(false, false);
-  for (const PauseItem i : dreams.items()) CHECK(i != PauseItem::Angle);
-  CHECK(PauseMenu(true, true).items().size() == dreams.items().size() + 2);
+  CHECK(PauseMenu(true, true).has(PauseItem::Angle));
+  CHECK(!dreams.has(PauseItem::Angle));
 }
 
 TEST(pause_menu_footer_names_the_keys_for_the_keyboard_and_the_buttons_for_a_controller) {
@@ -70,9 +85,7 @@ TEST(pause_menu_footer_names_the_keys_for_the_keyboard_and_the_buttons_for_a_con
 // The rumble's strength is in the menu, off to strong in three steps, as it is on the options page.
 TEST(pause_menu_has_the_rumbles_strength) {
   const PauseMenu menu(true, true);
-  bool has = false;
-  for (const PauseItem i : menu.items()) has = has || i == PauseItem::Rumble;
-  CHECK(has);
+  CHECK(menu.has(PauseItem::Rumble));
   CHECK_EQ(PauseMenu::values(PauseItem::Rumble), 3);
   PauseValues v;
   v.rumble = RumbleStrength::Off;
