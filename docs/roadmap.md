@@ -27,7 +27,7 @@ the larger features, then the build and release work.
 - [x] **Display mode and resolution**: DISPLAY (WINDOWED, BORDERLESS, FULLSCREEN: a screen mode of its own) and RESOLUTION
   (the window's size from a list, the screen's own modes in FULLSCREEN, the desktop's in BORDERLESS) on the options page and in
   the pause menu, kept in `display.txt` (a game with only the old `fullscreen.txt` starts as it was, borderless or in a window).
-  A new screen mode is put back after ten seconds if it is not kept (A or Enter), in case the screen cannot show it. F11 still
+  A new screen mode is put back after ten seconds if it is not kept (right keeps it; A, Enter, Esc, left and the time running out put the old one back), in case the screen cannot show it. F11 still
   goes between the window and the last full screen. The pause menu's old RESOLUTION is now SCREEN, as on the options page. Also
   in both menus, which were flags only: SHAPE (4:3 or square pixels) and SMOOTH SCROLL (on unless `smooth.txt` or `--no-smooth`
   says not). `Window::setDisplay`, `game/DisplaySetting.h`, `App::applyDisplay`. The options page is now sub-pages (GAME,

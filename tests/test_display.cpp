@@ -111,8 +111,12 @@ TEST(options_page_changes_the_display_at_once_and_waits_for_it_to_be_kept) {
   menu.setDisplay(c, 9);
   go(Menu::Input::Down);
   CHECK(menu.frame().kind == Menu::Action::Kind::None);
-  go(Menu::Input::Take);
+  go(Menu::Input::Right);  // (keeping is the deliberate press)
   CHECK(menu.frame().kind == Menu::Action::Kind::DisplayKeep);
+  go(Menu::Input::Take);  // A puts the old one back
+  CHECK(menu.frame().kind == Menu::Action::Kind::DisplayUndo);
   go(Menu::Input::Back);
+  CHECK(menu.frame().kind == Menu::Action::Kind::DisplayUndo);
+  go(Menu::Input::Left);
   CHECK(menu.frame().kind == Menu::Action::Kind::DisplayUndo);
 }

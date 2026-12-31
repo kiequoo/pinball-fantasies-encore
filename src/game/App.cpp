@@ -1203,8 +1203,8 @@ void App::pauseMenuChange(int by, bool select) {
     default: break;
   }
   if (item == PauseItem::Display || item == PauseItem::WindowSize) {
-    if (displayRevert_) {  // a new screen mode waits: A keeps it, anything else puts the old one back
-      if (select) keepDisplay();
+    if (displayRevert_) {  // a new screen mode waits: right keeps it, anything else (A too) puts the old one back
+      if (by > 0 && !select) keepDisplay();
       else undoDisplay();
       return;
     }

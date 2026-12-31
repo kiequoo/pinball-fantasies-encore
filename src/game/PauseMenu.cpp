@@ -169,11 +169,16 @@ DotBoard PauseMenu::board(const PauseValues& v, PadStyle style) const {
     if (!val.empty()) board::write(b, b.width - kPad - board::textWidth(val, 1), y, val, 1, c);
     y += kPitch;
   }
+  const bool keepAsked = v.confirm > 0 && ((*page_)[at_] == PauseItem::Display || (*page_)[at_] == PauseItem::WindowSize);
   const bool apply = v.displayPending && ((*page_)[at_] == PauseItem::Display || (*page_)[at_] == PauseItem::WindowSize);
   std::string foot = apply ? "ENTER APPLY  TAB CLOSE" : "ENTER CHANGE  TAB CLOSE";
   if (style != PadStyle::Keys) {
     const PadNames& n = padNames(style);
     foot = std::string(n.south) + (apply ? " APPLY  " : " CHANGE  ") + std::string(n.east) + " RESUME";
+  }
+  if (keepAsked) {  // (a new screen mode: the old one comes back unless right keeps it)
+    foot = "ENTER UNDO  RIGHT KEEP";
+    if (style != PadStyle::Keys) foot = std::string(padNames(style).south) + " UNDO  RIGHT KEEP";
   }
   board::write(b, (b.width - board::textWidth(foot, 1)) / 2, b.height - kPad - 7, foot, 1, kFoot);
   return b;

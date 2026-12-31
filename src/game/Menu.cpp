@@ -253,8 +253,9 @@ void Menu::leaveOptions(bool importToo) {
 
 void Menu::input(Input in) {
   if (confirm_ > 0) {  // a screen mode just chosen: kept, or put back (nothing else until then)
-    if (in == Input::Take) pending_.kind = Action::Kind::DisplayKeep;
-    else if (in == Input::Back) pending_.kind = Action::Kind::DisplayUndo;
+    // (A and Back put the old one back, as does time running out: keeping is the deliberate press, right)
+    if (in == Input::Right) pending_.kind = Action::Kind::DisplayKeep;
+    else if (in != Input::Up && in != Input::Down) pending_.kind = Action::Kind::DisplayUndo;
     return;
   }
   const bool wasArmed = quitArmed_;
@@ -459,7 +460,7 @@ void Menu::draw(Framebuffer& frame, const AskFont& font) const {
   }
   if (first > 0) putMore(frame, ox + 612, kTop - 6, true, 1);
   if (first + visible < static_cast<int>(rows_.size())) putMore(frame, ox + 612, kTop + visible * kStep, false, 1);
-  if (confirm_ > 0) hint((pad_ ? "KEEP THIS DISPLAY? A:KEEP B:UNDO  " : "KEEP DISPLAY? ENTER:KEEP ESC:UNDO  ") + std::to_string(confirm_));
+  if (confirm_ > 0) hint((pad_ ? "KEEP? A:UNDO  RIGHT:KEEP  " : "KEEP? ENTER:UNDO  RIGHT:KEEP  ") + std::to_string(confirm_));
   else if (view_ == View::Options && !(display_.setting == applied_)) hint(pad_ ? "A:APPLY DISPLAY  B:BACK" : "ENTER:APPLY DISPLAY  ESC:BACK");
   else if (quitArmed_) hint(pad_ ? "PRESS B AGAIN TO QUIT" : "PRESS ESC AGAIN TO QUIT");
   else if (view_ == View::Main) hint(pad_ ? "A:PLAY" : "ENTER:PLAY  F1-F8:TABLE");
