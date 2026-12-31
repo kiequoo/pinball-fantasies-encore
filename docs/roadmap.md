@@ -36,11 +36,35 @@ the larger features, then the build and release work.
   tried on every step.
 
 - [ ] **Vsync and frame-rate options**: vsync off, on or adaptive, and a frame cap. First find out how a 120 or 144 Hz screen
-  shows the 60 Hz game now (frames repeated, or stutter).
+  shows the 60 Hz game now (frames repeated, or stutter). (The Odin can cap the frame rate itself, so
+  a battery saver in the game is not needed there.)
 
 - [ ] **Choose the monitor**: a DISPLAY ON row for more than one screen, remembering the window's monitor and place.
 
 - [ ] **Losing focus**: pause the table, and lower or mute the sound, when the window loses focus (Alt-Tab), as an option.
+
+- [ ] **Music and effects volume**: SOUND has only MUSIC on or off and AUDIO (original or remastered); add a volume for music and
+  one for effects, as most modern games have.
+
+- [ ] **Remap the controller buttons**: PAD now picks one of two fixed layouts (CLASSIC or SHOULDERS) and BUTTONS the labels; add a
+  page to bind each action freely. The pad map already has contexts, so this is mostly a menu on top of it; keyboard rebinding can
+  share the same page. Remembered in a file, with a reset.
+
+- [ ] **Brightness or gamma**: a row in VIDEO, for screens that show the dark tables differently (the Odin's, for one).
+
+- [ ] **Accessibility options**: reduce flashing and screen shake, and a larger dot-matrix font.
+
+- [ ] **Nudge sensitivity**: how hard a nudge is, beside the existing RUMBLE strength and switches.
+
+- [ ] **Remember the window position**: with the monitor choice above, reopen where the window was.
+
+- [ ] **Screenshot key**: a key and pad button that save a picture, as `--screenshot` does from the command line.
+
+- [ ] **Confirm before leaving a game in progress**: the pause menu's Leave and Give up are one press away.
+
+- [ ] **Reset to defaults**: one row that puts every setting back, useful now that there are this many.
+
+- [ ] **Per-table settings**: difficulty or ball-save time for each table.
 
 - [ ] **Use the gyro for tilt and nudge**
   - *Why:* on a handheld or a controller with motion sensors (Steam Deck, Switch Pro, DualSense,
