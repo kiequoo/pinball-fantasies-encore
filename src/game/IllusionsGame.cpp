@@ -1,6 +1,7 @@
 #include "game/IllusionsGame.h"
 
 #include <algorithm>
+#include <cstdio>
 
 namespace encore {
 
@@ -45,6 +46,8 @@ IllusionsGame::IllusionsGame(const std::vector<u8>& snapshot, const Setup& setup
   const auto pic = engine_.indexed();
   width_ = pic.width;
   height_ = pic.height;
+  scoresFile_ = setup.scoresFile;
+  loadScores();
   if (!setup.music.empty() && music_.load(setup.music)) {
     music_.holdOnStop = true;
     music_.start();
@@ -53,6 +56,25 @@ IllusionsGame::IllusionsGame(const std::vector<u8>& snapshot, const Setup& setup
 }
 
 void IllusionsGame::key(Key key, bool down) {
+  if (naming_) {
+    if (!down) return;
+    if (key == Key::Enter) {
+      const Pending p = pending_names_.front();
+      pending_names_.erase(pending_names_.begin());
+      illusions::Space& m = engine_.space();
+      const u32 rec = m.d(0x14) + 0xcfc + static_cast<u32>(p.place) * 10;
+      std::string name = typed_;
+      name.resize(3, ' ');
+      for (int i = 0; i < 3; i++) m.setB(rec + static_cast<u32>(i), static_cast<u8>(name[static_cast<std::size_t>(i)]));
+      saveScores();
+      nextName();
+    } else if (const u8 c = keyChar(key); c && typed_.size() < 3) {
+      typed_.push_back(static_cast<char>(c));
+    } else if (key == Key::Escape && !typed_.empty()) {
+      typed_.pop_back();
+    }
+    return;
+  }
   if (down && key == Key::Escape) {  // the pause, and from it the question whether to leave
     if (!paused_) { paused_ = true; asking_ = false; if (hasMusic_) music_.stop(); }
     else if (!asking_) asking_ = true;
@@ -72,7 +94,7 @@ void IllusionsGame::key(Key key, bool down) {
 }
 
 void IllusionsGame::frame() {
-  if (paused_ || left_) return;
+  if (paused_ || left_ || naming_) return;
   // the original's frames are seventy a second, ours sixty
   due_ += 70.0 / 60.0;
   while (due_ >= 1 && !left_) {
@@ -83,10 +105,110 @@ void IllusionsGame::frame() {
       left_ = true;
       return;
     }
+    if (ended_) return;
     const auto samples = mixer_.frame();
     std::lock_guard<std::mutex> g(lock_);
     if (pending_.size() - read_ < 48000) for (u8 s : samples) pending_.push_back((static_cast<int>(s) - 128) / 128.0f);
-    if (engine_.over()) { left_ = true; return; }
+    if (engine_.over()) { endOfGame(); return; }
+  }
+}
+
+void IllusionsGame::loadScores() {
+  if (scoresFile_.empty()) return;
+  if (std::FILE* f = std::fopen(scoresFile_.string().c_str(), "rb")) {
+    u8 buf[40];
+    if (std::fread(buf, 1, 40, f) == 40) {
+      illusions::Space& m = engine_.space();
+      const u32 at = m.d(0x14) + 0xcfc;
+      for (u32 i = 0; i < 40; i++) m.setB(at + i, buf[i]);
+    }
+    std::fclose(f);
+  }
+}
+
+void IllusionsGame::saveScores() const {
+  if (scoresFile_.empty()) return;
+  std::error_code ec;
+  std::filesystem::create_directories(scoresFile_.parent_path(), ec);
+  illusions::Space& m = const_cast<illusions::IllusionsEngine&>(engine_).space();
+  const u32 at = m.d(0x14) + 0xcfc;
+  if (std::FILE* f = std::fopen(scoresFile_.string().c_str(), "wb")) {
+    u8 buf[40];
+    for (u32 i = 0; i < 40; i++) buf[i] = m.b(at + i);
+    std::fwrite(buf, 1, 40, f);
+    std::fclose(f);
+  }
+}
+
+// The game is over: each player's score (world +0xd7a, 0x16 apart: a word and, four bytes on, a dword) is put in the list if it is as much as one of the four
+// (the first it equals or beats), the others moving down; the names are then asked for.
+void IllusionsGame::endOfGame() {
+  if (ended_) return;
+  ended_ = true;
+  illusions::Space& m = engine_.space();
+  const u32 W = m.d(0x14);
+  const int players = std::min<int>(m.w(W + 0xd70), 4);
+  for (int p = 0; p < players; p++) {
+    const u32 sc = W + 0xd7a + static_cast<u32>(p) * 0x16;
+    const u32 hi = m.w(sc), lo = m.d(sc + 4);
+    int place = -1;
+    for (int i = 0; i < 4 && place < 0; i++) {
+      const u32 rec = W + 0xcfc + static_cast<u32>(i) * 10;
+      const u32 th = m.w(rec + 4), tl = m.d(rec + 6);
+      if (hi > th || (hi == th && lo >= tl)) place = i;
+    }
+    if (place < 0) continue;
+    for (int i = 3; i > place; i--) {
+      const u32 to = W + 0xcfc + static_cast<u32>(i) * 10, from = to - 10;
+      for (u32 k = 0; k < 10; k++) m.setB(to + k, m.b(from + k));
+    }
+    const u32 rec = W + 0xcfc + static_cast<u32>(place) * 10;
+    m.setW(rec + 4, static_cast<u16>(hi));
+    m.setD(rec + 6, lo);
+    for (u32 k = 0; k < 3; k++) m.setB(rec + k, ' ');
+    m.setB(rec + 3, 0);
+    for (auto& q : pending_names_) if (q.place >= place) q.place++;
+    pending_names_.push_back({p, place});
+  }
+  saveScores();
+  nextName();
+}
+
+void IllusionsGame::nextName() {
+  typed_.clear();
+  if (pending_names_.empty()) { naming_ = false; left_ = true; return; }
+  naming_ = true;
+}
+
+namespace {
+// A small font for the name entry: five columns of seven dots (the lowest bit the top row).
+const u8* glyph(char c) {
+  static const u8 letters[26][5] = {{0x7e, 0x11, 0x11, 0x11, 0x7e}, {0x7f, 0x49, 0x49, 0x49, 0x36}, {0x3e, 0x41, 0x41, 0x41, 0x22}, {0x7f, 0x41, 0x41, 0x41, 0x3e},
+                                    {0x7f, 0x49, 0x49, 0x49, 0x41}, {0x7f, 0x09, 0x09, 0x09, 0x01}, {0x3e, 0x41, 0x49, 0x49, 0x7a}, {0x7f, 0x08, 0x08, 0x08, 0x7f},
+                                    {0x00, 0x41, 0x7f, 0x41, 0x00}, {0x20, 0x40, 0x41, 0x3f, 0x01}, {0x7f, 0x08, 0x14, 0x22, 0x41}, {0x7f, 0x40, 0x40, 0x40, 0x40},
+                                    {0x7f, 0x02, 0x0c, 0x02, 0x7f}, {0x7f, 0x04, 0x08, 0x10, 0x7f}, {0x3e, 0x41, 0x41, 0x41, 0x3e}, {0x7f, 0x09, 0x09, 0x09, 0x06},
+                                    {0x3e, 0x41, 0x51, 0x21, 0x5e}, {0x7f, 0x09, 0x19, 0x29, 0x46}, {0x46, 0x49, 0x49, 0x49, 0x31}, {0x01, 0x01, 0x7f, 0x01, 0x01},
+                                    {0x3f, 0x40, 0x40, 0x40, 0x3f}, {0x1f, 0x20, 0x40, 0x20, 0x1f}, {0x3f, 0x40, 0x38, 0x40, 0x3f}, {0x63, 0x14, 0x08, 0x14, 0x63},
+                                    {0x07, 0x08, 0x70, 0x08, 0x07}, {0x61, 0x51, 0x49, 0x45, 0x43}};
+  static const u8 score[5] = {0x40, 0x40, 0x40, 0x40, 0x40};
+  static const u8 blank[5] = {0, 0, 0, 0, 0};
+  if (c >= 'A' && c <= 'Z') return letters[c - 'A'];
+  return c == '_' ? score : blank;
+}
+}  // namespace
+
+void IllusionsGame::drawText(u8* frame, int x, int y, std::string_view text, u8 colour) const {
+  for (char c : text) {
+    const u8* g = glyph(c);
+    for (int col = 0; col < 5; col++)
+      for (int row = 0; row < 7; row++)
+        if (g[col] >> row & 1)
+          for (int dy = 0; dy < 2; dy++)
+            for (int dx = 0; dx < 2; dx++) {
+              const int px = x + col * 2 + dx, py = y + row * 2 + dy;
+              if (px >= 0 && px < width_ && py >= 0 && py < height_) frame[py * width_ + px] = colour;
+            }
+    x += 14;
   }
 }
 
@@ -94,6 +216,17 @@ void IllusionsGame::draw(u8* frame, Rgb* colours, HdFrame*) const {
   const auto pic = engine_.indexed();
   const std::size_t n = std::min<std::size_t>(pic.index.size(), static_cast<std::size_t>(width_) * static_cast<std::size_t>(height_));
   std::copy_n(pic.index.begin(), n, frame);
+  if (naming_ && !pending_names_.empty()) {  // the name entry over the table
+    const int cx = width_ / 2 - 100, cy = height_ / 2 - 30;
+    for (int y = cy - 8; y < cy + 60; y++)
+      for (int x = cx - 10; x < cx + 210; x++)
+        if (x >= 0 && x < width_ && y >= 0 && y < height_) frame[y * width_ + x] = 0;
+    drawText(frame, cx, cy, "BEST SCORE", 15);
+    drawText(frame, cx, cy + 20, "ENTER YOUR NAME", 15);
+    std::string shown = typed_;
+    shown.resize(3, '_');
+    drawText(frame, cx + 60, cy + 42, shown, 15);
+  }
   const auto& dac = engine_.palette();
   for (int i = 0; i < 256; i++)
     colours[i] = Rgb{static_cast<u8>(dac[static_cast<std::size_t>(i) * 3] * 255 / 63), static_cast<u8>(dac[static_cast<std::size_t>(i) * 3 + 1] * 255 / 63),

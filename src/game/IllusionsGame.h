@@ -5,6 +5,8 @@
 #include <filesystem>
 #include <memory>
 #include <mutex>
+#include <string>
+#include <string_view>
 #include <vector>
 
 #include "engine/game/PlayableTable.h"
@@ -19,6 +21,7 @@ class IllusionsGame final : public PlayableTable {
     Options options;
     HighScores highScores{};
     std::vector<u8> music;  ///< the table's MUSIC.MOD (none: no music)
+    std::filesystem::path scoresFile;  ///< where the table's best scores are kept (the game's own list, 40 bytes)
   };
   /// `snapshot`: what the original's start-up leaves of the table (illusionsSnapshot).
   IllusionsGame(const std::vector<u8>& snapshot, const Setup& setup);
@@ -32,7 +35,7 @@ class IllusionsGame final : public PlayableTable {
   bool paused() const override { return paused_; }
   bool left() const override { return left_; }
   bool askingQuit() const override { return paused_ && asking_; }
-  bool askingName() const override { return false; }
+  bool askingName() const override { return naming_; }
 
   BoardGame boardGame() const override { return {}; }
   u8 litDot() const override { return 0; }
@@ -72,6 +75,18 @@ class IllusionsGame final : public PlayableTable {
   Recording recording_;
   MusicDriver music_;
   Feel feel_;
+  // The best scores: the game's own list in its memory (four records of ten bytes at world +0xcfc: three letters, a zero, the score as a word and a dword),
+  // kept in a file; a score that qualifies at the game's end asks for the name here (the original's name entry is not ported).
+  void loadScores();
+  void saveScores() const;
+  void endOfGame();
+  void nextName();
+  void drawText(u8* frame, int x, int y, std::string_view text, u8 colour) const;
+  struct Pending { int player; int place; };
+  std::vector<Pending> pending_names_;
+  std::filesystem::path scoresFile_;
+  std::string typed_;
+  bool naming_ = false, ended_ = false;
   bool hasMusic_ = false;
   bool paused_ = false, asking_ = false, left_ = false;
   int width_ = 336, height_ = 350;

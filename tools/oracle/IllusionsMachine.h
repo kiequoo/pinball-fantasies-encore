@@ -32,12 +32,12 @@ constexpr u32 kCommandLine = 0x80000;
 constexpr u64 kInstructionsPerSecond = 18'000'000;  ///< the machine's speed, as far as the timer goes
 constexpr u32 kTransfer = 0x70000;  ///< the real-mode transfer buffer
 
-std::vector<u8> slurp(const std::string& path) {
+inline std::vector<u8> slurp(const std::string& path) {
   std::ifstream f(path, std::ios::binary);
   if (!f) throw CpuError("cannot read " + path);
   return {std::istreambuf_iterator<char>(f), {}};
 }
-u32 le32(const std::vector<u8>& d, size_t at) { return d[at] | d[at + 1] << 8 | d[at + 2] << 16 | u32{d[at + 3]} << 24; }
+inline u32 le32(const std::vector<u8>& d, size_t at) { return d[at] | d[at + 1] << 8 | d[at + 2] << 16 | u32{d[at + 3]} << 24; }
 }  // namespace detail
 using namespace detail;
 

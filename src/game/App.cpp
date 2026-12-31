@@ -605,6 +605,7 @@ void App::openIllusions(int index) {
   if (!where) throw DataError("Pinball Illusions is not here");
   IllusionsGame::Setup setup;
   setup.options = config_.options;
+  setup.scoresFile = saveDir_ / ("illusions" + std::to_string(index - kIllusionsFirst + 1) + ".hi");
   if (illusionsWarm_.valid()) illusionsWarm_.wait();
   if (const auto library = PmaxLibrary::open(*where))
     if (const auto mod = library->read("DATA\\S00" + std::to_string(index - kIllusionsFirst + 1) + "\\MUSIC.MOD")) setup.music.assign(mod->begin(), mod->end());

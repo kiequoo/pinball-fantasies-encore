@@ -218,6 +218,8 @@ add_executable(encore-tests
   tests/test_menu.cpp
   tests/test_cpu32.cpp
   tests/test_illusions_machine.cpp
+  tests/test_illusions_game.cpp
+  src/game/IllusionsGame.cpp
   tools/oracle/Cpu32.cpp
   tools/oracle/Cpu.cpp
   tools/oracle/Vga.cpp
