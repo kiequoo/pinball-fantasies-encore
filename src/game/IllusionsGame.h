@@ -98,6 +98,7 @@ class IllusionsGame final : public PlayableTable {
   bool paused_ = false, asking_ = false, left_ = false;
   int width_ = 336, height_ = 350;
   double due_ = 0;
+  double hz_ = 70.0;  ///< the table's frames a second
   // the mixed samples waiting for the sound card (16129 a second, mono), and where the next is read
   std::mutex lock_;  // (the sound card's thread reads what the frames mix)
   std::vector<float> pending_;

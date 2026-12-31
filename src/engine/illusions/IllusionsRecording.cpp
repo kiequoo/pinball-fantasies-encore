@@ -18,7 +18,7 @@ Bytes IllusionsRecording::save() const {
     out.push_back(static_cast<u8>(v));
   };
   le(kFormat, 2);
-  u8_(static_cast<u8>(table)), u8_(balls);
+  u8_(static_cast<u8>(table)), u8_(balls), u8_(amiga ? (ntsc ? 2 : 1) : 0);
   out.insert(out.end(), scores.begin(), scores.end());
   le(frames, 4);
   le(score, 8);
@@ -60,7 +60,10 @@ std::optional<IllusionsRecording> IllusionsRecording::load(ByteView data) {
   IllusionsRecording r;
   r.table = u8_();
   r.balls = u8_();
-  if (r.table > 3) return std::nullopt;
+  const u8 physics = u8_();
+  r.amiga = physics != 0;
+  r.ntsc = physics == 2;
+  if (r.table > 3 || physics > 2) return std::nullopt;
   for (u8& b : r.scores) b = u8_();
   r.frames = static_cast<u32>(le(4));
   r.score = le(8);

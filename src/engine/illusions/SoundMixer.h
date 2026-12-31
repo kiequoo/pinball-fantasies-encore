@@ -24,9 +24,9 @@ class SoundMixer {
     voices_.push_back(std::move(v));
   }
 
-  /// The next video frame's samples (kRate / 70 of them).
-  std::vector<u8> frame() {
-    due_ += static_cast<double>(kRate) / 70.0;
+  /// The next video frame's samples (kRate / the frames a second: the original's seventy, or the Amiga's fifty or sixty).
+  std::vector<u8> frame(double hz = 70.0) {
+    due_ += static_cast<double>(kRate) / hz;
     const int n = static_cast<int>(due_);
     due_ -= n;
     std::vector<u8> out(static_cast<std::size_t>(n), 128);

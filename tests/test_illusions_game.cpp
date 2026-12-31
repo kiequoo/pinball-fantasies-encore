@@ -56,11 +56,12 @@ void playsToItsEnd(int table) {
 }
 
 // A game played, saved, read back and played again from its keys ends on the same frame, with the same score.
-void playsAgain(int table) {
+void playsAgain(int table, bool amiga = false) {
   if (!test::haveIllusions()) return;
   const auto snapshot = encore::illusionsSnapshot(test::illusionsDir(), table, {});
   encore::IllusionsGame::Setup setup;
   setup.table = table - 1;
+  setup.options.amiga = amiga;
   encore::IllusionsGame game(snapshot, setup);
   for (int tick = 0; tick < 12000 && !game.illusionsRecording(); tick++) {
     if (tick % 40 == 10) game.key(encore::Key::ShiftLeft, true);
@@ -76,6 +77,7 @@ void playsAgain(int table) {
   const auto loaded = encore::IllusionsRecording::load(game.illusionsRecording()->save());
   CHECK(loaded.has_value());
   if (!loaded) return;
+  CHECK_EQ(loaded->amiga, amiga);
   CHECK_EQ(loaded->score, game.illusionsRecording()->score);
   CHECK(loaded->score > 0);
   encore::IllusionsGame::Setup again;
@@ -99,3 +101,4 @@ TEST(illusions_game_plays_vikings_to_its_end_and_takes_a_name) { playsToItsEnd(4
 
 TEST(illusions_game_played_again_from_its_keys_ends_the_same_on_city_jail) { playsAgain(1); }
 TEST(illusions_game_played_again_from_its_keys_ends_the_same_on_vikings) { playsAgain(4); }
+TEST(illusions_game_at_the_amigas_rate_plays_again_the_same_on_babewatch) { playsAgain(2, true); }

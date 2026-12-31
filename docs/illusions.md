@@ -425,3 +425,12 @@ the table's own start-up, to be ported the same way, routine by routine.
 ## Recordings
 
 A game of an Illusions table is kept in `replays/` as `ILLUSIONS-<table>-<score>-<when>.RPL` (`src/engine/illusions/IllusionsRecording`): the table, the balls, the best-score list as the game began, and the keys with the app's frame they came on (a paused frame counts). The table's start-up is the same every time, so that is enough to play it again; the app opens such a file like the other games' recordings, with no scores kept. Tests: `illusions_game_played_again_from_its_keys_ends_the_same_*` (City Jail, Vikings) end on the same frame. Not sent online.
+
+## The Amiga's physics (AGA, unpacked with `re/amiga/tsl_unpack.py`)
+
+The Amiga program is a direct port of the PC's: its main hunk holds the same sine and cosine tables (2048 steps, 16384 scale, at data offsets 0xbc and 0x4bc, as the PC's at 16981 and 16d81) and the same routines in the same order. Found by that:
+- `b4ba` is the PC's velocity routine (12c20): the same clamp constants (0xf001, 0xfff), the same table walk, the object's velocity at +0xe/+0x10 and its angle at +0x28.
+- `a61c` is the PC's frame of the table's motion (1023e): four passes, each moving every live object (`a7e0` is 10540, `b4ba` 12c20), then the camera (`bc24` is 144ad) and the objects' own step (`b6e8` twice, 133bf). Unrolled four times, as on the PC.
+- The play loop (`49c8`) waits for the vertical blank (`91e`), then calls `a618` (which makes the four passes) once. So the Amiga makes four steps a frame at 50 frames a second (PAL) or 60 (NTSC): 200 or 240 steps a second, against the PC's 280 (four a frame at 70 Hz). The same finding as for Dreams and Fantasies, which is that the Amiga table plays slower.
+
+What the app does for AMIGA PAL and AMIGA NTSC: the table's frames run at 50 or 60 a second instead of 70 (the sound's samples per frame follow), and the best scores are kept in their own file. **Not compared:** gravity and the other values the engine reads from the table's files (the same files on both, so they should be the same, but the Amiga's copies were not read), and the Amiga's texts and rules; the claim is the step rate only. The recording keeps the choice (format 2).

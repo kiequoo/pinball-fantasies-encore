@@ -44,7 +44,12 @@ IllusionsGame::IllusionsGame(const std::vector<u8>& snapshot, const Setup& setup
     : engine_(snapshot), options_(setup.options), best_(setup.highScores) {
   again_ = setup.again != nullptr;
   if (again_) played_ = *setup.again;
-  else { played_.table = setup.table; }
+  else {
+    played_.table = setup.table;
+    played_.amiga = options_.amiga;
+    played_.ntsc = options_.ntsc;
+  }
+  hz_ = played_.amiga ? (played_.ntsc ? 60.0 : 50.0) : 70.0;
   engine_.onSound = [this](const illusions::SoundRequest& r) { mixer_.add(engine_.space(), r); };
   const auto pic = engine_.indexed();
   width_ = pic.width;
@@ -120,8 +125,9 @@ void IllusionsGame::key(Key key, bool down) {
 void IllusionsGame::frame() {
   if (!ended_) played_.frames = ++frames_;
   if (paused_ || left_ || naming_) return;
-  // the original's frames are seventy a second, ours sixty
-  due_ += 70.0 / 60.0;
+  // the original's frames are seventy a second (the Amiga's fifty, or sixty at NTSC: its four steps a frame make 200 or 240 a second against the
+  // PC's 280), ours sixty
+  due_ += hz_ / 60.0;
   while (due_ >= 1 && !left_) {
     due_ -= 1;
     try {
@@ -132,7 +138,7 @@ void IllusionsGame::frame() {
       return;
     }
     if (ended_) return;
-    const auto samples = mixer_.frame();
+    const auto samples = mixer_.frame(hz_);
     std::lock_guard<std::mutex> g(lock_);
     if (pending_.size() - read_ < 48000) for (u8 s : samples) pending_.push_back((static_cast<int>(s) - 128) / 128.0f);
     if (engine_.over()) { endOfGame(); return; }

@@ -749,7 +749,8 @@ void App::openIllusions(int index, const encore::IllusionsRecording* again) {
   setup.options = config_.options;
   setup.table = index - kIllusionsFirst;
   setup.again = again;
-  setup.scoresFile = saveDir_ / ("illusions" + std::to_string(index - kIllusionsFirst + 1) + ".hi");
+  if (again) { setup.options.amiga = again->amiga; setup.options.ntsc = again->ntsc; }
+  setup.scoresFile = saveDir_ / ("illusions" + std::to_string(index - kIllusionsFirst + 1) + (setup.options.amiga ? "a" : "") + ".hi");
   if (illusionsWarm_) {  // (this table's own start-up is waited for, and made first)
     const int t = index - kIllusionsFirst + 1;
     std::unique_lock lock(illusionsWarm_->mutex);
