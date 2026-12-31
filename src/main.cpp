@@ -115,5 +115,5 @@ int main(int argc, char** argv) {
     if (!illusions) return rc;
   }
   // (the app has closed its window: a table of Pinball Illusions was chosen, and that is the original program)
-  return encore::playIllusions(*illusionsDir, illusions);
+  return encore::playIllusionsNative(*illusionsDir, illusions);  // (--illusions plays the original program itself, as the reference)
 }
