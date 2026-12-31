@@ -567,7 +567,7 @@ class IllusionsMachine : public Bus {
     r.flags = cpu.eflags;
     return r;
   }
-  static constexpr u32 kCmpFlags = 0x8d5;      ///< CF PF AF ZF SF OF
+  static constexpr u32 kCmpFlags = 0x8c5;      ///< CF PF ZF SF OF (not AF, which the logical instructions leave undefined)
   void setupHooks() {
     const char* check = std::getenv("ENCORE_CHECK");
     const char* replace = std::getenv("ENCORE_REPLACE");

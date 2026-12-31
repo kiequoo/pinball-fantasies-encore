@@ -25,6 +25,21 @@ struct Regs {
   u32& ebp() { return r[EBP]; }
   u32& esi() { return r[ESI]; }
   u32& edi() { return r[EDI]; }
+  /// The low 16 bits of a register (a `mov ax, ...`): the rest is kept.
+  void setLow16(int reg, u32 v) { r[reg] = (r[reg] & 0xffff0000u) | (v & 0xffffu); }
+  void setLow8(int reg, u32 v) { r[reg] = (r[reg] & 0xffffff00u) | (v & 0xffu); }
+  /// The flags after a logical instruction (and, or, xor, test) on a result of `bits` bits: carry and overflow clear.
+  void logicFlags(u32 result, int bits = 32) {
+    const u32 mask = bits == 32 ? 0xffffffffu : (1u << bits) - 1;
+    result &= mask;
+    u32 f = flags & ~0x8c5u;
+    if (result == 0) f |= 0x40;
+    if (result >> (bits - 1) & 1) f |= 0x80;
+    int ones = 0;
+    for (int i = 0; i < 8; i++) ones += result >> i & 1;
+    if ((ones & 1) == 0) f |= 4;
+    flags = f;
+  }
 };
 
 /// The x86 flags a routine's callers branch on.
