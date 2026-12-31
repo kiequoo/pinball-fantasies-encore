@@ -1,4 +1,6 @@
 #include "game/App.h"
+#include "game/IllusionsGame.h"
+#include "game/IllusionsPlayer.h"
 
 #include <SDL3/SDL.h>
 #include <algorithm>
@@ -331,6 +333,8 @@ bool App::init() {
     openTable(kDreamsFirst + std::min(options_.dreamsTable, 3));
   } else if (!options_.replays.empty() && openReplay(options_.replays[0])) {
     nextReplay_ = 1;
+  } else if (options_.table >= kIllusionsFirst + 1 && options_.table <= kIllusionsFirst + 4 && library_.illusions) {
+    openTable(options_.table - 1);  // (--table 9 to 12)
   } else if (options_.table >= 1 && options_.table <= 4 && library_.fantasies) {
     openTable(options_.table - 1);
   } else {
@@ -483,7 +487,7 @@ DotMatrix App::placeDotMatrix() {
     int w = 0, h = 0;
     window_.drawableSize(w, h);
     const double aspect = options_.squarePixels ? 1.0 : tablePixelAspect(*table_);
-    if (!boardsFit(w, h, 320, table_->viewRows(), aspect)) {
+    if (!boardsFit(w, h, table_->screenWidth(), table_->viewRows(), aspect)) {
       table_->displaySideways = false;
       place = DotMatrix::Bottom;
     }
@@ -495,7 +499,7 @@ DotMatrix App::placeDotMatrix() {
 /// The frame made as big as the table's screen is now, and the renderer told where its display goes.
 void App::resizeTableFrame() {
   const DotMatrix place = placeDotMatrix();
-  resizeFrame(320, table_->screenHeight(), tablePixelAspect(*table_), encore::TableScreen::kDisplayRows, place, table_->dotGridDisplay());
+  resizeFrame(table_->screenWidth(), table_->screenHeight(), tablePixelAspect(*table_), table_->displayRows(), place, table_->dotGridDisplay());
 }
 
 void App::showLooks() {
@@ -576,6 +580,33 @@ void App::holdHd(bool ignition) {
 
 /// A table to play on; with `recording`, the table that recording was played on, which then
 /// plays it back.
+/// A Pinball Illusions table: the original's start-up is run (or taken from the cache) to the first ball, and our engine plays it from there.
+void App::openIllusions(int index) {
+  audio_.setSource({});
+  menu_.reset();
+  menuMusic_.reset();
+  closePauseMenu();
+  leavePending_ = false;
+  table_.reset();
+  tableIndex_ = index;
+  const auto where = findIllusions(preferencesDir());
+  if (!where) throw DataError("Pinball Illusions is not here");
+  IllusionsGame::Setup setup;
+  setup.options = config_.options;
+  const auto snapshot = illusionsSnapshot(*where, index - kIllusionsFirst + 1, preferencesDir() / "cache");
+  holdHd(true);
+  table_ = std::make_unique<IllusionsGame>(snapshot, setup);
+  showLooks();
+  recordingSaved_ = true;
+  replaying_ = fromReplay_ = false;
+  replayNext_ = 0;
+  replayFrame_ = 0;
+  resizeTableFrame();
+  audio_.setSource([t = table_.get()](float* out, int frames) { t->sound(out, frames); });
+  renderer_.clearSpritePictures();
+  log::info("opened a Pinball Illusions table");
+}
+
 void App::openTable(int index, const encore::Recording* recording, const encore::DreamsRecording* dreams) {
   audio_.setSource({});
   menu_.reset();
@@ -583,6 +614,7 @@ void App::openTable(int index, const encore::Recording* recording, const encore:
   closePauseMenu();
   leavePending_ = false;
   table_.reset();
+  if (index >= kIllusionsFirst) { openIllusions(index); return; }
   // A Dreams table is played on its own (engine/dreams/DreamsGame); the others, on their own programs.
   const bool theirs = index >= kDreamsFirst;
   const int program = theirs ? 0 : index;
@@ -977,12 +1009,13 @@ void App::applyPad(const PadMap::Outputs& outputs) {
 /// The table open has redrawn pictures to show: the four tables' own, and a Dreams table's when it has one.
 bool App::hdForTable() const {
   if (!renderer_.hasHdPictures()) return false;
+  if (onIllusions()) return false;  // (its picture is the card's, whole)
   if (!onDreams()) return true;
   return renderer_.hasHdPicture(static_cast<HdPicture>(static_cast<int>(HdPicture::DreamPlayfield1Off) + tableIndex_ - kDreamsFirst));
 }
 
 void App::openPauseMenu() {
-  pauseMenu_.emplace(hdForTable(), !onDreams());
+  pauseMenu_.emplace(hdForTable(), !onDreams() && !onIllusions());
   if (table_) table_->menuShown = true;
 }
 
@@ -1156,11 +1189,6 @@ void App::update(double dt) {
       switch (a.kind) {
         case Kind::OpenTable:
           config_.options = menu_->options();
-          if (a.table >= kIllusionsFirst) {  // not ours to play: the app ends and the original program is run (main)
-            illusionsRequest_ = a.table - kIllusionsFirst + 1;
-            running_ = false;
-            return;
-          }
           openTable(a.table);
           return;
         case Kind::SaveOptions: config_.options = menu_->options(); saveMenuOptions(); break;

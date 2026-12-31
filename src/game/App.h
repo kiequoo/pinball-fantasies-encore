@@ -100,6 +100,7 @@ class App {
   void openMenu(int returningFrom);
   /// What the options page left, saved and carried out .
   void saveMenuOptions();
+  void openIllusions(int index);
   void openTable(int index, const encore::Recording* recording = nullptr, const encore::DreamsRecording* dreams = nullptr);
   bool openReplay(const std::filesystem::path& path);
   /// Takes a dropped folder, installer or disc image in as a game (game/Import.h) and says what came of it.
@@ -201,7 +202,8 @@ class App {
   std::optional<bool> hdBeforeIgnition_;  ///< the HD pictures' setting, held while Ignition is open
   /// The redrawn pictures are the four tables' own: off for Ignition, and back after it.
   void holdHd(bool ignition);
-  bool onDreams() const { return tableIndex_ >= kDreamsFirst; }
+  bool onDreams() const { return tableIndex_ >= kDreamsFirst && tableIndex_ < kIllusionsFirst; }
+  bool onIllusions() const { return tableIndex_ >= kIllusionsFirst; }
   struct Stats {
     double update = 0, draw = 0, wait = 0, worst = 0, seconds = 0;
     int frames = 0;

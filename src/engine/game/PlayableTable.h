@@ -64,6 +64,9 @@ class PlayableTable {
 
   /// The screen: 320 across and this many rows, each dot one of 256 colours.
   virtual int screenHeight() const = 0;
+  /// Across (320, except where a table's picture is wider) and the rows of the picture the display takes (a table that draws its own display in the picture: 0).
+  virtual int screenWidth() const { return 320; }
+  virtual int displayRows() const { return TableScreen::kDisplayRows; }
   virtual int viewRows() const = 0;
   /// The display's rows are a grid of dots on every second dot (the renderer draws them round); false when they are
   /// drawn dot by dot, as Pinball Dreams' sixteen segments are, and are shown as they are.

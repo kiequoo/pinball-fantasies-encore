@@ -11,9 +11,12 @@ namespace encore::illusions {
 /// 256-colour mode (rows doubled, 448 lines, a split screen for the dot matrix) for the tables.
 struct VgaPicture { int width = 320, height = 200; std::vector<unsigned char> rgb; };
 
-inline VgaPicture vgaPicture(const oracle::Vga& vga) {
+/// The same as indices into the card's palette (`dac`, six bits a colour): what the app's frame holds.
+struct VgaIndexed { int width = 320, height = 200; std::vector<unsigned char> index; };
+
+inline VgaIndexed vgaIndexed(const oracle::Vga& vga) {
   using u8 = unsigned char;
-  VgaPicture out;
+  VgaIndexed out;
     const int scan = (vga.crtc[9] & 0x1f) + 1;
     const int lines = (((vga.crtc[7] >> 1) & 1) << 8 | ((vga.crtc[7] >> 6) & 1) << 9 | vga.crtc[0x12]) + 1;
     std::vector<u8> index;
@@ -36,9 +39,19 @@ inline VgaPicture vgaPicture(const oracle::Vga& vga) {
       for (int y = 0; y < out.height; y++)
         index.insert(index.end(), full.begin() + static_cast<std::ptrdiff_t>(y * scan * out.width), full.begin() + static_cast<std::ptrdiff_t>((y * scan + 1) * out.width));
     }
-    out.rgb.resize(index.size() * 3);
-    for (std::size_t p = 0; p < index.size(); p++)
-      for (std::size_t c = 0; c < 3; c++) out.rgb[p * 3 + c] = static_cast<u8>(vga.dac[index[p] * 3 + c] * 255 / 63);
+  out.index = std::move(index);
+  return out;
+}
+
+inline VgaPicture vgaPicture(const oracle::Vga& vga) {
+  using u8 = unsigned char;
+  const VgaIndexed in = vgaIndexed(vga);
+  VgaPicture out;
+  out.width = in.width;
+  out.height = in.height;
+  out.rgb.resize(in.index.size() * 3);
+  for (std::size_t p = 0; p < in.index.size(); p++)
+    for (std::size_t c = 0; c < 3; c++) out.rgb[p * 3 + c] = static_cast<u8>(vga.dac[in.index[p] * 3 + c] * 255 / 63);
   return out;
 }
 

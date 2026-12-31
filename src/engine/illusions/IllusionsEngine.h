@@ -4,6 +4,7 @@
 //
 // It starts from a snapshot (tools/oracle's ENCORE_SNAPSHOT): the memory, the segments and the card of the machine at the first frame of a table.
 // A routine the original has that is not ours yet is a mistake here (the machine would run it); `missing()` names the ones asked for.
+#include <array>
 #include <filesystem>
 #include <functional>
 #include <map>
@@ -36,6 +37,9 @@ class IllusionsEngine {
   /// One video frame (70 a second): the retrace's work, the timer's ticks, and one call of the routine of the game's state.
   void frame();
   VgaPicture picture() const { return vgaPicture(vga_); }
+  VgaIndexed indexed() const { return vgaIndexed(vga_); }
+  /// The card's palette: six bits of red, green and blue for each of the 256 colours.
+  const std::array<u8, 768>& palette() const { return vga_.dac; }
   u64 frames() const { return frames_; }
   /// The game has ended (the table's state machine left play): the shell takes over.
   bool over() const { return over_; }

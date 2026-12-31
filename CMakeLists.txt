@@ -85,6 +85,7 @@ if(NOT ENCORE_TOOLS_ONLY)
 add_executable(pinball-mirage-anthology WIN32 MACOSX_BUNDLE
   src/main.cpp
   src/game/IllusionsPlayer.cpp
+  src/game/IllusionsGame.cpp
   tools/oracle/Cpu32.cpp
   tools/oracle/Cpu.cpp
   tools/oracle/Vga.cpp

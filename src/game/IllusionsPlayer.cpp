@@ -201,8 +201,7 @@ int playIllusions(const std::filesystem::path& folder, int table) {
   }
 }
 
-int playIllusionsNative(const std::filesystem::path& folder, int table, const std::filesystem::path& cacheDir) {
-  try {
+std::vector<u8> illusionsSnapshot(const std::filesystem::path& folder, int table, const std::filesystem::path& cacheDir) {
     if (table < 1 || table > 4) table = 1;
     // The program's own start-up (its files, its tables' pictures and sounds laid out in memory) is run by the machine, once, to the moment the first
     // ball waits for its plunger; from there our own routines play the table, with no machine (docs/illusions.md).
@@ -254,6 +253,13 @@ int playIllusionsNative(const std::filesystem::path& folder, int table, const st
         }
       }
     }
+    return snapshot;
+}
+
+int playIllusionsNative(const std::filesystem::path& folder, int table, const std::filesystem::path& cacheDir) {
+  try {
+    if (table < 1 || table > 4) table = 1;
+    const std::vector<u8> snapshot = illusionsSnapshot(folder, table, cacheDir);
     illusions::IllusionsEngine engine(snapshot);
     Driver driver;
     illusions::SoundMixer mixer;
