@@ -387,4 +387,11 @@ The sound requests go to `onSound`, and `SoundMixer` mixes the effects (signed b
 pan and the second request kind of 9f88 are not used yet). The start-up is still the machine's: `--illusions-native <table>` boots the original's program
 once, presses its start key and takes a snapshot in memory at the first call of state 6, and from there `IllusionsEngine` plays the table in the window at
 70 frames a second. The attract, name-entry and other states (0, 1, 3, 8, 9) are the app shell's, so the engine reports `over()` when it reaches them.
-Open: the sound driver's own mixing details (pan, the music), the menu and options of the app, and the Amiga's physics.
+In the app (`src/game/IllusionsGame`, a `PlayableTable`): the menu's Illusions rows open the native table (`--table 9` to `12` from the command line), in the
+app's own window, with its pause (Esc, P), sound card and rumble hooks. The table's start-up snapshot is made by the machine once and kept in
+`<preferences>/cache/tableN.snap` (made from the player's own files, never shipped); while the menu is looked at the four are made in the background. The
+picture is the card's own, 336 across, the dot matrix included (so `displayRows()` is 0 and the original's HD pictures are not used). The effects come from
+`SoundMixer`, the music is the table's `MUSIC.MOD` looped by `MusicDriver`; the jingles (`MUSIC2.MOD`) and the pan are not done. `--illusions` still plays the
+original program on the machine as the reference.
+Open: options of the app other than the pause (HD pictures, the dot matrix's place), best scores and recordings for these tables, gamepad checks, the
+Amiga's physics, and the jingles.
