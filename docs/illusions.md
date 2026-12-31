@@ -347,3 +347,14 @@ That makes Phase 3 shorter than first guessed; the risk moves to widening covera
 
 Note on `ENCORE_TOUR`: it moves the ball, so a game run with it takes other paths (the lamp lists are not used). Check the trigger handlers with
 it, the lamp and timer routines without it.
+
+### Frame routines (Frame.cpp) and display (Display.cpp)
+
+`Display.cpp` holds the drawing routines written again over the video card's planes (the lamp sprites 29155/29265/2909f/29033/28f41, the
+moving things 28ea6 with their shapes in the ball's bitmap 2942c, the flippers 156c4 with 15c1a/1572d/157ea/15ced, the overlay 27d0a, the
+dot-matrix text 27783 with its glyph routines and fonts); the referee compares the card's planes too (`Routine::video`). `Frame.cpp` has the
+frame's order of work (2b76e, 2b49a, 2b4b9, 29889 less its wait), the balls lost (2c0c7) and the timed lists (30784). The ball's own drawing
+(14dd6, 26977, 269b0, 2690e, 269d7 and the unrolled pictures at 36320 to 3c5a0) and the dot matrix's animations (27a0e, 27c2a) are still the
+original's. With `ENCORE_REPLACE=all` the table plays its frames through `tableFrame` (a picture of City Jail at frame 2500 shows the table and
+a score), which is the first time the table's frame is ours as a whole; the rarely run branches of these routines throw "never seen" until they
+are read from the listing and checked.

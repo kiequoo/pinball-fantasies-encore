@@ -27,5 +27,6 @@ const std::vector<Routine>& routines();
 /// The groups, each in its own file.
 void addBallRoutines(std::vector<Routine>& into);
 void addDisplayRoutines(std::vector<Routine>& into);
+void addFrameRoutines(std::vector<Routine>& into);
 
 }  // namespace encore::illusions

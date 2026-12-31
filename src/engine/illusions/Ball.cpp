@@ -2507,7 +2507,19 @@ void animations(Space& m, Regs& r) {
       if (next != 0) { S(0, next); go = Chain; continue; }
       if (V(0x2c) & 0x80) { go = Next; continue; }  // 2f17d
       if (m.b(V(0x10) + 4) & 2) { go = Next; continue; }
-      throw std::runtime_error("illusions: 2f19b never seen");
+      {  // 2f19b: the record's first run: the event it names (+6) is queued, and 2ef17 starts it
+        const u32 rec = V(0x10);
+        const bool old = m.b(rec + 4) & 1;
+        m.setB(rec + 4, static_cast<u8>(m.b(rec + 4) | 1));
+        if (old) { go = Next; continue; }
+        const u32 ebp = m.d(rec + 6);
+        S(0x20, ebp);
+        if (ebp != 0) { S(0, ebp); call(0x2fe8e); }
+        S(8, V(0x10));
+        call(0x2ef17);
+        go = Next;
+        continue;
+      }
     }
   }
   // 2f1e5

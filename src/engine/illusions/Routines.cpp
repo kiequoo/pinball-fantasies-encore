@@ -9,6 +9,7 @@ const std::vector<Routine>& routines() {
     std::vector<Routine> v;
     addBallRoutines(v);
     addDisplayRoutines(v);
+    addFrameRoutines(v);
     return v;
   }();
   return all;
