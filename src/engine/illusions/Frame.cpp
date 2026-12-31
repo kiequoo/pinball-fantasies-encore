@@ -163,14 +163,119 @@ void waitingList(Space& m, Regs&) {  // 30799
   if (edi != 0xfa24) throw std::runtime_error("illusions: the waiting list has an entry at 307df, never seen");
 }
 
-void timedObject(Space& m, Regs&) {  // 30996
-  const u32 W = m.d(0x14);
-  const u32 edi = m.d(W + 0x2a68);
-  m.setD(0x20, edi);
-  if (edi != 0) throw std::runtime_error("illusions: a timed object at 309b0, never seen");
-  const u32 at = m.d(W + 0x2a64);
-  m.setD(4, at);
-  if (at != 0xfa48) throw std::runtime_error("illusions: the timed objects wait at 30bf0, never seen");
+// 30996: the timed object (the record at world +0x2a68: a ball held by a kicker or lock, its count at +4, the ball's number at +1, bit 1 of its
+// first byte which of two ways it is set). A count below zero waits (counting up to zero); above it counts down (from 0x4c at the start): at 0x3c
+// the ball is let go (30cde): its place (+6, +8) and speed (+0xa, +0xc) put in the object, the way it leaves (+0xe: 0 or 1) loading the areas it then
+// looks at; from 0x32 to 0 the sounds (+0x10 of the record's partner) and the lamp (28e7b) are played every eight counts. With none running (30bd6)
+// the next waiting one is taken from the stack at +0x2a64.
+void timedObject(Space& m, Regs& r) {
+  auto V = [&](u32 o) { return m.d(o); };
+  auto S = [&](u32 o, u32 v) { m.setD(o, v); };
+  auto sx = [](u32 x) { return static_cast<u32>(static_cast<i32>(static_cast<i16>(x & 0xffff))); };
+  auto clearBit = [&](u32 at, int bit) { m.setB(at, static_cast<u8>(m.b(at) & ~(1u << bit))); };
+  // The object the record (+1) holds is found in the world's list at +0x107a.
+  auto findObject = [&](u32 rec) {
+    u32 ebx = lo16(0, m.b(rec + 1));
+    ebx = lo16(ebx, ebx - 1);
+    S(0x20, ebx);
+    const u32 obj = m.d(V(0x14) + sx(ebx) * 4 + 0x107a);
+    S(0x10, obj);
+    return obj;
+  };
+  auto release = [&](u32 holder) {  // 30cfb
+    S(0, holder);
+    const u32 obj = V(0x10);
+    const u32 x = sx(m.w(holder + 6)), y = sx(m.w(holder + 8));
+    m.setW(obj + 0x12, static_cast<u16>(x));
+    m.setW(obj + 0x14, static_cast<u16>(y));
+    S(0x28, 0xa);
+    m.setD(obj + 0x1e, x << 10);
+    m.setD(obj + 0x22, y << 10);
+    const u32 vx = sx(m.w(holder + 0xa)), vy = sx(m.w(holder + 0xc));
+    S(0x20, vx);
+    m.setD(obj + 0xe, m.d(obj + 0xe) & 0xff00ffu);
+    m.setW(obj + 0xe, static_cast<u16>(m.w(obj + 0xe) + vx));
+    m.setW(obj + 0x10, static_cast<u16>(m.w(obj + 0x10) + vy));
+    const u32 kind = m.w(holder + 0xe);
+    S(0x24, lo16(V(0x24), kind));
+    if (kind == 0) loadAreas(m, 0x28a6, 0);
+    else if (kind == 1) loadAreas(m, 0x28be, 0xff);
+    else throw std::runtime_error("illusions: a ball let go another way at 30d78, never seen");
+  };
+  u32 W = V(0x14);
+  const u32 first = m.d(W + 0x2a68);
+  S(0x20, first);
+  if (first == 0) {  // 30bd6
+    const u32 at = m.d(W + 0x2a64);
+    S(4, at);
+    if (at == 0xfa48) return;
+    m.setD(W + 0x2a64, at + 4);
+    const u32 rec = m.d(at);
+    S(0, rec);
+    S(4, at + 4);
+    const bool partner = m.b(rec) & 2;
+    const bool nothing = partner ? m.d(m.d(rec + 0x34) + 0x30) == 0 : m.d(rec + 0x30) == 0;
+    m.setW(rec + 4, nothing ? 0xffce : 0x4c);
+    m.setD(V(0x14) + 0x2a68, rec);
+    return;
+  }
+  const u32 rec = first;
+  S(0, rec);
+  const bool partner = m.b(rec) & 2;
+  if (partner) S(4, m.d(rec + 0x34));
+  if (static_cast<i16>(m.w(rec + 4)) < 0) {
+    m.setW(rec + 4, static_cast<u16>(m.w(rec + 4) + 1));
+    if (m.w(rec + 4) != 0) return;
+    // 30c5c: the wait is over, the ball is let go
+    m.setD(W + 0x2a68, 0);
+    const u32 obj = findObject(rec);
+    clearBit(obj + 1, 7);
+    m.setB(rec + 1, 0);
+    const bool old = m.b(rec) & 2;
+    clearBit(rec, 1);
+    release(old ? m.d(rec + 0x34) : rec);
+    return;
+  }
+  m.setW(rec + 4, static_cast<u16>(m.w(rec + 4) - 1));
+  if (m.w(rec + 4) == 0) {
+    m.setD(W + 0x2a68, 0);
+    if (partner) {
+      const u32 obj = findObject(rec);
+      clearBit(obj + 1, 7);
+      clearBit(rec, 1);
+      m.setB(rec + 1, 0);
+    } else {
+      S(0x24, rec);
+      S(0, 0x100e8);
+      callPlain(m, r, 0x3007a);
+      S(0, V(0x24));
+      const u32 obj = findObject(rec);
+      clearBit(obj + 1, 7);
+      m.setB(rec + 1, 0);
+    }
+  }
+  const u32 di = m.w(rec + 4);
+  S(0x20, lo16(V(0x20), di));
+  if (di > 0x3c) return;
+  if (di == 0x3c) {  // 30cad
+    findObject(rec);
+    release(partner ? m.d(rec + 0x34) : rec);
+    return;
+  }
+  if (di >= 0x32) return;
+  S(0x24, lo16(V(0x24), di & 7));
+  if ((di & 7) == 0) {
+    const u32 sound = m.d(V(4) + 0x10);
+    S(0x24, sound);
+    if (sound == 0) return;
+    if (!partner) S(0x28, rec);
+    S(0, sound);
+    callPlain(m, r, 0x9f2c);
+    if (!partner) S(0, V(0x28));
+  }
+  S(0x20, lo16(V(0x20), V(0x20) & 4));
+  S(0, partner ? m.d(V(4) + 0x30) : m.d(V(0) + 0x30));
+  callPlain(m, r, 0x28e7b);
 }
 
 void timers(Space& m, Regs& r) {  // 30784
@@ -217,6 +322,63 @@ void frameDraw(Space& m, Regs& r) {
   callPlain(m, r, 0x156c4);
 }
 
+// 2b922: the last ball is gone. Its flag byte (+4 of the record the pointer at +0x290a gives) is cleared. If the message timer (+0xd3e) runs, the
+// frame's work goes on (without the balls' loss and the keys) until the scripts' queues are empty, and the ball counter (+0xd3a) goes up, the
+// result code (+0x8e) is 7; with none (2b9f6) the same loop runs with +0xd51 and 2bad3 set, ends with them clear and the result 5.
+void ballEnds(Space& m, Regs& r) {
+  auto V = [&](u32 o) { return m.d(o); };
+  auto S = [&](u32 o, u32 v) { m.setD(o, v); };
+  auto sx = [](u32 x) { return static_cast<u32>(static_cast<i32>(static_cast<i16>(x & 0xffff))); };
+  u32 W = V(0x14);
+  const u32 record = m.d(m.d(W + 0x290a) + 4);
+  S(0x20, record);
+  if (record != 0) { S(4, record); m.setB(record, 0); }
+  W = V(0x14);
+  auto oneFrame = [&]() {
+    frameDraw(m, r);
+    callPlain(m, r, 0x2b49a);
+    callPlain(m, r, 0x1023e);
+    callPlain(m, r, 0x2b4b9);
+    callPlain(m, r, 0x2b4ec);
+    callPlain(m, r, 0x2f35c);
+    callPlain(m, r, 0x27a0e);
+  };
+  auto queueBusy = [&](u32 counter, u32 list) {
+    const u32 w = V(0x14);
+    S(0x24, lo16(V(0x24), m.w(w + counter)));
+    const u32 first = m.d(m.d(w + list) + sx(m.w(w + counter)) * 4);
+    S(0x20, first);
+    return first != 0;
+  };
+  if (m.w(W + 0xd3e) == 0) {  // 2b9f6
+    m.setB(W + 0xd51, 0xff);
+    m.setB(0x2bad3, 0xff);
+    do {
+      oneFrame();
+      W = V(0x14);
+    } while (queueBusy(0x2a28, 0x2a2a) || m.d(W + 0x2a2e) != 0 || queueBusy(0x2a1c, 0x2a1e) || m.d(W + 0xd5e) != 0);
+    W = V(0x14);
+    m.setB(W + 0xd51, 0);
+    m.setB(0x2bad3, 0);
+    m.setW(W + 0x8e, 5);
+    return;
+  }
+  do {
+    oneFrame();
+    W = V(0x14);
+  } while (queueBusy(0x2a28, 0x2a2a) || m.d(W + 0x2a2e) != 0);
+  W = V(0x14);
+  const u32 edi = m.d(W + 0x2a5c);
+  S(0x24, edi);
+  if (edi != 0) {
+    S(0, edi);
+    m.setW(edi + 0x12, m.w(edi + 0x22));
+    m.setD(edi + 0x16, 0);
+  }
+  m.setW(W + 0xd3a, static_cast<u16>(m.w(W + 0xd3a) + 1));
+  m.setW(W + 0x8e, 7);
+}
+
 // 2b76e: one frame of the table. The display's sweep and the wait for the frame's time (29889) come first, then the frame's work (2b49a); with
 // the game on (+0xfc5 clear) the balls are stepped (1023e) and the lost ones taken off (2c0c7; the sign set when none is left, which goes to the
 // end of the ball, 2b922: not here); then the rules (2b4b9), the pause keys (2b4ec), the scripts (2f35c) and the dot matrix (27a0e); the message
@@ -232,7 +394,7 @@ void tableFrame(Space& m, Regs& r) {
   if (m.b(W + 0xfc5) != 0) throw std::runtime_error("illusions: the game is off at 2b85e, never seen");
   callPlain(m, r, 0x1023e);
   const Regs lost = callPlain(m, r, 0x2c0c7);
-  if (lost.flags & SF) throw std::runtime_error("illusions: the ball has ended at 2b922, never seen");
+  if (lost.flags & SF) { ballEnds(m, r); return; }
   callPlain(m, r, 0x2b4b9);
   callPlain(m, r, 0x2b4ec);
   callPlain(m, r, 0x2f35c);
@@ -260,6 +422,101 @@ message:
   if (m.b(W + 0x2a75) != 0) throw std::runtime_error("illusions: 2b8ff never seen");
 }
 
+
+// ---------------------------------------------------------------------------------------------------------------------------------
+// 2f35c: the dot matrix's scripts, run as 2d080 runs the others: a message waits (+0x2a40) or is held (+0x2a3c, with +0x2a3e frames); with none
+// running a new one is taken from the queue of 0x40 places (+0x2a2a, its counter +0x2a28) and the screen cleared (2fba8); each call runs the next
+// step of the running one (the word at +4 of it says where; the table at 2f621 gives the step's routine and its length), and at its end the
+// message is cleared. The byte 2f35b says the screen has changed. With nothing to run, the screen is drawn again once (2758b).
+// ---------------------------------------------------------------------------------------------------------------------------------
+void matrixScripts(Space& m, Regs& r) {
+  auto V = [&](u32 o) { return m.d(o); };
+  auto S = [&](u32 o, u32 v) { m.setD(o, v); };
+  auto sx = [](u32 x) { return static_cast<u32>(static_cast<i32>(static_cast<i16>(x & 0xffff))); };
+  u32 W = V(0x14);
+  if (m.w(W + 0x2a40) != 0) {
+    m.setW(W + 0x2a40, static_cast<u16>(m.w(W + 0x2a40) - 1));
+    m.setB(0x2f35b, 0xff);
+    return;
+  }
+  if (m.b(W + 0x2a3c) != 0) {
+    if (m.d(W + 0x2a50) != 0) return;
+    if (m.w(W + 0x2a3e) != 0) {
+      m.setW(W + 0x2a3e, static_cast<u16>(m.w(W + 0x2a3e) - 1));
+      m.setB(0x2f35b, 0xff);
+      return;
+    }
+    m.setB(W + 0x2a3c, 0);
+  }
+  u32 edi = m.d(W + 0x2a2e);
+  S(0x20, edi);
+  if (edi == 0) {
+    u32 ebp = lo16(V(0x24), m.w(W + 0x2a28));
+    S(0x24, ebp);
+    const u32 queue = m.d(W + 0x2a2a);
+    edi = m.d(queue + sx(ebp) * 4);
+    S(0x20, edi);
+    if (edi == 0) {  // 2f51a: nothing waits
+      m.setB(W + 0x2a3a, 0);
+      m.setB(W + 0x2a3b, 0);
+      if (m.d(W + 0x2a50) != 0) return;
+      const u32 other = m.d(W + 0x2a58);
+      S(0x20, other);
+      if (other != 0) throw std::runtime_error("illusions: a message waits at 2f54f, never seen");
+      if (m.w(W + 0x8e) == 1) return;
+      if (m.b(W + 0x2a74) != 0) return;
+      if (m.b(0x2f35b) != 0xff) return;
+      m.setB(0x2f35b, 0);
+      callPlain(m, r, 0x2fba8);
+      callPlain(m, r, 0x2758b);
+      return;
+    }
+    m.setD(queue + sx(ebp) * 4, 0);
+    m.setW(W + 0x2a28, static_cast<u16>((m.w(W + 0x2a28) + 1) & 0x3f));
+    m.setD(W + 0x2a2e, edi);
+    S(0, edi);
+    m.setW(edi + 4, 0);
+    callPlain(m, r, 0x2fba8);
+    S(0x20, edi);
+    S(0x24, ebp);
+    S(0, edi);
+  }
+  const u32 script = V(0x20);
+  S(0, script);
+  W = V(0x14);
+  S(0x38, sx(m.w(W + 0xd72)));
+  S(0x3c, sx(m.w(W + 0xd74)));
+  const u32 step = sx(m.w(script + 4));
+  const u32 at = script + step + 6;
+  S(4, at);
+  u32 esi = lo16(script, m.w(at));
+  S(0x20, esi);
+  if ((esi & 0xffff) == 0) {  // 2f4d5: the script is over
+    m.setW(V(0) + 4, 0);
+    W = V(0x14);
+    m.setD(W + 0x2a2e, 0);
+    m.setW(W + 0x2a40, 0);
+    m.setW(W + 0x2a3e, 0);
+    m.setD(W + 0x2a50, 0);
+    callPlain(m, r, 0x2fba8);
+    m.setB(0x2f35b, 0xff);
+    return;
+  }
+  const u32 entry = sx(esi) * 4 + 0x2f621;
+  esi = sx(m.w(entry));
+  S(0x20, esi);
+  const u32 ecx = sx(m.w(entry + 2));
+  S(0x24, ecx);
+  m.setW(script + 4, static_cast<u16>(m.w(script + 4) + (ecx & 0xffff)));
+  Regs c;
+  c.eax() = sx(esi); c.ebx() = sx(esi) + 0x2f625; c.ecx() = ecx; c.esi() = esi; c.edi() = script; c.ebp() = at;
+  c.edx() = sx(m.w(W + 0xd74));
+  c.r[Regs::ESP] = r.r[Regs::ESP] - 4;
+  c.flags = r.flags;
+  m.call(sx(esi) + 0x2f625, c);
+  m.setB(0x2f35b, 0xff);
+}
+
 }  // namespace
 
 void addFrameRoutines(std::vector<Routine>& into) {
@@ -268,6 +525,7 @@ void addFrameRoutines(std::vector<Routine>& into) {
   into.push_back({0x30799, "waitingList", waitingList, 0, 0, 10, false});
   into.push_back({0x30996, "timedObject", timedObject, 0, 0, 15, false});
   into.push_back({0x30784, "timers", timers, 0, 0, 200, false});
+  into.push_back({0x2f35c, "matrixScripts", matrixScripts, 0, 0, 80, false});
   into.push_back({0x2b49a, "frameStart", frameStart, 0, 0, 300, false});
   into.push_back({0x2b4b9, "frameRules", frameRules, 0, 0, 3000, false});
   into.push_back({0x2b76e, "tableFrame", tableFrame, 0, 0, 800000, false});

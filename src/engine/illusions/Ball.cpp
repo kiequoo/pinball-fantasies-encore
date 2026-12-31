@@ -1807,15 +1807,15 @@ void triggerGate(Space& m, Regs& r) {  // 0
   releaseHeld(m);
 }
 
-static void loadAreas(Space& m, u32 from, u8 up) {  // 2c41a / 2c467
+void loadAreasIn(Space& m, u32 from, u8 up) {  // 2c41a / 2c467
   const u32 W = m.d(0x14);
   const u32 obj = m.d(0x10);
   for (u32 i = 0; i < 6; i++) m.setD(obj + 0x50 + i * 4, m.d(W + from + i * 4));
   m.setB(obj + 8, up);
 }
-void triggerAreasA(Space& m, Regs&) { loadAreas(m, 0x28a6, 0); }                       // 15
-void triggerAreasAHeld(Space& m, Regs&) { releaseHeld(m); loadAreas(m, 0x28a6, 0); }  // 3
-void triggerAreasB(Space& m, Regs&) { releaseHeld(m); loadAreas(m, 0x28be, 0xff); }   // 2
+void triggerAreasA(Space& m, Regs&) { loadAreasIn(m, 0x28a6, 0); }                       // 15
+void triggerAreasAHeld(Space& m, Regs&) { releaseHeld(m); loadAreasIn(m, 0x28a6, 0); }  // 3
+void triggerAreasB(Space& m, Regs&) { releaseHeld(m); loadAreasIn(m, 0x28be, 0xff); }   // 2
 
 
 // The modes' scripts: a mode running is a list of steps at [0] (a word at +2 says which step is next, relative to the list). 2cef1 takes
@@ -2757,6 +2757,8 @@ void pauseKeys(Space& m, Regs&) {
 }
 
 }  // namespace
+
+void loadAreas(Space& m, u32 from, u8 up) { loadAreasIn(m, from, up); }
 
 void addBallRoutines(std::vector<Routine>& into) {
   into.push_back({0x2c4b5, "triggerTarget", triggerTarget, 0, 0, 80});

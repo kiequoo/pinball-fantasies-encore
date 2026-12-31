@@ -24,6 +24,9 @@ constexpr u32 kNoRegs = 0;
 /// Every routine ported so far.
 const std::vector<Routine>& routines();
 
+/// The object at [0x10] looks at the list of trigger areas the world keeps at +from (2c41a, 2c467), the byte +8 set to `up`.
+void loadAreas(Space& m, u32 from, u8 up);
+
 /// The groups, each in its own file.
 void addBallRoutines(std::vector<Routine>& into);
 void addDisplayRoutines(std::vector<Routine>& into);
