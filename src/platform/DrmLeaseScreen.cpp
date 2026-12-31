@@ -199,11 +199,13 @@ void registryGlobal(void* data, void* registry, u32 name, const char* interface,
   if (std::strcmp(interface, leaseDeviceInterface.name) != 0 || wl->devices.size() >= 4) return;
   auto* device = new Device;
   const u32 use = std::min<u32>(version, 1);
-  wl_argument args[4];
+  // (every argument array is zeroed whole: a union of 8 bytes of which `.n = 0` would set 4, and libwayland reads
+  // the new object's slot as a pointer)
+  wl_argument args[4] = {};
   args[0].u = name;
   args[1].s = leaseDeviceInterface.name;
   args[2].u = use;
-  args[3].n = 0;
+  args[3].o = nullptr;  // (the new object: made by libwayland)
   device->proxy = api.wl_proxy_marshal_array_flags(static_cast<wl_proxy*>(registry), 0, &leaseDeviceInterface, use, 0, args);
   listen(device->proxy, kDevice, device);
   wl->devices.push_back(device);
@@ -447,8 +449,8 @@ std::unique_ptr<DotScreen> openLeasedDotScreen() {
   const char* socket = std::getenv("GAMESCOPE_WAYLAND_DISPLAY");
   wl->display = api.wl_display_connect(socket && *socket ? socket : nullptr);
   if (!wl->display) return nullptr;  // (not a Wayland session: nothing to say)
-  wl_argument none[1];
-  none[0].n = 0;
+  wl_argument none[1] = {};
+  none[0].o = nullptr;
   wl->registry = marshal(wl->display, 1, api.registryInterface, 0, none);  // (wl_display.get_registry)
   listen(wl->registry, kRegistry, wl.get());
   for (int round = 0; round < 3; ++round)
@@ -476,8 +478,8 @@ std::unique_ptr<DotScreen> openLeasedDotScreen() {
     return nullptr;
   }
   log::info("the second panel: leasing " + offer->name + " (offered: " + offered + ")");
-  wl_argument newObject[1], connector[1];
-  newObject[0].n = 0;
+  wl_argument newObject[1] = {}, connector[1] = {};
+  newObject[0].o = nullptr;
   connector[0].o = reinterpret_cast<wl_object*>(offer->proxy);
   wl_proxy* request = marshal(device->proxy, 0, &leaseRequestInterface, 0, newObject);  // (create_lease_request)
   marshal(request, 0, nullptr, 0, connector);                                           // (request_connector)
