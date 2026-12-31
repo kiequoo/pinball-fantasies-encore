@@ -87,7 +87,7 @@ inline void drawOneBoard(u32* pixels, std::size_t pitch, int physW, int physH, T
 inline void drawBoardsInto(u32* pixels, std::size_t pitch, int physW, int physH, Turn turn, const DotBoard& display, const DotBoard& numbers) {
   const PanelSize up = uprightSize(physW, physH, turn);
   for (int y = 0; y < physH; ++y) std::fill_n(pixels + static_cast<std::size_t>(y) * pitch, physW, u32{0});
-  const ScreenRects rects = screenRects(up.w, up.h, numbers.height);
+  const ScreenRects rects = screenRects(up.w, up.h, numbers.width, numbers.height);
   detail::drawOneBoard(pixels, pitch, physW, physH, turn, up.w, up.h, display, rects.display);
   detail::drawOneBoard(pixels, pitch, physW, physH, turn, up.w, up.h, numbers, rects.numbers);
 }

@@ -215,7 +215,7 @@ inline DotBoard flatBoard(const std::vector<Rgb>& display, Rgb unlit) {
 
 /// The score on one line, the best score still to pass, the bonus multiplier, the ball, and with more players than one whose
 /// turn it is and what the others have. Its height depends only on how many play.
-inline DotBoard numbersBoard(const BoardGame& game, Rgb lit, Rgb unlit) {
+inline DotBoard numbersBoard(const BoardGame& game, Rgb lit, Rgb unlit, std::vector<int>* blocks = nullptr) {
   constexpr int kSmall = 7, kBig = 14, kLine = 2, kBlock = 6;
   constexpr int kScore = kBig;  // (one line: its digits smaller the longer the score)
   const int players = std::clamp(game.players, 0, BoardGame::kMaxPlayers);
@@ -232,11 +232,16 @@ inline DotBoard numbersBoard(const BoardGame& game, Rgb lit, Rgb unlit) {
   };
   const int player = std::clamp(game.player, 1, players);
   int y = 1;
+  const auto block = [&](int at) {
+    if (blocks) blocks->push_back(at);
+  };
+  block(y);
   centred(y, "SCORE", 1);
   y += kSmall + kLine * 2;
   board::writeScore(b, y, kScore, game.scores[static_cast<std::size_t>(player - 1)], lit);
   y += kScore + kBlock;
   // (the best score still to pass, or, once all are, that it is the top)
+  block(y);
   centred(y, game.toBeat ? "BEAT" : "TOP", 1);
   y += kSmall + kLine;
   if (game.toBeat) board::writeScore(b, y, kSmall, *game.toBeat, lit, 1);
@@ -247,10 +252,12 @@ inline DotBoard numbersBoard(const BoardGame& game, Rgb lit, Rgb unlit) {
     centred(y, (rank < 10 ? "RANK " : "RANK") + std::to_string(rank), 1);
   }
   y += kSmall + kBlock;
+  block(y);
   centred(y, "BONUS", 1);
   y += kSmall + kLine;
   centred(y, "X" + std::to_string(std::clamp(game.bonusMultiplier, 1, 99)), 2);
   y += kBig + kBlock;
+  block(y);
   centred(y, "BALL", 1);
   y += kSmall + kLine;
   centred(y, std::to_string(std::clamp(game.ball, 1, std::max(game.balls, 1))), 2);
@@ -258,6 +265,7 @@ inline DotBoard numbersBoard(const BoardGame& game, Rgb lit, Rgb unlit) {
   centred(y, "OF " + std::to_string(game.balls), 1);
   y += kSmall + kBlock;
   if (players == 1) return b;
+  block(y);
   centred(y, "PLAYER", 1);
   y += kSmall + kLine;
   centred(y, std::to_string(player), 2);
@@ -267,6 +275,37 @@ inline DotBoard numbersBoard(const BoardGame& game, Rgb lit, Rgb unlit) {
     centred(y, "P" + std::to_string(p + 1) + " " + board::brief(game.scores[static_cast<std::size_t>(p)]), 1);
     y += kSmall + kLine;
   }
+  return b;
+}
+
+/// The same board in two columns side by side, for a screen that is wider than the column is tall: cut
+/// between two of its blocks, where the columns come out the most even.
+inline DotBoard numbersBoardWide(const BoardGame& game, Rgb lit, Rgb unlit) {
+  constexpr int kGap = 2;
+  std::vector<int> starts;
+  const DotBoard tall = numbersBoard(game, lit, unlit, &starts);
+  if (starts.size() < 2) return tall;
+  int cut = starts[1], height = tall.height;
+  for (std::size_t i = 1; i < starts.size(); ++i) {
+    // (the second column begins a row early: the blank row above its block, as the first has its margin)
+    const int h = std::max(starts[i], tall.height - starts[i] + 1);
+    if (h < height) {
+      height = h;
+      cut = starts[i];
+    }
+  }
+  DotBoard b;
+  b.width = 2 * tall.width + kGap;
+  b.height = height;
+  b.dots.assign(static_cast<std::size_t>(b.width * b.height), unlit);
+  for (int y = 0; y < tall.height; ++y)
+    for (int x = 0; x < tall.width; ++x) {
+      const Rgb dot = tall.dots[static_cast<std::size_t>(y * tall.width + x)];
+      if (y < cut)
+        b.dots[static_cast<std::size_t>(y * b.width + x)] = dot;
+      else
+        b.dots[static_cast<std::size_t>((y - cut + 1) * b.width + tall.width + kGap + x)] = dot;
+    }
   return b;
 }
 

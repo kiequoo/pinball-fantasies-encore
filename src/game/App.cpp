@@ -2034,7 +2034,7 @@ void App::setBoards(const std::array<Rgb, 256>& colours) {
   for (Rgb& dot : display)
     if (dot.r == grid.r && dot.g == grid.g && dot.b == grid.b) dot = unlit;
   if (dotMatrix_ == DotMatrix::Screen) {
-    if (dotScreen_) dotScreen_->show(encore::flatBoard(display, unlit), encore::numbersBoard(boardGame(), colours[table_->litDot()], unlit));
+    if (dotScreen_) dotScreen_->show(encore::flatBoard(display, unlit), encore::numbersBoardWide(boardGame(), colours[table_->litDot()], unlit));
     return;
   }
   renderer_.setBoards(encore::turnedBoard(display, dotMatrix_ == DotMatrix::Left, unlit),

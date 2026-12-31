@@ -3,6 +3,7 @@
 // code made from the XML. With ENCORE_TEST_DRM_CARD=/dev/dri/cardN (a virtual card: `modprobe vkms`) it
 // hands the game that card as the lease, and the mode set and the drawing run for real.
 #include <fcntl.h>
+#include <sys/socket.h>
 #include <unistd.h>
 #include <wayland-server.h>
 
@@ -111,7 +112,8 @@ class FakeCompositor {
                   owner->requested_.push_back(st->connector);
                 }
                 if (owner->hangUp) {
-                  wl_client_destroy(c2);
+                  shutdown(wl_client_get_fd(c2), SHUT_RDWR);  // (the connection dropped; the server cleans up on its own)
+                  wl_resource_destroy(req);
                   return;
                 }
                 wl_resource* lease = wl_resource_create(c2, &wp_drm_lease_v1_interface, wl_resource_get_version(req), leaseId);
@@ -281,7 +283,7 @@ TEST(a_leased_virtual_card_is_set_up_drawn_on_and_given_back) {
   game.ball = 2;
   game.scores[0] = Bcd::of("1234567");
   game.scores[1] = Bcd::of("89000");
-  const DotBoard numbers = numbersBoard(game, on, off);
+  const DotBoard numbers = numbersBoardWide(game, on, off);
 
   for (const char* degrees : {"0", "90", "180", "270"}) {
     const std::filesystem::path png = dir / (std::string("lease-panel-") + degrees + ".png");
@@ -329,7 +331,7 @@ TEST(the_panel_picture_is_kept_for_looking_at) {
   game.scores[0] = Bcd::of("1234567");
   game.scores[1] = Bcd::of("89000");
   const DotBoard display = flatBoard(dots, off);
-  const DotBoard numbers = numbersBoard(game, on, off);
+  const DotBoard numbers = numbersBoardWide(game, on, off);
   for (const int degrees : {0, 90, 180, 270}) {
     const Turn turn = turnFromDegrees(degrees);
     const int w = 1240, h = 1080;

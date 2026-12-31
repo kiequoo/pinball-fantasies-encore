@@ -63,10 +63,10 @@ struct ScreenRects {
   BoardPlace display, numbers;
 };
 
-inline ScreenRects screenRects(int windowW, int windowH, int numbersRows) {
+inline ScreenRects screenRects(int windowW, int windowH, int numbersWide, int numbersRows) {
   ScreenRects r;
   if (windowW <= 0 || windowH <= 0) return r;
-  const double w = windowW, h = windowH, rows = numbersRows + 2, across = kNumbersWide + 2;
+  const double w = windowW, h = windowH, rows = numbersRows + 2, across = numbersWide + 2;
   // above: the display as wide as the window, the numbers in what is left under it (whole pixels
   // for the sides, so that a board never reaches past its own)
   const double dAbove = std::min(w / kTurnedHigh, h / (2.0 * kTurnedWide));
