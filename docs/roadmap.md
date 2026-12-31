@@ -44,8 +44,7 @@ the larger features, then the build and release work.
 - [x] **Losing focus**: a table in play is paused when the window loses focus (Alt-Tab, the Steam overlay); `--no-pause-on-focus-loss`
   keeps it playing. (A sleeping Odin already freezes the game.) Open: a menu row for it, and lowering the sound instead of pausing.
 
-- [ ] **Music and effects volume**: SOUND has only MUSIC on or off and AUDIO (original or remastered); add a volume for music and
-  one for effects, as most modern games have.
+- [x] **Music and effects volume**: MUSIC VOLUME and EFFECTS VOLUME in SOUND and in the pause menu, in tenths, kept in `volume.txt`.
 
 - [ ] **Remap the controller buttons**: PAD now picks one of two fixed layouts (CLASSIC or SHOULDERS) and BUTTONS the labels; add a
   page to bind each action freely. The pad map already has contexts, so this is mostly a menu on top of it; keyboard rebinding can
