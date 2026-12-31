@@ -1022,6 +1022,32 @@ void measureFrameRate(Space& m, Regs& r) {
   r.eax() = (r.eax() & 0xffff0000u) | 0x3d;
 }
 
+// b02b: the card's palette written from the 0x300 bytes at a72b (six bits each).
+void paletteOut(Space& m, Regs& r) {
+  m.portOut(0x3c8, 0);
+  for (u32 i = 0; i < 0x300; i++) m.portOut(0x3c9, static_cast<u8>(m.b(0xa72b + i) >> 2));
+  r.esi() = 0xa72b + 0x300;
+  r.edx() = (r.edx() & 0xffff0000u) | 0x3c9;
+  r.eax() = (r.eax() & ~0xffu) | (m.b(0xa72b + 0x2ff) >> 2);
+}
+
+// 3d372: a wait for the card's next retrace; the time it takes is the machine's (the cost credited).
+void waitRetrace(Space&, Regs& r) { r.eax() = (r.eax() & ~0xffu); }
+
+// b768: a table of offsets (ecx dwords at fs:[b737], in the segment b735) and a base (b73b): each double word at base + offset that is edx is made eax.
+void patchPointers(Space& m, Regs& r) {
+  const u32 fs = m.base(static_cast<u16>(m.w(0xb735)));
+  u32 esi = m.d(0xb737);
+  const u32 ebx = m.d(0xb73b);
+  u32 count = m.d(0xb73f);
+  const u32 eax = r.eax(), edx = r.edx();
+  while (count--) {
+    const u32 edi = m.d(fs + esi - kImageBase);
+    esi += 4;
+    if (m.d(ebx + edi) == edx) m.setD(ebx + edi, eax);
+  }
+}
+
 // 26fd: a picture of 32 rows of 184 bytes (0x2e0 apart, from 0x3a in the segment eax names) put on the four planes with each of four bit turns (the
 // pixels shifted by 0, 2, 4 and 6 bits across the bytes: the shifted copies a sprite is drawn from), from the video offset 0x72a4 on.
 void shiftedPlanesFor(Space& m, Regs& r, bool progress) {
@@ -1180,6 +1206,8 @@ void addDisplayRoutines(std::vector<Routine>& into) {
   into.push_back({0x2ce3, "glyphToPicture", glyphToPicture, 0x0f, 0, 285, false});
   into.push_back({0x29155, "pictureTwice", pictureTwice, 0xef, 0, 15845, true});
   into.push_back({0x9265, "measureFrameRate", measureFrameRate, 0x01, 0, 509136, true});
+  into.push_back({0xb02b, "paletteOut", paletteOut, 0x4e, 0, 3081, true});
+  into.push_back({0xb768, "patchPointers", patchPointers, 0, 0, 8544, false});
   into.push_back({0x16399, "drawFrame64", drawFrame64, 0, 0, 95603, true});
   into.push_back({0x93fb, "pictureToMemory", pictureToMemory, 0, 0, 5000000, false, true});
   into.push_back({0x933f, "pictureToPlanes", pictureToPlanes, 0, 0, 10394546, true, true});
