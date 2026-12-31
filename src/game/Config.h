@@ -68,6 +68,8 @@ struct Options {
   /// imported, 1 the 1993 release's, 2 Deluxe's; the fourth character of amiga.txt. The tables' pictures and
   /// maps are the same in both releases.
   u8 dreamsRules = 0;
+  /// Players of a Pinball Illusions game (1 to 4; the others have one or ask for them themselves): the fifth character of amiga.txt.
+  u8 players = 1;
 };
 
 /// Why PORTABLE cannot be changed in the options, if it cannot: the folder it would go to

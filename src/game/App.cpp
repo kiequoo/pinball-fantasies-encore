@@ -345,6 +345,7 @@ bool App::init() {
     config_.options.ntsc = saved->size() > 1 && (*saved)[1] == '1';
     if (saved->size() > 2 && (*saved)[2] >= '1' && (*saved)[2] <= '3') config_.options.ballSpeed = static_cast<u8>((*saved)[2] - '0');
     if (saved->size() > 3 && (*saved)[3] >= '0' && (*saved)[3] <= '2') config_.options.dreamsRules = static_cast<u8>((*saved)[3] - '0');
+    if (saved->size() > 4 && (*saved)[4] >= '1' && (*saved)[4] <= '4') config_.options.players = static_cast<u8>((*saved)[4] - '0');
   }
   if (const auto saved = file::readAll(saveDir_ / "buttons.txt"); saved && !saved->empty())
     if ((*saved)[0] >= '0' && (*saved)[0] <= '3') config_.options.buttonNames = static_cast<u8>((*saved)[0] - '0');
@@ -749,7 +750,7 @@ void App::openIllusions(int index, const encore::IllusionsRecording* again) {
   setup.options = config_.options;
   setup.table = index - kIllusionsFirst;
   setup.again = again;
-  if (again) { setup.options.amiga = again->amiga; setup.options.ntsc = again->ntsc; }
+  if (again) { setup.options.players = again->players; setup.options.amiga = again->amiga; setup.options.ntsc = again->ntsc; }
   setup.scoresFile = saveDir_ / ("illusions" + std::to_string(index - kIllusionsFirst + 1) + (setup.options.amiga ? "a" : "") + ".hi");
   if (illusionsWarm_) {  // (this table's own start-up is waited for, and made first)
     const int t = index - kIllusionsFirst + 1;
@@ -759,7 +760,8 @@ void App::openIllusions(int index, const encore::IllusionsRecording* again) {
   }
   if (const auto library = PmaxLibrary::open(*where))
     if (const auto mod = library->read("DATA\\S00" + std::to_string(index - kIllusionsFirst + 1) + "\\MUSIC.MOD")) setup.music.assign(mod->begin(), mod->end());
-  const auto snapshot = illusionsSnapshot(*where, index - kIllusionsFirst + 1, preferencesDir() / "cache");
+  const int players = again ? again->players : setup.options.players;
+  const auto snapshot = illusionsSnapshot(*where, index - kIllusionsFirst + 1, preferencesDir() / "cache", players);
   holdHd(true);
   table_ = std::make_unique<IllusionsGame>(snapshot, setup);
   showLooks();
@@ -1407,9 +1409,10 @@ void App::saveRumble() {
 
 /// Whether games are played on the Amiga's physics, remembered for next time.
 void App::saveAmiga() {
-  const u8 c[4] = {static_cast<u8>(config_.options.amiga ? '1' : '0'), static_cast<u8>(config_.options.ntsc ? '1' : '0'),
-                   static_cast<u8>('0' + config_.options.ballSpeed), static_cast<u8>('0' + config_.options.dreamsRules)};
-  file::writeAll(saveDir_ / "amiga.txt", ByteView(c, 4));
+  const u8 c[5] = {static_cast<u8>(config_.options.amiga ? '1' : '0'), static_cast<u8>(config_.options.ntsc ? '1' : '0'),
+                   static_cast<u8>('0' + config_.options.ballSpeed), static_cast<u8>('0' + config_.options.dreamsRules),
+                   static_cast<u8>('0' + config_.options.players)};
+  file::writeAll(saveDir_ / "amiga.txt", ByteView(c, 5));
 }
 
 void App::saveButtonNames() {

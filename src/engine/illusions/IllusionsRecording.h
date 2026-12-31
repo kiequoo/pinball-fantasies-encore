@@ -13,10 +13,10 @@ namespace encore {
 
 struct IllusionsRecording {
   /// Raised whenever a recording would no longer play back the same.
-  static constexpr u16 kFormat = 2;
+  static constexpr u16 kFormat = 3;
 
   int table = 0;  ///< 0 to 3
-  u8 balls = 3;
+  u8 balls = 3, players = 1;
   bool amiga = false, ntsc = false;  ///< the Amiga's step rate: fifty or sixty frames a second, not seventy
   std::array<u8, 40> scores{};  ///< the table's best scores as the game began (four records of ten bytes)
   u32 frames = 0;               ///< the frames to its end (the app's, a paused one too)

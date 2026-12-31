@@ -30,6 +30,8 @@ class IllusionsGame final : public PlayableTable {
   IllusionsGame(const std::vector<u8>& snapshot, const Setup& setup);
 
   void key(Key key, bool down) override;
+  /// The players of the game (the original's own count, world +0xd70).
+  int playerCount() const { return const_cast<illusions::IllusionsEngine&>(engine_).space().w(const_cast<illusions::IllusionsEngine&>(engine_).space().d(0x14) + 0xd70); }
   void frame() override;
   void playBack(const Recording*) override {}
 

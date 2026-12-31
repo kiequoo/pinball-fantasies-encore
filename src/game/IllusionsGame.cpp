@@ -46,6 +46,7 @@ IllusionsGame::IllusionsGame(const std::vector<u8>& snapshot, const Setup& setup
   if (again_) played_ = *setup.again;
   else {
     played_.table = setup.table;
+    played_.players = options_.players;
     played_.amiga = options_.amiga;
     played_.ntsc = options_.ntsc;
   }

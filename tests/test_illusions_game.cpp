@@ -56,14 +56,16 @@ void playsToItsEnd(int table) {
 }
 
 // A game played, saved, read back and played again from its keys ends on the same frame, with the same score.
-void playsAgain(int table, bool amiga = false) {
+void playsAgain(int table, bool amiga = false, int players = 1) {
   if (!test::haveIllusions()) return;
-  const auto snapshot = encore::illusionsSnapshot(test::illusionsDir(), table, {});
+  const auto snapshot = encore::illusionsSnapshot(test::illusionsDir(), table, {}, players);
   encore::IllusionsGame::Setup setup;
   setup.table = table - 1;
+  setup.options.players = static_cast<encore::u8>(players);
   setup.options.amiga = amiga;
   encore::IllusionsGame game(snapshot, setup);
-  for (int tick = 0; tick < 12000 && !game.illusionsRecording(); tick++) {
+  CHECK_EQ(game.playerCount(), players);
+  for (int tick = 0; tick < 12000 * players && !game.illusionsRecording(); tick++) {
     if (tick % 40 == 10) game.key(encore::Key::ShiftLeft, true);
     if (tick % 40 == 22) game.key(encore::Key::ShiftLeft, false);
     if (tick % 40 == 16) game.key(encore::Key::ShiftRight, true);
@@ -78,12 +80,14 @@ void playsAgain(int table, bool amiga = false) {
   CHECK(loaded.has_value());
   if (!loaded) return;
   CHECK_EQ(loaded->amiga, amiga);
+  CHECK_EQ(loaded->players, players);
   CHECK_EQ(loaded->score, game.illusionsRecording()->score);
   CHECK(loaded->score > 0);
   encore::IllusionsGame::Setup again;
   again.table = table - 1;
   again.again = &*loaded;
   encore::IllusionsGame second(snapshot, again);
+
   std::size_t next = 0;
   encore::u32 f = 0;
   for (; f < loaded->frames + 5 && !second.askingName() && !second.left(); f++) {
@@ -102,3 +106,4 @@ TEST(illusions_game_plays_vikings_to_its_end_and_takes_a_name) { playsToItsEnd(4
 TEST(illusions_game_played_again_from_its_keys_ends_the_same_on_city_jail) { playsAgain(1); }
 TEST(illusions_game_played_again_from_its_keys_ends_the_same_on_vikings) { playsAgain(4); }
 TEST(illusions_game_at_the_amigas_rate_plays_again_the_same_on_babewatch) { playsAgain(2, true); }
+TEST(illusions_game_of_three_players_plays_to_its_end_and_again_on_extreme_sports) { playsAgain(3, false, 3); }

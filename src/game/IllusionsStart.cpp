@@ -14,7 +14,8 @@ namespace encore {
 using u8 = std::uint8_t;
 using u64 = std::uint64_t;
 
-std::vector<u8> illusionsSnapshot(const std::filesystem::path& folder, int table, const std::filesystem::path& cacheDir) {
+std::vector<u8> illusionsSnapshot(const std::filesystem::path& folder, int table, const std::filesystem::path& cacheDir, int players) {
+    if (players < 1 || players > 4) players = 1;
     if (table < 1 || table > 4) table = 1;
     // The program's own start-up (its files, its tables' pictures and sounds laid out in memory) is run by the machine, once, to the moment the first
     // ball waits for its plunger; from there our own routines play the table, with no machine (docs/illusions.md).
@@ -22,7 +23,7 @@ std::vector<u8> illusionsSnapshot(const std::filesystem::path& folder, int table
     // (what the start-up made is kept in the cache folder, for this game file, so that the next time the table opens at once)
     std::error_code ec;
     const auto exeSize = std::filesystem::file_size(folder / "ILLUSION.EXE", ec);
-    const auto cacheFile = cacheDir.empty() ? std::filesystem::path() : cacheDir / ("table" + std::to_string(table) + ".snap");
+    const auto cacheFile = cacheDir.empty() ? std::filesystem::path() : cacheDir / ("table" + std::to_string(table) + (players > 1 ? "p" + std::to_string(players) : std::string()) + ".snap");
     if (!cacheFile.empty() && !ec) {
       if (std::FILE* f = std::fopen(cacheFile.string().c_str(), "rb")) {
         std::uint64_t size = 0;
@@ -51,8 +52,8 @@ std::vector<u8> illusionsSnapshot(const std::filesystem::path& folder, int table
         if (machine.frame() == 200) { machine.key(201, 0x01); machine.key(230, 0x81); }  // (the intro is skipped)
         if (machine.frame() >= 300 && machine.frame() % 40 == 10 && machine.word(0xcbcc) == 0) { machine.key(machine.frame() + 1, 0x39); machine.key(machine.frame() + 9, 0xb9); }
         if (machine.word(0xcbcc) == 1 && !pressed && ++waiting > 30) {  // the start screen: a game is asked for
-          machine.key(machine.frame() + 1, 0x3b);
-          machine.key(machine.frame() + 9, 0xbb);
+          machine.key(machine.frame() + 1, static_cast<u8>(0x3a + players));  // (F1 to F4: that many players)
+          machine.key(machine.frame() + 9, static_cast<u8>(0xba + players));
           pressed = true;
         }
       }
