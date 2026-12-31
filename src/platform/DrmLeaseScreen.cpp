@@ -30,6 +30,7 @@
 #include <vector>
 
 #include "core/Log.h"
+#include "core/Png.h"
 #include "gfx/DotRaster.h"
 
 namespace encore {
@@ -41,7 +42,7 @@ namespace {
 #define ENCORE_WAYLAND_FUNCTIONS(X)                                                                                              \
   X(wl_display_connect) X(wl_display_disconnect) X(wl_display_flush) X(wl_display_get_fd) X(wl_display_prepare_read)           \
   X(wl_display_cancel_read) X(wl_display_read_events) X(wl_display_dispatch_pending) X(wl_display_roundtrip)                  \
-  X(wl_proxy_marshal_array_flags) X(wl_proxy_add_listener) X(wl_proxy_get_version)
+  X(wl_proxy_marshal_array_flags) X(wl_proxy_add_listener) X(wl_proxy_get_version) X(wl_proxy_destroy)
 
 #define ENCORE_DRM_FUNCTIONS(X)                                                                                                  \
   X(drmSetClientCap) X(drmIoctl) X(drmModeGetConnector) X(drmModeFreeConnector) X(drmModeGetResources) X(drmModeFreeResources)  \
@@ -139,7 +140,7 @@ struct Wayland {
       if (d->proxy) marshal(d->proxy, 1, nullptr, WL_MARSHAL_FLAG_DESTROY, nullptr);
       delete d;
     }
-    if (registry) marshal(registry, 0, nullptr, WL_MARSHAL_FLAG_DESTROY, nullptr);
+    if (registry) api.wl_proxy_destroy(static_cast<wl_proxy*>(registry));  // (the registry has no destroy request of its own)
     if (display) {
       api.wl_display_flush(display);
       api.wl_display_disconnect(display);
@@ -401,6 +402,17 @@ class LeasedScreen final : public DotScreen {
     shownNumbers_ = numbers.dots;
     drawn_ = true;
     drawBoardsInto(map_, pitch_ / 4, width_, height_, turn_, display, numbers);
+    // ENCORE_SECOND_SCREEN_DUMP=<file.png>: the panel's picture kept as a file, to look at without the panel
+    if (const char* dump = std::getenv("ENCORE_SECOND_SCREEN_DUMP"); dump && *dump) {
+      std::vector<u8> rgb(static_cast<std::size_t>(width_) * static_cast<std::size_t>(height_) * 3);
+      for (int y = 0; y < height_; ++y)
+        for (int x = 0; x < width_; ++x) {
+          const u32 p = map_[static_cast<std::size_t>(y) * (pitch_ / 4) + static_cast<std::size_t>(x)];
+          u8* out = &rgb[(static_cast<std::size_t>(y) * static_cast<std::size_t>(width_) + static_cast<std::size_t>(x)) * 3];
+          out[0] = static_cast<u8>(p >> 16), out[1] = static_cast<u8>(p >> 8), out[2] = static_cast<u8>(p);
+        }
+      writeRgbPng(dump, rgb.data(), width_, height_);
+    }
   }
 
   bool alive() override { return wl_->pump(0) && !wl_->finished; }

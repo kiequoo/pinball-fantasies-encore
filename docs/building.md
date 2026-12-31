@@ -53,6 +53,14 @@ are opened when it is asked for, so neither is needed to run the game; without t
 `ENCORE_SECOND_SCREEN_CONNECTOR=<name>` picks which connector (the first offered otherwise), and
 `ENCORE_SECOND_SCREEN_ROTATION=<degrees>` turns the picture where the panel's own word for its mounting is wrong.
 
+The lease is tested without a Thor (`tests/test_lease.cpp`, the `lease` test): a fake compositor written with libwayland-server
+and the protocol's code from wayland-scanner offers connectors and answers lease requests, which checks the messages the game
+writes by hand (which connector is asked for, a withdrawn one skipped, a refused lease, no compositor). With
+`ENCORE_TEST_DRM_CARD=/dev/dri/cardN`, `ENCORE_TEST_DRM_CONNECTOR=<id>` (from `/sys/class/drm/cardN-*/connector_id`) a virtual
+card (`modprobe vkms`) is handed over as the lease, which runs the mode set too; the card must not be in use by the desktop's
+compositor, which holds its DRM master, so this needs a compositor that leaves it alone (or a text console).
+`ENCORE_TEST_DUMP_DIR=<dir>` keeps the panel's picture, for each way of mounting it, as PNG files.
+
 ## Command line
 
 | Option | Effect |
