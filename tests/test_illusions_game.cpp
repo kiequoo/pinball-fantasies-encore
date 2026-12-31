@@ -11,6 +11,7 @@
 namespace {
 std::vector<encore::u8> startUp(const char* dir, int table) {
   oracle32::IllusionsMachine::Config config;
+  config.skipRetraceWaits = true;  // (the start-up takes seconds, not a minute)
   config.soundDriver = "SB20";
   config.table = table;
   oracle32::IllusionsMachine machine(dir, config);

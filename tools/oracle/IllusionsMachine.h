@@ -46,6 +46,7 @@ class IllusionsMachine : public Bus {
   /// The app's own options, which the original asks its set-up utility for.
   struct Config {
     std::string soundDriver = "NOSOUND";  ///< the sound driver of the library to load (NOSOUND, SB16, ...)
+    bool skipRetraceWaits = false;         ///< a spin on the retrace flag (3da) jumps the clock to the retrace: the same program, in a fraction of the time (for starting a table)
     int table = 0;                         ///< 1 to 4: the table to open at once, as the chooser would say (0: the game asks)
   };
 
@@ -75,6 +76,11 @@ class IllusionsMachine : public Bus {
   u32 portIn(u16 port, int size) override {
     if (size > 1) { u32 v = 0; for (int i = 0; i < size; i++) v |= portIn(static_cast<u16>(port + i), 1) << (8 * i); return v; }
     if (port == 0x40) { const u32 v = latchRead_ == 0 ? latched_ & 0xff : latched_ >> 8; latchRead_ ^= 1; return v; }
+    if (port == 0x3da && config_.skipRetraceWaits && spinsOnRetrace() && !(retraceStatus() & 8)) {
+      const u64 frame = 1193182 / 70, position = now() % frame, target = 412 * frame / 449 + 1;
+      const u64 wait = position < target ? target - position : frame - position + target;
+      cpu.executed += wait * kInstructionsPerSecond / 1193182 + 1;
+    }
     if (port == 0x3da) { vga.portIn(port); return retraceStatus(); }  // (reading it also resets the attribute controller's flip-flop)
     if (port >= oracle::vgaPort::first && port <= oracle::vgaPort::last) return vga.portIn(port);
     if (sb.handles(port)) return sb.portIn(port);
@@ -384,6 +390,22 @@ class IllusionsMachine : public Bus {
   }
   /// Input status 1 as the picture goes: a frame is 449 lines of 70 Hz, 400 of them shown, the retrace 3 lines long after 12 of blanking;
   /// every line blanks for its last fifth. Bit 3 is the vertical retrace, bit 0 the display being off.
+  /// Whether the instruction just run was the `in al,dx; test al,8; je back` of a wait for the retrace (the program has several).
+  bool spinsOnRetrace() {
+    static const u8 spin[5] = {0xec, 0xa8, 0x08, 0x74, 0xfb};
+    try {
+      for (u32 i = 0; i < 5; i++) if (cpu.read8(Cpu32::CS, cpu.eip - 1 + i) != spin[i]) return false;
+    } catch (...) { return false; }
+    return true;
+  }
+  void hotSpots() const {
+    u64 total = 0; std::vector<std::pair<u32, u32>> v;
+    for (const auto& c : covered_) { total += c.second; v.push_back({c.second, c.first}); }
+    std::sort(v.rbegin(), v.rend());
+    std::fprintf(stderr, "%llu instructions run;", static_cast<unsigned long long>(total));
+    for (size_t i = 0; i < v.size() && i < 8; i++) std::fprintf(stderr, " %x:%u", v[i].second, v[i].first);
+    std::fprintf(stderr, "\n");
+  }
   u32 retraceStatus() const {
     const u64 frame = 1193182 / 70;
     const u64 position = now() % frame;
@@ -435,6 +457,8 @@ class IllusionsMachine : public Bus {
             watched_ = v;
           }
         }
+        if (config_.skipRetraceWaits && pitArmed_ && handler_[0].sel && cpu.flag(Cpu32::IF) && cpu.eip >= 0x25c0 && cpu.eip <= 0x25cc && cpu.desc[Cpu32::CS].base == kImageBase && now() < pitNext_)
+          cpu.executed += (pitNext_ - now()) * kInstructionsPerSecond / 1193182 + 1;  // (the wait for the timer's next tick at 25c0: it is the clock that moves)
         const u64 t = now();
         if (!keys_.empty() && keys_.front().first <= frames(t) && (!handler_[1].sel || cpu.flag(Cpu32::IF))) {  // a key: on port 60h for a program that polls it, and as IRQ 1 for one that has a handler (which waits for interrupts to be on)
           lastKey_ = keys_.front().second;

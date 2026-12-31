@@ -1925,6 +1925,16 @@ void numberToText(Space& m, Regs& r, bool swap) {  // 1010a (the word before [0]
 void textFromSwapped(Space& m, Regs& r) { numberToText(m, r, true); }   // 1010a
 void textFromNumber(Space& m, Regs& r) { numberToText(m, r, false); }   // 1015e
 
+// 2e7c8: a record's time (+0x38, in seconds) is turned to ticks (times the world's +0x50) and put in the record named by its +0x34 (+0x26).
+void timeToTicks(Space& m, Regs&) {
+  const u32 rec = m.d(8);
+  const u32 target = m.d(rec + 0x34);
+  m.setD(0, target);
+  const u32 ticks = static_cast<u32>(m.w(rec + 0x38)) * m.w(m.d(0x14) + 0x50);
+  m.setD(0x20, ticks);
+  m.setW(target + 0x26, static_cast<u16>(ticks));
+}
+
 // 2dbdf: a mode's start values: the record at [4] names (+2) a region (kept if the player's bit is set in its +1, else 0, put at world +0xd66), a time (+6, in
 // seconds: times the second's ticks at +0x50, put at +0xd62) and a number (+8, at +0xd6a); the mode is on (+0xd50).
 void modeValues(Space& m, Regs&) {
@@ -2094,6 +2104,7 @@ void addResetRoutines(std::vector<Routine>& into) {
   into.push_back({0x1010a, "textFromSwapped", textFromSwapped, 0, 0, 60, false});
   into.push_back({0x1015e, "textFromNumber", textFromNumber, 0, 0, 60, false});
   into.push_back({0x2dbdf, "modeValues", modeValues, 0, 0, 40, false});
+  into.push_back({0x2e7c8, "timeToTicks", timeToTicks, 0, 0, 12, false});
   into.push_back({0x2f712, "cmdTextAt", cmdTextAt, 0, 0, 20, false});
   into.push_back({0x2f755, "cmdTextHere", cmdTextHere, 0, 0, 20, false});
   into.push_back({0x2f68d, "cmdAnimationOnce", cmdAnimationOnce, 0, 0, 40, false});

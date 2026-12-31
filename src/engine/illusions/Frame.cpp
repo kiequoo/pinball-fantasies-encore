@@ -169,10 +169,42 @@ void actionStack(Space& m, Regs& r) {  // 3086d
 
 void waitingList(Space& m, Regs&) {  // 30799
   const u32 W = m.d(0x14);
-  if (m.w(W + 0x2ad8) != 0) throw std::runtime_error("illusions: the waiting list counts at 307a9, never seen");
+  if (m.w(W + 0x2ad8) != 0) {  // 307a9: counting down; at zero the entry's chain of records (its first at the pointer +0x2ad4, the next at +0x1e of each) goes on the action stack at +0x2a60
+    const u16 left = static_cast<u16>(m.w(W + 0x2ad8) - 1);
+    m.setW(W + 0x2ad8, left);
+    if (left != 0) return;
+    const u32 first = m.d(W + 0x2ad4);
+    m.setD(0xc, first);
+    u32 top = m.d(W + 0x2a60);
+    m.setD(8, top);
+    u32 rec = m.d(first);
+    m.setD(0, rec);
+    for (;;) {  // 30822
+      m.setB(rec + 0xb, 0);
+      top -= 4;
+      m.setD(top, rec);
+      top -= 2;
+      m.setD(8, top);
+      m.setW(top, 1);
+      const u32 next = m.d(rec + 0x1e);
+      m.setD(0x20, next);
+      if (next == 0) break;
+      m.setD(0, next);
+      rec = next;
+    }
+    m.setD(m.d(0x14) + 0x2a60, top);
+    return;
+  }
   const u32 edi = m.d(W + 0x2ad0);
   m.setD(0, edi);
-  if (edi != 0xfa24) throw std::runtime_error("illusions: the waiting list has an entry at 307df, never seen");
+  if (edi != 0xfa24) {  // 307df: an entry: a count of 100, then its next pointer (from the data) and the place after it
+    const u32 W2 = m.d(0x14);
+    m.setW(W2 + 0x2ad8, 0x64);
+    m.setD(W2 + 0x2ad4, m.d(edi));
+    m.setD(0, edi + 4);
+    m.setD(W2 + 0x2ad0, edi + 4);
+    return;
+  }
 }
 
 // 30996: the timed object (the record at world +0x2a68: a ball held by a kicker or lock, its count at +4, the ball's number at +1, bit 1 of its
