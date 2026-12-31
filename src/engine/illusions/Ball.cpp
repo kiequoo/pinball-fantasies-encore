@@ -1818,54 +1818,62 @@ void triggerAreasAHeld(Space& m, Regs&) { releaseHeld(m); loadAreas(m, 0x28a6, 0
 void triggerAreasB(Space& m, Regs&) { releaseHeld(m); loadAreas(m, 0x28be, 0xff); }   // 2
 
 
-// 12 (2cedd, entered in the middle of a routine): with no mode running (edi is zero), clears the world's mode state (+0xd66, +0xd62,
-// +0xd6a, +0xd50, +0xd4f, +0xd51). With one running (the rest of that routine, 2ceeb) it has not been seen.
-void triggerResetModes(Space& m, Regs& r) {
-  m.setD(0x20, r.edi());
-  r.logicFlags(r.edi());
-  const u32 W = m.d(0x14);
+// The modes' scripts: a mode running is a list of steps at [0] (a word at +2 says which step is next, relative to the list). 2cef1 takes
+// the next one (2cf60 when there is none: the mode is over), 2cf90 clears the modes' state.
+static void modeReset(Space& m, Regs& r, u32 W) {  // 2cf90
   r.esi() = W;
-  if (r.edi() != 0) {  // 2ceeb: a script of the table (a list of steps at [edi]) is running: take its next step
-    u32 edi = r.edi();
-    m.setD(0, edi);
-    m.setB(W + 0xd50, 0);
-    m.setD(W + 0xd66, 0);
-    edi = m.d(0);
-    u32 ebp = (m.d(0x20) & 0xffff0000u) | m.w(edi + 2);
-    const u32 ebx = static_cast<u32>(static_cast<i32>(static_cast<i16>(ebp & 0xffff)));
-    const u32 ecx = edi + ebx + 4;
-    m.setD(4, ecx);
-    ebp = (ebp & 0xffff0000u) | m.w(ecx);
-    m.setD(0x20, ebp);
-    if ((ebp & 0xffff) != 0) {
-      const u32 step = static_cast<u32>(static_cast<i32>(static_cast<i16>(ebp & 0xffff)));
-      const u32 edx = step * 4 + 0x2d18f;
-      const u32 first = static_cast<u32>(static_cast<i32>(m.sw(edx)));
-      m.setD(0x20, first);
-      const u32 second = static_cast<u32>(static_cast<i32>(m.sw(edx + 2)));
-      m.setD(0x24, second);
-      m.setW(edi + 2, static_cast<u16>(m.w(edi + 2) + (second & 0xffff)));
-      const u32 target = static_cast<u32>(static_cast<i32>(static_cast<i16>(first & 0xffff))) + 0x2d193;
-      Regs c;
-      c.edi() = edi; c.ebp() = first; c.esi() = second; c.ebx() = first; c.ecx() = ecx; c.edx() = target; c.eax() = r.eax();
-      c.r[Regs::ESP] = r.r[Regs::ESP] - 4;
-      c.flags = r.flags;
-      m.call(target, c);
-      for (int i = 0; i < 8; i++) if (i != Regs::ESP) r.r[i] = c.r[i];
-      r.flags = c.flags;
-      return;
-    }
-    m.setW(m.d(0) + 2, 0);
-    m.setD(W + 0xd5e, 0);
-    m.setD(W + 0x2a5c, 0);
-    m.setD(W + 0x2a58, 0);
-  }
   m.setD(W + 0xd66, 0);
   m.setW(W + 0xd62, 0);
   m.setW(W + 0xd6a, 0);
   m.setB(W + 0xd50, 0);
   m.setB(W + 0xd4f, 0);
   m.setB(W + 0xd51, 0);
+}
+
+static void modeStep(Space& m, Regs& r, u32 W) {  // 2cef1
+  r.esi() = W;
+  m.setB(W + 0xd50, 0);
+  m.setD(W + 0xd66, 0);
+  const u32 edi = m.d(0);
+  u32 ebp = (m.d(0x20) & 0xffff0000u) | m.w(edi + 2);
+  const u32 ebx = static_cast<u32>(static_cast<i32>(static_cast<i16>(ebp & 0xffff)));
+  const u32 ecx = edi + ebx + 4;
+  m.setD(4, ecx);
+  ebp = (ebp & 0xffff0000u) | m.w(ecx);
+  m.setD(0x20, ebp);
+  if ((ebp & 0xffff) != 0) {
+    const u32 step = static_cast<u32>(static_cast<i32>(static_cast<i16>(ebp & 0xffff)));
+    const u32 edx = step * 4 + 0x2d18f;
+    const u32 first = static_cast<u32>(static_cast<i32>(m.sw(edx)));
+    m.setD(0x20, first);
+    const u32 second = static_cast<u32>(static_cast<i32>(m.sw(edx + 2)));
+    m.setD(0x24, second);
+    m.setW(edi + 2, static_cast<u16>(m.w(edi + 2) + (second & 0xffff)));
+    const u32 target = static_cast<u32>(static_cast<i32>(static_cast<i16>(first & 0xffff))) + 0x2d193;
+    Regs c;
+    c.edi() = edi; c.ebp() = first; c.esi() = second; c.ebx() = first; c.ecx() = ecx; c.edx() = target; c.eax() = r.eax();
+    c.r[Regs::ESP] = r.r[Regs::ESP] - 4;
+    c.flags = r.flags;
+    m.call(target, c);
+    for (int i = 0; i < 8; i++) if (i != Regs::ESP) r.r[i] = c.r[i];
+    r.flags = c.flags;
+    return;
+  }
+  m.setW(m.d(0) + 2, 0);  // 2cf60: no step left
+  m.setD(W + 0xd5e, 0);
+  m.setD(W + 0x2a5c, 0);
+  m.setD(W + 0x2a58, 0);
+  modeReset(m, r, W);
+}
+
+// 12 (2cedd, entered in the middle of a routine): with no mode waiting (edi is zero) clears the modes' state, else starts it (2ceeb).
+void triggerResetModes(Space& m, Regs& r) {
+  m.setD(0x20, r.edi());
+  r.logicFlags(r.edi());
+  const u32 W = m.d(0x14);
+  if (r.edi() == 0) { modeReset(m, r, W); return; }
+  m.setD(0, r.edi());
+  modeStep(m, r, W);
 }
 
 // 6 (2c3ed, entered in the middle of releaseHeld with esi as the caller left it: the object's address in the original's own use, but
@@ -2075,14 +2083,73 @@ void modes(Space& m, Regs& r) {  // 2cd3c
   m.setD(0x38, static_cast<u32>(static_cast<i32>(m.sw(W + 0xd72))));
   m.setD(0x3c, static_cast<u32>(static_cast<i32>(m.sw(W + 0xd74))));
   if (m.b(W + 0x2a74) != 0) throw std::runtime_error("illusions: 2cfc8 never seen");
-  if (m.b(W + 0xd2e) != 0) throw std::runtime_error("illusions: 2cd71 never seen");
-  if (m.b(W + 0xd50) != 0) throw std::runtime_error("illusions: a mode is running (2cdb2), never seen");
-  Regs c;
-  c.esi() = W;
-  c.edi() = m.d(W + 0xd5e);
-  c.r[Regs::ESP] = r.r[Regs::ESP] - 4;
-  c.flags = r.flags;
-  m.call(0x2cedd, c);
+  if (m.b(W + 0xd2e) != 0) {  // the last ball is gone: the modes' state can be cleared
+    const u32 cx = (m.d(0x20) & 0xffff0000u) | static_cast<u16>(m.w(W + 0xd3a) + m.w(W + 0xd32));
+    m.setD(0x20, cx);
+    if ((cx & 0xffff) <= 1) { m.setB(W + 0xd2e, 0); m.setB(W + 0xd51, 0xff); }
+  }
+  auto start = [&](u32 modeList) {  // 2ced1
+    Regs c;
+    c.esi() = W;
+    c.edi() = modeList;
+    c.r[Regs::ESP] = r.r[Regs::ESP] - 4;
+    c.flags = r.flags;
+    m.call(0x2cedd, c);
+  };
+  if (m.b(W + 0xd50) == 0) { start(m.d(W + 0xd5e)); return; }
+  auto reuse = [&]() {  // 2ce98: the waiting mode's step is set from +0xd6a
+    const u32 list = m.d(W + 0xd5e);
+    m.setD(0x20, list);
+    if (list == 0) { Regs c; modeReset(m, c, W); return; }
+    m.setD(0, list);
+    m.setW(list + 2, m.w(W + 0xd6a));
+    m.setW(W + 0xd6a, 0);
+    Regs c;
+    c.r[Regs::ESP] = r.r[Regs::ESP] - 4;
+    c.flags = r.flags;
+    modeStep(m, c, W);
+  };
+  if (m.b(W + 0xd51) != 0) {  // 2ce4f
+    m.setD(0x24, (m.d(0x24) & 0xffff0000u) | m.w(W + 0xd6c));
+    if (m.w(W + 0xd6c) == 0) { reuse(); return; }
+    const u32 list = m.d(W + 0xd5e);
+    m.setD(0x20, list);
+    if (list == 0) { Regs c; modeReset(m, c, W); return; }
+    m.setD(0, list);
+    m.setW(list + 2, m.w(W + 0xd6c));
+    m.setW(W + 0xd6c, 0);
+    Regs c;
+    c.r[Regs::ESP] = r.r[Regs::ESP] - 4;
+    c.flags = r.flags;
+    modeStep(m, c, W);
+    return;
+  }
+  m.setD(0x24, (m.d(0x24) & 0xffff0000u) | m.w(W + 0xd62));
+  const i32 left = static_cast<i16>(m.w(W + 0xd62));
+  if (left == 0) { reuse(); return; }
+  if (left > 0) {  // 2cddd: count down, and the share of the mode's time left is kept for the display
+    const u16 d = static_cast<u16>(left - 1);
+    m.setW(W + 0xd62, d);
+    const u32 value = static_cast<u32>(static_cast<i32>(static_cast<i16>(d)));
+    const u32 divisor = m.w(W + 0x50);
+    if (divisor == 0) throw std::runtime_error("illusions: division by zero at 2cdf2");
+    const u32 quotient = value / divisor, remainder = value % divisor;
+    if (quotient > 0xffff) throw std::runtime_error("illusions: division overflow at 2cdf2");
+    const u32 edx = (remainder << 16) | quotient;
+    m.setD(0x24, edx);
+    u32 ebp = m.d(0x20);  // (the original's ebp: its low word becomes di)
+    (void)ebp;
+    const u32 bx = edx & 0xffff;
+    m.setB(W + 0x2a6f, static_cast<u8>(bx));
+    m.setB(W + 0x2a6e, static_cast<u8>(bx >> 8));
+  }
+  // 2ce18: a mode waiting for its player
+  const u32 list = m.d(W + 0xd66);
+  m.setD(0x20, list);
+  if (list == 0) return;
+  m.setD(4, list);
+  const u32 player = m.d(0x38) & 7;
+  if (!(m.b(list + 1) >> player & 1)) { start(m.d(W + 0xd5e)); }
 }
 
 }  // namespace
