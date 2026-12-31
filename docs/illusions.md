@@ -321,3 +321,14 @@ whole step now runs in C++ and the game plays on from there.
 - The frame loop of a table (`2b21e`): wait for the tick (29889), input and lamps (2b49a), the step loop (1023e), 2c1da (the regions'
   triggers, by a jump table at 2c3dd), 2f2af, 2fba8, then the score and dot matrix text (30368, 27783), 2758b, 2ed15, 2b3be. 14dd6, 26977 and
   269b0 only draw (sprites to the screen).
+
+### Where the frame's work is (profile of 600 frames, City Jail)
+
+A frame is about 254,000 instructions: 209,000 are the idle wait at `29889`; the rest is about 45,000. Of that:
+- drawing (sprites and layers by `rep stos` and `lodsb` loops, `29155`, `27d0a`, `753` and friends) is the biggest part;
+- the lamps and the animation lists (`28ea6`, `28ff8`, `28fba`, `2ef7a`) compare a state with the last one seen and draw what changed: display;
+- the ball and the flippers (`1023e` and what it calls, `2c1da`, `2f2af`) are ported, and about 10% of a frame.
+
+So the rules are not in a big loop of the main program. They sit in the handlers of the trigger areas (the jump table at `2c3dd`, about
+40 entries, one per kind) and in the table programs. In 600 frames of City Jail only 5 of those handlers ever ran, so most of the rules are
+unexercised; widening coverage (forcing the events) comes before porting them.
