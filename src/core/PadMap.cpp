@@ -78,6 +78,8 @@ Key PadMap::keyOf(PadButton b) const {
       switch (b) {
         case B::Up: return Key::ArrowUp;
         case B::Down: return Key::ArrowDown;
+        case B::Left: return Key::ArrowLeft;    // (left and right choose a value, or the score page's table)
+        case B::Right: return Key::ArrowRight;
         case B::A: return Key::Enter;
         case B::B: case B::Back: case B::Start: return Key::Escape;
         default: return Key::None;
