@@ -125,6 +125,10 @@ TESTDATA_KEY=... tools/ci/pack-testdata.sh <Fantasies 1994> <Fantasies Deluxe> <
 # commit it in the test-data repository; to change the key, update the secret too
 ```
 
+Pinball Illusions' program file (`ILLUSION.EXE`, 49 MB) is a second archive beside it, `illusions.tar.enc`, made the same way
+(`openssl enc -aes-256-cbc -pbkdf2 -salt` of a tar.gz holding `illusions/ILLUSION.EXE`, the same passphrase); with it the fetch also
+sets `ENCORE_ILLUSIONS` and `run-data-tests.sh` runs the whole-game test of the native Illusions tables.
+
 To try the fetching without GitHub: `TESTDATA_KEY=... TESTDATA_SOURCE=<folder holding testdata.tar.enc>
 tools/ci/fetch-testdata.sh <dest>` prints the variables `run-data-tests.sh` takes. Amiga disk images are not in it: nothing
 reads them yet (the Amiga tests use the Amiga physics on the DOS files).
