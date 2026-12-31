@@ -391,7 +391,7 @@ In the app (`src/game/IllusionsGame`, a `PlayableTable`): the menu's Illusions r
 app's own window, with its pause (Esc, P), sound card and rumble hooks. The table's start-up snapshot is made by the machine once and kept in
 `<preferences>/cache/tableN.snap` (made from the player's own files, never shipped); while the menu is looked at the four are made in the background. The
 picture is the card's own, 336 across, the dot matrix included (so `displayRows()` is 0 and the original's HD pictures are not used). The effects come from
-`SoundMixer`, the music is the table's `MUSIC.MOD` looped by `MusicDriver`; the jingles (`MUSIC2.MOD`) and the pan are not done. `--illusions` still plays the
+`SoundMixer`, the music is the table's `MUSIC.MOD` looped by `MusicDriver`; the jingles (`MUSIC2.MOD`) are not done, and the pan (the sample record's byte +4, 10 to 64 in a game) is not used: the driver the start-up picks is the Sound Blaster 2.0's, which is mono, so the original's own output has no pan either. The second request kind (9f88, driver call 7, two numbers) came once or never to six times in a 30,000-frame mashed game (City Jail: cl 3, ch 1; Extreme Sports: 1, 1), so it is a rare music command whose meaning is not read yet. `--illusions` still plays the
 original program on the machine as the reference.
 Open: options of the app other than the pause (HD pictures, the dot matrix's place), best scores and recordings for these tables, gamepad checks, the
 Amiga's physics, and the jingles.
