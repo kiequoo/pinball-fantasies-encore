@@ -57,6 +57,20 @@ std::vector<u8> illusionsSnapshot(const std::filesystem::path& folder, int table
           pressed = true;
         }
       }
+      if (const char* on = std::getenv("ENCORE_PLAYON")) {  // (a development aid: the original goes on playing, flippers mashed, so that ENCORE_CHECK sees more routines)
+        machine.cpu.halted = false;  // (the snapshot stopped it)
+        const u64 until = machine.frame() + std::strtoull(on, nullptr, 10);
+        while (!machine.cpu.halted && machine.frame() < until) {
+          machine.runToFrame(machine.frame() + 1);
+          const u64 f = machine.frame() - 0;
+          if (f % 40 == 10) machine.key(f + 1, 0x2a);
+          if (f % 40 == 22) machine.key(f + 1, 0xaa);
+          if (f % 40 == 16) machine.key(f + 1, 0x36);
+          if (f % 40 == 28) machine.key(f + 1, 0xb6);
+          if (f % 300 == 0) machine.key(f + 1, 0x1c);
+          if (f % 300 == 12) machine.key(f + 1, 0x9c);
+        }
+      }
       snapshot = machine.snapshot;
       if (std::getenv("ENCORE_NATIVE_LOG")) { machine.hotSpots(); machine.profileReport(); machine.summary(); }
       if (std::getenv("ENCORE_NATIVE_LOG")) std::fprintf(stderr, "started after %llu instructions, frame %llu\n", static_cast<unsigned long long>(machine.cpu.executed), static_cast<unsigned long long>(machine.frame()));
