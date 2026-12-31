@@ -80,6 +80,7 @@ class IllusionsGame final : public PlayableTable {
   HighScores best_{};
   Recording recording_;
   IllusionsRecording played_;  ///< what is played, for a recording
+  u64 kicks_ = 0;
   u32 frames_ = 0;             ///< the app's frames so far, a paused one too (the keys' time)
   bool again_ = false;
   MusicDriver music_;

@@ -731,6 +731,7 @@ void bumperBody(Space& m, Regs& r) {
     m.setW(0x2c, static_cast<u16>(m.w(0x2c) >> 8));
     const u32 w = m.w(0x11ae9 + m.b(m.d(0) + 1) * 2);
     m.setD(0x34, w);
+    m.kicks++;
     kickHandler(m, 0x11ae9 + s16(w));
     return;
   }
@@ -747,6 +748,7 @@ void bumperBody(Space& m, Regs& r) {
   const u32 kind = m.b(m.d(0) + 1);
   const u32 w = m.w(0x11ae9 + kind * 2);
   m.setD(0x34, w);
+  m.kicks++;
   kickHandler(m, 0x11ae9 + s16(w));
 }
 

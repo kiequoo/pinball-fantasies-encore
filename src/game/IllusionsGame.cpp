@@ -138,6 +138,7 @@ void IllusionsGame::frame() {
       left_ = true;
       return;
     }
+    if (const u64 k = engine_.space().kicks; k != kicks_) { kicks_ = k; feel_.bumper = true; }
     if (ended_) return;
     const auto samples = mixer_.frame(hz_);
     std::lock_guard<std::mutex> g(lock_);
@@ -258,6 +259,8 @@ void IllusionsGame::draw(u8* frame, Rgb* colours, HdFrame*) const {
     drawText(frame, cx, cy, "BEST SCORE", 15);
     drawText(frame, cx, cy + 20, "ENTER YOUR NAME", 15);
     std::string shown = typed_;
+    if (offeredLetter && shown.size() < 3) shown.push_back(static_cast<char>(offeredLetter));  // (the pad's letter, as it would go)
+    for (char& c : shown) if (c == ' ') c = '_';
     shown.resize(3, '_');
     drawText(frame, cx + 60, cy + 42, shown, 15);
   }
