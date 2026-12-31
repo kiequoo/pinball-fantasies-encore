@@ -967,9 +967,187 @@ void ballVelocity(Space& m, Regs& r) { Velocity{m, r}.run(); }
 
 
 // ---------------------------------------------------------------------------------------------------------------------------------
+// 13597: one object of the list meeting another (the ball and a second ball, or a held one): the pair `[0x10]` and `[4]`. They are looked at when neither
+// is off (+9) or hidden (+1 bit 7) and they are of the same kind (+8), and are within 17 in each direction of the way they move (+0x12, +0x14, the places
+// in whole units), the way they touch is found in a table at 24c19 (rows by the places' difference in y: 13760) and the pair's positions pushed apart
+// by it; then the touch is worked out in one of eight ways (the table at 13784 names the code, by the touch's number): the two speeds (+0xe, +0x10 of
+// each, shifted down by [0x3c] = 4) are compared the way the sector says, and the new speeds made of the three tables at 17f81, 1b381 and 1e781 (their
+// place by the speeds' size, 14493) with signs and sums that depend on the sector (four families of them, two sectors each). The two speeds are then
+// moved to the new ones (142ae on) with the sign rule: the old speed's part is taken off if the signs of speed and change are alike, else added.
+// Written from the listing; the machine's referee run has not reached it (the second ball), so it is only played, not compared.
+// ---------------------------------------------------------------------------------------------------------------------------------
+void objectsMeet(Space& m) {
+  auto V = [&](u32 o) { return m.d(o); };
+  auto S = [&](u32 o, u32 v) { m.setD(o, v); };
+  auto sx = [](u32 x) { return static_cast<u32>(static_cast<i32>(static_cast<i16>(x & 0xffff))); };
+  auto lo = [](u32 x, u32 v) { return (x & 0xffff0000u) | (v & 0xffffu); };
+  auto sar = [&](u32 x, u32 cl) {
+    const u32 c = cl & 31;
+    const i32 v = static_cast<i16>(x & 0xffff);
+    return lo(x, static_cast<u32>(c > 15 ? (v < 0 ? -1 : 0) : v >> c));
+  };
+  u32 esi = V(8);
+  const u32 other = m.d(esi);
+  S(4, other);
+  esi += 4;
+  S(8, esi);
+  const u32 pushed = esi;
+  auto done = [&] { S(8, pushed); };  // 1445c
+  const u32 first = V(0x10);
+  if (m.b(first + 9) != 0 || (m.b(first + 1) & 0x80)) return done();
+  u32 ebx = lo(V(0x20), m.b(first + 8));
+  ebx = (V(0x20) & ~0xffu) | m.b(first + 8);
+  S(0x20, ebx);
+  if (static_cast<u8>(ebx) != m.b(other + 8)) return done();
+  S(0x3c, 4);
+  esi = sx(m.w(first + 0x12));
+  S(0x28, esi);
+  S(0x2c, sx(m.w(first + 0x14)));
+  ebx = sx(m.w(other + 0x12));
+  S(0x34, sx(m.w(other + 0x14)));
+  ebx = lo(ebx, ebx - esi);
+  S(0x30, ebx);
+  const bool dxNegative = static_cast<i16>(ebx) < 0;
+  S(0x20, lo(V(0x20), ebx));
+  u32 ebp = V(0x20);
+  if (dxNegative) { ebp = lo(ebp, 0u - (ebp & 0xffff)); S(0x20, ebp); }
+  esi = V(0x20);
+  if (static_cast<u16>(esi) > 0x11) return done();
+  const u32 edi0 = V(0x2c);
+  S(0x34, lo(V(0x34), m.w(0x34) - edi0));
+  ebp = V(0x34);
+  const bool dyNegative = static_cast<i16>(ebp) < 0;
+  esi = lo(esi, ebp);
+  S(0x20, esi);
+  if (dyNegative) { esi = lo(esi, 0u - (esi & 0xffff)); S(0x20, esi); }
+  esi = V(0x20);
+  if (static_cast<u16>(esi) > 0x11) return done();
+  u32 edi = 0x24c19;
+  edi += sx(m.w(0x13760 + sx(V(0x34)) * 2));
+  S(0, edi);
+  const u32 edx0 = V(0x30);
+  esi = lo(esi, m.w(edi + sx(edx0) * 8));
+  S(0x20, esi);
+  if (static_cast<u16>(esi) == 0) return done();
+  const u32 rec = edi + sx(edx0) * 8 + 2;
+  S(0x24, sx(m.w(rec)));
+  ebp = sx(m.w(rec + 2));
+  S(0x28, ebp);
+  esi = sx(m.w(rec + 4));
+  S(0x2c, esi);
+  if (static_cast<u16>(V(0x20)) < 0x10) {
+    if (static_cast<i16>(V(0x34)) < 0) {
+      const u32 o = V(4);
+      m.setD(o + 0x1e, m.d(o + 0x1e) + ebp);
+      m.setD(o + 0x22, m.d(o + 0x22) + esi);
+    } else {
+      const u32 o = V(0x10);
+      m.setD(o + 0x1e, m.d(o + 0x1e) - V(0x28));
+      m.setD(o + 0x22, m.d(o + 0x22) - V(0x2c));
+    }
+  }
+  esi = V(0x24);
+  esi = lo(esi, m.w(0x13784 + sx(esi) * 2));
+  S(0x24, esi);
+  const u32 target = 0x13784 + sx(esi);
+  // The eight ways, by where the original's code for them starts. What they differ in: which test of the speeds makes them stop (on the x or on the y
+  // of the speeds, which way), what they do to [0x30] and [0x34] first, and which of the four families makes the new speeds.
+  struct Way { u32 entry; bool xTest; int skipWhen; bool negate30; bool copy30; bool negate34; int family; };
+  // skipWhen: 0 stop when the second is lower than the first (jl), 1 when greater (jg), 2 when not greater (jle)
+  static const Way ways[] = {
+      {0x13e9a, true, 1, false, false, true, 3},   // 0
+      {0x13d2b, false, 2, false, true, false, 4},  // 1
+      {0x138fc, false, 2, true, true, false, 2},   // 2
+      {0x13794, true, 0, false, false, true, 1},   // 3
+      {0x13a5e, true, 0, false, false, false, 3},  // 4
+      {0x13bb3, false, 1, true, true, false, 4},   // 5
+      {0x14004, false, 1, false, true, false, 2},  // 6
+      {0x1415d, true, 1, false, false, false, 1},  // 7
+  };
+  const Way* way = nullptr;
+  for (const Way& w : ways) if (w.entry == target) way = &w;
+  if (!way) throw std::runtime_error("illusions: two objects meet in a way never seen (13597)");
+  if (way->negate30 || way->copy30) {
+    u32 v = V(0x30);
+    if (way->negate30) { v = lo(v, 0u - (v & 0xffff)); S(0x30, v); }
+    m.setW(0x34, static_cast<u16>(v));
+  }
+  if (way->negate34) { const u32 v = V(0x34); S(0x34, lo(v, 0u - (v & 0xffff))); }
+  const u32 p1 = V(0x10) + 0xe, p2 = V(4) + 0xe;
+  const u32 a = sx(m.w(p1)), b = sx(m.w(p1 + 2)), c = sx(m.w(p2)), d = sx(m.w(p2 + 2));
+  const u32 shift = V(0x3c) & 0xff;
+  const u32 sa = sar(a, shift), sb = sar(b, shift), sc = sar(c, shift), sd = sar(d, shift);
+  bool stop;
+  const i16 lowerHigh = static_cast<i16>(way->xTest ? sc : sd), reference = static_cast<i16>(way->xTest ? sa : sb);
+  if (way->skipWhen == 0) stop = lowerHigh < reference;
+  else if (way->skipWhen == 1) stop = lowerHigh > reference;
+  else stop = lowerHigh <= reference;
+  if (way->xTest) {  // (what the original has stored by the time it compares)
+    S(0x24, b);
+    S(0x2c, d);
+    S(0x20, sa);
+    S(0x28, sc);
+  } else {
+    S(0x20, a);
+    S(0x24, sb);
+    S(0x28, c);
+    S(0x2c, sd);
+  }
+  if (stop) return done();
+  S(0x20, sa);
+  S(0x24, sb);
+  S(0x28, sc);
+  S(0x2c, sd);
+  const u32 offset = m.w(0x14493 + sx(V(0x34)) * 2);
+  S(0x38, offset);
+  const u32 savedC = V(0xc);
+  const u32 A = 0x17f81 + offset, B = 0x1b381 + offset, C = 0x1e781 + offset;
+  S(0, A);
+  S(8, B);
+  S(0xc, C);
+  const u32 i20 = sx(V(0x20)), i24 = sx(V(0x24)), i28 = sx(V(0x28)), i2c = sx(V(0x2c));
+  auto tA = [&](u32 i) { return static_cast<u32>(m.w(A + i * 2)); };
+  auto tB = [&](u32 i) { return static_cast<u32>(m.w(B + i * 2)); };
+  auto tC = [&](u32 i) { return static_cast<u32>(m.w(C + i * 2)); };
+  u32 n30, n34, n38, n3c;
+  switch (way->family) {
+    case 1: n30 = tB(i20) + tA(i24); n34 = tA(i20) - tC(i24); n38 = tB(i28) + tA(i2c); n3c = tA(i28) - tC(i2c); break;
+    case 2: n30 = tA(i24) - tC(i20); n34 = tA(i20) + tB(i24); n38 = tA(i2c) - tC(i28); n3c = tA(i28) + tB(i2c); break;
+    case 3: n30 = tB(i20) - tA(i24); n34 = tC(i24) - tA(i20); n38 = tB(i28) - tA(i2c); n3c = tC(i2c) - tA(i28); break;
+    default: n30 = tC(i20) - tA(i24); n34 = tB(i24) - tA(i20); n38 = tC(i28) - tA(i2c); n3c = tB(i2c) - tA(i28); break;
+  }
+  S(0x30, lo(V(0x30), n30));
+  S(0x34, lo(V(0x34), n34));
+  S(0x38, lo(V(0x38), n38));
+  S(0x3c, lo(V(0x3c), n3c));
+  // 142ae: each speed taken to the sum with its change
+  auto change = [&](u32 slot, u32 from, u32 by) {
+    const u32 v = lo(V(slot), m.w(from));
+    S(slot, v);
+    const bool vNeg = static_cast<i16>(v) < 0, pNeg = static_cast<i16>(V(by)) < 0;
+    const u16 p = static_cast<u16>(V(by));
+    m.setW(slot, static_cast<u16>(vNeg == pNeg ? m.w(slot) - p : m.w(slot) + p));
+  };
+  change(0x20, V(0x10) + 0xe, 0x30);
+  change(0x24, V(0x10) + 0x10, 0x34);
+  change(0x28, V(4) + 0xe, 0x38);
+  change(0x2c, V(4) + 0x10, 0x3c);
+  m.setW(0x38, static_cast<u16>(m.w(0x38) + m.w(0x20)));
+  m.setW(0x3c, static_cast<u16>(m.w(0x3c) + m.w(0x24)));
+  m.setW(V(0x10) + 0xe, m.w(0x38));
+  m.setW(V(0x10) + 0x10, m.w(0x3c));
+  m.setW(0x30, static_cast<u16>(m.w(0x30) + m.w(0x28)));
+  m.setW(0x34, static_cast<u16>(m.w(0x34) + m.w(0x2c)));
+  m.setW(V(4) + 0xe, m.w(0x30));
+  m.setW(V(4) + 0x10, m.w(0x34));
+  S(0xc, savedC);
+  done();
+}
+
+// ---------------------------------------------------------------------------------------------------------------------------------
 // 133bf: moves every object of the world's list (world +0x1046, a word count at +0xd32) by its velocity, in fixed point with the table's
 // scale (the word at cb8e), takes its place on the table from the table's own motion (+0x21e6, the byte map at the object's +0x5c, the
-// list at world +0x28ee) and lets a counter at +0x26 run down to zero. Objects that meet each other (13597 on) have not been seen yet.
+// list at world +0x28ee) and lets a counter at +0x26 run down to zero. Objects that meet each other (13597 on) are objectsMeet.
 // ---------------------------------------------------------------------------------------------------------------------------------
 void ballObjects(Space& m, Regs& r) {
   (void)r;
@@ -1060,7 +1238,15 @@ void ballObjects(Space& m, Regs& r) {
       m.setW(w2 + 0xd40, m.w(w2 + 0xd34));
       const u16 left = static_cast<u16>(m.w(w2 + 0xd40) - 1);
       m.setW(w2 + 0xd40, left);
-      if (left != 0) throw std::runtime_error("illusions: two objects meet (13597), never seen");
+      if (left != 0) {
+        for (;;) {  // 13597: the pairs of this object with the ones after it
+          objectsMeet(m);
+          const u32 w4 = V(0x14);
+          const u16 more = static_cast<u16>(m.w(w4 + 0xd40) - 1);
+          m.setW(w4 + 0xd40, more);
+          if (more == 0) break;
+        }
+      }
     }
     // 14477
     S(0, pushed);

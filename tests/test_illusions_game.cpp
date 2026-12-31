@@ -13,8 +13,6 @@
 namespace {
 void playsToItsEnd(int table) {
   if (!test::haveIllusions()) return;
-  // (Babewatch's second ball meeting the first, 13597 of the program, is not ported yet: the table stops there; docs/illusions.md)
-  if (table == 2 && !std::getenv("ENCORE_ILLUSIONS_ALL")) return;
   const auto snapshot = encore::illusionsSnapshot(test::illusionsDir(), table, {});
   CHECK(!snapshot.empty());
   const auto scores = std::filesystem::temp_directory_path() / ("encore-illusions-test" + std::to_string(table) + ".hi");
