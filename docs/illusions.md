@@ -308,3 +308,16 @@ Illusions' display text is made of characters as in the other two is not yet kno
 
 With all of them in `ENCORE_REPLACE=all`, City Jail's picture at frame 2500 is identical to the original's (byte for byte), so the ball's
 whole step now runs in C++ and the game plays on from there.
+
+### Flippers and input (found)
+
+- The keyboard's interrupt handler (`a076`) keeps a table of key states at `d984 + scancode` (0xff held) and a toggle at `da84 + scancode`
+  (bit 7 of the index for the extended keys). The world's bytes `+0xe70`, `+0xe63`, `+0xe7c`, `+0xee3` that `ballCamera` reads are entries
+  of that table: left shift (2a), left ctrl (1d), right shift (36), right ctrl (9d). So the native engine only has to write that table from
+  the shell's keys; nothing of the handler needs porting.
+- The flippers are the world's regions (list at `+0x28fe`, 0x1f7 bytes each): the angle words at `+0x10` and `+0x12` are moved a step a frame
+  towards the held end or the rest by `ballCamera` (144ad), which is ported. The ball meets them through `ballMeets` like any other
+  region. So the flippers' motion and their reaction on the ball are already C++.
+- The frame loop of a table (`2b21e`): wait for the tick (29889), input and lamps (2b49a), the step loop (1023e), 2c1da (the regions'
+  triggers, by a jump table at 2c3dd), 2f2af, 2fba8, then the score and dot matrix text (30368, 27783), 2758b, 2ed15, 2b3be. 14dd6, 26977 and
+  269b0 only draw (sprites to the screen).
