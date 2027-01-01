@@ -42,8 +42,8 @@ class IllusionsGame final : public PlayableTable {
   bool askingQuit() const override { return paused_ && asking_; }
   bool askingName() const override { return naming_; }
 
-  BoardGame boardGame() const override { return {}; }
-  u8 litDot() const override { return 0; }
+  BoardGame boardGame() const override;
+  u8 litDot() const override;  // (the strip's lit dots' colour, as the picture has it)
   u8 unlitDot() const override { return 0; }  // (the dots of the strip are read as they are; the unlit ones are the palette's first colour)
 
   Options options() const override { return options_; }
@@ -58,7 +58,7 @@ class IllusionsGame final : public PlayableTable {
 
   int screenHeight() const override { return height_; }
   int viewRows() const override { return height_ - kDisplayRows; }  // (the table's rows alone: the display's strip is the frame's last rows)
-  bool dotGridDisplay() const override { return false; }
+  bool dotGridDisplay() const override { return true; }  // (the strip is a grid of dots on every second pixel, as Pinball Fantasies' is: drawn round like theirs)
   int screenWidth() const override { return width_; }
   int displayRows() const override { return kDisplayRows; }
   int displayGap() const override { return kDisplayGap; }
@@ -100,6 +100,7 @@ class IllusionsGame final : public PlayableTable {
   bool naming_ = false, ended_ = false;
   bool hasMusic_ = false;
   bool paused_ = false, asking_ = false, left_ = false;
+  mutable u8 lit_ = 0;
   int width_ = 336, height_ = 350;
   static constexpr int kDisplayRows = 32, kDisplayGap = 4;  ///< the original's dot display: the picture's last 32 rows, its dots from the fifth, one in two
   double due_ = 0;

@@ -25,6 +25,7 @@ struct BoardGame {
   std::optional<Bcd> toBeat;  ///< the lowest of the table's best scores above the player's; none once all are passed
   int beatRank = 0;  ///< its place among the best scores, 1 the top; 0 if not known
   int bonusMultiplier = 1;
+  bool showBonus = true;  ///< false for a game that keeps no multiplier to show
   /// A game is on and `player` is the one playing: what `toBeat` is for (the app puts the long list's in its place; see App::setBoards).
   bool inGame = false;
 };
@@ -205,7 +206,7 @@ inline DotBoard numbersBoard(const BoardGame& game, Rgb lit, Rgb unlit) {
   constexpr int kSmall = 7, kBig = 14, kLine = 2, kBlock = 6;
   constexpr int kScore = kBig;  // (one line: its digits smaller the longer the score)
   const int players = std::clamp(game.players, 0, BoardGame::kMaxPlayers);
-  int rows = 1 + kSmall + kLine * 2 + kScore + kBlock + (kSmall + kLine + kSmall + kLine + kSmall + kBlock) + (kSmall + kLine + kBig + kBlock) + kSmall + kLine + kBig + kLine + kSmall + 1;
+  int rows = 1 + kSmall + kLine * 2 + kScore + kBlock + (kSmall + kLine + kSmall + kLine + kSmall + kBlock) + (game.showBonus ? kSmall + kLine + kBig + kBlock : 0) + kSmall + kLine + kBig + kLine + kSmall + 1;
   if (players > 1) rows += kBlock + kSmall + kLine + kBig + kBlock + (players - 1) * (kSmall + kLine) - kLine;
   DotBoard b;
   b.width = kNumbersWide;
@@ -233,10 +234,12 @@ inline DotBoard numbersBoard(const BoardGame& game, Rgb lit, Rgb unlit) {
     centred(y, (rank < 10 ? "RANK " : "RANK") + std::to_string(rank), 1);
   }
   y += kSmall + kBlock;
-  centred(y, "BONUS", 1);
-  y += kSmall + kLine;
-  centred(y, "X" + std::to_string(std::clamp(game.bonusMultiplier, 1, 99)), 2);
-  y += kBig + kBlock;
+  if (game.showBonus) {
+    centred(y, "BONUS", 1);
+    y += kSmall + kLine;
+    centred(y, "X" + std::to_string(std::clamp(game.bonusMultiplier, 1, 99)), 2);
+    y += kBig + kBlock;
+  }
   centred(y, "BALL", 1);
   y += kSmall + kLine;
   centred(y, std::to_string(std::clamp(game.ball, 1, std::max(game.balls, 1))), 2);

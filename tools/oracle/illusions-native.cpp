@@ -1,5 +1,6 @@
 // encore-illusions-native <snapshot> [--frames n] [--keys <frame>:<scancode>,...] [--png file]: Pinball Illusions run by the engine alone,
 // from a snapshot of the machine (ENCORE_SNAPSHOT), with no machine: what the original has that is not ours is listed as missing.
+#include <vector>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -44,8 +45,25 @@ int main(int argc, char** argv) {
       for (auto [it, end] = keys.equal_range(f); it != end; ++it) engine.key(static_cast<encore::u8>(it->second));
       engine.frame();
       { static unsigned long lastKicks = 0, kickFrames = 0, kickTotal = 0; const auto k = engine.space().kicks; if (k != lastKicks) { kickFrames++; kickTotal += k - lastKicks; lastKicks = k; } if (f + 1 == frames || engine.over()) if (std::getenv("ENCORE_KICKLOG")) std::fprintf(stderr, "kicks %lu in %lu frames (%lu kick frames)\n", kickTotal, f + 1, kickFrames); }
+      if (const char* wl = std::getenv("ENCORE_WLOG")) {  // the words of the world (+0xd00 to +0xf00) that changed since the last frame, from frame WLOG on
+        static std::vector<unsigned short> prev; static bool first = true;
+        const unsigned long from = std::strtoul(wl, nullptr, 10);
+        if (f >= from) {
+          auto& m = engine.space(); const unsigned W = m.d(0x14);
+          std::vector<unsigned short> now; for (unsigned i = 0xd00; i < 0xf00; i += 2) now.push_back(m.w(W + i));
+          if (!first) for (std::size_t i = 0; i < now.size(); i++) if (now[i] != prev[i]) std::fprintf(stderr, "f%lu W+%x %04x -> %04x\n", f, 0xd00 + 2 * static_cast<unsigned>(i), prev[i], now[i]);
+          prev = now; first = false;
+        }
+      }
       if (std::getenv("ENCORE_STATELOG")) { static unsigned last = 99; const unsigned st = engine.space().w(0xcbcc); if (st != last) { std::fprintf(stderr, "frame %lu state %u\n", f, st); last = st; } }
       if (engine.over()) { std::fprintf(stderr, "over at frame %lu\n", f); frames = f + 1; break; }
+    }
+    if (std::getenv("ENCORE_SCORELOG")) {
+      auto& m = engine.space(); const unsigned W = m.d(0x14);
+      for (unsigned i = 0; i < 4; i++) std::fprintf(stderr, "best%u: %04x %08x  bytes:", i, m.w(W + 0xcfc + i * 10 + 4), m.d(W + 0xcfc + i * 10 + 6));
+      std::fprintf(stderr, "\n");
+      for (unsigned i = 0; i < 40; i++) std::fprintf(stderr, "%02x ", m.b(W + 0xcfc + i));
+      std::fprintf(stderr, "\nscore p1 bytes:"); for (unsigned i = 0; i < 22; i++) std::fprintf(stderr, " %02x", m.b(W + 0xd7a + i)); std::fprintf(stderr, "\n");
     }
     std::fprintf(stderr, "%lu frames, %zu sounds asked for, %zu routines of the original missing\n", frames, sounds, engine.missing().size());
     for (const auto& [entry, n] : engine.missing()) std::fprintf(stderr, "  missing %x: %llu calls\n", entry, static_cast<unsigned long long>(n));

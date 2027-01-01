@@ -104,8 +104,8 @@ the larger features, then the build and release work.
     file check like `game-files.md`. Each table ticked in `illusions.md` (new, like `dreams.md`).
 
 - [ ] **Illusions: found on the Odin, still to do**
-  - *Dot matrix position:* done (below, above, left or right of the table; the display is the picture's last 32 rows). The board of numbers on the other side
-    (score, ball) is empty for Illusions: its game state is not read yet.
+  - *Dot matrix position:* done, and looks like the other games' (round dots from the shared renderer, the display turned on one side and the numbers board
+    on the other; the numbers board has no bonus multiplier for Illusions, which has no single one to show).
   - *Plunger:* none is drawn in the launch lane, only the ball. Most likely the original's own look (a button launches the ball; our sprite drawing equals the
     original's frame for frame), so not a fault; to be confirmed against the original's screen if anyone has one.
   - *Rumble:* reported stronger than on Dreams and Fantasies. Illusions feels only the flipper and nudge keys and bumper kicks (every bumper kick at the bumper

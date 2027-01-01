@@ -2044,7 +2044,11 @@ void App::setBoards(const std::array<Rgb, 256>& colours) {
   // (the dots not lit kept faint: they fill the sides of the screen, and must not draw the eye
   // from the table)
   const Rgb grid = colours[table_->unlitDot()];
-  const Rgb unlit{static_cast<u8>(grid.r / 3), static_cast<u8>(grid.g / 3), static_cast<u8>(grid.b / 3)};
+  // (a table whose unlit dots are black, as Pinball Illusions', has them glow faintly like the others')
+  const Rgb lit = colours[table_->litDot()];
+  const bool black = grid.r == 0 && grid.g == 0 && grid.b == 0;
+  const Rgb unlit = black ? Rgb{static_cast<u8>(lit.r / 6), static_cast<u8>(lit.g / 6), static_cast<u8>(lit.b / 6)}
+                          : Rgb{static_cast<u8>(grid.r / 3), static_cast<u8>(grid.g / 3), static_cast<u8>(grid.b / 3)};
   for (Rgb& dot : display)
     if (dot.r == grid.r && dot.g == grid.g && dot.b == grid.b) dot = unlit;
   renderer_.setBoards(encore::turnedBoard(display, dotMatrix_ == DotMatrix::Left, unlit),

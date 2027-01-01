@@ -148,6 +148,38 @@ void IllusionsGame::frame() {
   }
 }
 
+u8 IllusionsGame::litDot() const { return lit_; }
+
+/// What the boards beside the table say: the players' scores, the ball, and the best score still to pass (the table's own list of four).
+BoardGame IllusionsGame::boardGame() const {
+  BoardGame g;
+  g.showBonus = false;
+  const illusions::Space& m = engine_.space();
+  const u32 W = m.d(0x14);
+  if (!W) return g;
+  const int balls = std::max<int>(m.w(W + 0xe38), 1);
+  g.players = std::clamp<int>(m.w(W + 0xd70), 0, 4);
+  g.player = std::clamp<int>(m.w(W + 0xd72) + 1, 1, std::max(g.players, 1));
+  g.balls = balls;
+  g.ball = std::clamp<int>(m.w(W + 0xd38) + 1, 1, balls);
+  const auto digits = [](u64 v) {
+    Bcd b;
+    for (std::size_t i = Bcd::kDigits; i-- > 0; v >>= 4) b.digits[i] = static_cast<u8>(std::min<u64>(v & 0xf, 9));  // (the game keeps a score as twelve packed digits)
+    return b;
+  };
+  const auto score = [&](u32 at) { return (u64{m.w(at)} << 32) | m.d(at + 4); };
+  for (int p = 0; p < g.players; p++) g.scores[static_cast<std::size_t>(p)] = digits(score(W + 0xd7a + static_cast<u32>(p) * 0x16));
+  if (g.players > 0) {  // the lowest of the best scores that is above this player's
+    const u64 mine = score(W + 0xd7a + static_cast<u32>(g.player - 1) * 0x16);
+    for (int i = 3; i >= 0; i--) {
+      const u32 rec = W + 0xcfc + static_cast<u32>(i) * 10;
+      const u64 best = (u64{m.w(rec + 4)} << 32) | m.d(rec + 6);
+      if (best > mine) { g.toBeat = digits(best); g.beatRank = i + 1; break; }
+    }
+  }
+  return g;
+}
+
 void IllusionsGame::loadScores() {
   if (scoresFile_.empty()) return;
   if (std::FILE* f = std::fopen(scoresFile_.string().c_str(), "rb")) {
@@ -271,6 +303,17 @@ void IllusionsGame::draw(u8* frame, Rgb* colours, HdFrame*) const {
   for (int i = 0; i < 256; i++)
     colours[i] = Rgb{static_cast<u8>(dac[static_cast<std::size_t>(i) * 3] * 255 / 63), static_cast<u8>(dac[static_cast<std::size_t>(i) * 3 + 1] * 255 / 63),
                      static_cast<u8>(dac[static_cast<std::size_t>(i) * 3 + 2] * 255 / 63)};
+  {  // the strip's lit dots' colour: the brightest of those it shows
+    int best = -1;
+    const int first = height_ - kDisplayRows + kDisplayGap;
+    for (int y = first; y < height_; y += 2)
+      for (int x = 0; x < width_; x += 2) {
+        const std::size_t at = static_cast<std::size_t>(y) * static_cast<std::size_t>(width_) + static_cast<std::size_t>(x);
+        if (at >= n || !pic.index[at]) continue;
+        const Rgb c = colours[pic.index[at]];
+        if (c.r + c.g + c.b > best) { best = c.r + c.g + c.b; lit_ = pic.index[at]; }
+      }
+  }
 }
 
 std::vector<Cutout> IllusionsGame::flipperPictures() const {

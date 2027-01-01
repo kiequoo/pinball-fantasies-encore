@@ -44,6 +44,7 @@ class IllusionsEngine {
   /// The game has ended (the table's state machine left play): the shell takes over.
   bool over() const { return over_; }
   Space& space() { return space_; }
+  const Space& space() const { return space_; }
   /// The routines of the original that were asked for and are not ours (entry -> calls).
   const std::map<u32, u64>& missing() const { return missing_; }
   std::function<void(const SoundRequest&)> onSound;
