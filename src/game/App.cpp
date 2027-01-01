@@ -2044,13 +2044,14 @@ void App::setBoards(const std::array<Rgb, 256>& colours) {
   // (the dots not lit kept faint: they fill the sides of the screen, and must not draw the eye
   // from the table)
   const Rgb grid = colours[table_->unlitDot()];
-  // (a table whose unlit dots are black, as Pinball Illusions', has them glow faintly like the others')
+  // (a table whose unlit dots are black, as Pinball Illusions', has them shown as faintly as the others' -- the same grey -- and every dot
+  // well below the lit colour counts as one not lit: its picture shades them)
   const Rgb lit = colours[table_->litDot()];
   const bool black = grid.r == 0 && grid.g == 0 && grid.b == 0;
-  const Rgb unlit = black ? Rgb{static_cast<u8>(lit.r / 6), static_cast<u8>(lit.g / 6), static_cast<u8>(lit.b / 6)}
-                          : Rgb{static_cast<u8>(grid.r / 3), static_cast<u8>(grid.g / 3), static_cast<u8>(grid.b / 3)};
+  const Rgb unlit = black ? Rgb{27, 27, 27} : Rgb{static_cast<u8>(grid.r / 3), static_cast<u8>(grid.g / 3), static_cast<u8>(grid.b / 3)};
+  const int dim = std::max({lit.r, lit.g, lit.b}) / 3;
   for (Rgb& dot : display)
-    if (dot.r == grid.r && dot.g == grid.g && dot.b == grid.b) dot = unlit;
+    if ((dot.r == grid.r && dot.g == grid.g && dot.b == grid.b) || (black && std::max({dot.r, dot.g, dot.b}) < dim)) dot = unlit;
   renderer_.setBoards(encore::turnedBoard(display, dotMatrix_ == DotMatrix::Left, unlit),
                       encore::numbersBoard(boardGame(), colours[table_->litDot()], unlit));
 }
