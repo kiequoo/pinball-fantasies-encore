@@ -462,7 +462,7 @@ void Menu::draw(Framebuffer& frame, const AskFont& font) const {
       continue;
     }
     const int sub = view_ == View::Options && r.id >= oBumpers && r.id <= oNudge ? 2 * kLetterW : 0;  // (the rumble's own, under RUMBLE)
-    const int x = view_ == View::Main ? (r.id >= 0 && r.id < 8 ? 80 : 24) : 40 + sub;
+    const int x = view_ == View::Main ? (r.id >= 0 && r.id < kIllusionsFirst + 4 ? 80 : 24) : 40 + sub;
     const int xs = ox + x;  // (tables stand in under their game's name; the rest is at the edge)
     putText(frame, font, r.text, xs, y, chosen ? 0x20 : 0x10);
     if (!r.value.empty()) putText(frame, font, r.value, ox + 40 + 20 * kLetterW, y, chosen ? 0x20 : 0x10);
