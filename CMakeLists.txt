@@ -226,6 +226,7 @@ add_executable(encore-tests
   tests/test_illusions_game.cpp
   src/game/IllusionsGame.cpp
   src/game/IllusionsStart.cpp
+  tools/oracle/IllusionsMachineStart.cpp
   tools/oracle/Cpu32.cpp
   tools/oracle/Cpu.cpp
   tools/oracle/Vga.cpp
@@ -276,6 +277,10 @@ target_link_libraries(encore-oracle-illusions PRIVATE encore_engine)
 add_executable(encore-illusions-native tools/oracle/illusions-native.cpp tools/oracle/Cpu.cpp tools/oracle/Vga.cpp)
 target_include_directories(encore-illusions-native PRIVATE tools/oracle src)
 target_link_libraries(encore-illusions-native PRIVATE encore_engine)
+
+add_executable(encore-illusions-start tools/oracle/illusions-start.cpp tools/oracle/Vga.cpp)
+target_include_directories(encore-illusions-start PRIVATE tools/oracle src)
+target_link_libraries(encore-illusions-start PRIVATE encore_engine)
 
 # Pinball Illusions played in a window: the original's program run by the same machine (docs/illusions.md).
 add_executable(encore-illusions-play tools/oracle/illusions-play.cpp src/game/IllusionsPlayer.cpp src/game/IllusionsStart.cpp tools/oracle/Cpu32.cpp tools/oracle/Cpu.cpp tools/oracle/Vga.cpp)

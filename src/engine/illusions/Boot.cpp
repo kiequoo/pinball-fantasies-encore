@@ -1,6 +1,7 @@
 // Pinball Illusions: the program's start-up, written again in C++ (docs/illusions.md, "Getting to a start-up with no machine"). It is done from the top
 // down: a routine here does what the original's does and calls what is below it through `Space::call` (the original's routine, on the machine, until it is
 // ours too), so each step can be checked against the original on its own. The extender's services (memory, files of the library) are `Space::interrupt`.
+#include <cstdio>
 #include <cstdlib>
 #include <stdexcept>
 
@@ -844,6 +845,88 @@ void cardMode(Space& m, Regs& r) {
   (void)r;
 }
 
+// a654: the table's palette faded in: the overlay rows (27d0a), twelve bytes from ba83 put at the third palette's end (fc * 3 into the palette at f434), then 32
+// steps (the count in cl, 0x20 down to 1) of the blend (a704) of the palette at f434 with the one at aa2b, a wait for the retrace and the blend put on the card (b02b).
+void fadeIn(Space& m, Regs& r) {
+  Regs c = r;
+  m.call(0x27d0a, c);
+  const u32 at = 0xfc * 3 + m.d(0xf434);
+  for (u32 i = 0; i < 12; i++) m.setB(at + i, m.b(0xba83 + i));
+  for (u32 cl = 0x20; cl >= 1; cl--) {
+    Regs b = r;
+    b.r[Regs::ECX] = cl;
+    b.r[Regs::ESI] = m.d(0xf434);
+    b.r[Regs::EDI] = 0xaa2b;
+    m.call(0xa704, b);
+    Regs w = b;
+    m.call(0x3d372, w);
+    Regs o = w;
+    m.call(0xb02b, o);
+    c = o;
+  }
+  r = c;
+  r.r[Regs::ECX] = 0;
+}
+
+// 30114: the view's position eased to its target (the table's +0xd54): the word at +0x9a goes one less while the byte at +0x98 is clear (and the byte is cleared
+// when it would go below nothing), one more while it is set (and the byte set when it reaches the target); +0xd58 follows it; the scan-line of the split (bad2) is
+// made from it, and the first of the two scratch words (0x20) and the second's low word (0x24).
+void viewEase(Space& m, Regs& r) {
+  const u32 W = m.d(0x14);
+  u32 edi = (m.d(0x20) & 0xffff0000u) | m.w(W + 0x9a);
+  m.setD(0x20, edi);
+  u32 esi = 0;
+  if (m.b(W + 0x98) != 0) {
+    const u32 v = (edi - 1) & 0xffff;
+    edi = (edi & 0xffff0000u) | v;
+    m.setD(0x20, edi);
+    if (v & 0x8000) {  // (the decrement went below nothing: the sign)
+      m.setD(0x20, 0);
+      m.setB(W + 0x98, 0);
+      edi = 0;
+    }
+    edi = m.d(0x20);
+    if (static_cast<u16>(edi) >= m.w(W + 0xd54)) { edi = (edi & 0xffff0000u) | m.w(W + 0xd54); m.setD(0x20, edi); }
+    esi = W;
+  } else {
+    esi = m.d(0x20);
+    esi = (esi & 0xffff0000u) | ((esi + 1) & 0xffff);
+    m.setD(0x20, esi);
+    const u32 edi2 = W;
+    if (static_cast<u16>(esi) >= m.w(edi2 + 0xd54)) {
+      esi = (esi & 0xffff0000u) | m.w(edi2 + 0xd54);
+      m.setD(0x20, esi);
+      m.setB(edi2 + 0x98, 0xff);
+    }
+  }
+  esi = m.d(0x20);
+  m.setW(W + 0x9a, static_cast<u16>(esi));
+  m.setW(W + 0xd58, static_cast<u16>(esi));
+  // 302c7
+  edi = m.d(0x20);
+  edi = (edi & 0xffff0000u) | ((edi + m.w(W + 0xd4c)) & 0xffff);
+  m.setD(0x20, edi);
+  u32 ebp = (m.d(0x24) & 0xffff0000u) | m.w(W + 0xd4a);
+  m.setD(0x24, ebp);
+  // 29813
+  const u32 bx = (m.d(0x20) * 0x54 + 0x1500) & 0xffff;
+  m.setW(0xbad2, static_cast<u16>(bx));
+  r.r[Regs::ESI] = W;
+  r.r[Regs::EDI] = edi;
+  r.r[Regs::EBP] = ebp;
+  r.r[Regs::EBX] = (m.d(0x20) & 0xffff0000u) | bx;
+}
+
+// 9311: the card's start address (the crtc's registers c and d) made from the page word at a2b9: a2b9 * 0x54 + 0x1500.
+void startAddress(Space& m, Regs& r) {
+  const u32 bx = (m.w(0xa2b9) * 0x54 + 0x1500) & 0xffff;
+  crtc(m, 0xc, bx >> 8);
+  crtc(m, 0xd, bx & 0xff);
+  r.r[Regs::EBX] = (r.r[Regs::EBX] & 0xffff0000u) | bx;
+  r.r[Regs::EDX] = (r.r[Regs::EDX] & 0xffff0000u) | 0x3d4;
+  r.r[Regs::EAX] = (r.r[Regs::EAX] & 0xffff0000u) | ((bx & 0xff) << 8) | 0xd;
+}
+
 // b3e4: b366 with the carry clear.
 void tableSettingsClear(Space& m, Regs& r) {
   m.call(0xb366, r);
@@ -905,9 +988,13 @@ void addBootRoutines(std::vector<Routine>& into) {
   into.push_back({0x28d64, "maskFiles", maskFiles, kCarryOut, 0, 300, false});
   into.push_back({0x28c45, "lightsStart", lightsStart, kCarryOut, 0, 95, false});
   into.push_back({0xb0e3, "figuresSet", figuresSet, kCarryOut, 0, 23, false});
+  into.push_back({0x9311, "startAddress", startAddress, 0x0d, 0, 40, true});
+  into.push_back({0xa654, "fadeIn", fadeIn, 0x89, 0, 55000, true});
+  into.push_back({0x30114, "viewEase", viewEase, 0xe8, 0, 120, false});
   into.push_back({0x92fa, "paletteFromEs", paletteFromEs, 0x47, 0, 3080, false});
   into.push_back({0x9743, "cardMode", cardMode, 0, 0, 318, false});
   into.push_back({0xb3e4, "tableSettingsClear", tableSettingsClear, 0xc5 | kCarryOut, 0, 80, false});
+  into.push_back({0x9ab9, "soundSkip", [](Space&, Regs& r) { r.flags &= ~static_cast<u32>(CF); }, kCarryOut, 0, 20, false});
   into.push_back({0xa2c8, "tableNumber", tableNumber, 0x01 | kCarryOut, 0, 20, false});
   into.push_back({0xa624, "rowPlaces", rowPlaces, 0x81 | kCarryOut, 0, 1814, false});
   into.push_back({0xa39c, "mainPart", mainPart, kCarryOut, 0, 13300, false, true, 0xa3e5});

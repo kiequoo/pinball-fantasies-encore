@@ -378,6 +378,7 @@ class IllusionsMachine : public Bus {
         else if ((op == 0xc3 || op == 0xc2) && stack_.size() > 1) stack_.pop_back();
       }
       if (wild_ && cpu.desc[Cpu32::CS].base == kImageBase && eip > 0xfff00000u) { std::fprintf(stderr, "wild eip %x\n%s", eip, cpu.history().c_str()); cpu.halted = true; return; }
+      if (dumpEip_ && eip == dumpEip_ && cpu.desc[Cpu32::CS].base == kImageBase && --dumpCount_ <= 0) { saveSnapshot(dumpEipPath_.c_str()); std::fprintf(stderr, "dump written at %x\n", eip); dumpEip_ = 0; cpu.halted = true; return; }
       if (dumpFrame_ && frames(now()) >= dumpFrame_) { saveSnapshot(dumpPath_.c_str()); std::fprintf(stderr, "dump written at frame %llu at %s\n%s", static_cast<unsigned long long>(frames(now())), cpu.where().c_str(), cpu.history().c_str()); dumpFrame_ = 0; cpu.halted = true; return; }
       if ((!hooks_.empty() || snapshotPath_ || snapshotEntry_) && cpu.desc[Cpu32::CS].base == kImageBase) hook(eip);
       if (forceTable_ && eip == 0xa32a) cpu.r[Cpu32::EAX] = (cpu.r[Cpu32::EAX] & ~0xffu) | forceTable_;  // ENCORE_TABLE: the table the game is told to open
@@ -388,6 +389,7 @@ class IllusionsMachine : public Bus {
         if (ring_.size() > lastN_) ring_.erase(ring_.begin());
       }
     };
+    if (const char* d = std::getenv("ENCORE_DUMP_AT")) { dumpEip_ = static_cast<u32>(std::strtoul(d, nullptr, 16)); const char* c = std::strchr(d, ':'); dumpEipPath_ = c ? c + 1 : "/tmp/illusions-dump.snap"; }
     if (const char* d = std::getenv("ENCORE_DUMP")) { dumpFrame_ = std::strtoull(d, nullptr, 10); const char* c = std::strchr(d, ':'); dumpPath_ = c ? c + 1 : "/tmp/illusions-dump.snap"; }
     if (const char* sp = std::getenv("ENCORE_SNAPSHOT")) { snapshotPath_ = sp; snapshotAt_ = std::getenv("ENCORE_SNAPSHOT_AT") ? std::strtoull(std::getenv("ENCORE_SNAPSHOT_AT"), nullptr, 10) : 0; }
     if (const char* c = std::getenv("ENCORE_CALLER")) callerWatch_ = static_cast<u32>(std::strtoul(c, nullptr, 16));
@@ -712,6 +714,9 @@ public:
   u16 word(u32 off) const { return static_cast<u16>(mem_[kImageBase + off] | mem_[kImageBase + off + 1] << 8); }
  private:
   bool wild_ = std::getenv("ENCORE_WILD") != nullptr;
+  u32 dumpEip_ = 0;
+  int dumpCount_ = std::getenv("ENCORE_DUMP_AT_N") ? std::atoi(std::getenv("ENCORE_DUMP_AT_N")) : 1;
+  std::string dumpEipPath_;
   u64 dumpFrame_ = 0;
   std::string dumpPath_;
   const char* snapshotPath_ = nullptr;

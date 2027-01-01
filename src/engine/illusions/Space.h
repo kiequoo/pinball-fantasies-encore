@@ -75,6 +75,8 @@ class Space {
   /// which the referee runs (`host`; the finished engine has none, because by then every routine is ours). Returns what it leaves in `regs`.
   void call(u32 entry, Regs& regs);
   std::function<void(u32, Regs&)> host;
+  /// A development aid: asked before every call (the native start-up stops at an entry with it).
+  std::function<void(u32)> beforeCall;
   /// The DOS extender's services (int 92h, 93h and 94h: memory, selectors, files of the library), with the registers the program gives them (strings are
   /// offsets of the program's memory); what they leave comes back in `regs`, and the carry in its flags.
   std::function<void(u8, Regs&)> interrupt;

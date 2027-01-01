@@ -205,7 +205,7 @@ int playIllusions(const std::filesystem::path& folder, int table) {
 int playIllusionsNative(const std::filesystem::path& folder, int table, const std::filesystem::path& cacheDir) {
   try {
     if (table < 1 || table > 4) table = 1;
-    const std::vector<u8> snapshot = illusionsSnapshot(folder, table, cacheDir);
+    const std::vector<u8> snapshot = illusionsSnapshot(folder, table, cacheDir, std::getenv("ENCORE_PLAYERS") ? std::atoi(std::getenv("ENCORE_PLAYERS")) : 1);
     illusions::IllusionsEngine engine(snapshot);
     Driver driver;
     illusions::SoundMixer mixer;

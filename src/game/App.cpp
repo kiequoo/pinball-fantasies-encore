@@ -366,28 +366,6 @@ bool App::init() {
   sound_ = audio_.open(48000);
 
   loadDreams();
-  if (library_.illusions && !options_.table) {  // (the tables' start-ups are made while the menu is looked at)
-    illusionsWarm_ = std::make_shared<IllusionsWarm>();
-    // (a thread that is left to finish by itself: ending the program does not wait for the start-ups)
-    std::thread([warm = illusionsWarm_, where = *library_.illusions, cache = preferencesDir() / "cache"] {
-      for (;;) {
-        int t = 0;
-        {
-          std::lock_guard lock(warm->mutex);
-          if (warm->wanted >= 1 && warm->wanted <= 4 && !warm->ready[warm->wanted]) t = warm->wanted;
-          for (int i = 1; i <= 4 && !t; i++) if (!warm->ready[i]) t = i;
-        }
-        if (!t) break;
-        try { illusionsSnapshot(where, t, cache); } catch (const std::exception&) { break; }
-        std::lock_guard lock(warm->mutex);
-        warm->ready[t] = true;
-        warm->changed.notify_all();
-      }
-      std::lock_guard lock(warm->mutex);
-      warm->finished = true;
-      warm->changed.notify_all();
-    }).detach();
-  }
   if (options_.dreamsTable >= 0 && !dreams_.empty()) {
     openTable(kDreamsFirst + std::min(options_.dreamsTable, 3));
   } else if (!options_.replays.empty() && openReplay(options_.replays[0])) {
@@ -752,12 +730,6 @@ void App::openIllusions(int index, const encore::IllusionsRecording* again) {
   setup.again = again;
   if (again) { setup.options.players = again->players; setup.options.amiga = again->amiga; setup.options.ntsc = again->ntsc; }
   setup.scoresFile = saveDir_ / ("illusions" + std::to_string(index - kIllusionsFirst + 1) + (setup.options.amiga ? "a" : "") + ".hi");
-  if (illusionsWarm_) {  // (this table's own start-up is waited for, and made first)
-    const int t = index - kIllusionsFirst + 1;
-    std::unique_lock lock(illusionsWarm_->mutex);
-    illusionsWarm_->wanted = t;
-    illusionsWarm_->changed.wait(lock, [&] { return illusionsWarm_->ready[t] || illusionsWarm_->finished; });
-  }
   if (const auto library = PmaxLibrary::open(*where))
     if (const auto mod = library->read("DATA\\S00" + std::to_string(index - kIllusionsFirst + 1) + "\\MUSIC.MOD")) setup.music.assign(mod->begin(), mod->end());
   const int players = again ? again->players : setup.options.players;

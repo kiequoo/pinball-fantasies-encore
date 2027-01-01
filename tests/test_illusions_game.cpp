@@ -10,8 +10,37 @@
 #include "game/IllusionsGame.h"
 #include "game/IllusionsPlayer.h"
 #include "engine/illusions/IllusionsRecording.h"
+#include "engine/illusions/IllusionsEngine.h"
+
+namespace encore {
+std::vector<unsigned char> illusionsSnapshotMachine(const std::filesystem::path& folder, int table, const std::filesystem::path& cacheDir, int players);
+}
 
 namespace {
+// The frame the engine's game is over on, the flippers mashed: what the table does from a start.
+int overAt(const std::vector<unsigned char>& snapshot) {
+  encore::illusions::IllusionsEngine engine(snapshot);
+  for (int tick = 0; tick < 30000 && !engine.over(); tick++) {
+    if (tick % 40 == 10) engine.key(0x2a);
+    if (tick % 40 == 22) engine.key(0xaa);
+    if (tick % 40 == 16) engine.key(0x36);
+    if (tick % 40 == 28) engine.key(0xb6);
+    if (tick % 300 == 0) engine.key(0x1c);
+    if (tick % 300 == 12) engine.key(0x9c);
+    engine.frame();
+  }
+  return static_cast<int>(engine.frames());
+}
+
+// The start-up made with no machine leaves a table that plays as the one the original's program leaves, run in the machine of the referee.
+void startsLikeTheOriginal(int table) {
+  if (!test::haveIllusions()) return;
+  const auto ours = encore::illusionsSnapshot(test::illusionsDir(), table, {});
+  const auto theirs = encore::illusionsSnapshotMachine(test::illusionsDir(), table, {}, 1);
+  CHECK(!ours.empty());
+  CHECK_EQ(overAt(ours), overAt(theirs));
+}
+
 void playsToItsEnd(int table) {
   if (!test::haveIllusions()) return;
   const auto snapshot = encore::illusionsSnapshot(test::illusionsDir(), table, {});
@@ -97,6 +126,9 @@ void playsAgain(int table, bool amiga = false, int players = 1) {
   CHECK_EQ(f, loaded->frames);
 }
 }  // namespace
+
+TEST(illusions_native_start_plays_like_the_originals_on_city_jail) { startsLikeTheOriginal(1); }
+TEST(illusions_native_start_plays_like_the_originals_on_vikings) { startsLikeTheOriginal(4); }
 
 TEST(illusions_game_plays_city_jail_to_its_end_and_takes_a_name) { playsToItsEnd(1); }
 TEST(illusions_game_plays_babewatch_to_its_end_and_takes_a_name) { playsToItsEnd(2); }
