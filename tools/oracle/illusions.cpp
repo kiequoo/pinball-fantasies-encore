@@ -17,7 +17,9 @@ int main(int argc, char** argv) {
     return 2;
   }
   try {
-    oracle32::IllusionsMachine machine(argv[1], {});
+    oracle32::IllusionsMachine::Config config;
+    if (const char* d = std::getenv("ENCORE_SOUND")) config.soundDriver = d;  // a driver of the library: SB20, SB16, ...
+    oracle32::IllusionsMachine machine(argv[1], config);
     machine.load();
     for (int i = 2; i + 1 < argc; i++)
       if (!std::strcmp(argv[i], "--keys"))  // ticks and scancodes (hex, bit 7 set for a key going up), as the other referees take them
@@ -29,7 +31,32 @@ int main(int argc, char** argv) {
           machine.key(tick, static_cast<encore::u8>(code));
           p = *end == ',' ? end + 1 : end;
         }
+    const char* wavPath = nullptr;
+    for (int i = 2; i + 1 < argc; i++)
+      if (!std::strcmp(argv[i], "--wav")) wavPath = argv[i + 1];  // the sound card's output, 8-bit mono, to a WAV file
+    if (wavPath) {
+      std::vector<encore::u8> samples;
+      unsigned rate = 16000;
+      const encore::u64 last = std::getenv("ENCORE_FRAMES") ? std::strtoull(std::getenv("ENCORE_FRAMES"), nullptr, 10) : 1000;
+      for (encore::u64 f = 1; f <= last && !machine.cpu.halted; f++) {
+        machine.runToFrame(f);
+        if (machine.sb.playing()) rate = machine.sb.rate();
+        const auto got = machine.sb.drain();
+        samples.insert(samples.end(), got.begin(), got.end());
+      }
+      if (FILE* w = std::fopen(wavPath, "wb")) {
+        auto le32 = [&](unsigned v) { for (int k = 0; k < 4; k++) std::fputc(static_cast<int>((v >> (8 * k)) & 255), w); };
+        auto le16 = [&](unsigned v) { std::fputc(static_cast<int>(v & 255), w); std::fputc(static_cast<int>((v >> 8) & 255), w); };
+        std::fwrite("RIFF", 1, 4, w); le32(static_cast<unsigned>(36 + samples.size())); std::fwrite("WAVEfmt ", 1, 8, w);
+        le32(16); le16(1); le16(1); le32(rate); le32(rate); le16(1); le16(8);
+        std::fwrite("data", 1, 4, w); le32(static_cast<unsigned>(samples.size()));
+        std::fwrite(samples.data(), 1, samples.size(), w);
+        std::fclose(w);
+      }
+      std::fprintf(stderr, "%zu sound bytes at %u Hz\n", samples.size(), rate);
+    } else
     machine.run(argc > 2 && argv[2][0] != '-' ? std::strtoull(argv[2], nullptr, 10) : 10'000'000);
+    machine.summary();
     if (std::getenv("ENCORE_WHERE")) {
       std::fprintf(stderr, "eflags %08x (IF %d) at %04x:%08x, pit armed %d\n", machine.cpu.eflags, (machine.cpu.eflags >> 9) & 1, machine.cpu.sel[1], machine.cpu.eip, 0);
       std::fprintf(stderr, "crtc:");
@@ -42,27 +69,9 @@ int main(int argc, char** argv) {
     }
     for (int i = 2; i + 1 < argc; i++)
       if (!std::strcmp(argv[i], "--png")) {
-        int width = 320, height = 400;
-        std::vector<encore::u8> index;
-        if (const char* o = std::getenv("ENCORE_OFFSET")) machine.vga.crtc[0x13] = static_cast<encore::u8>(std::atoi(o));  // to look at the memory with another row width
-        if ((machine.vga.seq[4] & 4) == 0 || std::getenv("ENCORE_PLANAR")) {  // chained or odd/even: the 16-colour planar layout  // 16 colours in four bit planes, 40 bytes a row; the attribute registers say which DAC colour
-          height = 200;
-          const auto& planes = machine.vga.planes;
-          const std::size_t start = machine.vga.startAddress();
-          const std::size_t pitch = machine.vga.crtc[0x13] ? machine.vga.crtc[0x13] * 2u : 40u;
-          for (int y = 0; y < height; y++)
-            for (int x = 0; x < width; x++) {
-              int colour = 0;
-              for (int p = 0; p < 4; p++) colour |= ((planes[static_cast<std::size_t>(p)][(start + static_cast<std::size_t>(y) * pitch + static_cast<std::size_t>(x / 8)) & 0xffff] >> (7 - (x & 7))) & 1) << p;
-              index.push_back(machine.vga.attr[colour]);
-            }
-        } else {
-          index = machine.vga.picture(height);
-        }
-        const auto& picture = index;
-        std::vector<encore::u8> rgb(static_cast<std::size_t>(width) * height * 3);
-        for (std::size_t p = 0; p < picture.size() && p * 3 < rgb.size(); p++)
-          for (int c = 0; c < 3; c++) rgb[p * 3 + static_cast<std::size_t>(c)] = static_cast<encore::u8>(machine.vga.dac[picture[p] * 3 + static_cast<std::size_t>(c)] * 255 / 63);
+        const auto pic = machine.picture();
+        const int width = pic.width, height = pic.height;
+        const auto& rgb = pic.rgb;
         encore::writeRgbPng(argv[i + 1], rgb.data(), width, height);
       }
   } catch (const std::exception& e) {

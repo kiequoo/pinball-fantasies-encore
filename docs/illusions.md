@@ -244,3 +244,220 @@ Lessons from getting there: a pMAX program addresses everything it loads as the 
    layer files (`MASK1`, `LINK`, `PIXELS`, `ANGLE`) and `FLIPDAT1.M`.
 
 Each of these ends in this page: what was found, and how to check it.
+
+
+## Playing in the referee
+
+`ENCORE_FRAMES=<n>` runs to a video frame (70 a second; the table is up at frame 1206, 25 seconds for 1,500 frames) and
+`--keys <frame>:<scancode>,...` presses keys (hex; bit 7 set is the key going up). Found by playing: **Esc** skips the first
+screen, **Space** the credits (Space on a table is the table menu, Esc quits), **F1-F8 or Enter** "begins play" (a key has to be held for a
+few dozen frames: the game polls a table of key states its keyboard handler fills, so a short tap is lost), **Enter** is
+the plunger. The keyboard handler is the game's own (IRQ 1, port 60h): a key is down in a byte table at `d984`.
+
+## The hosted player (retired)
+
+Until the start-up was ours, `--illusions` (and `encore-illusions-play`) played the original's program itself in the referee's machine, as the reference to play against. Dreams and Fantasies have no such player, and with the start-up now native (below) the tables are ours end to end, so it is gone from the app: `--illusions-native [table] [folder]` opens a table on its own, the menu opens them as it does the others, and the machine (`tools/oracle`: `Cpu32`, `IllusionsMachine.h`, `encore-oracle-illusions`) stays only as the referee that routines are checked against. The rest of this section is kept as the history of how the original's program runs.
+
+### How the original ran in the machine
+`pinball-mirage-anthology --illusions [folder]` (or the small `encore-illusions-play <folder>`) plays the game: the original's program
+run by the referee's machine (`src/game/IllusionsPlayer.cpp`, with `tools/oracle/Cpu32`, `Vga` and `IllusionsMachine.h`) in a window.
+The folder has ILLUSION.EXE in it (the GOG one, extracted: `game.gog` is a disc image, 7z reads it); by default `ILLUSIONS` beside `DREAMS`.
+This is **not our engine**: the game's own code does the tables, the physics, the sound mixing and the display, so all four tables play
+exactly as the original does. It is the other road the project allowed for (docs/own-engine.md describes the one that rewrites a game;
+for Illusions that is 288 KB of engine and 70-100 KB of rules a table, so this one comes first).
+
+- **Keys** are the PC's: F1-F8 or Enter begins play, Left and Right Shift are the flippers (Left Ctrl too), Enter plunges, Space is the
+  table menu, P pauses, Esc quits. They go to the game's own keyboard handler as scancodes.
+- **Speed**: the machine runs 18 million instructions a second on the game's clock, which is the 70 frames a second of the original (it
+  keeps that on a laptop of today; a slow computer drops frames, and the game goes slower).
+- **Sound**: the library's SB20 driver, mixing in software, plays through a Sound Blaster 2.0 the machine has (DSP, DMA, mixer, IRQ 2;
+  `SoundBlaster.h`); 8-bit mono at 16 kHz, as that driver does. `ENCORE_SOUND=NOSOUND` is silent, `SB16` and the other drivers are not
+  supported by the card yet. The CD's own music (Red Book tracks the original played by MSCDEX) is not played.
+- **Menu**: with an ILLUSIONS folder (ILLUSION.EXE in it) in the preferences folder, the app's menu lists PINBALL ILLUSIONS and its four tables. Choosing one ends the app's window and runs the original program on that table (the game's own table chooser is skipped; `Config::table`). Quitting the game quits the program.
+- **Not done**: saving high scores to disk (the game asks the extender, which says it is done), a gamepad, our options
+  screen (the CRT look, HD pictures), the fullscreen toggle, a pause when the window loses focus.
+- A test, `illusions_machine_plays_the_first_table` (ENCORE_ILLUSIONS), runs the game to a table with a ball in play.
+
+## The rewrite (started 2026-12-31)
+
+The decision is to rewrite the game's rules and engine in C++ as for Fantasies and Dreams, with the hosted original (above) kept as
+the reference to play against and to compare with, and as the way to play until the rewrite is done.
+
+**Tools.** The referee writes, at the end of a run, the program's address space (`ENCORE_DUMPEND=file`; offset 0 is the image base,
+the main program is 0 to 0x46480, the table's program `T00n.BPC` is at 0x822000) and every address it ran with a count
+(`ENCORE_COVER=file`). `re/illusions/disasm.py <dump> <coverage> <from> <to> [out]` lists the code between two offsets, starting at
+every address that ran and following direct calls and jumps (about 48,000 instructions in 418 routines for the main program; data
+between routines is left out). Two runs of different length, subtracted, give the instructions each routine ran in the frames
+between them.
+
+**First findings (City Jail, 500 frames of play).**
+- One frame is about 257,000 instructions, and 81 % of them are one routine, `0x29889`, which is the main loop's wait: it spins on
+  the byte at `0xbad1`, which the timer interrupt sets. So the game logic itself is about 48,000 instructions a frame, spread over
+  many small routines (the next ones: `0x29155`, `0x753`, `0x27d0a`, `0x28ea6`, `0x15ced`, `0x157ea`, `0x2ef7a`).
+- The table's program has code too (`0x8220b6` is a routine that fills a list of records from the layer data); only 65 of its
+  instructions ran in the 500 frames, so most of a table's own rules are reached only by events (targets, modes) not yet played.
+- Order of work: (1) the frame loop `0x29889` and what it calls in order; (2) the ball's state and its step; (3) the layers' use
+  (collision, angle); (4) flippers and their key handling; (5) the table's program; (6) the display lists (sprites over the
+  playfield, dot matrix); (7) the sound calls. Each is checked by running the referee and our code on the same keys and comparing
+  the ball's state a frame at a time, as for Dreams.
+
+### Ported so far (checked against the original, 0 differences on all four tables)
+
+`sumRuns`, `ballAgainstBitmap`, `ballBackToStart`, `objectTakesWorldSix`, `ballMeets`, `ballStep` (10540), `ballVelocity` (12c20), the trigger kinds 0, 1, 2, 3, 6, 12 and 15 (`triggerGate` 2c59c, `triggerTarget` 2c4b5, `triggerAreasB` 2c462, `triggerAreasAHeld` 2c40f, `triggerRelease` 2c3ed, `triggerResetModes` 2cedd, `triggerAreasA` 2c41a) and `eventNote` (2ecce), `keyLevels` (2b3be), `cameraFollow` (301c9, with 29813), `countdowns` (2cbcf), `touchedEvents` (2c7fc, with its kind 0 at 2c8c2: that kind ran once in a long run, its lamp branch is not confirmed), `animations` (2ef7a), `scriptRunner` (2d080; its step routines are still the original's), `lampLists` (2ed15), `timedBytes` (308e7), `pauseKeys` (2b4ec, idle case), `lampClear` (2e82f), `lampTimers` (2e8cd), `timedRecords` (2cb69), `movingRecords` (2eac9, idle case), `modes` (2cd3c, with the modes' scripts: running, waiting and ending; the call at 2cfc8 is not seen), `scoreAddOnce` (2fd11) and `scoreAddTwice` (2fbbf), the packed-decimal scoring, `eventQueue` (2fe8e), `eventAct` (3007a), `ballLaunch` (2f2af, the plunger), `ballTriggers` (2c1da, the trigger areas; the routines for the kinds are still the original's), `ballFrame` (1023e, the whole step loop), `ballFrameEmpty` (1048b), `cameraEdges` (104a5), `ballCamera` (144ad; the branches for the keys at +0xe7e and +0xefe have not run yet), `ballObjects` (133bf; two objects meeting, at 13597, is `objectsMeet`: eight ways by the sector of the touch, written from the listing and played in Babewatch's whole game, but the machine's referee run has not reached it, so it is not compared).
+Routines of the original that ours still calls (for example the contact handlers) are run on the machine through `Space::call`.
+
+To compare when the three games play natively (Phase 4 and after): the dot matrix (drawing and its options are likely shared; whether
+Illusions' display text is made of characters as in the other two is not yet known), the pause menu, name entry, scores, replays.
+
+With all of them in `ENCORE_REPLACE=all`, City Jail's picture at frame 2500 is identical to the original's (byte for byte), so the ball's
+whole step now runs in C++ and the game plays on from there.
+
+### Flippers and input (found)
+
+- The keyboard's interrupt handler (`a076`) keeps a table of key states at `d984 + scancode` (0xff held) and a toggle at `da84 + scancode`
+  (bit 7 of the index for the extended keys). The world's bytes `+0xe70`, `+0xe63`, `+0xe7c`, `+0xee3` that `ballCamera` reads are entries
+  of that table: left shift (2a), left ctrl (1d), right shift (36), right ctrl (9d). So the native engine only has to write that table from
+  the shell's keys; nothing of the handler needs porting.
+- The flippers are the world's regions (list at `+0x28fe`, 0x1f7 bytes each): the angle words at `+0x10` and `+0x12` are moved a step a frame
+  towards the held end or the rest by `ballCamera` (144ad), which is ported. The ball meets them through `ballMeets` like any other
+  region. So the flippers' motion and their reaction on the ball are already C++.
+- The frame loop of a table (`2b21e`): wait for the tick (29889), input and lamps (2b49a), the step loop (1023e), 2c1da (the regions'
+  triggers, by a jump table at 2c3dd), 2f2af, 2fba8, then the score and dot matrix text (30368, 27783), 2758b, 2ed15, 2b3be. 14dd6, 26977 and
+  269b0 only draw (sprites to the screen).
+
+### Where the frame's work is (profile of 600 frames, City Jail)
+
+A frame is about 254,000 instructions: 209,000 are the idle wait at `29889`; the rest is about 45,000. Of that:
+- drawing (sprites and layers by `rep stos` and `lodsb` loops, `29155`, `27d0a`, `753` and friends) is the biggest part;
+- the lamps and the animation lists (`28ea6`, `28ff8`, `28fba`, `2ef7a`) compare a state with the last one seen and draw what changed: display;
+- the ball and the flippers (`1023e` and what it calls, `2c1da`, `2f2af`) are ported, and about 10% of a frame.
+
+So the rules are not in a big loop of the main program. They sit in the handlers of the trigger areas (the jump table at `2c3dd`, about
+40 entries, one per kind) and in the table programs. In 600 frames of City Jail only 5 of those handlers ever ran, so most of the rules are
+unexercised; widening coverage (forcing the events) comes before porting them.
+
+`ENCORE_TOUR=n` (referee): every n-th look at the trigger areas puts the first object into the next area of its list. On City Jail it
+reaches the same 7 kinds of handler (0 1 2 3 6 12 15) as long flipper play does, so the other kinds of the jump table are probably not
+used by that table (the table's words after the 16th entry already point into the code: it is not a table of 40 kinds).
+
+### The tables' own code is small (coverage of the four tables, about 500 to 12,000 frames each)
+
+Instructions run inside the table programs (`T00n.BPC`, loaded above the main program): City Jail 65, Babewatch 224, Extreme Sports 136,
+Vikings 55 (the first of them are an `0x…b4` entry: a few setup routines). The main program runs about 31,000 distinct instructions.
+So the rules are not code of the tables: they are data (areas, records, events, scripts of steps) that the main program interprets with
+the routines ported so far (triggers, events, score, modes). What is left to port is that interpreter and the display, not four rule books.
+That makes Phase 3 shorter than first guessed; the risk moves to widening coverage of the interpreter (modes, multiball, bonus, game flow).
+
+Note on `ENCORE_TOUR`: it moves the ball, so a game run with it takes other paths (the lamp lists are not used). Check the trigger handlers with
+it, the lamp and timer routines without it.
+
+### Frame routines (Frame.cpp) and display (Display.cpp)
+
+`Display.cpp` holds the drawing routines written again over the video card's planes (the lamp sprites 29155/29265/2909f/29033/28f41, the
+moving things 28ea6 with their shapes in the ball's bitmap 2942c, the flippers 156c4 with 15c1a/1572d/157ea/15ced, the overlay 27d0a, the
+dot-matrix text 27783 with its glyph routines and fonts); the referee compares the card's planes too (`Routine::video`). `Frame.cpp` has the
+frame's order of work (2b76e, 2b49a, 2b4b9, 29889 less its wait), the balls lost (2c0c7) and the timed lists (30784). The ball's own drawing
+(14dd6, 26977, 269b0, 2690e, 269d7 and the unrolled pictures at 36320 to 3c5a0) and the dot matrix's animations (27a0e, 27c2a) are still the
+original's. With `ENCORE_REPLACE=all` the table plays its frames through `tableFrame` (a picture of City Jail at frame 2500 shows the table and
+a score), which is the first time the table's frame is ours as a whole; the rarely run branches of these routines throw "never seen" until they
+are read from the listing and checked.
+
+### Playing with our routines in place
+
+`encore-illusions-play` now sets `ENCORE_REPLACE=all` unless it is already set (`ENCORE_REPLACE=none` runs the original alone). In replace mode a
+routine of ours that stops on a branch nobody has run (it throws "never seen") has its writes undone and the original's code runs in its place, and
+the first time per routine a line says so on stderr. That makes replace mode safe to play, and it lists which branches still need reading.
+`ENCORE_HOSTCALLS=1` prints, at the end, which routines of the original ours still calls and how many instructions they ran.
+With all routines ours, a frame still runs about 12,000 instructions of the original: the sound driver's interrupt (most of it), the ball's picture
+(`2690e`, `269d7` and the unrolled drawing at 36320) and the start-up and loading code, which has not been ported.
+
+### The engine with no machine (`IllusionsEngine`)
+
+`ENCORE_SNAPSHOT=<file> ENCORE_SNAPSHOT_AT=<frame>` makes the machine write its memory, the segments' bases and the video card to a file at the first call
+of the table's frame routine from that frame on. `encore-illusions-native <snapshot> --frames n --keys frame:scancode,... --png file` loads it in
+`IllusionsEngine` (src/engine/illusions) and plays it with our routines alone: the retrace's frame flag and scroll, the timer's count and the keyboard's
+tables are done in `IllusionsEngine::frame()` and `::key()`; the original's routines that ours still calls are listed as "missing" at the end (they
+do nothing). The ball's pictures are run by `PixelCode` (src/engine/illusions/PixelCode.cpp), a small interpreter of the few dozen instruction forms the
+program's own shape code uses (it reads the code from the program's memory, so the shapes stay the player's own).
+
+Where it stands (all four tables, from a snapshot): the table plays and is drawn, the dot matrix too. Ported since: the reset family (the objects, regions,
+areas, lamps and the matrix at the start of a game and of a ball: `Reset.cpp`), the bumpers' kick, the script steps (the 32 of 2d18f), the sequences, what
+a completed region does, the target and gate handlers, the matrix queue and its script commands, the lamp records and palette commands, the action stack,
+and states 2 (a game begins), 5 (the next ball), 6 (ready to plunge) and 7 (the ball is gone). The tables' own code (`T00n.BPC`: the bonus screen and the
+start of a ball, 80 to 250 instructions each) is run by `TableCode`, a runner of the 386 forms that code uses, reading it from the program's memory.
+Long routines (`longRun`) keep no undo log, because the log of a loop that runs for thousands of frames ran the machine out of memory.
+The sound requests go to `onSound`, and `SoundMixer` mixes the effects (signed bytes, mono, 16129 a second, the rate the original's driver set the card to;
+pan and the second request kind of 9f88 are not used yet). The start-up is still the machine's: `--illusions-native <table>` boots the original's program
+once, presses its start key and takes a snapshot in memory at the first call of state 6, and from there `IllusionsEngine` plays the table in the window at
+70 frames a second. The attract, name-entry and other states (0, 1, 3, 8, 9) are the app shell's, so the engine reports `over()` when it reaches them.
+In the app (`src/game/IllusionsGame`, a `PlayableTable`): the menu's Illusions rows open the native table (`--table 9` to `12` from the command line), in the
+app's own window, with its pause (Esc, P), sound card and rumble hooks. The table's start-up snapshot is made by the machine once and kept in
+`<preferences>/cache/tableN.snap` (made from the player's own files, never shipped); while the menu is looked at the four are made in the background. The
+picture is the card's own, 336 across, the dot matrix included (so `displayRows()` is 0 and the original's HD pictures are not used). The effects come from
+`SoundMixer`, the music is the table's `MUSIC.MOD` looped by `MusicDriver`; the jingles (`MUSIC2.MOD`) are not done, and the pan (the sample record's byte +4, 10 to 64 in a game) is not used: the driver the start-up picks is the Sound Blaster 2.0's, which is mono, so the original's own output has no pan either. The second request kind (9f88, driver call 7, two numbers) came once or never to six times in a 30,000-frame mashed game (City Jail: cl 3, ch 1; Extreme Sports: 1, 1), so it is a rare music command whose meaning is not read yet. `--illusions` still plays the
+original program on the machine as the reference.
+Open: options of the app other than the pause (HD pictures, the dot matrix's place), best scores and recordings for these tables, gamepad checks, the
+Amiga's physics, and the jingles.
+
+## The Amiga AGA version: a first look
+
+`Pinball Illusions (Europe) (AGA)` is four IPF disks. They read as plain AmigaDOS (`disk-analyse` with capsimg, `xdftool` to unpack; `re/amiga/setup.sh` shows the
+tool chain, and the library wants a `libcapsimage.so.5` link). It has **three tables** (disk 2 `Table001.bin`, disk 3 `Table002.bin`, disk 4 `Table003.bin`; the
+table chooser's `tables.bin` names "Law 'n Justice" first), the program `main.bin` and `intro.bin` on disk 1, `flipdat1.bin` (the flipper shapes) and the
+`music001.bin`. The code files are not Amiga hunks: they begin `TSL!`, a hunk count and a table of (memory flags, size), and each hunk is crunched (`ATN!`, the unpacked
+and packed lengths, the data, a 38-byte trailer; the loader `Pinball` takes it apart at `$7be`). `re/amiga/tsl_unpack.py` runs that routine on a 68000
+(machine68k) and writes each hunk's body: with it `main.bin` (11 hunks, the code 58 KB), `intro.bin` and the three tables (`Table001.bin` 9 hunks, the
+code about 75 KB, the others' alike) unpack whole. A hunk body is the offset of its relocation table, then code or data, then the relocations (the data of
+the tables, the pictures and the music, are inside as `SNT!`-marked and plain blocks). What is not done: the 68000 code is a different program from the PC's
+(there is no multiplication by the PC's 0x32 or the like to match, so nothing lines up by constants), so finding the ball's step and its constants in it is a
+reading of its own, like the Dreams one (`docs/amiga-comparison.md`). Until that is done the PHYSICS row (PC, AMIGA PAL, AMIGA NTSC) is not offered for
+Illusions.
+
+
+## The start-up: what is C++ and what is still the machine's
+
+A table's first start (no cache yet) runs the original program's start-up in the machine of `tools/oracle` to the first ball waiting at the plunger and keeps
+the memory (`illusionsSnapshot`, in `src/game/IllusionsStart.cpp`, used by the app and by the tests alike). The aim is that nothing of that is the machine's
+(the app loading the game's files straight into the engine, as Dreams and Fantasies do, the referee kept in `tools/oracle` as a developer and test tool).
+So far the start-up's heaviest steps are ours, each compared with the original's (0 differ) before it was put in its place: `pictureToPlanes` (933f) and
+`pictureToMemory` (93fb), the stage's picture on the card's planes and in memory; `compileStageA` and `compileStageB` (2e35 and 2f14: the loops that write
+the stage's drawing code, run from the middle of the routine, `Routine::resume`); `drawFrame64` (16399); `shiftedPlanes` (26fd). The machine also skips its
+waits for the retrace and the timer (`Config::skipRetraceWaits`). A cold start is about 1.5 s (it was 25 s); the rest is the original's loading of its files and
+the table's own start-up, to be ported the same way, routine by routine.
+
+## Recordings
+
+A game of an Illusions table is kept in `replays/` as `ILLUSIONS-<table>-<score>-<when>.RPL` (`src/engine/illusions/IllusionsRecording`): the table, the balls, the best-score list as the game began, and the keys with the app's frame they came on (a paused frame counts). The table's start-up is the same every time, so that is enough to play it again; the app opens such a file like the other games' recordings, with no scores kept. Tests: `illusions_game_played_again_from_its_keys_ends_the_same_*` (City Jail, Vikings) end on the same frame. Not sent online.
+
+## The Amiga's physics (AGA, unpacked with `re/amiga/tsl_unpack.py`)
+
+The Amiga program is a direct port of the PC's: its main hunk holds the same sine and cosine tables (2048 steps, 16384 scale, at data offsets 0xbc and 0x4bc, as the PC's at 16981 and 16d81) and the same routines in the same order. Found by that:
+- `b4ba` is the PC's velocity routine (12c20): the same clamp constants (0xf001, 0xfff), the same table walk, the object's velocity at +0xe/+0x10 and its angle at +0x28.
+- `a61c` is the PC's frame of the table's motion (1023e): four passes, each moving every live object (`a7e0` is 10540, `b4ba` 12c20), then the camera (`bc24` is 144ad) and the objects' own step (`b6e8` twice, 133bf). Unrolled four times, as on the PC.
+- The play loop (`49c8`) waits for the vertical blank (`91e`), then calls `a618` (which makes the four passes) once. So the Amiga makes four steps a frame at 50 frames a second (PAL) or 60 (NTSC): 200 or 240 steps a second, against the PC's 280 (four a frame at 70 Hz). The same finding as for Dreams and Fantasies, which is that the Amiga table plays slower.
+
+What the app does for AMIGA PAL and AMIGA NTSC: the table's frames run at 50 or 60 a second instead of 70 (the sound's samples per frame follow), and the best scores are kept in their own file. **Not compared:** gravity and the other values the engine reads from the table's files (the same files on both, so they should be the same, but the Amiga's copies were not read), and the Amiga's texts and rules; the claim is the step rate only. The recording keeps the choice (format 2).
+
+## What the checks against the original say (a play-on aid: `ENCORE_PLAYON=<frames>`)
+
+With `ENCORE_PLAYON` the start-up's machine goes on playing the table (flippers mashed, the plunger every 300 frames) after the snapshot, so that `ENCORE_CHECK` sees routines the start-up never calls. On Babewatch, 5,000 frames: `ballFrame` 4,362 calls, 0 differ. On City Jail, 7,000 frames: `targetHit` 2 calls, 0 differ; `tableBonus1` (the bonus screen's table code, 8 million instructions a call, with its frames' waits in it) 3 calls, all differ, in the scratch words at 0x20 and 0x3c, a few table flags (0x283cb, 0x284ca) and about thirty bytes of the back picture (0x8d0xxx, the high bit of a colour: 0x93 against our 0x13) -- the checker compares a routine that runs whole frames of the original (its timer, its drawing) with one that does not, so the difference says only that the original's frames passed; whole games of ours play the bonus screen and go on. `objectsMeet` was not called in 5,000 frames of the original, so it stays unchecked against it.
+
+## Getting to a start-up with no machine (the plan, with what was measured)
+
+The aim: Illusions loads as Dreams and Fantasies do, from the game's files with no emulator in the app. Measured on City Jail (`ENCORE_TOUCH`, a mashed 3,500-frame game): the engine reads 236,527 bytes it did not write first, in 3,306 runs. Matched against the 124 library files: about 175,000 of them are the files' own bytes (the table's sprite libraries, masks, hide and pixel layers, the program's image and the table's code); about 61,000 are made by the start-up (19,000 in the 0x71xxxx-0x76xxxx blocks, 37,000 in 0x8cxxxx-0x8fxxxx, about 1,000 in the program's own data). So the loader has to: (1) do pMAX's work, which is a log of about 1,000 service calls the program makes (`load 'file' as ...`, `block <size> at <address>`: a bump allocator in 4 KB steps with a guard page, selectors every 8), the same for every run of a table; (2) put each file where the original did (the log says where); (3) make the 61,000 derived bytes with the routines that make them. The boot covers about 24,000 distinct instructions of the original; the sound driver's own code (about 5 million of the 11 million instructions still emulated) need not be run at all, since the engine plays the effects itself. Next steps, each checked against the machine's snapshot byte for byte over the bytes the engine reads: the allocator and the file placement; then the derived blocks, routine by routine (the heaviest left are 16494, 6f43, 2ce3, 29155, 9265).
+
+The table's own part of that log (City Jail; the other tables load the same list with their numbers) is short and fixed: `load` of `SB20.SDR`, then `data\sNNN\music.mod` and `music2.mod`, `special\vm_data.mgl`, the five fonts (`data\misc\font1a.m` ... `font3.m`), `anims\allanims.mgl`, `source\tNNN.bpc` and `.rel` (the table's code and its relocations), then for each of the two table halves `linkN`, `pixelsN`, `maskN`, `hideN.m`, `angleN`, then `stage.m`, `stage.c`, `masks\lights.mgl`, `drops.mgl`, `masks.mgl` and `data\misc\flipdat1.m`; between them the sound driver allocates a block for each of the module's samples (the effects' bytes the mixer reads), at 4 KB steps from 0x70e000. A loader of our own does those twenty-odd loads and the allocations in that order; the program's own code that asks for them and then derives the rest (the picture conversion, stage code, tables) is what is still to be ported, routine by routine.
+
+### The start-up with no machine (`src/engine/illusions/NativeStart`)
+
+A table's start-up is made by our own code alone, in about a twentieth of a second, and the app keeps nothing of it (no cache file, no background thread). `nativeSnapshot(library, table, players)` does what the original's program does to reach the first frame of a table, in its order:
+
+1. **The image.** `ILLUSION.386` from the library, its relocations written as the selectors they name (selectors 0x40, 0x48, 0x50, as the extender's loader gives them), the table's number where the program's own table-number routine (`a2c8`) keeps it, and the first settings of the four tables copied from the program's data (8ac to a4: the defaults the first run of the program makes).
+2. **`a323`.** The program's data segment and its code made callable through aliases (selectors 0x698 and 0x6a0, kept at `a10b` and `a2bf`), the base of the data at `a113`.
+3. **The program's start (`a39c`, `mainPart`), the tables (`a624`), the sound's start, the table (`b048`, `tableStart`).** All are ours (`Boot.cpp`); each was checked against the original's routine with `ENCORE_CHECK`, 0 differ.
+4. **`b928`'s work.** The init calls of `b928`, the start screen's frames (the display's sweep `29889`, the view's ease `30114`, the lamps' lists `1048b`), run until the sprites shown are the sprites wanted (the sweep does few at a frame), the key that asks for the game (F1 to F4: the players) left as the keyboard's handler leaves it, and state 2 (`2a976`, `stateStartGame`). The snapshot is taken where state 6 begins.
+
+The extender is a small model (`Start::service`): a block is the next free place of a heap, page-rounded, its size and a page more; a load puts a library file at such a place; each gets the next selector (8 on); a selector's base is looked up; an alias copies a segment; the keyboard's handler is kept. The sound driver and its sample blocks, and the first run's intro and chooser files, are not made (the engine's sound is its own mixer, and none of their bytes is read by the engine), but the places they take are kept (the heap starts again at 0x6ab000 and the selectors at 0x690, and the table's blocks start at 0x80d000 and 0x888) so that every address and selector in the memory is the original's, and the table's program lies above the engine's `kTableCodeBase`.
+
+How it was checked: the snapshot of the original, made in the machine of the referee, is compared with ours at the entries of the stages (`ENCORE_NATIVE_STOP=<entry>`, `ENCORE_NATIVE_STOP_N=<n>`, against the machine's `ENCORE_DUMP_AT=<entry>:<file>`, `ENCORE_DUMP_AT_N`): up to `b928` they are equal byte for byte, apart from the sound driver's own memory. From there the snapshots differ in what depends on how many frames the start screen ran (the timer's count, the view's position, which lamps were last drawn), which is timing in the original, and the engine plays the same from both: the four tables with the flippers mashed end on the same frames (3533, 4498, 3130, 3677) and `illusions_native_start_plays_like_the_originals_on_*` in the tests does the same comparison on two tables. `tools/oracle/IllusionsMachineStart.cpp` keeps the machine's way (`illusionsSnapshotMachine`) as that reference; `encore-illusions-start <folder> <table> <file>` writes a native snapshot.
+

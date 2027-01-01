@@ -86,6 +86,10 @@ if(NOT ENCORE_TOOLS_ONLY)
 # ---------------------------------------------------------------------------
 add_executable(pinball-mirage-anthology WIN32 MACOSX_BUNDLE
   src/main.cpp
+  src/game/IllusionsPlayer.cpp
+  src/game/IllusionsStart.cpp
+  src/game/IllusionsGame.cpp
+  tools/oracle/Vga.cpp
   src/platform/Window.cpp
   src/platform/DataLocator.cpp
   src/platform/AudioDevice.cpp
@@ -119,6 +123,7 @@ if(WIN32)
   set_source_files_properties(packaging/windows/pinball.rc PROPERTIES OBJECT_DEPENDS
     "${CMAKE_SOURCE_DIR}/packaging/windows/pinball.ico")
 endif()
+target_include_directories(pinball-mirage-anthology PRIVATE tools/oracle)
 target_link_libraries(pinball-mirage-anthology PRIVATE encore_engine encore_core SDL3::SDL3 OpenGL::GL)
 # Fetching a set of pictures uses what the platform already has, so there is nothing to
 # install: libcurl ships with macOS and every Linux, WinHTTP is part of Windows.
@@ -215,11 +220,18 @@ add_executable(encore-tests
   tests/test_display.cpp
   tests/test_scorelist.cpp
   tests/test_cpu32.cpp
+  tests/test_illusions_machine.cpp
+  tests/test_illusions_game.cpp
+  src/game/IllusionsGame.cpp
+  src/game/IllusionsStart.cpp
+  tools/oracle/IllusionsMachineStart.cpp
   tools/oracle/Cpu32.cpp
+  tools/oracle/Cpu.cpp
+  tools/oracle/Vga.cpp
 )
 target_include_directories(encore-tests PRIVATE tools/oracle)
 target_compile_definitions(encore-tests PRIVATE ENCORE_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
-target_link_libraries(encore-tests PRIVATE encore_core)
+target_link_libraries(encore-tests PRIVATE encore_engine)
 add_test(NAME unit COMMAND encore-tests)
 # (as the game, so that its test of names in UTF-8 tests what the game does)
 if(WIN32)
@@ -230,7 +242,7 @@ add_executable(encore-play tools/play.cpp)
 target_link_libraries(encore-play PRIVATE encore_engine)
 
 # The engine (docs/own-engine.md).
-file(GLOB ENCORE_ENGINE_SOURCES CONFIGURE_DEPENDS src/engine/audio/*.cpp src/engine/data/*.cpp src/engine/dreams/*.cpp src/engine/sim/*.cpp src/engine/game/*.cpp src/engine/table/*.cpp src/engine/view/*.cpp)
+file(GLOB ENCORE_ENGINE_SOURCES CONFIGURE_DEPENDS src/engine/audio/*.cpp src/engine/data/*.cpp src/engine/dreams/*.cpp src/engine/sim/*.cpp src/engine/game/*.cpp src/engine/illusions/*.cpp src/engine/table/*.cpp src/engine/view/*.cpp)
 add_library(encore_engine STATIC ${ENCORE_ENGINE_SOURCES})
 target_link_libraries(encore_engine PUBLIC encore_core)
 file(GLOB ENCORE_ENGINE_TESTS CONFIGURE_DEPENDS tests/engine/*.cpp)
@@ -256,8 +268,17 @@ target_link_libraries(encore-music PRIVATE encore_engine)
 
 
 add_executable(encore-oracle-illusions tools/oracle/illusions.cpp tools/oracle/Cpu32.cpp tools/oracle/Cpu.cpp tools/oracle/Vga.cpp)
-target_include_directories(encore-oracle-illusions PRIVATE tools/oracle)
-target_link_libraries(encore-oracle-illusions PRIVATE encore_core)
+target_include_directories(encore-oracle-illusions PRIVATE tools/oracle src)
+target_link_libraries(encore-oracle-illusions PRIVATE encore_engine)
+
+# Pinball Illusions run by the engine alone, from a snapshot of the machine (docs/illusions.md).
+add_executable(encore-illusions-native tools/oracle/illusions-native.cpp tools/oracle/Cpu.cpp tools/oracle/Vga.cpp)
+target_include_directories(encore-illusions-native PRIVATE tools/oracle src)
+target_link_libraries(encore-illusions-native PRIVATE encore_engine)
+
+add_executable(encore-illusions-start tools/oracle/illusions-start.cpp tools/oracle/Vga.cpp)
+target_include_directories(encore-illusions-start PRIVATE tools/oracle src)
+target_link_libraries(encore-illusions-start PRIVATE encore_engine)
 
 add_executable(encore-oracle-table tools/oracle/table.cpp tools/oracle/Cpu.cpp tools/oracle/Vga.cpp tools/oracle/Machine.cpp)
 target_include_directories(encore-oracle-table PRIVATE tools/oracle)

@@ -21,6 +21,7 @@
 namespace encore {
 
 struct DreamsRecording;
+struct IllusionsRecording;
 
 class PlayableTable {
  public:
@@ -57,6 +58,8 @@ class PlayableTable {
   virtual const Recording& recording() const = 0;
   /// A Pinball Dreams table's game as it is played (engine/dreams/DreamsRecording.h); the others have none.
   virtual const DreamsRecording* dreamsRecording() const { return nullptr; }
+  /// A Pinball Illusions game, once it is over (engine/illusions/IllusionsRecording.h); the others have none.
+  virtual const IllusionsRecording* illusionsRecording() const { return nullptr; }
   /// The games that have ended on this table since this was last asked, each as the recording has it (with every player's
   /// `names` when the long list is on). A recording keeps the first game only; a Pinball Dreams table plays one after another.
   virtual std::vector<Recording::Game> takeFinishedGames() { return {}; }
@@ -72,6 +75,11 @@ class PlayableTable {
 
   /// The screen: 320 across and this many rows, each dot one of 256 colours.
   virtual int screenHeight() const = 0;
+  /// Across (320, except where a table's picture is wider) and the rows of the picture the display takes (a table that draws its own display in the picture: 0).
+  virtual int screenWidth() const { return 320; }
+  virtual int displayRows() const { return TableScreen::kDisplayRows; }
+  /// The rows of the display's strip before its first row of dots (the strip's last `displayRows()` rows of the frame).
+  virtual int displayGap() const { return TableScreen::kDisplayGap; }
   virtual int viewRows() const = 0;
   /// The display's rows are a grid of dots on every second dot (the renderer draws them round); false when they are
   /// drawn dot by dot, as Pinball Dreams' sixteen segments are, and are shown as they are.

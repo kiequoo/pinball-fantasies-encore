@@ -12,12 +12,12 @@ constexpr int kGroupFirst = 200;  // the options page's sub-pages, by number
 // The options, by id.
 enum Option : int {
   oBalls, oAngle, oScroll, oMusic, oMusicVol, oEffectsVol, oScreen, oDisplay, oSize, oShape, oSmooth, oColour, oArtwork, oAudio, oDots, oPad, oButtons, oRumble,
-  oBumpers, oFlippers, oLaunch, oNudge, oAmiga, oSpeed, oRules, oPortable, oImport, oBack, oCount
+  oBumpers, oFlippers, oLaunch, oNudge, oAmiga, oSpeed, oRules, oPlayers, oPortable, oImport, oBack, oCount
 };
 constexpr const char* kOptionLabel[oCount] = {
     "BALLS",   "ANGLE",   "SCROLLING", "MUSIC",   "MUSIC VOLUME", "EFFECTS VOLUME", "SCREEN",        "DISPLAY", "RESOLUTION", "SHAPE", "SMOOTH SCROLL", "COLOUR",       "ARTWORK",
     "AUDIO",   "DOTS",    "PAD",       "BUTTONS", "RUMBLE",        "BUMPERS",      "FLIPPERS",
-    "LAUNCH",  "NUDGE",   "PHYSICS", "BALL SPEED", "DREAMS RULES", "PORTABLE", "IMPORT GAME FILES", "BACK"};
+    "LAUNCH",  "NUDGE",   "PHYSICS", "BALL SPEED", "DREAMS RULES", "PLAYERS", "PORTABLE", "IMPORT GAME FILES", "BACK"};
 
 // The options page is a list of sub-pages, each with its own rows.
 struct OptionGroup {
@@ -26,7 +26,7 @@ struct OptionGroup {
 };
 const std::vector<OptionGroup>& optionGroups() {
   static const std::vector<OptionGroup> groups = {
-      {"GAME", {oBalls, oAngle, oScroll, oAmiga, oSpeed, oRules}},
+      {"GAME", {oBalls, oAngle, oScroll, oAmiga, oSpeed, oRules, oPlayers}},
       {"VIDEO", {oScreen, oDisplay, oSize, oShape, oSmooth, oColour, oArtwork, oDots}},
       {"SOUND", {oMusic, oMusicVol, oEffectsVol, oAudio}},
       {"CONTROLLER", {oPad, oButtons, oRumble, oBumpers, oFlippers, oLaunch, oNudge}},
@@ -51,6 +51,8 @@ std::vector<MenuGame> gameList(const Library& library) {
     games.push_back({GameId::Fantasies, "PINBALL FANTASIES", 0, {"PARTY LAND", "SPEED DEVILS", "BILLION DOLLAR GAMESHOW", "STONES N BONES"}});
   if (library.dreams)
     games.push_back({GameId::Dreams, "PINBALL DREAMS", kDreamsFirst, {"IGNITION", "STEEL WHEEL", "BEAT BOX", "NIGHTMARE"}});
+  if (library.illusions)
+    games.push_back({GameId::Illusions, "PINBALL ILLUSIONS", kIllusionsFirst, {"CITY JAIL", "BABEWATCH", "EXTREME SPORTS", "VIKINGS"}});
   return games;
 }
 
@@ -130,6 +132,7 @@ std::string Menu::valueOf(int o) const {
     case oAmiga: return !v.amiga ? "PC" : v.ntsc ? "AMIGA NTSC" : "AMIGA PAL";
     case oSpeed: return v.ballSpeed == 1 ? "NORMAL" : v.ballSpeed == 2 ? "FAST" : "FASTER";
     case oRules: return v.dreamsRules == 1 ? "1993" : v.dreamsRules == 2 ? "DELUXE" : "FROM FILES";
+    case oPlayers: return std::to_string(v.players);
     case oPortable:
       if (portableError_) return "ERROR";
       return portableLock_ != PortableLock::None ? "LOCKED" : on(v.portable);
@@ -179,6 +182,7 @@ void Menu::change(int o, int dir) {
       break;
     case oSpeed: v.ballSpeed = static_cast<u8>(1 + step(v.ballSpeed - 1, 3)); break;
     case oRules: v.dreamsRules = static_cast<u8>(step(v.dreamsRules, 3)); break;
+    case oPlayers: v.players = static_cast<u8>(1 + step(v.players - 1, 4)); break;
     case oPortable:
       // (not while it cannot be changed, or its last change is being shown to have failed)
       if (portableLock_ == PortableLock::None && !portableError_) v.portable = !v.portable;
@@ -458,7 +462,7 @@ void Menu::draw(Framebuffer& frame, const AskFont& font) const {
       continue;
     }
     const int sub = view_ == View::Options && r.id >= oBumpers && r.id <= oNudge ? 2 * kLetterW : 0;  // (the rumble's own, under RUMBLE)
-    const int x = view_ == View::Main ? (r.id >= 0 && r.id < 8 ? 80 : 24) : 40 + sub;
+    const int x = view_ == View::Main ? (r.id >= 0 && r.id < kIllusionsFirst + 4 ? 80 : 24) : 40 + sub;
     const int xs = ox + x;  // (tables stand in under their game's name; the rest is at the edge)
     putText(frame, font, r.text, xs, y, chosen ? 0x20 : 0x10);
     if (!r.value.empty()) putText(frame, font, r.value, ox + 40 + 20 * kLetterW, y, chosen ? 0x20 : 0x10);

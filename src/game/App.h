@@ -3,6 +3,8 @@
 // screen or a table, both at the original's 60 frames a second.
 #include <array>
 #include <chrono>
+#include <condition_variable>
+#include <mutex>
 #include <cstdio>
 #include <filesystem>
 #include <future>
@@ -14,6 +16,7 @@
 
 #include "engine/dreams/DreamsData.h"
 #include "engine/dreams/DreamsRecording.h"
+#include "engine/illusions/IllusionsRecording.h"
 #include "data/GameFiles.h"
 #include "game/Art.h"
 #include "game/Release.h"
@@ -76,6 +79,7 @@ class App {
  public:
   explicit App(AppOptions options);
   int run();
+  /// 1 to 4 when the player chose one of Pinball Illusions' tables (the app has ended; main runs the original program), else 0.
 
  private:
   bool init();
@@ -102,6 +106,7 @@ class App {
   void openMenu(int returningFrom);
   /// What the options page left, saved and carried out .
   void saveMenuOptions();
+  void openIllusions(int index, const encore::IllusionsRecording* again = nullptr);
   void openTable(int index, const encore::Recording* recording = nullptr, const encore::DreamsRecording* dreams = nullptr);
   bool openReplay(const std::filesystem::path& path);
   /// Takes a dropped folder, installer or disc image in as a game (game/Import.h) and says what came of it.
@@ -112,6 +117,7 @@ class App {
   void newGame();
   void saveRecording();
   void saveDreamsRecording(const encore::DreamsRecording& r);
+  void saveIllusionsRecording(const encore::IllusionsRecording& r);
   bool windowEvent(const SDL_Event& e);
   void handleKey(const SDL_Event& e);
   /// A key of the game's, from the keyboard or a controller.
@@ -234,7 +240,8 @@ class App {
   std::optional<bool> hdBeforeIgnition_;  ///< the HD pictures' setting, held while Ignition is open
   /// The redrawn pictures are the four tables' own: off for Ignition, and back after it.
   void holdHd(bool ignition);
-  bool onDreams() const { return tableIndex_ >= kDreamsFirst; }
+  bool onDreams() const { return tableIndex_ >= kDreamsFirst && tableIndex_ < kIllusionsFirst; }
+  bool onIllusions() const { return tableIndex_ >= kIllusionsFirst; }
   struct Stats {
     double update = 0, draw = 0, wait = 0, worst = 0, seconds = 0;
     int frames = 0;
@@ -247,8 +254,9 @@ class App {
   // A recording being played: the table's keys come from it until its last frame.
   std::optional<encore::Recording> replay_;
   std::optional<encore::DreamsRecording> dreamsReplay_;  ///< or the Pinball Dreams game being played again
-  const std::vector<encore::Recording::Event>& replayEvents() const { return dreamsReplay_ ? dreamsReplay_->events : replay_->events; }
-  u32 replayLength() const { return dreamsReplay_ ? dreamsReplay_->frames : replay_->frames; }
+  std::optional<encore::IllusionsRecording> illusionsReplay_;  ///< or the Pinball Illusions game
+  const std::vector<encore::Recording::Event>& replayEvents() const { return illusionsReplay_ ? illusionsReplay_->events : dreamsReplay_ ? dreamsReplay_->events : replay_->events; }
+  u32 replayLength() const { return illusionsReplay_ ? illusionsReplay_->frames : dreamsReplay_ ? dreamsReplay_->frames : replay_->frames; }
   std::size_t replayNext_ = 0;  ///< its next event
   u32 replayFrame_ = 0;         ///< frames of it played
   bool replaying_ = false;

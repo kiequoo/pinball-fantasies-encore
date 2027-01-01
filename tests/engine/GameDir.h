@@ -38,5 +38,15 @@ inline bool haveDreams() {
   std::error_code ec;
   return !dir.empty() && std::filesystem::exists(dir / "PD.EXE", ec);
 }
+/// Where the tests find Pinball Illusions' files: ENCORE_ILLUSIONS (the Illusions tests skip without it, and CI requires it).
+inline std::filesystem::path illusionsDir() {
+  const char* d = std::getenv("ENCORE_ILLUSIONS");
+  return d ? std::filesystem::path(d) : std::filesystem::path();
+}
+inline bool haveIllusions() {
+  const auto dir = illusionsDir();
+  std::error_code ec;
+  return !dir.empty() && std::filesystem::exists(dir / "ILLUSION.EXE", ec);
+}
 inline bool haveMenu() { return missingGameFiles(true).empty(); }
 }  // namespace test

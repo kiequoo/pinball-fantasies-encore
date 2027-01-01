@@ -1,0 +1,115 @@
+#pragma once
+// A Pinball Illusions table as the app plays it: the engine of src/engine/illusions (our own routines over the program's memory) behind the same
+// interface as the other tables, so that the app's window, pause menu, options and sound card serve it too. The picture is the card's own, the
+// display included (it is part of the original's picture), 336 across; the sound is the effects' mixer.
+#include <filesystem>
+#include <memory>
+#include <mutex>
+#include <string>
+#include <string_view>
+#include <vector>
+
+#include "engine/game/PlayableTable.h"
+#include "engine/illusions/IllusionsEngine.h"
+#include "engine/illusions/IllusionsRecording.h"
+#include "engine/illusions/SoundMixer.h"
+
+namespace encore {
+
+class IllusionsGame final : public PlayableTable {
+ public:
+  struct Setup {
+    Options options;
+    int table = 0;  ///< 0 to 3
+    HighScores highScores{};
+    std::vector<u8> music;  ///< the table's MUSIC.MOD (none: no music)
+    std::filesystem::path scoresFile;  ///< where the table's best scores are kept (the game's own list, 40 bytes)
+    const IllusionsRecording* again = nullptr;  ///< a game played again: its balls and best scores, none kept
+  };
+  /// `snapshot`: what the original's start-up leaves of the table (illusionsSnapshot).
+  IllusionsGame(const std::vector<u8>& snapshot, const Setup& setup);
+
+  void key(Key key, bool down) override;
+  /// The players of the game (the original's own count, world +0xd70).
+  int playerCount() const { return const_cast<illusions::IllusionsEngine&>(engine_).space().w(const_cast<illusions::IllusionsEngine&>(engine_).space().d(0x14) + 0xd70); }
+  void frame() override;
+  void playBack(const Recording*) override {}
+
+  bool waiting() const override { return false; }
+  bool startsGame(Key) const override { return false; }
+  bool paused() const override { return paused_; }
+  bool left() const override { return left_; }
+  bool askingQuit() const override { return paused_ && asking_; }
+  bool askingName() const override { return naming_; }
+
+  BoardGame boardGame() const override;
+  u8 litDot() const override;  // (the strip's lit dots' colour, as the picture has it)
+  u8 unlitDot() const override { return 0; }  // (the dots of the strip are read as they are; the unlit ones are the palette's first colour)
+
+  Options options() const override { return options_; }
+  bool optionsChanged() override { return false; }
+  HighScores highScores() const override { return best_; }
+  bool highScoresChanged() override { return false; }
+  Recording::Carry carryOver() const override { return {}; }
+  const Recording& recording() const override { return recording_; }
+  const IllusionsRecording* illusionsRecording() const override { return ended_ && !again_ ? &played_ : nullptr; }
+  Feel takeFeel() override { return std::exchange(feel_, {}); }
+  PadStyle buttons() const override { return chosenStyle(padText, options_.buttonNames); }
+
+  int screenHeight() const override { return height_; }
+  int viewRows() const override { return height_ - kDisplayRows; }  // (the table's rows alone: the display's strip is the frame's last rows)
+  bool dotGridDisplay() const override { return true; }  // (the strip is a grid of dots on every second pixel, as Pinball Fantasies' is: drawn round like theirs)
+  int screenWidth() const override { return width_; }
+  int displayRows() const override { return kDisplayRows; }
+  int displayGap() const override { return kDisplayGap; }
+  void draw(u8* frame, Rgb* colours, HdFrame* hd) const override;
+  std::vector<Cutout> flipperPictures() const override;
+  std::vector<bool> flipperIsLeft() const override { return {true, false}; }
+  Cutout ballPicture() const override;
+  void say(std::string_view) override {}
+  int lamps() const override { return 0; }
+
+  void sound(float* out, int frames) override;
+  void noSound() override { std::lock_guard<std::mutex> g(lock_); pending_.clear(); read_ = 0; }
+  void stampSound(double) override {}
+  MusicDriver& music() override { return music_; }
+
+ private:
+  illusions::IllusionsEngine engine_;
+  illusions::SoundMixer mixer_;
+  Options options_;
+  HighScores best_{};
+  Recording recording_;
+  IllusionsRecording played_;  ///< what is played, for a recording
+  u64 kicks_ = 0;
+  u32 frames_ = 0;             ///< the app's frames so far, a paused one too (the keys' time)
+  bool again_ = false;
+  MusicDriver music_;
+  Feel feel_;
+  // The best scores: the game's own list in its memory (four records of ten bytes at world +0xcfc: three letters, a zero, the score as a word and a dword),
+  // kept in a file; a score that qualifies at the game's end asks for the name here (the original's name entry is not ported).
+  void loadScores();
+  void saveScores() const;
+  void endOfGame();
+  void nextName();
+  void drawText(u8* frame, int x, int y, std::string_view text, u8 colour) const;
+  struct Pending { int player; int place; };
+  std::vector<Pending> pending_names_;
+  std::filesystem::path scoresFile_;
+  std::string typed_;
+  bool naming_ = false, ended_ = false;
+  bool hasMusic_ = false;
+  bool paused_ = false, asking_ = false, left_ = false;
+  mutable u8 lit_ = 0;
+  int width_ = 336, height_ = 350;
+  static constexpr int kDisplayRows = 32, kDisplayGap = 4;  ///< the original's dot display: the picture's last 32 rows, its dots from the fifth, one in two
+  double due_ = 0;
+  double hz_ = 70.0;  ///< the table's frames a second
+  // the mixed samples waiting for the sound card (16129 a second, mono), and where the next is read
+  std::mutex lock_;  // (the sound card's thread reads what the frames mix)
+  std::vector<float> pending_;
+  std::size_t read_ = 0;
+  double readFraction_ = 0;
+};
+
+}  // namespace encore

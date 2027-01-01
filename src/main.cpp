@@ -11,11 +11,15 @@
 #include <cstdlib>
 #include <cstring>
 #include <filesystem>
+#include <optional>
 #include <string>
 #include <utility>
 
 #include "core/Log.h"
 #include "game/App.h"
+#include "data/Library.h"
+#include "game/IllusionsPlayer.h"
+#include "platform/DataLocator.h"
 
 namespace {
 
@@ -23,6 +27,8 @@ void usage() {
   std::puts("Pinball Mirage Anthology\n"
             "  --data <dir>     folder with the original game files (INTRO.PRG, TABLE1.PRG, ...)\n"
             "  --dreams <dir>  Pinball Dreams' folder, and straight to one of its tables\n"
+            "  --illusions-native [table] [dir]  Pinball Illusions' table 1 to 4 on its own (folder with ILLUSION.EXE,\n"
+            "                   by default ILLUSIONS beside DREAMS); F1 starts, the shift keys are the flippers\n"
             "  --dreams-table <n>    with --dreams: 1 Ignition (the default), 2 Steel Wheel, 3 Beat Box, 4 Nightmare\n"
             "  --import <path>  copy a game in from where you have it: a folder, a zip, a disc image, GOG's\n"
             "                   installer (.sh) or the folder GOG installed. Also by dropping it on the window\n"
@@ -60,6 +66,7 @@ int main(int argc, char** argv) {
     auto next = [&]() -> const char* { return i + 1 < argc ? argv[++i] : ""; };
     if (a == "--data") options.dataDir = next();
     else if (a == "--dreams") options.dreams = next();
+    else if (a == "--illusions-native") { const int t = i + 1 < argc && argv[i + 1][0] != '-' ? std::atoi(argv[++i]) : 1; const char* d = i + 1 < argc && argv[i + 1][0] != '-' ? argv[++i] : ""; return encore::playIllusionsNative(*d ? std::filesystem::path(d) : encore::preferencesDir() / "ILLUSIONS", t, encore::preferencesDir() / "cache"); }
     else if (a == "--import") options.imports.push_back(next());
     else if (a == "--dreams-table") options.dreamsTable = std::atoi(next()) - 1;
     else if (a == "--table") options.table = std::atoi(next());
@@ -104,5 +111,6 @@ int main(int argc, char** argv) {
     }
     else { usage(); return 2; }
   }
-  return encore::App(std::move(options)).run();
+  encore::App app(std::move(options));
+  return app.run();
 }

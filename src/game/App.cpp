@@ -1,4 +1,7 @@
 #include "game/App.h"
+#include "data/PmaxLibrary.h"
+#include "game/IllusionsGame.h"
+#include "game/IllusionsPlayer.h"
 
 #include <SDL3/SDL.h>
 #include <algorithm>
@@ -42,6 +45,7 @@ constexpr double kFrame = 1.0 / 60.0;  ///< the menu and the tables both run 60 
 /// square. The full-height mode keeps the 350-line pixel shape and shows the whole table; the
 /// tall one shows it with square pixels, as the 240-line screen has them.
 double tablePixelAspect(const encore::PlayableTable& table) {
+  if (table.screenWidth() != 320) return 1.0;  // (Pinball Illusions' 336-wide picture is drawn for square dots: its bumpers are round in it, and stretched to 4:3 they came out squashed)
   if (table.options().resolution == Resolution::Tall) return 1.0;
   // (by the screen's own height: with the display beside it, a scrolling screen's frame is
   // taller than the screen whose pixels it keeps)
@@ -341,6 +345,7 @@ bool App::init() {
     config_.options.ntsc = saved->size() > 1 && (*saved)[1] == '1';
     if (saved->size() > 2 && (*saved)[2] >= '1' && (*saved)[2] <= '3') config_.options.ballSpeed = static_cast<u8>((*saved)[2] - '0');
     if (saved->size() > 3 && (*saved)[3] >= '0' && (*saved)[3] <= '2') config_.options.dreamsRules = static_cast<u8>((*saved)[3] - '0');
+    if (saved->size() > 4 && (*saved)[4] >= '1' && (*saved)[4] <= '4') config_.options.players = static_cast<u8>((*saved)[4] - '0');
   }
   if (const auto saved = file::readAll(saveDir_ / "buttons.txt"); saved && !saved->empty())
     if ((*saved)[0] >= '0' && (*saved)[0] <= '3') config_.options.buttonNames = static_cast<u8>((*saved)[0] - '0');
@@ -365,6 +370,8 @@ bool App::init() {
     openTable(kDreamsFirst + std::min(options_.dreamsTable, 3));
   } else if (!options_.replays.empty() && openReplay(options_.replays[0])) {
     nextReplay_ = 1;
+  } else if (options_.table >= kIllusionsFirst + 1 && options_.table <= kIllusionsFirst + 4 && library_.illusions) {
+    openTable(options_.table - 1);  // (--table 9 to 12)
   } else if (options_.table >= 1 && options_.table <= 4 && library_.fantasies) {
     openTable(options_.table - 1);
   } else {
@@ -598,7 +605,7 @@ DotMatrix App::placeDotMatrix() {
     int w = 0, h = 0;
     window_.drawableSize(w, h);
     const double aspect = squarePixels_ ? 1.0 : tablePixelAspect(*table_);
-    if (!boardsFit(w, h, 320, table_->viewRows(), aspect)) {
+    if (!boardsFit(w, h, table_->screenWidth(), table_->viewRows(), aspect)) {
       table_->displaySideways = false;
       place = DotMatrix::Bottom;
     }
@@ -610,7 +617,7 @@ DotMatrix App::placeDotMatrix() {
 /// The frame made as big as the table's screen is now, and the renderer told where its display goes.
 void App::resizeTableFrame() {
   const DotMatrix place = placeDotMatrix();
-  resizeFrame(320, table_->screenHeight(), tablePixelAspect(*table_), encore::TableScreen::kDisplayRows, place, table_->dotGridDisplay());
+  resizeFrame(table_->screenWidth(), table_->screenHeight(), tablePixelAspect(*table_), table_->displayRows(), place, table_->dotGridDisplay());
 }
 
 void App::showLooks() {
@@ -706,6 +713,40 @@ void App::holdHd(bool ignition) {
 
 /// A table to play on; with `recording`, the table that recording was played on, which then
 /// plays it back.
+/// A Pinball Illusions table: the original's start-up is run (or taken from the cache) to the first ball, and our engine plays it from there.
+void App::openIllusions(int index, const encore::IllusionsRecording* again) {
+  audio_.setSource({});
+  menu_.reset();
+  menuMusic_.reset();
+  closePauseMenu();
+  leavePending_ = false;
+  table_.reset();
+  tableIndex_ = index;
+  const auto where = findIllusions(preferencesDir());
+  if (!where) throw DataError("Pinball Illusions is not here");
+  IllusionsGame::Setup setup;
+  setup.options = config_.options;
+  setup.table = index - kIllusionsFirst;
+  setup.again = again;
+  if (again) { setup.options.players = again->players; setup.options.amiga = again->amiga; setup.options.ntsc = again->ntsc; }
+  setup.scoresFile = saveDir_ / ("illusions" + std::to_string(index - kIllusionsFirst + 1) + (setup.options.amiga ? "a" : "") + ".hi");
+  if (const auto library = PmaxLibrary::open(*where))
+    if (const auto mod = library->read("DATA\\S00" + std::to_string(index - kIllusionsFirst + 1) + "\\MUSIC.MOD")) setup.music.assign(mod->begin(), mod->end());
+  const int players = again ? again->players : setup.options.players;
+  const auto snapshot = illusionsSnapshot(*where, index - kIllusionsFirst + 1, preferencesDir() / "cache", players);
+  holdHd(true);
+  table_ = std::make_unique<IllusionsGame>(snapshot, setup);
+  showLooks();
+  recordingSaved_ = again != nullptr;
+  replaying_ = fromReplay_ = again != nullptr;
+  replayNext_ = 0;
+  replayFrame_ = 0;
+  resizeTableFrame();
+  audio_.setSource([t = table_.get()](float* out, int frames) { t->sound(out, frames); });
+  renderer_.clearSpritePictures();
+  log::info("opened a Pinball Illusions table");
+}
+
 void App::openTable(int index, const encore::Recording* recording, const encore::DreamsRecording* dreams) {
   audio_.setSource({});
   menu_.reset();
@@ -713,6 +754,7 @@ void App::openTable(int index, const encore::Recording* recording, const encore:
   closePauseMenu();
   leavePending_ = false;
   table_.reset();
+  if (index >= kIllusionsFirst) { openIllusions(index); return; }
   // A Dreams table is played on its own (engine/dreams/DreamsGame); the others, on their own programs.
   const bool theirs = index >= kDreamsFirst;
   const int program = theirs ? 0 : index;
@@ -800,7 +842,8 @@ bool App::openReplay(const std::filesystem::path& path) {
   const auto data = file::readAll(path);
   auto recording = data ? encore::Recording::load(*data) : std::nullopt;
   auto dreams = data && !recording ? encore::DreamsRecording::load(*data) : std::nullopt;
-  if (!recording && !dreams) {
+  auto illusions = data && !recording && !dreams ? encore::IllusionsRecording::load(*data) : std::nullopt;
+  if (!recording && !dreams && !illusions) {
     log::error("not a recording this version can play: " + path.string());
     return false;
   }
@@ -812,7 +855,9 @@ bool App::openReplay(const std::filesystem::path& path) {
   table_.reset();  // before the recording it may be playing goes
   replay_ = std::move(recording);
   dreamsReplay_ = std::move(dreams);
-  if (dreamsReplay_) openTable(kDreamsFirst + dreamsReplay_->table, nullptr, &*dreamsReplay_);
+  illusionsReplay_ = std::move(illusions);
+  if (illusionsReplay_) openIllusions(kIllusionsFirst + illusionsReplay_->table, &*illusionsReplay_);
+  else if (dreamsReplay_) openTable(kDreamsFirst + dreamsReplay_->table, nullptr, &*dreamsReplay_);
   else openTable(replay_->table, &*replay_);
   if (options_.video) table_->silent = true;  // filmed in silence
   log::info("playing " + path.filename().string());
@@ -943,6 +988,22 @@ void App::saveRecording() {
 
 /// A Pinball Dreams game just over, kept in replays/ as well. Nothing is sent anywhere.
 void App::saveDreamsRecording(const encore::DreamsRecording& r) {
+  const std::time_t now = std::time(nullptr);
+  char stamp[32];
+  std::strftime(stamp, sizeof stamp, "%Y%m%d-%H%M", std::localtime(&now));
+  auto path = saveDir_ / "replays" / r.fileName(stamp);
+  for (int n = 2; present(path); ++n) path = saveDir_ / "replays" / r.fileName(std::string(stamp) + "-" + std::to_string(n));
+  std::error_code ec;
+  std::filesystem::create_directories(path.parent_path(), ec);
+  if (!file::writeAll(path, r.save())) {
+    log::error("cannot write " + path.string());
+    return;
+  }
+  log::info("recorded: " + path.string());
+}
+
+/// A Pinball Illusions game just over, kept in replays/ as well. Nothing is sent anywhere.
+void App::saveIllusionsRecording(const encore::IllusionsRecording& r) {
   const std::time_t now = std::time(nullptr);
   char stamp[32];
   std::strftime(stamp, sizeof stamp, "%Y%m%d-%H%M", std::localtime(&now));
@@ -1148,13 +1209,14 @@ void App::applyPad(const PadMap::Outputs& outputs) {
 /// The table open has redrawn pictures to show: the four tables' own, and a Dreams table's when it has one.
 bool App::hdForTable() const {
   if (!renderer_.hasHdPictures()) return false;
+  if (onIllusions()) return false;  // (its picture is the card's, whole)
   if (!onDreams()) return true;
   return renderer_.hasHdPicture(static_cast<HdPicture>(static_cast<int>(HdPicture::DreamPlayfield1Off) + tableIndex_ - kDreamsFirst));
 }
 
 void App::openPauseMenu() {
   displayEdit_.reset();
-  pauseMenu_.emplace(hdForTable(), !onDreams());
+  pauseMenu_.emplace(hdForTable(), !onDreams() && !onIllusions());
   if (table_) table_->menuShown = true;
 }
 
@@ -1319,9 +1381,10 @@ void App::saveRumble() {
 
 /// Whether games are played on the Amiga's physics, remembered for next time.
 void App::saveAmiga() {
-  const u8 c[4] = {static_cast<u8>(config_.options.amiga ? '1' : '0'), static_cast<u8>(config_.options.ntsc ? '1' : '0'),
-                   static_cast<u8>('0' + config_.options.ballSpeed), static_cast<u8>('0' + config_.options.dreamsRules)};
-  file::writeAll(saveDir_ / "amiga.txt", ByteView(c, 4));
+  const u8 c[5] = {static_cast<u8>(config_.options.amiga ? '1' : '0'), static_cast<u8>(config_.options.ntsc ? '1' : '0'),
+                   static_cast<u8>('0' + config_.options.ballSpeed), static_cast<u8>('0' + config_.options.dreamsRules),
+                   static_cast<u8>('0' + config_.options.players)};
+  file::writeAll(saveDir_ / "amiga.txt", ByteView(c, 5));
 }
 
 void App::saveButtonNames() {
@@ -1438,7 +1501,10 @@ void App::update(double dt) {
       if (!recordingSaved_ && onDreams() && table_->dreamsRecording() && !table_->dreamsRecording()->games.empty()) {
         saveDreamsRecording(*table_->dreamsRecording());
         recordingSaved_ = true;
-      } else if (!onDreams() && !recordingSaved_ && !table_->recording().games.empty()) {
+      } else if (onIllusions() && !recordingSaved_ && table_->illusionsRecording()) {
+        saveIllusionsRecording(*table_->illusionsRecording());
+        recordingSaved_ = true;
+      } else if (!onDreams() && !onIllusions() && !recordingSaved_ && !table_->recording().games.empty()) {
         saveRecording();
         recordingSaved_ = true;
       }
@@ -1971,15 +2037,21 @@ encore::BoardGame App::boardGame() const {
 void App::setBoards(const std::array<Rgb, 256>& colours) {
   std::vector<Rgb> display;
   display.reserve(encore::DotBoard::kDisplayWide * encore::DotBoard::kDisplayHigh);
-  const int first = frame_.height() - encore::TableScreen::kDisplayRows + encore::TableScreen::kDisplayGap;
+  const int first = frame_.height() - table_->displayRows() + table_->displayGap();
   for (int y = 0; y < encore::DotBoard::kDisplayHigh; ++y)
-    for (int x = 0; x < encore::DotBoard::kDisplayWide; ++x) display.push_back(colours[frame_.row(first + y * 2)[x * 2]]);
+    for (int x = 0; x < encore::DotBoard::kDisplayWide; ++x)
+      display.push_back(first + y * 2 < frame_.height() && x * 2 < frame_.width() ? colours[frame_.row(first + y * 2)[x * 2]] : colours[table_->unlitDot()]);
   // (the dots not lit kept faint: they fill the sides of the screen, and must not draw the eye
   // from the table)
   const Rgb grid = colours[table_->unlitDot()];
-  const Rgb unlit{static_cast<u8>(grid.r / 3), static_cast<u8>(grid.g / 3), static_cast<u8>(grid.b / 3)};
+  // (a table whose unlit dots are black, as Pinball Illusions', has them shown as faintly as the others' -- the same grey -- and every dot
+  // well below the lit colour counts as one not lit: its picture shades them)
+  const Rgb lit = colours[table_->litDot()];
+  const bool black = grid.r == 0 && grid.g == 0 && grid.b == 0;
+  const Rgb unlit = black ? Rgb{27, 27, 27} : Rgb{static_cast<u8>(grid.r / 3), static_cast<u8>(grid.g / 3), static_cast<u8>(grid.b / 3)};
+  const int dim = std::max({lit.r, lit.g, lit.b}) / 3;
   for (Rgb& dot : display)
-    if (dot.r == grid.r && dot.g == grid.g && dot.b == grid.b) dot = unlit;
+    if ((dot.r == grid.r && dot.g == grid.g && dot.b == grid.b) || (black && std::max({dot.r, dot.g, dot.b}) < dim)) dot = unlit;
   renderer_.setBoards(encore::turnedBoard(display, dotMatrix_ == DotMatrix::Left, unlit),
                       encore::numbersBoard(boardGame(), colours[table_->litDot()], unlit));
 }

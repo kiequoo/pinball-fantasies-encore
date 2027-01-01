@@ -1,0 +1,193 @@
+// Pinball Illusions, played in a window by our own engine (src/engine/illusions), as a development aid (the app opens the tables through the menu).
+//
+// The keys are the PC's own, sent to the game's keyboard handler as the scancodes it expects: F1 to F8 or Enter starts a game,
+// Enter plunges, Space is the table menu, Esc quits.
+#include <SDL3/SDL.h>
+
+#include <algorithm>
+#include <chrono>
+#include <cstdio>
+#include <cstdint>
+#include <cstdlib>
+#include <thread>
+
+#include <functional>
+#include <vector>
+
+#include "game/IllusionsPlayer.h"
+#include "engine/illusions/IllusionsEngine.h"
+#include "engine/illusions/SoundMixer.h"
+
+namespace {
+
+/// The PC's set 1 scancode of a key, with 0x100 added if it is one of the grey keys (sent after 0xe0); 0 for a key the game never had.
+unsigned pcScancode(SDL_Scancode k) {
+  static const struct { SDL_Scancode k; unsigned code; } table[] = {
+      {SDL_SCANCODE_ESCAPE, 0x01}, {SDL_SCANCODE_1, 0x02}, {SDL_SCANCODE_2, 0x03}, {SDL_SCANCODE_3, 0x04}, {SDL_SCANCODE_4, 0x05},
+      {SDL_SCANCODE_5, 0x06}, {SDL_SCANCODE_6, 0x07}, {SDL_SCANCODE_7, 0x08}, {SDL_SCANCODE_8, 0x09}, {SDL_SCANCODE_9, 0x0a},
+      {SDL_SCANCODE_0, 0x0b}, {SDL_SCANCODE_BACKSPACE, 0x0e}, {SDL_SCANCODE_TAB, 0x0f}, {SDL_SCANCODE_Q, 0x10}, {SDL_SCANCODE_W, 0x11},
+      {SDL_SCANCODE_E, 0x12}, {SDL_SCANCODE_R, 0x13}, {SDL_SCANCODE_T, 0x14}, {SDL_SCANCODE_Y, 0x15}, {SDL_SCANCODE_U, 0x16},
+      {SDL_SCANCODE_I, 0x17}, {SDL_SCANCODE_O, 0x18}, {SDL_SCANCODE_P, 0x19}, {SDL_SCANCODE_RETURN, 0x1c}, {SDL_SCANCODE_LCTRL, 0x1d},
+      {SDL_SCANCODE_A, 0x1e}, {SDL_SCANCODE_S, 0x1f}, {SDL_SCANCODE_D, 0x20}, {SDL_SCANCODE_F, 0x21}, {SDL_SCANCODE_G, 0x22},
+      {SDL_SCANCODE_H, 0x23}, {SDL_SCANCODE_J, 0x24}, {SDL_SCANCODE_K, 0x25}, {SDL_SCANCODE_L, 0x26}, {SDL_SCANCODE_LSHIFT, 0x2a},
+      {SDL_SCANCODE_Z, 0x2c}, {SDL_SCANCODE_X, 0x2d}, {SDL_SCANCODE_C, 0x2e}, {SDL_SCANCODE_V, 0x2f}, {SDL_SCANCODE_B, 0x30},
+      {SDL_SCANCODE_N, 0x31}, {SDL_SCANCODE_M, 0x32}, {SDL_SCANCODE_COMMA, 0x33}, {SDL_SCANCODE_PERIOD, 0x34}, {SDL_SCANCODE_SLASH, 0x35},
+      {SDL_SCANCODE_RSHIFT, 0x36}, {SDL_SCANCODE_LALT, 0x38}, {SDL_SCANCODE_SPACE, 0x39}, {SDL_SCANCODE_F1, 0x3b}, {SDL_SCANCODE_F2, 0x3c},
+      {SDL_SCANCODE_F3, 0x3d}, {SDL_SCANCODE_F4, 0x3e}, {SDL_SCANCODE_F5, 0x3f}, {SDL_SCANCODE_F6, 0x40}, {SDL_SCANCODE_F7, 0x41},
+      {SDL_SCANCODE_F8, 0x42}, {SDL_SCANCODE_F9, 0x43}, {SDL_SCANCODE_F10, 0x44}, {SDL_SCANCODE_UP, 0x148}, {SDL_SCANCODE_LEFT, 0x14b},
+      {SDL_SCANCODE_RIGHT, 0x14d}, {SDL_SCANCODE_DOWN, 0x150}, {SDL_SCANCODE_RCTRL, 0x11d}, {SDL_SCANCODE_RALT, 0x138}};
+  for (const auto& e : table)
+    if (e.k == k) return e.code;
+  return 0;
+}
+
+}  // namespace
+
+namespace encore {
+
+/// What the window shows and listens to, the machine's or the engine's.
+struct Driver {
+  std::function<void(encore::u8)> press;           ///< a scancode as the keyboard sends it (a key going up has bit 7 set; the grey keys come after 0xe0)
+  std::function<bool()> over;
+  std::function<void()> step;                      ///< one video frame
+  std::function<encore::illusions::VgaPicture()> picture;
+  std::function<std::vector<encore::u8>()> sound;  ///< this frame's 8-bit mono samples
+  std::function<bool()> soundOn;
+  std::function<unsigned()> soundRate;
+  std::function<encore::u64()> frame;
+};
+
+int runWindow(Driver& driver) {
+  using namespace encore;
+  {
+    if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO | SDL_INIT_GAMEPAD)) { std::fprintf(stderr, "SDL: %s\n", SDL_GetError()); return 1; }
+    SDL_Window* window = nullptr;
+    SDL_Renderer* renderer = nullptr;
+    if (!SDL_CreateWindowAndRenderer("Pinball Illusions", 960, 700, SDL_WINDOW_RESIZABLE, &window, &renderer)) { std::fprintf(stderr, "SDL: %s\n", SDL_GetError()); return 1; }
+    SDL_AudioStream* audio = nullptr;
+    unsigned audioRate = 0;
+    SDL_Texture* texture = nullptr;
+    int texW = 0, texH = 0;
+    using Clock = std::chrono::steady_clock;
+    const auto frameTime = std::chrono::microseconds(1'000'000 / 70);
+    auto next = Clock::now();
+    bool running = true;
+    bool fullscreen = false, leftTrigger = false, rightTrigger = false;
+    auto press = [&](unsigned code, bool up) {  // a PC key to the game: the grey ones are sent after 0xe0
+      if (code & 0x100) driver.press(0xe0);
+      driver.press(static_cast<encore::u8>((code & 0x7f) | (up ? 0x80 : 0)));
+    };
+    auto reportAt = Clock::now();
+    encore::u64 reportFrame = 0;
+    while (running && !driver.over()) {
+      SDL_Event e;
+      while (SDL_PollEvent(&e)) {
+        if (e.type == SDL_EVENT_QUIT) running = false;
+        if (e.type == SDL_EVENT_KEY_DOWN && !e.key.repeat && (e.key.scancode == SDL_SCANCODE_F11 || (e.key.scancode == SDL_SCANCODE_RETURN && (e.key.mod & SDL_KMOD_ALT)))) {
+          fullscreen = !fullscreen;  // (ours, not the game's)
+          SDL_SetWindowFullscreen(window, fullscreen);
+          continue;
+        }
+        if ((e.type == SDL_EVENT_KEY_DOWN || e.type == SDL_EVENT_KEY_UP) && !e.key.repeat) {
+          const unsigned code = pcScancode(e.key.scancode);
+          if (code) press(code, e.type == SDL_EVENT_KEY_UP);
+        }
+        if (e.type == SDL_EVENT_GAMEPAD_AXIS_MOTION && (e.gaxis.axis == SDL_GAMEPAD_AXIS_LEFT_TRIGGER || e.gaxis.axis == SDL_GAMEPAD_AXIS_RIGHT_TRIGGER)) {  // the triggers flip too
+          const bool left = e.gaxis.axis == SDL_GAMEPAD_AXIS_LEFT_TRIGGER;
+          bool& held = left ? leftTrigger : rightTrigger;
+          const bool now = e.gaxis.value > 12000;
+          if (now != held) { held = now; press(left ? 0x2a : 0x36, !now); }
+        }
+        if (e.type == SDL_EVENT_GAMEPAD_ADDED) SDL_OpenGamepad(e.gdevice.which);
+        if (e.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN || e.type == SDL_EVENT_GAMEPAD_BUTTON_UP) {  // the shoulders flip, A plunges, Start begins play, Back is the table menu, the pad nudges
+          unsigned code = 0;
+          switch (e.gbutton.button) {
+            case SDL_GAMEPAD_BUTTON_LEFT_SHOULDER: code = 0x2a; break;
+            case SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER: code = 0x36; break;
+            case SDL_GAMEPAD_BUTTON_SOUTH: code = 0x1c; break;
+            case SDL_GAMEPAD_BUTTON_START: code = 0x3b; break;
+            case SDL_GAMEPAD_BUTTON_BACK: code = 0x39; break;
+            case SDL_GAMEPAD_BUTTON_EAST: code = 0x01; break;
+            case SDL_GAMEPAD_BUTTON_DPAD_LEFT: code = 0x14b; break;
+            case SDL_GAMEPAD_BUTTON_DPAD_RIGHT: code = 0x14d; break;
+            case SDL_GAMEPAD_BUTTON_DPAD_UP: code = 0x148; break;
+            case SDL_GAMEPAD_BUTTON_DPAD_DOWN: code = 0x150; break;
+            case SDL_GAMEPAD_BUTTON_WEST: code = 0x19; break;  // P: pause
+            default: break;
+          }
+          if (code) press(code, e.type == SDL_EVENT_GAMEPAD_BUTTON_UP);
+        }
+      }
+      driver.step();
+      {  // the sound of this frame to the speakers (8-bit mono; the rate is the one the sound has)
+        const auto sound = driver.sound();
+        if (driver.soundOn() && driver.soundRate() != audioRate) {
+          audioRate = driver.soundRate();
+          if (std::getenv("ENCORE_NATIVE_LOG")) std::fprintf(stderr, "sound rate %u\n", audioRate);
+          SDL_AudioSpec spec{SDL_AUDIO_U8, 1, static_cast<int>(audioRate)};
+          if (!audio) { audio = SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &spec, nullptr, nullptr); if (audio) SDL_ResumeAudioStreamDevice(audio); }
+          else SDL_SetAudioStreamFormat(audio, &spec, nullptr);
+        }
+        if (audio && !sound.empty() && SDL_GetAudioStreamQueued(audio) < static_cast<int>(audioRate / 4)) SDL_PutAudioStreamData(audio, sound.data(), static_cast<int>(sound.size()));
+      }
+      const auto pic = driver.picture();
+      if (!texture || pic.width != texW || pic.height != texH) {
+        if (texture) SDL_DestroyTexture(texture);
+        texture = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_RGB24, SDL_TEXTUREACCESS_STREAMING, pic.width, pic.height);
+        SDL_SetTextureScaleMode(texture, SDL_SCALEMODE_NEAREST);
+        texW = pic.width;
+        texH = pic.height;
+        SDL_SetRenderLogicalPresentation(renderer, pic.width, pic.height, SDL_LOGICAL_PRESENTATION_LETTERBOX);
+      }
+      SDL_UpdateTexture(texture, nullptr, pic.rgb.data(), pic.width * 3);
+      SDL_RenderClear(renderer);
+      SDL_RenderTexture(renderer, texture, nullptr, nullptr);
+      SDL_RenderPresent(renderer);
+      if (Clock::now() - reportAt > std::chrono::seconds(5)) {  // how fast it really goes: 70 is the original's pace
+        const double secs = std::chrono::duration<double>(Clock::now() - reportAt).count();
+        std::fprintf(stderr, "%.1f frames a second (frame %llu)\n", static_cast<double>(driver.frame() - reportFrame) / secs, static_cast<unsigned long long>(driver.frame()));
+        reportAt = Clock::now();
+        reportFrame = driver.frame();
+      }
+      next += frameTime;
+      const auto now = Clock::now();
+      if (next > now) std::this_thread::sleep_until(next);
+      else next = now;  // behind: do not try to catch up
+    }
+    SDL_Quit();
+  }
+  return 0;
+}
+
+
+}  // namespace encore
+
+namespace encore {
+
+int playIllusionsNative(const std::filesystem::path& folder, int table, const std::filesystem::path& cacheDir) {
+  try {
+    if (table < 1 || table > 4) table = 1;
+    const std::vector<u8> snapshot = illusionsSnapshot(folder, table, cacheDir, std::getenv("ENCORE_PLAYERS") ? std::atoi(std::getenv("ENCORE_PLAYERS")) : 1);
+    illusions::IllusionsEngine engine(snapshot);
+    Driver driver;
+    illusions::SoundMixer mixer;
+    engine.onSound = [&](const illusions::SoundRequest& r) { mixer.add(engine.space(), r); };
+    driver.press = [&](u8 code) { engine.key(code); };
+    bool over = false;
+    driver.over = [&] { return over || engine.over(); };
+    driver.step = [&] {
+      try { engine.frame(); } catch (const std::exception& e) { std::fprintf(stderr, "%s\n", e.what()); over = true; }
+    };
+    driver.picture = [&] { return engine.picture(); };
+    driver.sound = [&] { return mixer.frame(); };
+    driver.soundOn = [] { return true; };
+    driver.soundRate = [] { return illusions::SoundMixer::kRate; };
+    driver.frame = [&] { return engine.frames(); };
+    return runWindow(driver);
+  } catch (const std::exception& e) {
+    std::fprintf(stderr, "error: %s\n", e.what());
+    return 1;
+  }
+}
+
+}  // namespace encore

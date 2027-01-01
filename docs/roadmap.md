@@ -80,7 +80,7 @@ the larger features, then the build and release work.
 
 ### Bigger features
 
-- [ ] **Support for Pinball Illusions**
+- [~] **Support for Pinball Illusions** (plays; polish left)
   - *Why:* the third game of the trilogy, after Fantasies and Dreams.
   - *Plan:* start as `dreams.md` and `dreams-porting.md` did for Dreams: find out which release is
     the target (the DOS release is probably the one to match, like the other two, as it can be
@@ -88,17 +88,36 @@ the larger features, then the build and release work.
     write down what is the same as Fantasies and Dreams, and port the tables one at a time,
     picture and ball first, then rules, then display and sound. It is a page of its own in the
     menu, like Dreams, and optional when the files aren't there.
-  - *Done so far:* the survey, `docs/illusions.md` (the files; `ILLUSION.EXE` is a 32-bit program under FrontLine Design's pMAX extender, its
-    data in a 49 MB compressed resource library; `tools/illusions/unpack-stub.cpp` runs the scrambled stub until it shows its own code);
-    the library's directory and the NLZW packing are decoded (`tools/illusions/library.py`, `nlzw.py`), so all 125 files can be unpacked;
-    a table's picture is read (`tools/illusions/stage.py`: 8 interleaved bitplanes, 384 by 600, with the palette `STAGE.C`; City Jail, Babewatch, Extreme
-    Sports and Vikings); what is left is to tell what the other files are (masks, layers, sprite libraries, the flippers), then the rules. The tables' programs (`.BPC`) are
-    relocatable native 386 code: a third engine, not Fantasies' bytecode.
+  - *Done so far:* all four tables (City Jail, Babewatch, Extreme Sports, Vikings) play in the app from the main menu, as native tables
+    (`IllusionsGame`, `src/engine/illusions`), with the same options as the other two games (players, balls, angle, scroll, CRT, sound, gamepad,
+    pause menu, name entry, best scores, recordings and replays, PC and Amiga PAL/NTSC physics). The start-up is ours end to end
+    (`NativeStart`, a twentieth of a second, no emulator, no cache); the hosted original player is retired. What runs in the tables is
+    ported routine by routine and checked against the original in the referee (`tools/oracle`), and four mashed games end on the
+    original's frames. See `docs/illusions.md`.
+  - *Left:* the jingles (`MUSIC2.MOD`) and the sound driver's second request (`9f88`); the pan; `objectsMeet` and
+    `shiftedPlanesCounted` are not yet referee-checked; HD art for the four tables (next item); Illusions in the CI test data (done for
+    the games archive; check it is current); the common rules interface of `rules-interface.md` now that a third game exists.
   - *Risk:* the largest item here by far, and the first thing to check is whether the engine of
     Illusions is the Fantasies one or a third. Cut it into a first step that only plays one table
     before promising all of them.
   - *Done when:* the tables play, with their rules and music, checked against the original, with a
     file check like `game-files.md`. Each table ticked in `illusions.md` (new, like `dreams.md`).
+
+- [ ] **Illusions: found on the Odin, still to do**
+  - *Dot matrix position:* done, and looks like the other games' (round dots from the shared renderer, the display turned on one side and the numbers board
+    on the other; the numbers board has no bonus multiplier for Illusions, which has no single one to show).
+  - *Plunger:* none is drawn in the launch lane, only the ball. Most likely the original's own look (a button launches the ball; our sprite drawing equals the
+    original's frame for frame), so not a fault; to be confirmed against the original's screen if anyone has one.
+  - *Rumble:* reported stronger than on Dreams and Fantasies. Illusions feels only the flipper and nudge keys and bumper kicks (every bumper kick at the bumper
+    strength, no slings, no launch, no drain, no tilt), so the cause is not yet found; to be measured on the Odin.
+
+- [ ] **HD versions of the four Illusions tables**
+  - *Why:* Dreams and Fantasies have HD pictures (art on the project's GitHub Pages, chosen by the HD option); Illusions plays only with the
+    original's 336-wide pictures.
+  - *Plan:* as for the others: the table's picture as layers for `HdLayer`/`Renderer` (the stage is 384 by 600 in eight bitplanes, see
+    `tools/illusions/stage.py`), one HD set per table on the art repo, a download like the others, the HD option switching between them, and
+    the dot matrix and sprites kept in step with the scrolling view.
+  - *Done when:* each table opens with HD art when it is downloaded and falls back to the original's picture when not.
 
 - [ ] **The GOG games have more tables than are implemented**
   - *Why:* the GOG releases of Pinball Dreams and Pinball Fantasies hold many more tables than the four each this game plays
