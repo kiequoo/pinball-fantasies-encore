@@ -111,21 +111,6 @@ int main(int argc, char** argv) {
     }
     else { usage(); return 2; }
   }
-  const std::optional<std::filesystem::path> illusionsDir = encore::findIllusions(encore::preferencesDir());
-  for (;;) {
-    int illusions = 0;
-    {
-      encore::AppOptions again = options;
-      encore::App app(std::move(again));
-      const int rc = app.run();
-      illusions = app.illusionsRequest();
-      if (!illusions) return rc;
-    }
-    // (the app has closed its window: a table of Pinball Illusions was chosen; it plays in a window of its own, and the app comes back after it)
-    const int rc = encore::playIllusionsNative(*illusionsDir, illusions, encore::preferencesDir() / "cache");
-    if (rc != 0) return rc;
-    options.skipIntro = true;
-    options.imports.clear();
-    options.replays.clear();
-  }
+  encore::App app(std::move(options));
+  return app.run();
 }

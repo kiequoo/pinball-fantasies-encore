@@ -80,7 +80,6 @@ class App {
   explicit App(AppOptions options);
   int run();
   /// 1 to 4 when the player chose one of Pinball Illusions' tables (the app has ended; main runs the original program), else 0.
-  int illusionsRequest() const { return illusionsRequest_; }
 
  private:
   bool init();
@@ -268,7 +267,6 @@ class App {
   int clips_ = 0, clipWidth_ = 0, clipHeight_ = 0;
   std::vector<u8> clipFrame_;
   bool running_ = true;
-  int illusionsRequest_ = 0;
   bool sound_ = false;            ///< a sound card is playing the music
 };
 
