@@ -30,7 +30,7 @@ struct PauseValues {
   int lamps = 0;  ///< 0 as the game has them, 1 all lit, 2 all out
   bool trail = true, crt = false;
   bool remastered = true;  ///< the redrawn pictures rather than the original's
-  bool balanced = true;    ///< this version's mixing rather than the driver's
+  Mixing sound = Mixing::Balanced;  ///< how the sound is mixed
   RumbleStrength rumble = RumbleStrength::Light;
   bool rumbleBumpers = true, rumbleFlippers = true, rumbleLaunch = true, rumbleNudge = true;
   bool classicPad = false;  ///< the pad's buttons as the original's (PadLayout::Classic)

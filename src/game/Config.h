@@ -5,6 +5,7 @@
 #include <filesystem>
 
 #include "core/Bcd.h"
+#include "engine/audio/Mixing.h"
 
 namespace encore {
 
@@ -31,9 +32,9 @@ struct Options {
   bool noMusic = false;
   bool mono = false;
   // This version's own, kept beside PINBALL.CFG (sfx.txt, hd.txt, dotmatrix.txt) rather than in
-  // it: the driver's own mixing rather than the remastered one, the 1994 pictures rather than
-  // the HD, and where the dot display goes (core/Types.h).
-  bool originalSound = false;
+  // it: how the sound is mixed (this version's, the driver's own, or the Amiga's), the 1994
+  // pictures rather than the HD, and where the dot display goes (core/Types.h).
+  Mixing sound = Mixing::Balanced;
   /// The music's and the effects' volumes, in tenths (10 is all of it), kept in volume.txt.
   u8 musicVolume = 10, effectsVolume = 10;
   bool originalPictures = false;

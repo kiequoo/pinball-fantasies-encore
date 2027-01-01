@@ -16,7 +16,7 @@ enum Option : int {
 };
 constexpr const char* kOptionLabel[oCount] = {
     "BALLS",   "ANGLE",   "SCROLLING", "MUSIC",   "MUSIC VOLUME", "EFFECTS VOLUME", "SCREEN",        "DISPLAY", "RESOLUTION", "SHAPE", "SMOOTH SCROLL", "COLOUR",       "ARTWORK",
-    "AUDIO",   "DOTS",    "PAD",       "BUTTONS", "RUMBLE",        "BUMPERS",      "FLIPPERS",
+    "AUDIO MIX","DOTS",    "PAD",       "BUTTONS", "RUMBLE",        "BUMPERS",      "FLIPPERS",
     "LAUNCH",  "NUDGE",   "PHYSICS", "BALL SPEED", "DREAMS RULES", "PLAYERS", "PORTABLE", "IMPORT GAME FILES", "BACK"};
 
 // The options page is a list of sub-pages, each with its own rows.
@@ -120,7 +120,7 @@ std::string Menu::valueOf(int o) const {
     case oSmooth: return on(v.smoothScroll);
     case oColour: return v.mono ? "MONO" : "COLOUR";
     case oArtwork: return v.originalPictures ? "ORIGINAL" : "REMASTERED";
-    case oAudio: return v.originalSound ? "ORIGINAL" : "REMASTERED";
+    case oAudio: return v.sound == Mixing::Original ? "DOS" : v.sound == Mixing::Amiga ? "AMIGA" : "REMASTERED";
     case oDots: return v.dotMatrix == DotMatrix::Bottom ? "BOTTOM" : v.dotMatrix == DotMatrix::Top ? "TOP" : v.dotMatrix == DotMatrix::Left ? "LEFT" : "RIGHT";
     case oPad: return v.classicPad ? "CLASSIC" : "SHOULDERS";
     case oButtons: return v.buttonNames == 1 ? "XBOX" : v.buttonNames == 2 ? "SONY" : v.buttonNames == 3 ? "NINTENDO" : "AUTO";
@@ -166,7 +166,7 @@ void Menu::change(int o, int dir) {
     case oSmooth: v.smoothScroll = !v.smoothScroll; break;
     case oColour: v.mono = !v.mono; break;
     case oArtwork: v.originalPictures = !v.originalPictures; break;
-    case oAudio: v.originalSound = !v.originalSound; break;
+    case oAudio: v.sound = nextMixing(v.sound); break;
     case oDots: v.dotMatrix = static_cast<DotMatrix>(step(static_cast<int>(v.dotMatrix), 4)); break;
     case oPad: v.classicPad = !v.classicPad; break;
     case oButtons: v.buttonNames = static_cast<u8>(step(v.buttonNames, 4)); break;
@@ -194,13 +194,13 @@ void Menu::change(int o, int dir) {
   rows_[static_cast<std::size_t>(at_)].value = valueOf(o);
 }
 
-void Menu::setLooks(bool originalSound, bool originalPictures, DotMatrix dotMatrix, bool portable, PortableLock portableLock,
+void Menu::setLooks(Mixing sound, bool originalPictures, DotMatrix dotMatrix, bool portable, PortableLock portableLock,
                     bool portableError, bool squarePixels, bool smoothScroll, u8 musicVolume, u8 effectsVolume) {
   options_.musicVolume = musicVolume;
   options_.effectsVolume = effectsVolume;
   options_.squarePixels = squarePixels;
   options_.smoothScroll = smoothScroll;
-  options_.originalSound = originalSound;
+  options_.sound = sound;
   options_.originalPictures = originalPictures;
   options_.dotMatrix = dotMatrix;
   options_.portable = portable;

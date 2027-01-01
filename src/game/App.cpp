@@ -329,8 +329,10 @@ bool App::init() {
     if (options_.hd) setHd(*options_.hd);
   }
   {
+    // '1' balanced, '0' the driver's own, '2' the Amiga's (and anything else balanced)
     const auto saved = file::readAll(saveDir_ / "sfx.txt");
-    balancedSound_ = !saved || saved->empty() || (*saved)[0] != '0';
+    const char c = saved && !saved->empty() ? static_cast<char>((*saved)[0]) : '1';
+    mixing_ = c == '0' ? Mixing::Original : c == '2' ? Mixing::Amiga : Mixing::Balanced;
   }
   {
     const auto saved = file::readAll(saveDir_ / "dotmatrix.txt");
@@ -594,12 +596,14 @@ void App::setHd(bool on) {
   showLooks();
 }
 
-/// This version's mixing of the music and the sounds, or the driver's, remembered for next time.
-void App::setBalancedSound(bool on) {
-  balancedSound_ = on;
-  const char c = on ? '1' : '0';
+/// How the music and the sounds are mixed, remembered for next time.
+void App::setMixing(Mixing m) {
+  mixing_ = m;
+  const char c = m == Mixing::Original ? '0' : m == Mixing::Amiga ? '2' : '1';
   file::writeAll(saveDir_ / "sfx.txt", ByteView(reinterpret_cast<const u8*>(&c), 1));
-  log::info(std::string("sound ") + (on ? "balanced" : "as the original's driver mixes it"));
+  log::info(std::string("sound ") + (m == Mixing::Original ? "as the DOS game's driver mixes it"
+                                     : m == Mixing::Amiga  ? "as an Amiga 500 plays it"
+                                                           : "remastered"));
   showLooks();
 }
 
@@ -640,7 +644,7 @@ void App::resizeTableFrame() {
 }
 
 void App::showLooks() {
-  config_.options.originalSound = !balancedSound_;
+  config_.options.sound = mixing_;
   config_.options.originalPictures = !renderer_.hdEnabled();
   config_.options.dotMatrix = dotMatrix_;
   config_.options.portable = portable_;
@@ -649,13 +653,13 @@ void App::showLooks() {
   config_.options.musicVolume = static_cast<u8>(musicVolume_);
   config_.options.effectsVolume = static_cast<u8>(effectsVolume_);
   if (menu_) {
-    menu_->setLooks(config_.options.originalSound, config_.options.originalPictures, dotMatrix_, portable_, portableLock_,
+    menu_->setLooks(config_.options.sound, config_.options.originalPictures, dotMatrix_, portable_, portableLock_,
                     portableError_, squarePixels_, smooth_, config_.options.musicVolume, config_.options.effectsVolume);
-    if (menuMusic_) menuMusic_->setBalanced(balancedSound_);
+    if (menuMusic_) menuMusic_->setMixing(mixing_);
     if (menuMusic_) menuMusic_->setVolumes(static_cast<float>(musicVolume_) / 10, static_cast<float>(effectsVolume_) / 10);
   }
   if (table_) {
-    table_->music().setBalanced(balancedSound_);
+    table_->music().setMixing(mixing_);
     table_->music().setVolumes(static_cast<float>(musicVolume_) / 10, static_cast<float>(effectsVolume_) / 10);
   }
 }
@@ -1141,7 +1145,7 @@ void App::handleKey(const SDL_Event& e) {
   }
   // and the sound's, beside them: 0, which nothing in the game uses
   if (e.type == SDL_EVENT_KEY_DOWN && e.key.key == SDLK_0) {
-    setBalancedSound(!balancedSound_);
+    setMixing(nextMixing(mixing_));
     return;
   }
   // While paused, beside the lamps on F7: the ball's trail, for looking at it either way.
@@ -1264,7 +1268,7 @@ PauseValues App::pauseValues() const {
   v.trail = ballTrail_;
   v.crt = renderer_.crt();
   v.remastered = renderer_.hdEnabled();
-  v.balanced = balancedSound_;
+  v.sound = mixing_;
   v.rumble = config_.options.rumble;
   v.rumbleBumpers = config_.options.rumbleBumpers;
   v.rumbleFlippers = config_.options.rumbleFlippers;
@@ -1353,7 +1357,7 @@ void App::pauseMenuChange(int by, bool select) {
       case PauseItem::Trail: setBallTrail(!ballTrail_); break;
       case PauseItem::Crt: setCrt(!renderer_.crt()); break;
       case PauseItem::Artwork: setHd(!renderer_.hdEnabled()); break;
-      case PauseItem::Sound: setBalancedSound(!balancedSound_); break;
+      case PauseItem::Sound: setMixing(nextMixing(mixing_)); break;
       case PauseItem::Rumble:
         config_.options.rumble = static_cast<RumbleStrength>((static_cast<int>(config_.options.rumble) + 1) % 3);
         saveRumble();
@@ -1434,7 +1438,7 @@ void App::saveMenuOptions() {
   const bool wantPortable = config_.options.portable;
   Config::saveOptions(saveDir_, config_.options);
   // and this version's own, as the page left them
-  if (config_.options.originalSound == balancedSound_) setBalancedSound(!config_.options.originalSound);
+  if (config_.options.sound != mixing_) setMixing(config_.options.sound);
   if (config_.options.originalPictures == renderer_.hdEnabled()) setHd(!config_.options.originalPictures);
   if (config_.options.dotMatrix != dotMatrix_) setDotMatrix(config_.options.dotMatrix);
   if (config_.options.squarePixels != squarePixels_) setSquarePixels(config_.options.squarePixels);
@@ -1455,7 +1459,8 @@ void App::update(double dt) {
   if (displayRevert_ && SDL_GetTicks() >= displayRevert_->deadline) undoDisplay();
   if (displaySaveDue_ && SDL_GetTicks() >= *displaySaveDue_ && !displayRevert_) saveDisplay();
   clock_ += dt;
-  while (clock_ >= kFrame) {
+  // (a frame is due a hair early too: so many refreshes' worth, added up, may fall that short)
+  while (clock_ >= kFrame - 1e-9) {
     clock_ -= kFrame;
     if (menu_) {
       using Kind = Menu::Action::Kind;
@@ -2173,7 +2178,14 @@ int App::run() {
       const auto nowT = clock::now();
       // Filming, every drawn frame is one of the game's, however long it takes; and what comes
       // before the part filmed is played through without being drawn.
-      const double dt = options_.video ? kFrame : std::min(0.1, std::chrono::duration<double>(nowT - last).count());
+      const double took = std::min(0.1, std::chrono::duration<double>(nowT - last).count());
+      double dt = options_.video ? kFrame : took;
+      // On a screen of 60 Hz or a multiple, each refresh is taken to be exactly its share of a
+      // frame, rather than what the clock says, which wavers: a frame then runs every refresh,
+      // or every second, never none and then two (a jerk). A refresh missed or late by half is
+      // still counted as the clock has it, so the game keeps up.
+      if (const int n = options_.video ? 0 : window_.refreshesPerFrame(); n > 0 && std::abs(took - kFrame / n) < kFrame / n / 2)
+        dt = kFrame / n;
       last = nowT;
       now_ = std::chrono::duration<double>(nowT.time_since_epoch()).count();
       const auto beforeUpdate = clock::now();
@@ -2186,8 +2198,8 @@ int App::run() {
       if (options_.stats) {
         using ms = std::chrono::duration<double, std::milli>;
         stats_.update += ms(clock::now() - beforeUpdate).count();
-        stats_.worst = std::max(stats_.worst, dt * 1000);
-        stats_.seconds += dt;
+        stats_.worst = std::max(stats_.worst, took * 1000);
+        stats_.seconds += took;
         if (++stats_.frames >= 60 && stats_.seconds > 0) {
           const double n = stats_.frames;
           log::info("stats: " + std::to_string(n / stats_.seconds).substr(0, 5) + " frames a second, update " +
