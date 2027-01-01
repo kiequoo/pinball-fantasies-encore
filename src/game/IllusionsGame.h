@@ -23,6 +23,7 @@ class IllusionsGame final : public PlayableTable {
     int table = 0;  ///< 0 to 3
     HighScores highScores{};
     std::vector<u8> music;    ///< the table's MUSIC.MOD (none: no music)
+    std::vector<u8> stage;    ///< the table's picture (STAGE.M read by illusions::readStage), for the redrawn pictures: none, none are used
     std::vector<u8> jingles;  ///< its MUSIC2.MOD, the second set of tunes (none: those are not heard)
     std::filesystem::path scoresFile;  ///< where the table's best scores are kept (the game's own list, 40 bytes)
     const IllusionsRecording* again = nullptr;  ///< a game played again: its balls and best scores, none kept
@@ -97,6 +98,10 @@ class IllusionsGame final : public PlayableTable {
   void musicTick();
   MusicDriver* driver(int set) { return set == 1 ? &jingles_ : &music_; }
   bool hasSet_[2] = {false, false};
+  std::vector<u8> stage_;
+  int table_ = 0;
+  /// The redrawn stage (HdPicture::Illusions1 + table) under every dot of the window that is a dot of the stage: the rest (the flippers, the ball, the lamps) is the original's.
+  void drawHd(const std::vector<unsigned char>& index, int rows, HdFrame& hd) const;
   Feel feel_;
   // The best scores: the game's own list in its memory (four records of ten bytes at world +0xcfc: three letters, a zero, the score as a word and a dword),
   // kept in a file; a score that qualifies at the game's end asks for the name here (the original's name entry is not ported).
@@ -114,6 +119,7 @@ class IllusionsGame final : public PlayableTable {
   bool paused_ = false, asking_ = false, left_ = false;
   mutable u8 lit_ = 0;
   int width_ = 336, height_ = 350;
+  static constexpr int kStageBase = 64;  ///< the rows of the card's memory above the stage's first
   static constexpr int kDisplayRows = 32, kDisplayGap = 4;  ///< the original's dot display: the picture's last 32 rows, its dots from the fifth, one in two
   double due_ = 0;
   double hz_ = 70.0;  ///< the table's frames a second

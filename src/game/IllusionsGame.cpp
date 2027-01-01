@@ -3,6 +3,8 @@
 #include <algorithm>
 #include <cstdio>
 
+#include "engine/illusions/StageFile.h"
+
 namespace encore {
 
 namespace {
@@ -43,6 +45,8 @@ unsigned pcCode(Key k) {
 IllusionsGame::IllusionsGame(const std::vector<u8>& snapshot, const Setup& setup)
     : engine_(snapshot), options_(setup.options), best_(setup.highScores) {
   again_ = setup.again != nullptr;
+  stage_ = setup.stage;
+  table_ = setup.table;
   if (again_) played_ = *setup.again;
   else {
     played_.table = setup.table;
@@ -328,10 +332,36 @@ void IllusionsGame::drawText(u8* frame, int x, int y, std::string_view text, u8 
   }
 }
 
-void IllusionsGame::draw(u8* frame, Rgb* colours, HdFrame*) const {
+void IllusionsGame::drawHd(const std::vector<unsigned char>& index, int rows, HdFrame& hd) const {
+  hd.reset(width_, height_);
+  // the card's start address is the window's place in its memory: a row is 84 of its units, and the stage starts 64 rows in (read off the dumps of the four tables)
+  const int top = static_cast<int>(engine_.vga().startAddress() / 84) - kStageBase;
+  if (stage_.empty() || top < 0 || top + rows > illusions::kStageHeight || width_ > illusions::kStageWidth) return;
+  const auto id = static_cast<u16>(static_cast<int>(HdPicture::Illusions1) + table_);
+  bool any = false;
+  for (int y = 0; y < rows; y++)
+    for (int x = 0; x < width_; x++) {
+      const std::size_t at = static_cast<std::size_t>(y) * static_cast<std::size_t>(width_) + static_cast<std::size_t>(x);
+      if (at >= index.size() || index[at] != stage_[static_cast<std::size_t>(top + y) * illusions::kStageWidth + static_cast<std::size_t>(x)]) continue;
+      hd.map[at] = HdPixel{static_cast<u16>(x * 8), static_cast<u16>((top + y) * 8), id, 0};
+      any = true;
+    }
+  if (!any) return;
+  hd.used |= u64{1} << id;
+  hd.size[id] = {static_cast<u16>(illusions::kStageWidth), static_cast<u16>(illusions::kStageHeight)};
+}
+
+void IllusionsGame::draw(u8* frame, Rgb* colours, HdFrame* hd) const {
   const auto pic = engine_.indexed();
   const std::size_t n = std::min<std::size_t>(pic.index.size(), static_cast<std::size_t>(width_) * static_cast<std::size_t>(height_));
   std::copy_n(pic.index.begin(), n, frame);
+  if (hd) {
+    drawHd(pic.index, height_ - kDisplayRows, *hd);
+    if (dotMatrixTop && !displaySideways && height_ > kDisplayRows) {  // (the strip moved to the top: its rows of the map with it)
+      auto& map = hd->map;
+      std::rotate(map.begin(), map.begin() + static_cast<std::ptrdiff_t>(height_ - kDisplayRows) * width_, map.end());
+    }
+  }
   if (dotMatrixTop && !displaySideways && height_ > kDisplayRows)  // the display above the table: its strip moved to the top
     std::rotate(frame, frame + static_cast<std::size_t>(height_ - kDisplayRows) * static_cast<std::size_t>(width_), frame + static_cast<std::size_t>(height_) * static_cast<std::size_t>(width_));
   if (naming_ && !pending_names_.empty()) {  // the name entry over the table

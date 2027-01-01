@@ -399,6 +399,13 @@ original program on the machine as the reference.
 Open: options of the app other than the pause (HD pictures, the dot matrix's place), best scores and recordings for these tables, gamepad checks, the
 Amiga's physics.
 
+**The redrawn (HD) stage** (`IllusionsGame::drawHd`, `illusions::readStage`). The window is the stage picture (`STAGE.M`, 384 by 600) seen through the card:
+the card's start address divided by 84 (a row of the unchained mode) less 64 is the stage row at the window's top, and a dot of the window that has the
+colour the stage has at that place is a dot of the stage, so the renderer draws the replacement (`illusions_stage1.png` to `illusions_stage4.png`, the
+whole 384 by 600 stage at any size) under it; the others (the flippers, the ball, the lamps and the parts that move, about 5 to 10 in a hundred) and the dot
+display stay the original's. With no replacement picture the table is drawn as before and the HD option is left off for it. The lit lamps, the flippers and
+the ball in high resolution are still to do (they would be cut from the game's own sprite libraries, as Dreams' are).
+
 **The music and the jingles** (`IllusionsEngine::music`, `IllusionsGame::musicRequest`). The table's code leaves its wish in three words and the routine
 at `9dc7` hands them to the driver: `f5c2` (negative: change the music; positive: play a jingle; cleared by the routine), `f5c6` (the place, a position
 in the module's order) and `f5c8` (which module: 0 `MUSIC.MOD`, 1 `MUSIC2.MOD`); `f5be` is a CD track (which this port plays as the module's tune, the

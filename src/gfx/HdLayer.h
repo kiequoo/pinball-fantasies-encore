@@ -28,6 +28,7 @@ enum class HdPicture : u16 {
   LeftRepeat,                              // a strip of the side panel's plain part, repeated down the tall menu
   Dream1, Dream2, Dream3, Dream4,          // the menu's Pinball Dreams banners (Ignition, Steel Wheel, Beat Box, Nightmare)
   DreamsLeft,                              // the side panel while Pinball Dreams' page is shown: its title, not Fantasies'
+  Illusions1, Illusions2, Illusions3, Illusions4,  // Pinball Illusions' tables (City Jail, Babewatch, Extreme Sports, Vikings): the whole stage picture, 384 by 600
   Count,
 };
 
@@ -39,7 +40,8 @@ inline const char* hdPictureName(HdPicture p) {
                                            "playfield1_off", "playfield2_off", "playfield3_off", "playfield4_off",
                                            "dream_playfield1_on", "dream_playfield2_on", "dream_playfield3_on", "dream_playfield4_on",
                                            "dream_playfield1_off", "dream_playfield2_off", "dream_playfield3_off", "dream_playfield4_off",
-                                           "plunger", "left_repeat", "dream1", "dream2", "dream3", "dream4", "dreams_left"};
+                                           "plunger", "left_repeat", "dream1", "dream2", "dream3", "dream4", "dreams_left",
+                                           "illusions_stage1", "illusions_stage2", "illusions_stage3", "illusions_stage4"};
   return kNames[static_cast<std::size_t>(p)];
 }
 

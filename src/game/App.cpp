@@ -1,5 +1,6 @@
 #include "game/App.h"
 #include "data/PmaxLibrary.h"
+#include "engine/illusions/StageFile.h"
 #include "game/IllusionsGame.h"
 #include "game/IllusionsPlayer.h"
 
@@ -730,12 +731,15 @@ void App::openIllusions(int index, const encore::IllusionsRecording* again) {
   setup.again = again;
   if (again) { setup.options.players = again->players; setup.options.amiga = again->amiga; setup.options.ntsc = again->ntsc; }
   setup.scoresFile = saveDir_ / ("illusions" + std::to_string(index - kIllusionsFirst + 1) + (setup.options.amiga ? "a" : "") + ".hi");
-  if (const auto library = PmaxLibrary::open(*where))
+  if (const auto library = PmaxLibrary::open(*where)) {
+    const std::string dir = "DATA\\S00" + std::to_string(index - kIllusionsFirst + 1) + "\\";
+    if (const auto stage = library->read(dir + "STAGE.M")) setup.stage = encore::illusions::readStage(stage->data(), stage->size());
     for (const char* name : {"MUSIC.MOD", "MUSIC2.MOD"})
-      if (const auto mod = library->read("DATA\\S00" + std::to_string(index - kIllusionsFirst + 1) + "\\" + name)) (name[5] == '2' ? setup.jingles : setup.music).assign(mod->begin(), mod->end());
+      if (const auto mod = library->read(dir + name)) (name[5] == '2' ? setup.jingles : setup.music).assign(mod->begin(), mod->end());
+  }
   const int players = again ? again->players : setup.options.players;
   const auto snapshot = illusionsSnapshot(*where, index - kIllusionsFirst + 1, preferencesDir() / "cache", players);
-  holdHd(true);
+  holdHd(!renderer_.hasHdPicture(static_cast<HdPicture>(static_cast<int>(HdPicture::Illusions1) + index - kIllusionsFirst)));  // (its redrawn stage, when it has one)
   table_ = std::make_unique<IllusionsGame>(snapshot, setup);
   showLooks();
   recordingSaved_ = again != nullptr;
@@ -1210,7 +1214,7 @@ void App::applyPad(const PadMap::Outputs& outputs) {
 /// The table open has redrawn pictures to show: the four tables' own, and a Dreams table's when it has one.
 bool App::hdForTable() const {
   if (!renderer_.hasHdPictures()) return false;
-  if (onIllusions()) return false;  // (its picture is the card's, whole)
+  if (onIllusions()) return renderer_.hasHdPicture(static_cast<HdPicture>(static_cast<int>(HdPicture::Illusions1) + tableIndex_ - kIllusionsFirst));
   if (!onDreams()) return true;
   return renderer_.hasHdPicture(static_cast<HdPicture>(static_cast<int>(HdPicture::DreamPlayfield1Off) + tableIndex_ - kDreamsFirst));
 }

@@ -1,5 +1,6 @@
 // encore-illusions-native <snapshot> [--frames n] [--keys <frame>:<scancode>,...] [--png file]: Pinball Illusions run by the engine alone,
 // from a snapshot of the machine (ENCORE_SNAPSHOT), with no machine: what the original has that is not ours is listed as missing.
+#include <string>
 #include <vector>
 #include <cstdio>
 #include <cstdlib>
@@ -47,6 +48,20 @@ int main(int argc, char** argv) {
       nowFrame = f;
       for (auto [it, end] = keys.equal_range(f); it != end; ++it) engine.key(static_cast<encore::u8>(it->second));
       engine.frame();
+      if (const char* dump = std::getenv("ENCORE_DUMPFRAMES")) {  // ENCORE_DUMPFRAMES=<prefix>:<every n frames>: the indexed picture (w, h as 32-bit, then the bytes) for the art's work
+        const unsigned long every = std::strtoul(std::strchr(dump, ':') ? std::strchr(dump, ':') + 1 : "100", nullptr, 10);
+        if (every && f % every == 0) {
+          const auto ix = engine.indexed();
+          std::fprintf(stderr, "frame %lu: start %zu pitch %u\n", f, engine.vga().startAddress(), static_cast<unsigned>(engine.vga().crtc[0x13]));
+          const std::string name = std::string(dump, std::strchr(dump, ':') ? static_cast<std::size_t>(std::strchr(dump, ':') - dump) : std::strlen(dump)) + std::to_string(f) + ".ix";
+          if (std::FILE* o = std::fopen(name.c_str(), "wb")) {
+            const int wh[2] = {ix.width, ix.height};
+            std::fwrite(wh, 4, 2, o);
+            std::fwrite(ix.index.data(), 1, ix.index.size(), o);
+            std::fclose(o);
+          }
+        }
+      }
       { static unsigned long lastKicks = 0, kickFrames = 0, kickTotal = 0; const auto k = engine.space().kicks; if (k != lastKicks) { kickFrames++; kickTotal += k - lastKicks; lastKicks = k; } if (f + 1 == frames || engine.over()) if (std::getenv("ENCORE_KICKLOG")) std::fprintf(stderr, "kicks %lu in %lu frames (%lu kick frames)\n", kickTotal, f + 1, kickFrames); }
       if (std::getenv("ENCORE_MUSICLOG")) {  // the words the game's sound routine (9dc7) reads to pick music: f5be (CD track), f5c2 (request), f5c6, f5c8 (tune, set)
         static unsigned short last[4] = {0xffff, 0xffff, 0xffff, 0xffff};

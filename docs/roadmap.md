@@ -117,6 +117,8 @@ the larger features, then the build and release work.
   - *Plan:* as for the others: the table's picture as layers for `HdLayer`/`Renderer` (the stage is 384 by 600 in eight bitplanes, see
     `tools/illusions/stage.py`), one HD set per table on the art repo, a download like the others, the HD option switching between them, and
     the dot matrix and sprites kept in step with the scrolling view.
+  - *Done so far:* the renderer path: the stage picture goes under every dot of the window that is the stage's (`illusions_stageN.png`, any size, in
+    `--hd-dir` or the art site); the flippers, ball and lit lamps stay the original's. *Left:* the art itself, the lamps lit and blended, the flippers and ball.
   - *Done when:* each table opens with HD art when it is downloaded and falls back to the original's picture when not.
 
 - [ ] **The GOG games have more tables than are implemented**
