@@ -50,7 +50,7 @@ void tableSettings(Space& m, Regs& r) {
   const u32 from = (m.b(0xcc22) * 0x32 & 0xffff) + 0xa4;
   for (u32 i = 0; i < 0x32; i++) m.setB(0xd83a + i, m.b(from + i));
   const u32 al = m.b(0xd83a) == 0 ? 1 : 0;
-  r.r[Regs::EAX] = (r.r[Regs::EAX] & ~0xffffu) | (m.b(0xcc22) * 0x32 & 0xff00u) | (al >> 1);
+  r.r[Regs::EAX] = (m.b(0xcc22) * 0x32 & 0xff00u) | (al >> 1);
   r.r[Regs::ESI] = from + 0x32;
   r.r[Regs::EDI] = 0xd83a + 0x32;
   r.r[Regs::ECX] = 0;
@@ -753,6 +753,103 @@ void mainPart(Space& m, Regs& r) {
   r.flags &= ~static_cast<u32>(CF);
 }
 
+// The card's CRT controller (ports 3d4 and 3d5): a register set to a value.
+void crtc(Space& m, u32 index, u32 value) {
+  m.portOut(0x3d4, index);
+  m.portOut(0x3d5, value);
+}
+
+// 92fa: the card's palette written from the 0x300 bytes at es:esi (six bits each).
+void paletteFromEs(Space& m, Regs& r) {
+  m.portOut(0x3c8, 0);
+  u32 esi = r.esi();
+  for (u32 i = 0; i < 0x300; i++) m.portOut(0x3c9, m.lb(r.esBase + esi++) >> 2);
+  r.esi() = esi;
+  r.ecx() = 0;
+  r.edx() = lo16(r.edx(), 0x3c9);
+  r.eax() = (r.eax() & ~0xffu) | (m.lb(r.esBase + esi - 1) >> 2);
+}
+
+// 3d39f: the video mode 13h, then the card made into a mode with four planes: the registers' lock off (crtc 11), the sequencer's memory mode (4) without the
+// chain bit and odd/even, the crtc's underline (14) without double words and its mode control (17) at e3.
+void modeX(Space& m) {
+  Regs v;
+  v.r[Regs::EAX] = 0x13;
+  m.interrupt(0x10, v);
+  crtc(m, 0x11, 0);
+  m.portOut(0x3c4, 4);
+  m.portOut(0x3c5, m.portIn(0x3c5) & 0xf6);
+  m.portOut(0x3d4, 0x14);
+  m.portOut(0x3d5, m.portIn(0x3d5) & 0xbf);
+  crtc(m, 0x17, 0xe3);
+}
+
+// 3d3d4: the timing registers of the mode (the ten words at 3d40b: a crtc index and what is put in it, the lock of 11 lifted first) and the clock selected in the
+// miscellaneous output register (3c2 made as it is read from 3cc with the two top bits).
+void timing(Space& m) {
+  m.portOut(0x3d4, 0x11);
+  m.portOut(0x3d5, m.portIn(0x3d5) & 0x7f);
+  static const u16 words[10] = {0x0d06, 0x3e07, 0xc009, 0xea10, 0x0c11, 0xdf12, 0x0014, 0xea15, 0x0616, 0xe317};
+  for (u16 w : words) crtc(m, w & 0xff, w >> 8);
+  m.portOut(0x3c2, m.portIn(0x3cc) | 0xc0);
+}
+
+// 9444: the 400-line mode's registers: the sequencer's memory mode 6 and map mask f, the clock (3c2 a7), and the whole crtc.
+void lines400(Space& m) {
+  m.portOut(0x3c4, 4);
+  m.portOut(0x3c5, 6);
+  m.portOut(0x3c4, 2);
+  m.portOut(0x3c5, 0xf);
+  m.portOut(0x3c2, 0xa7);
+  m.portOut(0x3d4, 0x11);
+  const u32 lock = m.portIn(0x3d5) & 7;
+  m.portOut(0x3d4, 0x11);
+  m.portOut(0x3d5, lock);
+  static const u8 regs[][2] = {{0, 0x6b}, {1, 0x59}, {2, 0x5a}, {3, 0x8e}, {4, 0x5c}, {5, 0x88}, {6, 0xbf}, {7, 0x1f}, {9, 0x40}, {0x10, 0x83},
+                               {0x12, 0x5d}, {0x13, 0x2a}, {0x14, 0xf}, {0x15, 0x63}, {0x16, 0xba}, {0x17, 0xe3}};
+  for (const auto& e : regs) crtc(m, e[0], e[1]);
+  m.portOut(0x3d4, 1);
+  m.portOut(0x3d5, 0x53);
+  crtc(m, 0x11, 0xa5);
+}
+
+// 3d320: the number of lines (cx) set in the crtc: 18 (its low eight bits less one), and its ninth and tenth bits in 7 and 9.
+void linesSet(Space& m, u32 cx) {
+  m.portOut(0x3d4, 0x11);
+  m.portOut(0x3d5, m.portIn(0x3d5) & 0x7f);
+  const u32 ch = cx >> 8 & 0xff, cl = cx & 0xff;
+  crtc(m, 0x18, (cl - 1) & 0xff);
+  m.portOut(0x3d4, 7);
+  const u32 seven = (m.portIn(0x3d5) & 0xef) | ((ch & 1) << 4);
+  crtc(m, 7, seven);
+  const u32 ah = (ch & 2) << 5;
+  m.portOut(0x3d4, 9);
+  const u32 nine = (m.portIn(0x3d5) & 0xbf) | ah;
+  crtc(m, 9, nine);
+}
+
+// 9743: the screen of the first kind of card: its mode, 400 lines (0x13e) and the figures the program keeps of it (d890, d892, 9b8e, b922, cb8e).
+void cardMode(Space& m, Regs& r) {
+  m.setB(0x911e, 0);
+  modeX(m);
+  timing(m);
+  lines400(m);
+  crtc(m, 0x13, 0x2a);
+  linesSet(m, 0x13e);
+  m.setW(0xd890, 0x7f);
+  m.setW(0xd892, 0x11a);
+  m.setD(0x9b8e, 0xe898);
+  m.setD(0xb922, 2);
+  m.setW(0xcb8e, 0x46);
+  (void)r;
+}
+
+// b3e4: b366 with the carry clear.
+void tableSettingsClear(Space& m, Regs& r) {
+  m.call(0xb366, r);
+  r.flags &= ~static_cast<u32>(CF);
+}
+
 // b22d: the table's program loaded and started. The table's file name ("source\tNNN.bpc", the digits at bbab) is made, the decimal work at 30368 done, the
 // program loaded (b3f5) and its figures set (b2e0); then the table's own start (the routine whose address is at +0x9c of the program) is run.
 void tableLoad(Space& m, Regs& r) {
@@ -808,6 +905,9 @@ void addBootRoutines(std::vector<Routine>& into) {
   into.push_back({0x28d64, "maskFiles", maskFiles, kCarryOut, 0, 300, false});
   into.push_back({0x28c45, "lightsStart", lightsStart, kCarryOut, 0, 95, false});
   into.push_back({0xb0e3, "figuresSet", figuresSet, kCarryOut, 0, 23, false});
+  into.push_back({0x92fa, "paletteFromEs", paletteFromEs, 0x47, 0, 3080, false});
+  into.push_back({0x9743, "cardMode", cardMode, 0, 0, 318, false});
+  into.push_back({0xb3e4, "tableSettingsClear", tableSettingsClear, 0xc5 | kCarryOut, 0, 80, false});
   into.push_back({0xa2c8, "tableNumber", tableNumber, 0x01 | kCarryOut, 0, 20, false});
   into.push_back({0xa624, "rowPlaces", rowPlaces, 0x81 | kCarryOut, 0, 1814, false});
   into.push_back({0xa39c, "mainPart", mainPart, kCarryOut, 0, 13300, false, true, 0xa3e5});
