@@ -406,6 +406,14 @@ whole 384 by 600 stage at any size) under it; the others (the flippers, the ball
 display stay the original's. With no replacement picture the table is drawn as before and the HD option is left off for it. The lit lamps, the flippers and
 the ball in high resolution are still to do (they would be cut from the game's own sprite libraries, as Dreams' are).
 
+The four pictures (`assets/hd/illusions_stage1.png` to `4`, 1152 by 1800: the stage three times over) were made as Dreams' were (`dreams.md`, "Making
+the HD pictures"): the stage in four overlapping tiles of 192 rows (32 shared), each shown at 3x and redrawn by the Gemini app in a new chat, each result
+checked against the original (colour error, edge fit and drift, `check.py`) and the tiles blended across the shared rows. Two things particular to these:
+the window shows only the stage's first 336 of its 384 columns (the rest is black, and a piece with black in it needs "areas that are plain black stay
+plain black, and nothing is added outside the table" added to the prompt, or the model draws into them), and the stage already has some lamps drawn lit
+in it, which come out as they are. The flippers, the ball, the lit lamps and the bumpers' and slings' animations are drawn by the game over the stage, and
+are still the original's dots over the redrawn picture.
+
 **The music and the jingles** (`IllusionsEngine::music`, `IllusionsGame::musicRequest`). The table's code leaves its wish in three words and the routine
 at `9dc7` hands them to the driver: `f5c2` (negative: change the music; positive: play a jingle; cleared by the routine), `f5c6` (the place, a position
 in the module's order) and `f5c8` (which module: 0 `MUSIC.MOD`, 1 `MUSIC2.MOD`); `f5be` is a CD track (which this port plays as the module's tune, the
