@@ -25,7 +25,6 @@ unsigned pcCode(Key k) {
     case Key::ArrowUp: return 0x148;
     case Key::ArrowLeft: return 0x14b;
     case Key::ArrowRight: return 0x14d;
-    case Key::Enter: return 0x1c;
     case Key::F1: return 0x3b;
     case Key::F2: return 0x3c;
     case Key::F3: return 0x3d;
@@ -34,6 +33,14 @@ unsigned pcCode(Key k) {
     case Key::F6: return 0x40;
     case Key::F7: return 0x41;
     case Key::F8: return 0x42;
+    case Key::Digit1: return 0x3b;  // (1 to 8: the players' number, as the function keys: the game's own)
+    case Key::Digit2: return 0x3c;
+    case Key::Digit3: return 0x3d;
+    case Key::Digit4: return 0x3e;
+    case Key::Digit5: return 0x3f;
+    case Key::Digit6: return 0x40;
+    case Key::Digit7: return 0x41;
+    case Key::Digit8: return 0x42;
     case Key::Z: return 0x2c;
     case Key::X: return 0x2d;
     case Key::C: return 0x2e;
@@ -68,7 +75,6 @@ IllusionsGame::IllusionsGame(const std::vector<u8>& snapshot, const Setup& setup
   if (again_) played_ = *setup.again;
   else {
     played_.table = setup.table;
-    played_.players = options_.players;
     played_.amiga = options_.amiga;
     played_.ntsc = options_.ntsc;
   }
@@ -109,20 +115,27 @@ IllusionsGame::IllusionsGame(const std::vector<u8>& snapshot, const Setup& setup
   if (hasSet_[0]) playPlace({0, 0});
 }
 
-bool IllusionsGame::startsGame(Key key) const {
-  if (!waiting() || left_ || paused_) return false;
-  return key == Key::Enter || (key >= Key::F1 && key <= Key::F4) || (key >= Key::Digit1 && key <= Key::Digit4);
+/// A key to the game. The game reads a table of the keys held, once a frame, so a key let go before a frame of its has seen it (a tap of a pad's button, a key
+/// pressed and let go in one of ours) would be lost: the release waits for one.
+void IllusionsGame::send(unsigned code, bool down) {
+  if (!down && std::find(seen_.begin(), seen_.end(), code) != seen_.end()) {
+    late_.push_back(code);
+    return;
+  }
+  if (down) seen_.push_back(code);
+  if (code & 0x100) engine_.key(0xe0);
+  engine_.key(static_cast<u8>((code & 0x7f) | (down ? 0 : 0x80)));
 }
 
 void IllusionsGame::giveUp() {
   engine_.giveUp();
-  gaveUp_ = true;
+  if (!ended_) ended_ = gaveUp_ = true;  // (a recording is of the first game: one given up is not kept)
   paused_ = asking_ = false;
   pauseMusic(false);
 }
 
 void IllusionsGame::key(Key key, bool down) {
-  if (!again_ && !ended_)
+  if (!again_ && !ended_)  // (the recording is of the first game, from the start screen)
     played_.events.push_back({frames_, down ? Recording::Event::Kind::KeyDown : Recording::Event::Kind::KeyUp, static_cast<u32>(key)});
   if (naming_) {
     if (!down) return;
@@ -163,14 +176,17 @@ void IllusionsGame::key(Key key, bool down) {
     else if (down && !asking_) { paused_ = false; pauseMusic(false); }
     return;
   }
+  if (key == Key::Enter) {  // the keypad's Enter of the original: the start screen begins a game of one with it, and while the first ball is on it adds a player
+    send(0x11c, down);
+    return;
+  }
   const unsigned code = pcCode(key);
   if (!code) return;
   if (down) {  // (what the player feels: the flippers' and the nudges' own, with no knowledge of the table's bumpers)
     if (key == Key::ShiftLeft || key == Key::ShiftRight) feel_.flipper = true;
     else if (key == Key::ArrowLeft || key == Key::ArrowRight || key == Key::ArrowUp) feel_.nudge = true;
   }
-  if (code & 0x100) engine_.key(0xe0);
-  engine_.key(static_cast<u8>((code & 0x7f) | (down ? 0 : 0x80)));
+  send(code, down);
 }
 
 /// What the game asks of the sound driver (see IllusionsEngine::music). A module that is not there is silence, as with no music.
@@ -228,6 +244,8 @@ void IllusionsGame::frame() {
     due_ -= 1;
     try {
       engine_.frame();
+      seen_.clear();
+      for (const unsigned code : std::exchange(late_, {})) send(code, false);
     } catch (const std::exception& e) {
       std::fprintf(stderr, "illusions: the table stopped: %s\n", e.what());
       left_ = true;
@@ -254,7 +272,7 @@ BoardGame IllusionsGame::boardGame() const {
   const u32 W = m.d(0x14);
   if (!W) return g;
   const int balls = std::max<int>(m.w(W + 0xe38), 1);
-  g.players = std::clamp<int>(m.w(W + 0xd70), 0, 4);
+  g.players = std::clamp<int>(m.w(W + 0xd70), 0, BoardGame::kMaxPlayers);
   g.player = std::clamp<int>(m.w(W + 0xd72) + 1, 1, std::max(g.players, 1));
   g.balls = balls;
   g.ball = std::clamp<int>(m.w(W + 0xd38) + 1, 1, balls);
@@ -306,11 +324,11 @@ void IllusionsGame::saveScores() const {
 // The game is over: each player's score (world +0xd7a, 0x16 apart: a word and, four bytes on, a dword) is put in the list if it is as much as one of the four
 // (the first it equals or beats), the others moving down; the names are then asked for.
 void IllusionsGame::endOfGame() {
-  if (ended_) return;
+  const bool first = !ended_;  // (the recording is of the first game)
   ended_ = true;
   illusions::Space& m = engine_.space();
   const u32 W = m.d(0x14);
-  const int players = std::min<int>(m.w(W + 0xd70), 4);
+  const int players = std::min<int>(m.w(W + 0xd70), BoardGame::kMaxPlayers);
   for (int p = 0; p < players; p++) {
     const u32 sc = W + 0xd7a + static_cast<u32>(p) * 0x16;
     const u32 hi = m.w(sc), lo = m.d(sc + 4);
@@ -333,7 +351,10 @@ void IllusionsGame::endOfGame() {
     for (auto& q : pending_names_) if (q.place >= place) q.place++;
     pending_names_.push_back({p, place});
   }
-  if (players > 0) played_.score = (u64{m.w(W + 0xd7a)} << 32) | m.d(W + 0xd7a + 4);
+  if (first && players > 0) {
+    played_.score = (u64{m.w(W + 0xd7a)} << 32) | m.d(W + 0xd7a + 4);
+    played_.players = static_cast<u8>(players);
+  }
   saveScores();
   nextName();
 }

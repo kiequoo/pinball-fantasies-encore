@@ -67,8 +67,6 @@ class PadMap {
   /// A game is under way at the table: Start pauses it and Y adds a player. With none, Start
   /// starts one.
   bool playing = false;
-  /// The game lets another player join once it is on (Y, as Enter, does that): not Pinball Illusions', whose original has no such key.
-  bool playersJoin = true;
 
   /// The screen now shown. Whatever is held is let go when it changes.
   Outputs setContext(PadContext context);

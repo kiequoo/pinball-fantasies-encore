@@ -40,7 +40,7 @@ class IllusionsGame final : public PlayableTable {
 
   /// At the start screen: the table waits for a game to be asked for (a key of the players' number), as the other games' tables do.
   bool waiting() const override { return engine_.waiting() && !naming_; }
-  bool startsGame(Key key) const override;
+  bool startsGame(Key) const override { return false; }  // (a game is begun inside the table, by the original's own start screen: the app need not make a new one)
   bool paused() const override { return paused_; }
   bool left() const override { return left_; }
   bool askingQuit() const override { return paused_ && asking_; }
@@ -126,6 +126,8 @@ class IllusionsGame final : public PlayableTable {
   std::string typed_;
   bool naming_ = false, ended_ = false, gaveUp_ = false;
   void giveUp();
+  void send(unsigned code, bool down);
+  std::vector<unsigned> seen_, late_;  ///< the keys pressed since the game's last frame, and the releases waiting for one
   bool hasMusic_ = false;
   bool paused_ = false, asking_ = false, left_ = false;
   mutable u8 lit_ = 0;

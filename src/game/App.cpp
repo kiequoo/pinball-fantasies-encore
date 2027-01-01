@@ -737,7 +737,7 @@ void App::holdHd(bool ignition) {
 /// A table to play on; with `recording`, the table that recording was played on, which then
 /// plays it back.
 /// A Pinball Illusions table: the original's start-up is run (or taken from the cache) to the first ball, and our engine plays it from there.
-void App::openIllusions(int index, const encore::IllusionsRecording* again, int startPlayers) {
+void App::openIllusions(int index, const encore::IllusionsRecording* again) {
   audio_.setSource({});
   menu_.reset();
   menuMusic_.reset();
@@ -751,8 +751,7 @@ void App::openIllusions(int index, const encore::IllusionsRecording* again, int 
   setup.options = config_.options;
   setup.table = index - kIllusionsFirst;
   setup.again = again;
-  if (again) { setup.options.players = again->players; setup.options.amiga = again->amiga; setup.options.ntsc = again->ntsc; }
-  else if (startPlayers > 0) setup.options.players = startPlayers;
+  if (again) { setup.options.amiga = again->amiga; setup.options.ntsc = again->ntsc; }
   setup.scoresFile = saveDir_ / ("illusions" + std::to_string(index - kIllusionsFirst + 1) + (setup.options.amiga ? "a" : "") + ".hi");
   if (const auto library = PmaxLibrary::open(*where)) {
     const std::string dir = "DATA\\S00" + std::to_string(index - kIllusionsFirst + 1) + "\\";
@@ -760,8 +759,7 @@ void App::openIllusions(int index, const encore::IllusionsRecording* again, int 
     for (const char* name : {"MUSIC.MOD", "MUSIC2.MOD"})
       if (const auto mod = library->read(dir + name)) (name[5] == '2' ? setup.jingles : setup.music).assign(mod->begin(), mod->end());
   }
-  const int players = again ? again->players : startPlayers;  // (none: the table's start screen)
-  const auto snapshot = illusionsSnapshot(*where, index - kIllusionsFirst + 1, preferencesDir() / "cache", players);
+  const auto snapshot = illusionsSnapshot(*where, index - kIllusionsFirst + 1, preferencesDir() / "cache", 0);  // (the table's start screen: a game is begun there)
   holdHd(!renderer_.hasHdPicture(static_cast<HdPicture>(static_cast<int>(HdPicture::Illusions1) + index - kIllusionsFirst)));  // (its redrawn stage, when it has one)
   table_ = std::make_unique<IllusionsGame>(snapshot, setup);
   loadFlipperPictures(index - kIllusionsFirst);
@@ -1182,15 +1180,7 @@ void App::applyKey(Key k, bool down) {
     if (down && k == Key::Escape) openIntro(tableIndex_);
     return;
   }
-  if (table_ && down && table_->startsGame(k)) {
-    if (onIllusions()) {  // a table made new for each game, at the players' number the key says (the key itself has been taken)
-      const int players = k == Key::Enter ? std::clamp<int>(config_.options.players, 1, 4) : k >= Key::F1 && k <= Key::F4 ? static_cast<int>(k) - static_cast<int>(Key::F1) + 1
-                                                                                                                     : static_cast<int>(k) - static_cast<int>(Key::Digit1) + 1;
-      openIllusions(tableIndex_, nullptr, players);
-      return;
-    }
-    newGame();
-  }
+  if (table_ && down && table_->startsGame(k)) newGame();
   if (table_) table_->key(k, down);
   else if (menu_) menu_->key(k, down);
 }
@@ -1208,7 +1198,6 @@ void App::handlePad(const SDL_Event& e) {
   for (const Gamepads::Press& p : pads_.handle(e)) {
     applyPad(padMap_.setContext(padContext()));
     padMap_.playing = table_ && !table_->waiting();
-    padMap_.playersJoin = !onIllusions();
     if (p.down) padText_ = true;
     // Start in a game pauses it, and the pause then has the menu
     if (p.down && p.button == PadButton::Start && padMap_.context() == PadContext::Table && padMap_.playing && !replaying_ && !table_->paused())

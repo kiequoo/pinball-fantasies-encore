@@ -4,6 +4,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
+#include <memory>
 
 #include "engine/GameDir.h"
 #include "Test.h"
@@ -73,8 +74,8 @@ void playsToItsEnd(int table) {
     if (tick % 40 == 22) game.key(encore::Key::ShiftLeft, false);
     if (tick % 40 == 16) game.key(encore::Key::ShiftRight, true);
     if (tick % 40 == 28) game.key(encore::Key::ShiftRight, false);
-    if (tick % 300 == 0) game.key(encore::Key::Enter, true);
-    if (tick % 300 == 12) game.key(encore::Key::Enter, false);
+    if (tick % 300 == 0) game.key(encore::Key::ArrowDown, true);
+    if (tick % 300 == 12) game.key(encore::Key::ArrowDown, false);
     game.frame();
   }
   CHECK(game.waiting());  // the game's end takes the table back to its start screen, as the original's does, not to the menu
@@ -93,20 +94,23 @@ void playsToItsEnd(int table) {
 // A game played, saved, read back and played again from its keys ends on the same frame, with the same score.
 void playsAgain(int table, bool amiga = false, int players = 1) {
   if (!test::haveIllusions()) return;
-  const auto snapshot = encore::illusionsSnapshot(test::illusionsDir(), table, {}, players);
+  const auto snapshot = encore::illusionsSnapshot(test::illusionsDir(), table, {}, 0);  // (the start screen: the recorded keys begin the game)
   encore::IllusionsGame::Setup setup;
   setup.table = table - 1;
-  setup.options.players = static_cast<encore::u8>(players);
   setup.options.amiga = amiga;
   encore::IllusionsGame game(snapshot, setup);
-  CHECK_EQ(game.playerCount(), players);
+  const encore::Key start = static_cast<encore::Key>(static_cast<int>(encore::Key::F1) + players - 1);
   for (int tick = 0; tick < 12000 * players && !game.illusionsRecording(); tick++) {
-    if (tick % 40 == 10) game.key(encore::Key::ShiftLeft, true);
-    if (tick % 40 == 22) game.key(encore::Key::ShiftLeft, false);
-    if (tick % 40 == 16) game.key(encore::Key::ShiftRight, true);
-    if (tick % 40 == 28) game.key(encore::Key::ShiftRight, false);
-    if (tick % 300 == 0) game.key(encore::Key::Enter, true);
-    if (tick % 300 == 12) game.key(encore::Key::Enter, false);
+    if (tick == 20) game.key(start, true);
+    if (tick == 26) game.key(start, false);
+    if (tick > 400) {  // (the flippers a few frames apart, as the soak runs of the referee mash them; the plunger every 300)
+      if (tick % 40 == 10) game.key(encore::Key::ShiftLeft, true);
+      if (tick % 40 == 22) game.key(encore::Key::ShiftLeft, false);
+      if (tick % 40 == 16) game.key(encore::Key::ShiftRight, true);
+      if (tick % 40 == 28) game.key(encore::Key::ShiftRight, false);
+      if (tick % 300 == 0) game.key(encore::Key::ArrowDown, true);
+      if (tick % 300 == 12) game.key(encore::Key::ArrowDown, false);
+    }
     game.frame();
   }
   CHECK(game.illusionsRecording() != nullptr);
@@ -125,7 +129,9 @@ void playsAgain(int table, bool amiga = false, int players = 1) {
 
   std::size_t next = 0;
   encore::u32 f = 0;
-  for (; f < loaded->frames + 5 && !second.askingName() && !second.left() && !second.waiting(); f++) {
+  bool begun = false;  // (it is at its start screen to begin with)
+  for (; f < loaded->frames + 5 && !second.askingName() && !second.left() && !(begun && second.waiting()); f++) {
+    if (!second.waiting()) begun = true;
     for (; next < loaded->events.size() && loaded->events[next].frame == f; ++next) second.key(loaded->events[next].key(), loaded->events[next].down());
     second.frame();
   }
@@ -141,15 +147,11 @@ TEST(illusions_game_opens_on_its_start_screen_and_asks_before_it_is_left) {
     const auto snapshot = encore::illusionsSnapshot(test::illusionsDir(), table, {}, 0);
     encore::IllusionsGame game(snapshot, {});
     CHECK(game.waiting());
-    CHECK(game.startsGame(encore::Key::F1));
-    CHECK(game.startsGame(encore::Key::Enter));
-    CHECK(!game.startsGame(encore::Key::Z));
     for (int tick = 0; tick < 1500; tick++) game.frame();  // (a round of the start screen's cycle)
     CHECK(game.waiting());
     CHECK(!game.left());
     game.key(encore::Key::Escape, true);
     CHECK(game.askingQuit());
-    CHECK(!game.startsGame(encore::Key::F1));
     game.key(encore::Key::N, true);
     game.key(encore::Key::N, false);
     CHECK(!game.askingQuit());
@@ -185,6 +187,39 @@ TEST(illusions_a_ball_again_is_played_as_the_same_ball) {
 }
 
 // The question in a game gives it up (as Pinball Fantasies' does): the table waits at its start screen, no recording is kept; the question there leaves it.
+// A game is begun on the table's own start screen by the players' number (F1 to F8 or 1 to 8; Enter is one), and more may join while the first ball is on.
+TEST(illusions_game_is_begun_on_its_start_screen_and_players_join_the_first_ball) {
+  if (!test::haveIllusions()) return;
+  const auto snapshot = encore::illusionsSnapshot(test::illusionsDir(), 1, {}, 0);
+  const auto begun = [&](encore::Key k) {
+    auto game = std::make_unique<encore::IllusionsGame>(snapshot, encore::IllusionsGame::Setup{});
+    for (int i = 0; i < 100; i++) game->frame();
+    CHECK(game->waiting());
+    game->key(k, true);
+    for (int i = 0; i < 6; i++) game->frame();
+    game->key(k, false);
+    for (int i = 0; i < 900 && game->waiting(); i++) game->frame();
+    return game;
+  };
+  auto two = begun(encore::Key::F2);
+  CHECK(!two->waiting());
+  CHECK_EQ(two->playerCount(), 2);
+  auto one = begun(encore::Key::Enter);
+  CHECK(!one->waiting());
+  CHECK_EQ(one->playerCount(), 1);
+  auto three = begun(encore::Key::Digit3);
+  CHECK_EQ(three->playerCount(), 3);
+  for (int i = 0; i < 60; i++) three->frame();  // (the first ball: Enter adds a player, as in Pinball Fantasies)
+  three->key(encore::Key::Enter, true);
+  for (int i = 0; i < 4; i++) three->frame();
+  three->key(encore::Key::Enter, false);
+  for (int i = 0; i < 4; i++) three->frame();
+  CHECK_EQ(three->playerCount(), 4);
+  three->key(encore::Key::F8, true);
+  for (int i = 0; i < 4; i++) three->frame();
+  CHECK_EQ(three->playerCount(), 8);
+}
+
 TEST(illusions_game_is_given_up_by_the_pause_menus_question_and_then_left_by_the_next) {
   if (!test::haveIllusions()) return;
   const auto snapshot = encore::illusionsSnapshot(test::illusionsDir(), 1, {});
@@ -287,8 +322,8 @@ TEST(illusions_game_plays_its_music_and_goes_back_to_it_after_a_jingle) {
     if (tick % 40 == 22) game.key(encore::Key::ShiftLeft, false);
     if (tick % 40 == 16) game.key(encore::Key::ShiftRight, true);
     if (tick % 40 == 28) game.key(encore::Key::ShiftRight, false);
-    if (tick % 300 == 0) game.key(encore::Key::Enter, true);
-    if (tick % 300 == 12) game.key(encore::Key::Enter, false);
+    if (tick % 300 == 0) game.key(encore::Key::ArrowDown, true);
+    if (tick % 300 == 12) game.key(encore::Key::ArrowDown, false);
     game.frame();
     game.sound(out.data(), 800);
     double e = 0;

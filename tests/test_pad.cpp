@@ -45,14 +45,6 @@ TEST(pad_start_starts_a_game_and_then_pauses_it) {
   CHECK(pad.press(PadButton::Y) == Outputs{down(Key::Enter)});
 }
 
-TEST(pad_y_adds_no_player_where_the_game_has_no_such_key) {
-  PadMap pad = on(PadContext::Table);
-  pad.playing = true;
-  pad.playersJoin = false;  // (Pinball Illusions: Enter is its plunger)
-  CHECK(pad.press(PadButton::Y) == Outputs{});
-  CHECK(pad.press(PadButton::A) == Outputs{down(Key::ArrowDown)});
-}
-
 TEST(pad_the_classic_layout_has_the_left_flipper_on_the_directions) {
   PadMap pad = on(PadContext::Table, PadLayout::Classic);
   CHECK(pad.press(PadButton::Right) == Outputs{down(Key::ShiftLeft)});
