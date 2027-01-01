@@ -14,7 +14,7 @@ enum class GameId : unsigned char { Fantasies, Dreams, Illusions };
 struct Library {
   std::optional<GameFiles> fantasies;           ///< Pinball Fantasies' 1994 files (FANTASY)
   std::optional<std::filesystem::path> dreams;  ///< Pinball Dreams' folder (DREAMS)
-  /// Pinball Illusions' folder (ILLUSIONS, with ILLUSION.EXE): not played by the engine but run as the original program (game/IllusionsPlayer).
+  /// Pinball Illusions' folder (ILLUSIONS, with ILLUSION.EXE): played by our own engine (engine/illusions).
   std::optional<std::filesystem::path> illusions;
 
   bool has(GameId game) const {

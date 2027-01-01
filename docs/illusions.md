@@ -254,8 +254,11 @@ screen, **Space** the credits (Space on a table is the table menu, Esc quits), *
 few dozen frames: the game polls a table of key states its keyboard handler fills, so a short tap is lost), **Enter** is
 the plunger. The keyboard handler is the game's own (IRQ 1, port 60h): a key is down in a byte table at `d984`.
 
-## Playing it (`--illusions`)
+## The hosted player (retired)
 
+Until the start-up was ours, `--illusions` (and `encore-illusions-play`) played the original's program itself in the referee's machine, as the reference to play against. Dreams and Fantasies have no such player, and with the start-up now native (below) the tables are ours end to end, so it is gone from the app: `--illusions-native [table] [folder]` opens a table on its own, the menu opens them as it does the others, and the machine (`tools/oracle`: `Cpu32`, `IllusionsMachine.h`, `encore-oracle-illusions`) stays only as the referee that routines are checked against. The rest of this section is kept as the history of how the original's program runs.
+
+### How the original ran in the machine
 `pinball-mirage-anthology --illusions [folder]` (or the small `encore-illusions-play <folder>`) plays the game: the original's program
 run by the referee's machine (`src/game/IllusionsPlayer.cpp`, with `tools/oracle/Cpu32`, `Vga` and `IllusionsMachine.h`) in a window.
 The folder has ILLUSION.EXE in it (the GOG one, extracted: `game.gog` is a disc image, 7z reads it); by default `ILLUSIONS` beside `DREAMS`.

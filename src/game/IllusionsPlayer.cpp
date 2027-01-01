@@ -1,10 +1,7 @@
-// Pinball Illusions, played: the original's own program run by the machine of the referee (Cpu32 and IllusionsMachine), in a window.
-//
-//   encore-illusions-play <game folder>
+// Pinball Illusions, played in a window by our own engine (src/engine/illusions), as a development aid (the app opens the tables through the menu).
 //
 // The keys are the PC's own, sent to the game's keyboard handler as the scancodes it expects: F1 to F8 or Enter starts a game,
-// Enter plunges, Space is the table menu, Esc quits. Most of the table's logic and drawing is our own code run in place of the original's; the rest (start-up, sound, the ball's picture) is still the
-// original's program (see docs/illusions.md).
+// Enter plunges, Space is the table menu, Esc quits.
 #include <SDL3/SDL.h>
 
 #include <algorithm>
@@ -17,7 +14,6 @@
 #include <functional>
 #include <vector>
 
-#include "IllusionsMachine.h"
 #include "game/IllusionsPlayer.h"
 #include "engine/illusions/IllusionsEngine.h"
 #include "engine/illusions/SoundMixer.h"
@@ -167,40 +163,6 @@ int runWindow(Driver& driver) {
 }  // namespace encore
 
 namespace encore {
-
-int playIllusions(const std::filesystem::path& folder, int table) {
-  try {
-    // Our own routines run the table's rules and drawing in place of the original's (docs/illusions.md); a branch of one that has not been
-    // checked yet is undone and the original's runs instead. ENCORE_REPLACE=none plays the original's code alone.
-    if (!std::getenv("ENCORE_CHECK")) {
-#ifdef _WIN32
-      if (!std::getenv("ENCORE_REPLACE")) _putenv_s("ENCORE_REPLACE", "all");
-#else
-      setenv("ENCORE_REPLACE", "all", 0);
-#endif
-    }
-    oracle32::IllusionsMachine::Config config;
-    if (const char* d = std::getenv("ENCORE_SOUND")) config.soundDriver = d;
-    if (!std::getenv("ENCORE_SOUND")) config.soundDriver = "SB20";  // a Sound Blaster, which the machine has: the sound is the original driver's own mixing
-    config.table = table;
-    oracle32::IllusionsMachine machine(folder, config);
-    machine.load();
-    Driver driver;
-    driver.press = [&](u8 code) { machine.key(machine.frame(), code); };
-    driver.over = [&] { return machine.cpu.halted; };
-    driver.step = [&] { machine.runToFrame(machine.frame() + 1); };
-    driver.picture = [&] { return machine.picture(); };
-    std::vector<u8> sound;
-    driver.sound = [&] { sound = machine.sb.drain(); return sound; };
-    driver.soundOn = [&] { return machine.sb.playing(); };
-    driver.soundRate = [&] { return static_cast<unsigned>(machine.sb.rate()); };
-    driver.frame = [&] { return static_cast<u64>(machine.frame()); };
-    return runWindow(driver);
-  } catch (const std::exception& e) {
-    std::fprintf(stderr, "error: %s\n", e.what());
-    return 1;
-  }
-}
 
 int playIllusionsNative(const std::filesystem::path& folder, int table, const std::filesystem::path& cacheDir) {
   try {

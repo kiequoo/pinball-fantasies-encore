@@ -89,8 +89,6 @@ add_executable(pinball-mirage-anthology WIN32 MACOSX_BUNDLE
   src/game/IllusionsPlayer.cpp
   src/game/IllusionsStart.cpp
   src/game/IllusionsGame.cpp
-  tools/oracle/Cpu32.cpp
-  tools/oracle/Cpu.cpp
   tools/oracle/Vga.cpp
   src/platform/Window.cpp
   src/platform/DataLocator.cpp
@@ -281,11 +279,6 @@ target_link_libraries(encore-illusions-native PRIVATE encore_engine)
 add_executable(encore-illusions-start tools/oracle/illusions-start.cpp tools/oracle/Vga.cpp)
 target_include_directories(encore-illusions-start PRIVATE tools/oracle src)
 target_link_libraries(encore-illusions-start PRIVATE encore_engine)
-
-# Pinball Illusions played in a window: the original's program run by the same machine (docs/illusions.md).
-add_executable(encore-illusions-play tools/oracle/illusions-play.cpp src/game/IllusionsPlayer.cpp src/game/IllusionsStart.cpp tools/oracle/Cpu32.cpp tools/oracle/Cpu.cpp tools/oracle/Vga.cpp)
-target_include_directories(encore-illusions-play PRIVATE tools/oracle src)
-target_link_libraries(encore-illusions-play PRIVATE encore_engine SDL3::SDL3)
 
 add_executable(encore-oracle-table tools/oracle/table.cpp tools/oracle/Cpu.cpp tools/oracle/Vga.cpp tools/oracle/Machine.cpp)
 target_include_directories(encore-oracle-table PRIVATE tools/oracle)
