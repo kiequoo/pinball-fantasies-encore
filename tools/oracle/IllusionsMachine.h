@@ -660,6 +660,7 @@ private:
     space.videoWrite = [this](u32 off, u8 v) { vga.write(off, v); };
     space.videoRead = [this](u32 off) { return vga.read(off); };
     space.portOut = [this](u16 port, u32 v) { vga.portOut(port, static_cast<u8>(v)); };
+    space.portIn = [this](u16 port) -> u32 { return portIn(port, 1); };
   }
   struct VgaState { std::array<std::vector<u8>, 4> planes; u8 seq[8]; u8 gc[16]; };
   VgaState vgaSave() const { VgaState v; v.planes = vga.planes; std::memcpy(v.seq, vga.seq, 8); std::memcpy(v.gc, vga.gc, 16); return v; }
@@ -718,6 +719,15 @@ public:
     static std::map<u32, std::pair<u64, u64>> tally;
     static Tally printAtEnd{&tally};
     (void)printAtEnd;
+    Descriptor savedSeg[4];
+    const int segs[4] = {Cpu32::ES, Cpu32::DS, Cpu32::FS, Cpu32::GS};
+    const u32 wanted[4] = {regs.esBase, regs.dsBase, regs.fsBase, regs.gsBase};
+    for (int i = 0; i < 4; i++) {  // (a segment ours has pointed elsewhere is so for the original's routine too)
+      savedSeg[i] = cpu.desc[segs[i]];
+      if (wanted[i] != savedSeg[i].base) { cpu.desc[segs[i]].base = wanted[i]; cpu.desc[segs[i]].limit = 0xffffffff; cpu.desc[segs[i]].present = true; }
+    }
+    struct Put { Cpu32& c; const Descriptor* s; const int* g; ~Put() { for (int i = 0; i < 4; i++) c.desc[g[i]] = s[i]; } } put{cpu, savedSeg, segs};
+    (void)put;
     try {
       cpu.callNear(entry, regs.r, regs.flags, 50'000'000);
       tally[entry].first++;

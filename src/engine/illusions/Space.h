@@ -85,6 +85,7 @@ class Space {
   std::function<u8(u32)> videoRead;
   u64 kicks = 0;  ///< the bumpers' kicks that threw a ball (for the hands)
   std::function<void(u16, u32)> portOut;
+  std::function<u32(u16)> portIn;
   u32 base(u16 sel) const { if (!selector) throw std::runtime_error("illusions: no segments"); return selector(sel); }
   u8 lb(u32 linear) const {
     if (linear >= kVideoBase && linear < kVideoEnd) return videoRead ? videoRead(linear - kVideoBase) : 0;
