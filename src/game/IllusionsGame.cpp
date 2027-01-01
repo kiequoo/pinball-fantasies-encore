@@ -109,6 +109,11 @@ IllusionsGame::IllusionsGame(const std::vector<u8>& snapshot, const Setup& setup
   if (hasSet_[0]) playPlace({0, 0});
 }
 
+bool IllusionsGame::startsGame(Key key) const {
+  if (!waiting() || left_ || paused_) return false;
+  return key == Key::Enter || (key >= Key::F1 && key <= Key::F4) || (key >= Key::Digit1 && key <= Key::Digit4);
+}
+
 void IllusionsGame::key(Key key, bool down) {
   if (!again_ && !ended_)
     played_.events.push_back({frames_, down ? Recording::Event::Kind::KeyDown : Recording::Event::Kind::KeyUp, static_cast<u32>(key)});
@@ -131,16 +136,20 @@ void IllusionsGame::key(Key key, bool down) {
     }
     return;
   }
+  if (down && key == Key::Escape && waiting()) {  // at the start screen there is no game to pause: the question whether to leave
+    paused_ = asking_ = !paused_;
+    return;
+  }
   if (down && key == Key::Escape) {  // the pause, and from it the question whether to leave
     if (!paused_) { paused_ = true; asking_ = false; pauseMusic(true); }
     else if (!asking_) asking_ = true;
     else asking_ = false;
     return;
   }
-  if (down && key == Key::P) { paused_ = !paused_; asking_ = false; pauseMusic(paused_); return; }
+  if (down && key == Key::P && !waiting()) { paused_ = !paused_; asking_ = false; pauseMusic(paused_); return; }
   if (paused_) {
     if (asking_ && down && (key == Key::Enter || key == Key::Y)) left_ = true;  // (Y is what the pause menu's LEAVE TABLE answers with)
-    else if (asking_ && down && key == Key::N) asking_ = false;
+    else if (asking_ && down && key == Key::N) { asking_ = false; if (waiting()) paused_ = false; }  // (at the start screen the question is all there is to leave)
     else if (down && !asking_) { paused_ = false; pauseMusic(false); }
     return;
   }
@@ -215,11 +224,13 @@ void IllusionsGame::frame() {
       return;
     }
     if (const u64 k = engine_.space().kicks; k != kicks_) { kicks_ = k; feel_.bumper = true; }
-    if (ended_) return;
     const auto samples = mixer_.frame(hz_);
     std::lock_guard<std::mutex> g(lock_);
     if (pending_.size() - read_ < 48000) for (u8 s : samples) pending_.push_back((static_cast<int>(s) - 128) / 128.0f);
-    if (engine_.over()) { endOfGame(); return; }
+    if (engine_.over()) {
+      if (engine_.state() == 3) endOfGame(); else left_ = true;  // (the game's end; the rest of what the shell owns is the table's chooser)
+      return;
+    }
   }
 }
 
@@ -319,7 +330,11 @@ void IllusionsGame::endOfGame() {
 
 void IllusionsGame::nextName() {
   typed_.clear();
-  if (pending_names_.empty()) { naming_ = false; left_ = true; return; }
+  if (pending_names_.empty()) {  // the best scores are settled: the table goes back to its start screen, as the original's does
+    naming_ = false;
+    engine_.backToStart();
+    return;
+  }
   naming_ = true;
 }
 

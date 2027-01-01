@@ -389,7 +389,19 @@ Long routines (`longRun`) keep no undo log, because the log of a loop that runs 
 The sound requests go to `onSound`, and `SoundMixer` mixes the effects (signed bytes, mono, 16129 a second, the rate the original's driver set the card to;
 pan and the second request kind of 9f88 are not used yet). The start-up is still the machine's: `--illusions-native <table>` boots the original's program
 once, presses its start key and takes a snapshot in memory at the first call of state 6, and from there `IllusionsEngine` plays the table in the window at
-70 frames a second. The attract, name-entry and other states (0, 1, 3, 8, 9) are the app shell's, so the engine reports `over()` when it reaches them.
+70 frames a second. The game's end (state 3) and the others the shell owns (0, 9) make the engine report `over()` when it reaches them.
+
+**The start screen and the game's end (2027-01-01).** A table opens on the original's start screen, as Pinball Dreams' and Fantasies' do, and waits for a game
+(`IllusionsGame::waiting()`): `illusionsSnapshot(..., players = 0)` takes the snapshot there, and state 1 (`2a4f8`, `stateStartScreen`: the players' scores in
+turn, then the four best scores, the table's own message once a round; a key at +0xe81.. sets the players and state 2) and state 8 (`2bb3e`, `stateAgain`: a ball
+the player was awarded, played again on the same ball number, which the engine used to take for the game's end) are ours. A key of the players' number (F1 to F4,
+1 to 4, Enter for the option's) makes `App::openIllusions(table, nullptr, players)` make a new table for that game, whose snapshot is the faked-key one as before
+so that a recording is still one game from a known start. At the game's end (state 3) the shell settles the best scores and asks for the names as before (the
+original's own entry, 2aff5 and below, is not ported: none of the recorded runs reached it), then `IllusionsEngine::backToStart()` does what `2af79` does after
+them (the scores' round set going, the players cleared, state 1): the table stays on its start screen, and the menu is only reached by Escape, its question, and Y
+(or the pause menu's LEAVE TABLE). `stateStartScreen` is checked against the original (`ENCORE_CHECK=stateStartScreen,scoreBest`, 943 calls, 0 differ but for
+the keyboard's and the timer's own bytes, now left out of the comparison). The quit key (+0xe47) and the other key (+0xec5) of the start screen are the shell's
+(it takes Escape first) and have never been seen in the original's run.
 In the app (`src/game/IllusionsGame`, a `PlayableTable`): the menu's Illusions rows open the native table (`--table 9` to `12` from the command line), in the
 app's own window, with its pause (Esc, P), sound card and rumble hooks. The table's start-up snapshot is made by the machine once and kept in
 `<preferences>/cache/tableN.snap` (made from the player's own files, never shipped); while the menu is looked at the four are made in the background. The

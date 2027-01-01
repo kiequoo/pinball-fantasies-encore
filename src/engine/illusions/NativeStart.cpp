@@ -266,6 +266,7 @@ std::vector<u8> Start::runTo() {
     for (u32 entry : {0x30114u, 0x1048bu}) m.call(entry, r);
     if (frame >= 2 && std::equal(shownBefore.begin(), shownBefore.end(), &mem_[kImageBase + 0x284bd]) && std::equal(shownBefore.begin(), shownBefore.end(), &mem_[kImageBase + 0x283be])) break;
   }
+  if (players_ == 0) return snapshot();  // (a table that waits at its start screen for a game to be asked for)
   // (the start screen's key: F1 to F4 for that many players; the keyboard's handler (a076) leaves the key as the last one (a016, cc2f), held (d984 + the scancode), and the
   // game's start screen (2a8a3) adds the number to the players' count at +0xd70 of the world)
   const u32 scancode = 0x3a + static_cast<u32>(players_);

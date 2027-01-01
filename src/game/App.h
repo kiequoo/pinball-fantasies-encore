@@ -106,7 +106,8 @@ class App {
   void openMenu(int returningFrom);
   /// What the options page left, saved and carried out .
   void saveMenuOptions();
-  void openIllusions(int index, const encore::IllusionsRecording* again = nullptr);
+  /// `players` 0: the table at its start screen, waiting for a game; 1 to 4: a game of that many begun (what a start key on the screen asks for).
+  void openIllusions(int index, const encore::IllusionsRecording* again = nullptr, int players = 0);
   void openTable(int index, const encore::Recording* recording = nullptr, const encore::DreamsRecording* dreams = nullptr);
   bool openReplay(const std::filesystem::path& path);
   /// Takes a dropped folder, installer or disc image in as a game (game/Import.h) and says what came of it.

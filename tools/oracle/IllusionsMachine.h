@@ -891,7 +891,7 @@ public:
     int shown = 0;
     auto say = [&](const std::string& s) { if (problem.empty()) problem = s; if (shown++ < (std::getenv("ENCORE_SHOW") ? 40 : 3)) std::fprintf(stderr, "%s at frame %llu, call %llu: %s\n", routine.name, static_cast<unsigned long long>(frame()), static_cast<unsigned long long>(hookStats_[routine.name].calls + 1), s.c_str()); };
     // The timer's interrupt can fall inside the original's run and never inside ours: what its handler keeps (a tick count and its flag) is not compared.
-    auto timerOwned = [](u32 linear) { const u32 o = linear - kImageBase; return (o >= 0xbad4 && o < 0xbad8) || o == 0x5aecb7 || (o >= 0xd984 && o < 0xdc84) || o == 0xa016 || o == 0xa2c7 || o == 0xcc2f || (o >= 0x5b0000 && o < 0x5c0000) || o == 0xbad1 || o == 0xd87c || o == 0x9dbd || o == 0xd8bf || (o >= 0xe1c0 && o < 0xe240) || (o >= 0xf5b0 && o < 0xf620) || (o >= 0x780000 && o < 0x820000); };  // (the timer's and the keyboard's interrupt handlers)
+    auto timerOwned = [](u32 linear) { const u32 o = linear - kImageBase; return (o >= 0xbad4 && o < 0xbad8) || o == 0x5aecb7 || (o >= 0xd984 && o < 0xdc84) || o == 0xa016 || o == 0xa2c7 || o == 0xcc2f || (o >= 0x5b0000 && o < 0x5c0000) || o == 0xbad1 || o == 0xd87c || o == 0x9dbd || o == 0xd8bf || (o >= 0xe1c0 && o < 0xe240) || (o >= 0xf5b0 && o < 0xf620) || (o >= 0x780000 && o < 0x820000) || (o >= 0xd880 && o < 0xd890) || (o >= 0x5aea00 && o < 0x5aed00); };  // (the timer's and the keyboard's interrupt handlers; d880.. is the keyboard's, at a key struck)
     for (const auto& w : origPost) {
       if (!timerOwned(w.first) && mem_[w.first] != w.second) { char b[120]; std::snprintf(b, sizeof b, "offset %x: original %02x, ours %02x", w.first - kImageBase, w.second, mem_[w.first]); say(b); }
     }

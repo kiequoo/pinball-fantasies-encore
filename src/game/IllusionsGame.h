@@ -38,8 +38,9 @@ class IllusionsGame final : public PlayableTable {
   void frame() override;
   void playBack(const Recording*) override {}
 
-  bool waiting() const override { return false; }
-  bool startsGame(Key) const override { return false; }
+  /// At the start screen: the table waits for a game to be asked for (a key of the players' number), as the other games' tables do.
+  bool waiting() const override { return engine_.waiting() && !naming_; }
+  bool startsGame(Key key) const override;
   bool paused() const override { return paused_; }
   bool left() const override { return left_; }
   bool askingQuit() const override { return paused_ && asking_; }

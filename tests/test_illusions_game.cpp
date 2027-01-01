@@ -61,7 +61,8 @@ void playsToItsEnd(int table) {
   encore::IllusionsGame game(snapshot, setup);
   CHECK_EQ(game.screenWidth(), 336);
   bool named = false;
-  for (int tick = 0; tick < 12000 && !game.left(); tick++) {
+  CHECK(!game.waiting());  // (a game is on: the snapshot is from the game's begin)
+  for (int tick = 0; tick < 12000 && !game.left() && !game.waiting(); tick++) {
     if (game.askingName()) {
       for (encore::Key k : {encore::Key::A, encore::Key::B, encore::Key::C, encore::Key::Enter}) game.key(k, true);
       named = true;
@@ -76,7 +77,8 @@ void playsToItsEnd(int table) {
     if (tick % 300 == 12) game.key(encore::Key::Enter, false);
     game.frame();
   }
-  CHECK(game.left());
+  CHECK(game.waiting());  // the game's end takes the table back to its start screen, as the original's does, not to the menu
+  CHECK(!game.left());
   CHECK(named);
   std::FILE* f = std::fopen(scores.string().c_str(), "rb");
   CHECK(f != nullptr);
@@ -123,13 +125,64 @@ void playsAgain(int table, bool amiga = false, int players = 1) {
 
   std::size_t next = 0;
   encore::u32 f = 0;
-  for (; f < loaded->frames + 5 && !second.askingName() && !second.left(); f++) {
+  for (; f < loaded->frames + 5 && !second.askingName() && !second.left() && !second.waiting(); f++) {
     for (; next < loaded->events.size() && loaded->events[next].frame == f; ++next) second.key(loaded->events[next].key(), loaded->events[next].down());
     second.frame();
   }
   CHECK_EQ(f, loaded->frames);
 }
 }  // namespace
+
+// A table opened at its start screen waits for a game: the scores and the best scores go round, a key of the players' number asks for a game, and Escape asks
+// whether to leave.
+TEST(illusions_game_opens_on_its_start_screen_and_asks_before_it_is_left) {
+  if (!test::haveIllusions()) return;
+  for (int table = 1; table <= 4; table++) {
+    const auto snapshot = encore::illusionsSnapshot(test::illusionsDir(), table, {}, 0);
+    encore::IllusionsGame game(snapshot, {});
+    CHECK(game.waiting());
+    CHECK(game.startsGame(encore::Key::F1));
+    CHECK(game.startsGame(encore::Key::Enter));
+    CHECK(!game.startsGame(encore::Key::Z));
+    for (int tick = 0; tick < 1500; tick++) game.frame();  // (a round of the start screen's cycle)
+    CHECK(game.waiting());
+    CHECK(!game.left());
+    game.key(encore::Key::Escape, true);
+    CHECK(game.askingQuit());
+    CHECK(!game.startsGame(encore::Key::F1));
+    game.key(encore::Key::N, true);
+    game.key(encore::Key::N, false);
+    CHECK(!game.askingQuit());
+    game.key(encore::Key::Escape, true);
+    CHECK(game.askingQuit());
+    game.key(encore::Key::Y, true);
+    CHECK(game.left());
+  }
+}
+
+// A ball in hand (the player's +0x10 of the record, which a table's award sets) is played again on the same ball: state 8 is the table's own, not the game's end.
+TEST(illusions_a_ball_again_is_played_as_the_same_ball) {
+  if (!test::haveIllusions()) return;
+  encore::illusions::IllusionsEngine engine(encore::illusionsSnapshot(test::illusionsDir(), 1, {}));
+  encore::illusions::Space& m = engine.space();
+  m.setB(m.d(m.d(0x14) + 0xd76) + 0x10, 1);
+  bool again = false, playedAfter = false;
+  int ballBefore = -1;
+  for (int tick = 0; tick < 30000 && !engine.over(); tick++) {
+    if (tick % 40 == 10) engine.key(0x2a);
+    if (tick % 40 == 22) engine.key(0xaa);
+    if (tick % 40 == 16) engine.key(0x36);
+    if (tick % 40 == 28) engine.key(0xb6);
+    if (tick % 300 == 0) engine.key(0x1c);
+    if (tick % 300 == 12) engine.key(0x9c);
+    const unsigned state = engine.state();
+    if (state == 8 && !again) { again = true; ballBefore = m.w(m.d(0x14) + 0xd38); }
+    if (again && state == 4) { playedAfter = true; CHECK_EQ(static_cast<int>(m.w(m.d(0x14) + 0xd38)), ballBefore); break; }
+    engine.frame();
+  }
+  CHECK(again);
+  CHECK(playedAfter);
+}
 
 TEST(illusions_game_is_left_by_the_pause_menus_question_answered_with_y) {
   if (!test::haveIllusions()) return;
