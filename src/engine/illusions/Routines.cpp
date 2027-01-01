@@ -14,6 +14,7 @@ const std::vector<Routine>& routines() {
     addFrameRoutines(v);
     addBallPictureRoutines(v);
     addResetRoutines(v);
+    addBootRoutines(v);
     return v;
   }();
   return all;

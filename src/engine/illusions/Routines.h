@@ -21,6 +21,7 @@ struct Routine {
 };
 
 constexpr u32 kFlagsOut = 0x100;
+constexpr u32 kCarryOut = 0x200;  ///< only the carry is an output (a routine the callers test with jb/jae)
 constexpr u32 kNoRegs = 0;
 
 /// Every routine ported so far.
@@ -35,6 +36,7 @@ void addDisplayRoutines(std::vector<Routine>& into);
 void addFrameRoutines(std::vector<Routine>& into);
 void addBallPictureRoutines(std::vector<Routine>& into);
 void addResetRoutines(std::vector<Routine>& into);
+void addBootRoutines(std::vector<Routine>& into);
 /// 29889 less its wait (the display's sweeps, the balls, the moving things, the view and the flippers), for the places where nothing sets the frame's flag.
 void frameDraw(Space& m, Regs& r);
 

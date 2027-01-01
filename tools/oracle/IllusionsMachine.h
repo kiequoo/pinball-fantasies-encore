@@ -11,6 +11,7 @@
 #include <fstream>
 #include <iterator>
 #include <map>
+#include <unordered_map>
 #include <optional>
 #include <string>
 #include <utility>
@@ -72,6 +73,7 @@ class IllusionsMachine : public Bus {
       if (v == 0x25) for (const auto& st : ring_) std::fprintf(stderr, "  step %04x:%08x esp %08x\n", st.sel, st.eip, st.esp);
     }
     if ((checking_ || undoing_) && a >= kImageBase) undo_.push_back({a, mem_[a]});
+    if (!writers_.empty() && mem_[a] != v) { const auto w = writers_.find(a); if (w != writers_.end()) w->second = cpu.desc[Cpu32::CS].base == kImageBase ? cpu.startEip() : 0xfffffff0u; }
     mem_[a] = v;
   }
   u32 portIn(u16 port, int size) override {
@@ -388,6 +390,7 @@ class IllusionsMachine : public Bus {
     if (const char* c = std::getenv("ENCORE_CALLER")) callerWatch_ = static_cast<u32>(std::strtoul(c, nullptr, 16));
     if (const char* t = std::getenv("ENCORE_TOUR")) tour_ = static_cast<unsigned>(std::strtoul(t, nullptr, 10));
     setupHooks();
+    if (const char* t = std::getenv("ENCORE_WRITERS")) if (std::FILE* f = std::fopen(t, "r")) { unsigned a, b, n; while (std::fscanf(f, "%x %x %u", &a, &b, &n) == 3) for (unsigned x = a; x < b; x++) writers_[kImageBase + x] = 0; std::fclose(f); }
     if (const char* w = std::getenv("ENCORE_WATCH")) { watch_ = static_cast<u32>(std::strtoul(w, nullptr, 16)); std::memcpy(&watched_, &mem_[watch_], 4); }
     if (const char* n = std::getenv("ENCORE_LAST")) lastN_ = static_cast<std::size_t>(std::atoi(n));
   }
@@ -576,6 +579,7 @@ class IllusionsMachine : public Bus {
     encore::illusions::Regs in;
   } active_;
   bool profile_ = std::getenv("ENCORE_FUNCPROFILE") != nullptr;
+  std::unordered_map<u32, u32> writers_;  // ENCORE_WRITERS=<touch file>: for each byte the engine reads first, the routine that last changed it (stack's top)
   std::vector<u32> stack_, seen_;
   std::map<u32, u64> self_, incl_, calls_;
   std::map<std::pair<u32, u32>, u64> edges_;
@@ -590,6 +594,8 @@ public:
       std::fprintf(stderr, "  %x: %llu / %llu, %llu\n", f, static_cast<unsigned long long>(v[i].first), static_cast<unsigned long long>(self_.count(f) ? self_.at(f) : 0), static_cast<unsigned long long>(calls_.count(f) ? calls_.at(f) : 0));
     }
     if (const char* f = std::getenv("ENCORE_FUNCPROFILE_EDGES")) if (std::FILE* out = std::fopen(f, "w")) { for (const auto& e : edges_) std::fprintf(out, "%x %x %llu\n", e.first.first, e.first.second, static_cast<unsigned long long>(e.second)); std::fclose(out); }
+    if (const char* o = std::getenv("ENCORE_WRITERS_OUT")) if (std::FILE* f = std::fopen(o, "w")) { for (const auto& w : writers_) std::fprintf(f, "%x %x\n", w.first - kImageBase, w.second); std::fclose(f); }
+    if (!writers_.empty()) { std::map<u32, u32> n; for (const auto& w : writers_) n[w.second]++; for (const auto& c : n) std::fprintf(stderr, "writer %x: %u bytes\n", c.first, c.second); }
   }
 private:
   bool checking_ = false;                      ///< (also set while ours runs in a check, so that what a routine of the original called from ours wrote can be put back)
@@ -635,6 +641,21 @@ private:
       const unsigned index = sel >> 3;
       if (index == 0 || index >= cpu.gdt.size()) throw CpuError("a selector of no segment");
       return cpu.gdt[index].base;
+    };
+    space.interrupt = [this](u8 n, encore::illusions::Regs& rg) {
+      u32 saved[8];
+      std::memcpy(saved, cpu.r, sizeof saved);
+      const u32 flags = cpu.eflags;
+      const u16 ds = cpu.sel[Cpu32::DS];
+      std::memcpy(cpu.r, rg.r, sizeof saved);
+      cpu.setSelector(Cpu32::DS, sels_[1]);
+      const bool done = service(n, static_cast<u8>(rg.r[0] >> 8));
+      std::memcpy(rg.r, cpu.r, sizeof saved);
+      rg.flags = (rg.flags & ~1u) | (cpu.flag(Cpu32::CF) ? 1u : 0u);
+      cpu.setSelector(Cpu32::DS, ds);
+      std::memcpy(cpu.r, saved, sizeof saved);
+      cpu.eflags = flags;
+      if (!done) throw CpuError("an extender service ours asks for is not there");
     };
     space.videoWrite = [this](u32 off, u8 v) { vga.write(off, v); };
     space.videoRead = [this](u32 off) { return vga.read(off); };
@@ -765,6 +786,7 @@ public:
     if (hookMode_ == HookMode::Check) {
       active_ = {&routine, esp, routine.resume ? routine.resume : cpu.read32(Cpu32::SS, esp), routine.resume ? esp : esp + 4 + routine.popBytes, cpu.executed, regsNow()};
       if (routine.video) vgaPre_ = vgaSave();
+      extPre_ = extState();
       undo_.clear();
       checking_ = true;
       return;
@@ -795,6 +817,7 @@ public:
     undo_.clear();
     for (int i = 0; i < 8; i++) if (routine.outputs >> i & 1) cpu.r[i] = regs.r[i];
     if (routine.outputs & encore::illusions::kFlagsOut) cpu.eflags = (cpu.eflags & ~kCmpFlags) | (regs.flags & kCmpFlags);
+    else if (routine.outputs & encore::illusions::kCarryOut) cpu.eflags = (cpu.eflags & ~1u) | (regs.flags & 1u);
     cpu.r[Cpu32::ESP] = routine.resume ? esp : esp + 4 + routine.popBytes;
     cpu.eip = ret;
     hookStats_[routine.name].calls++;
@@ -817,6 +840,8 @@ public:
     connect(space);
     VgaState vgaOrig;
     if (routine.video) { vgaOrig = vgaSave(); vgaRestore(vgaPre_); }
+    const ExtState extPost = extState();
+    extRestore(extPre_);
     checking_ = true;  // (writes of routines ours calls are logged too)
     Regs ours = active_.in;
     std::string problem;
@@ -843,6 +868,7 @@ public:
     }
     for (int i = 0; i < 8; i++)
       if ((routine.outputs >> i & 1) && ours.r[i] != post.r[i]) { char b[120]; std::snprintf(b, sizeof b, "register %d: original %08x, ours %08x", i, post.r[i], ours.r[i]); say(b); }
+    if ((routine.outputs & encore::illusions::kCarryOut) && ((ours.flags ^ post.flags) & 1u)) { char b[80]; std::snprintf(b, sizeof b, "carry: original %d, ours %d", post.flags & 1, ours.flags & 1); say(b); }
     if ((routine.outputs & encore::illusions::kFlagsOut) && ((ours.flags ^ post.flags) & kCmpFlags)) { char b[120]; std::snprintf(b, sizeof b, "flags: original %03x, ours %03x", post.flags & kCmpFlags, ours.flags & kCmpFlags); say(b); }
     if (routine.video) {
       for (int pl = 0; pl < 4; pl++) {
@@ -854,6 +880,7 @@ public:
       if (vga.seq[2] != vgaOrig.seq[2]) { char b[80]; std::snprintf(b, sizeof b, "map mask: original %02x, ours %02x", vgaOrig.seq[2], vga.seq[2]); say(b); }
       vgaRestore(vgaOrig);
     }
+    extRestore(extPost);
     // memory as the original left it
     for (const auto& w : before) mem_[w.first] = w.second;
     for (const auto& w : origPost) mem_[w.first] = w.second;
@@ -865,6 +892,11 @@ public:
   void hookReport() const {
     for (const auto& s : hookStats_) std::fprintf(stderr, "%-28s %9llu calls, %llu differ, %llu instructions a call\n", s.first.c_str(), static_cast<unsigned long long>(s.second.calls), static_cast<unsigned long long>(s.second.bad), static_cast<unsigned long long>(s.second.calls ? s.second.instructions / s.second.calls : 0));
   }
+  /// What the extender's services keep (the memory's next place, the selectors, the interrupt handlers): a check runs ours from what the original began with.
+  struct ExtState { u32 heap; std::vector<Descriptor> gdt; u16 low, vram, buffer, stub; u32 env; Far handler[16]; unsigned key; };
+  ExtState extState() const { ExtState e{heap_, cpu.gdt, lowSel_, vramSel_, bufferSel_, stubSel_, envAt_, {}, keyIndex_}; for (int i = 0; i < 16; i++) e.handler[i] = handler_[i]; return e; }
+  void extRestore(const ExtState& e) { heap_ = e.heap; cpu.gdt = e.gdt; lowSel_ = e.low; vramSel_ = e.vram; bufferSel_ = e.buffer; stubSel_ = e.stub; envAt_ = e.env; for (int i = 0; i < 16; i++) handler_[i] = e.handler[i]; keyIndex_ = e.key; }
+  ExtState extPre_;
   u32 watch_ = 0, watched_ = 0;
   u16 stubSel_ = 0;
   u32 forceTable_ = 0, envAt_ = 0;
