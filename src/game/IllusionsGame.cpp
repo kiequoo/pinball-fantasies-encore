@@ -73,6 +73,11 @@ IllusionsGame::IllusionsGame(const std::vector<u8>& snapshot, const Setup& setup
     played_.ntsc = options_.ntsc;
   }
   hz_ = played_.amiga ? (played_.ntsc ? 60.0 : 50.0) : 70.0;
+  // The PC program divides each step's movement (the ball's, the flippers' and the regions') by the frame rate it measured, as 50 over it (the word at cb8e, 61
+  // on the machines we play on: the cap). The Amiga's routines (b6e8, bc24 in main.bin) have no such division: a step moves by the velocity as it stands,
+  // which at four steps a frame is 200 a second at PAL's 50 frames, 240 at NTSC's 60. So with the Amiga's steps the scale is 50, as 50 over 50 is one;
+  // left at 61 the ball ran at 0.82 of the Amiga's pace.
+  if (played_.amiga) engine_.space().setW(0xcb8e, 50);
   engine_.onSound = [this](const illusions::SoundRequest& r) { mixer_.add(engine_.space(), r); };
   const auto pic = engine_.indexed();
   width_ = pic.width;
@@ -446,14 +451,39 @@ void IllusionsGame::drawHdSprites(const std::vector<unsigned char>& index, int t
     const auto drawn = m.ballDrawn.find(o);
     const int x = drawn != m.ballDrawn.end() ? drawn->second.first : static_cast<i16>(m.w(o + 0x12)),
               y = drawn != m.ballDrawn.end() ? drawn->second.second : static_cast<i16>(m.w(o + 0x14));
-    hide(x - 2, y - 2, 20, 20);
-    for (int sy = y; sy < y + 16; sy++)  // what covers it on the table (the cover picture: a ramp over it)
+    // Where the original's picture shows the clean picture's dot instead of the ball's (inside the ball's round shape), something on the table hides the ball
+    // there: a ramp or rail the shape's code cuts it by. Those dots hide the ball's picture too.
+    // (the round shape's inner dots first, then one dot more round them, so that the ball's rim goes under with the rest: the picture of the ball is
+    // bigger than what the original draws of it)
+    bool under[20][20] = {};
+    for (int sy = y; sy < y + 16; sy++)
       for (int sx = x; sx < x + 16; sx++) {
         const int wy = sy - top;
         if (sx < 0 || sx >= width_ || wy < 0 || wy >= rows || sy < 0 || sy >= illusions::kStageHeight) continue;
+        const float dx = static_cast<float>(sx - x) + 0.5f - 8.0f, dy = static_cast<float>(sy - y) + 0.5f - 8.0f;
+        if (dx * dx + dy * dy > 7.0f * 7.0f) continue;
         const std::size_t at = static_cast<std::size_t>(wy) * static_cast<std::size_t>(width_) + static_cast<std::size_t>(sx);
-        if (!cover_.empty() && cover_[static_cast<std::size_t>(sy) * 336 + static_cast<std::size_t>(sx)]) hd.map[at].flags = static_cast<u16>(hd.map[at].flags | HdPixel::kHidesBall | (255 << HdPixel::kCoverShift));
+        if (at >= index.size()) continue;
+        const u8 below = m.lb(clean + static_cast<u32>(sx & 3) * 0xc4e0u + static_cast<u32>(sy) * 0x54u + static_cast<u32>(sx >> 2));
+        if (index[at] == below) under[sy - y + 2][sx - x + 2] = true;
       }
+    std::vector<std::size_t> covered;
+    for (int ty = 0; ty < 20; ty++)
+      for (int tx = 0; tx < 20; tx++) {
+        bool near = false;
+        for (int oy = -1; oy <= 1; oy++)
+          for (int ox = -1; ox <= 1; ox++) {
+            const int qy = ty + oy, qx = tx + ox;
+            if (qy >= 0 && qy < 20 && qx >= 0 && qx < 20 && under[qy][qx]) near = true;
+          }
+        const int sx = x - 2 + tx, sy = y - 2 + ty, wy = sy - top;
+        if (!near || sx < 0 || sx >= width_ || wy < 0 || wy >= rows || sy < 0 || sy >= illusions::kStageHeight) continue;
+        const float dx = static_cast<float>(sx - x) + 0.5f - 8.0f, dy = static_cast<float>(sy - y) + 0.5f - 8.0f;
+        if (dx * dx + dy * dy > 9.5f * 9.5f) continue;
+        covered.push_back(static_cast<std::size_t>(wy) * static_cast<std::size_t>(width_) + static_cast<std::size_t>(sx));
+      }
+    hide(x - 2, y - 2, 20, 20);
+    for (const std::size_t at : covered) hd.map[at].flags = static_cast<u16>(hd.map[at].flags | HdPixel::kHidesBall | (255 << HdPixel::kCoverShift));
     HdSprite sp;
     sp.picture = HdSprite::kBall;
     sp.pivotFrameX = static_cast<float>(x) + 8.0f;

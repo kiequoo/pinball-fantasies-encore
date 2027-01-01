@@ -321,4 +321,11 @@ TEST(the_dot_boards_stand_beside_the_table_where_there_is_room) {
   display[0] = {255, 0, 0};
   CHECK(turnedBoard(display, true, {}).dots[static_cast<std::size_t>(160 * kTurnedWide + 1)].r == 255);
   CHECK(turnedBoard(display, false, {}).dots[static_cast<std::size_t>(1 * kTurnedWide + 16)].r == 255);
+
+  // a wider display (Pinball Illusions' 168 dots) is turned whole: its last dot is in the board
+  std::vector<Rgb> wide(168 * DotBoard::kDisplayHigh);
+  wide[167] = {0, 255, 0};
+  const DotBoard w = turnedBoard(wide, true, {});
+  CHECK(w.height == 168 + 2);
+  CHECK(w.dots[static_cast<std::size_t>(1 * kTurnedWide + 1)].g == 255);
 }

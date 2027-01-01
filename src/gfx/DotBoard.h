@@ -186,16 +186,18 @@ inline void writeScore(DotBoard& b, int at, int height, const Bcd& score, Rgb co
 /// downwards, its tops to the right.
 inline DotBoard turnedBoard(const std::vector<Rgb>& display, bool left, Rgb unlit) {
   DotBoard b;
+  // (as many dots along as the display has: 160 for most, 168 for Pinball Illusions' 336-wide strip)
+  const int wide = std::max<int>(static_cast<int>(display.size()) / DotBoard::kDisplayHigh, DotBoard::kDisplayWide);
   b.width = kTurnedWide;
-  b.height = kTurnedHigh;
+  b.height = wide + 2;
   b.dots.assign(static_cast<std::size_t>(b.width * b.height), unlit);
-  if (display.size() != static_cast<std::size_t>(DotBoard::kDisplayWide * DotBoard::kDisplayHigh)) return b;
+  if (display.size() != static_cast<std::size_t>(wide * DotBoard::kDisplayHigh)) return b;
   for (int y = 0; y < DotBoard::kDisplayHigh; ++y)
-    for (int x = 0; x < DotBoard::kDisplayWide; ++x) {
+    for (int x = 0; x < wide; ++x) {
       const int column = left ? y : DotBoard::kDisplayHigh - 1 - y;
-      const int row = left ? DotBoard::kDisplayWide - 1 - x : x;
+      const int row = left ? wide - 1 - x : x;
       b.dots[static_cast<std::size_t>((row + 1) * b.width + column + 1)] =
-          display[static_cast<std::size_t>(y * DotBoard::kDisplayWide + x)];
+          display[static_cast<std::size_t>(y * wide + x)];
     }
   return b;
 }
