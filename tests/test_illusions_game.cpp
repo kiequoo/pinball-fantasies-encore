@@ -184,7 +184,8 @@ TEST(illusions_a_ball_again_is_played_as_the_same_ball) {
   CHECK(playedAfter);
 }
 
-TEST(illusions_game_is_left_by_the_pause_menus_question_answered_with_y) {
+// The question in a game gives it up (as Pinball Fantasies' does): the table waits at its start screen, no recording is kept; the question there leaves it.
+TEST(illusions_game_is_given_up_by_the_pause_menus_question_and_then_left_by_the_next) {
   if (!test::haveIllusions()) return;
   const auto snapshot = encore::illusionsSnapshot(test::illusionsDir(), 1, {});
   encore::IllusionsGame::Setup setup;
@@ -197,6 +198,15 @@ TEST(illusions_game_is_left_by_the_pause_menus_question_answered_with_y) {
   game.key(encore::Key::N, true);
   CHECK(!game.askingQuit());
   game.key(encore::Key::Escape, true);
+  game.key(encore::Key::Y, true);
+  CHECK(!game.left());
+  CHECK(game.waiting());
+  CHECK(!game.paused());
+  CHECK(game.illusionsRecording() == nullptr);
+  for (int i = 0; i < 1500; i++) game.frame();  // (the start screen goes round)
+  CHECK(game.waiting());
+  game.key(encore::Key::Escape, true);
+  CHECK(game.askingQuit());
   game.key(encore::Key::Y, true);
   CHECK(game.left());
 }

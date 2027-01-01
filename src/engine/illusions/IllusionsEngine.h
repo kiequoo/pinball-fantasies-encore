@@ -58,6 +58,8 @@ class IllusionsEngine {
   bool waiting() const { return state() == 1; }
   /// The game's end, the best scores settled by the shell: back to the start screen.
   void backToStart();
+  /// A game given up: the table's objects put out as at the game's end (29af9), and the start screen again, no scores kept.
+  void giveUp();
   Space& space() { return space_; }
   const Space& space() const { return space_; }
   /// The routines of the original that were asked for and are not ours (entry -> calls).

@@ -21,7 +21,7 @@ unsigned pcCode(Key k) {
     case Key::AltLeft: return 0x38;
     case Key::AltRight: return 0x138;
     case Key::Space: return 0x39;
-    case Key::ArrowDown: return 0x150;
+    case Key::ArrowDown: return 0x1c;  // (the plunger, as in Pinball Fantasies: the pad's A; Enter is the original's own)
     case Key::ArrowUp: return 0x148;
     case Key::ArrowLeft: return 0x14b;
     case Key::ArrowRight: return 0x14d;
@@ -114,6 +114,13 @@ bool IllusionsGame::startsGame(Key key) const {
   return key == Key::Enter || (key >= Key::F1 && key <= Key::F4) || (key >= Key::Digit1 && key <= Key::Digit4);
 }
 
+void IllusionsGame::giveUp() {
+  engine_.giveUp();
+  gaveUp_ = true;
+  paused_ = asking_ = false;
+  pauseMusic(false);
+}
+
 void IllusionsGame::key(Key key, bool down) {
   if (!again_ && !ended_)
     played_.events.push_back({frames_, down ? Recording::Event::Kind::KeyDown : Recording::Event::Kind::KeyUp, static_cast<u32>(key)});
@@ -148,7 +155,10 @@ void IllusionsGame::key(Key key, bool down) {
   }
   if (down && key == Key::P && !waiting()) { paused_ = !paused_; asking_ = false; pauseMusic(paused_); return; }
   if (paused_) {
-    if (asking_ && down && (key == Key::Enter || key == Key::Y)) left_ = true;  // (Y is what the pause menu's LEAVE TABLE answers with)
+    if (asking_ && down && (key == Key::Enter || key == Key::Y)) {  // (Y is what the pause menu's LEAVE TABLE answers with)
+      if (waiting()) left_ = true;  // (no game: the table is left)
+      else giveUp();                // (a game: it is given up, and the table waits for another, as Pinball Fantasies' does)
+    }
     else if (asking_ && down && key == Key::N) { asking_ = false; if (waiting()) paused_ = false; }  // (at the start screen the question is all there is to leave)
     else if (down && !asking_) { paused_ = false; pauseMusic(false); }
     return;

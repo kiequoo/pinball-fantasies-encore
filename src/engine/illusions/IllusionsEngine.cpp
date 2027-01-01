@@ -162,4 +162,11 @@ void IllusionsEngine::backToStart() {
   over_ = false;
 }
 
+void IllusionsEngine::giveUp() {
+  Regs regs;
+  space_.call(0x29af9, regs);  // (what state 5 does for the game's end: the objects put out)
+  space_.setB(space_.d(0x14) + 0x2a7f, 0);
+  backToStart();
+}
+
 }  // namespace encore::illusions

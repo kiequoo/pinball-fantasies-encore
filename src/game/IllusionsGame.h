@@ -56,7 +56,7 @@ class IllusionsGame final : public PlayableTable {
   bool highScoresChanged() override { return false; }
   Recording::Carry carryOver() const override { return {}; }
   const Recording& recording() const override { return recording_; }
-  const IllusionsRecording* illusionsRecording() const override { return ended_ && !again_ ? &played_ : nullptr; }
+  const IllusionsRecording* illusionsRecording() const override { return ended_ && !again_ && !gaveUp_ ? &played_ : nullptr; }
   Feel takeFeel() override { return std::exchange(feel_, {}); }
   PadStyle buttons() const override { return chosenStyle(padText, options_.buttonNames); }
 
@@ -124,7 +124,8 @@ class IllusionsGame final : public PlayableTable {
   std::vector<Pending> pending_names_;
   std::filesystem::path scoresFile_;
   std::string typed_;
-  bool naming_ = false, ended_ = false;
+  bool naming_ = false, ended_ = false, gaveUp_ = false;
+  void giveUp();
   bool hasMusic_ = false;
   bool paused_ = false, asking_ = false, left_ = false;
   mutable u8 lit_ = 0;

@@ -1208,6 +1208,7 @@ void App::handlePad(const SDL_Event& e) {
   for (const Gamepads::Press& p : pads_.handle(e)) {
     applyPad(padMap_.setContext(padContext()));
     padMap_.playing = table_ && !table_->waiting();
+    padMap_.playersJoin = !onIllusions();
     if (p.down) padText_ = true;
     // Start in a game pauses it, and the pause then has the menu
     if (p.down && p.button == PadButton::Start && padMap_.context() == PadContext::Table && padMap_.playing && !replaying_ && !table_->paused())
