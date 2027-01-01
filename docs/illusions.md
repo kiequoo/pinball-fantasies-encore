@@ -413,7 +413,9 @@ unlit, and the renderer blends the lit and unlit pictures by that, as for the ot
 The redrawn stage as it comes out of the art process is the lit picture (`illusions_stageN_on.png`); the unlit one (`illusions_stageN.png`, the one drawn)
 is made from it by `tools/lamps.py` of the art workspace, which tints each lamp dot by the ratio of its unlit to its lit colour over a soft mask. A lamp
 that the table's own code draws (Babewatch's fish "Surf's up" is one: dark, it is not in either sweep) is not in the mask: lit, its dots are the stage's
-and are redrawn; unlit they are the original's dots.
+and are redrawn; unlit they are the original's dots. What a flipper or the ball covers is judged by the clean picture under them (selector `a119`, laid out
+as the cover picture; the one the program puts back when it erases them): only the dots that differ from it are theirs, and they become what the clean
+picture has there, so a flipper over the fish leaves the fish's dark dots alone.
 
 *The flippers and the ball* (`IllusionsGame::drawHdSprites`). The flippers are the four records of the world (`W+0x28fe`, `0x1f7` bytes each, kind 3 unused;
 +2 x and +4 y the hinge, +6 the base angle, +0x1a the turn); the picture of a flipper is (base + turn) modulo 120, three degrees to a picture, clockwise,

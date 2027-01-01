@@ -8,6 +8,8 @@
 #include <cstring>
 #include <stdexcept>
 #include <utility>
+#include <map>
+#include <utility>
 #include <vector>
 
 #include "core/Types.h"
@@ -56,6 +58,10 @@ enum Flag : u32 { CF = 1, PF = 4, AF = 0x10, ZF = 0x40, SF = 0x80, OF = 0x800 };
 /// listed in it with the value it had (the referee uses that to see what a routine of ours has touched, and to put it back).
 class Space {
  public:
+  /// Where each ball (the object's address) was when the last frame drew it: the frame draws the balls before it moves them, so the picture is a step behind
+  /// the object's place (IllusionsGame::drawHdSprites).
+  std::map<u32, std::pair<int, int>> ballDrawn;
+
   Space(u8* base, std::size_t size) : base_(base), size_(size) {}
 
   u8 b(u32 at) const { reads(at, 1); return base_[check(at, 1)]; }

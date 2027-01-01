@@ -385,6 +385,7 @@ void IllusionsGame::drawHd(const std::vector<unsigned char>& index, int rows, Hd
 void IllusionsGame::drawHdSprites(const std::vector<unsigned char>& index, int top, int rows, HdFrame& hd) const {
   const illusions::Space& m = engine_.space();
   const auto id = static_cast<u16>(static_cast<int>(HdPicture::Illusions1) + table_);
+  const u32 clean = m.base(static_cast<u16>(m.w(0xa119)));  // (the picture the flippers and the balls are drawn over)
   const auto stageAt = [&](int x, int y) { return stage_[static_cast<std::size_t>(y) * illusions::kStageWidth + static_cast<std::size_t>(x)]; };
   // (a dot of the window, by the stage's place: the stage's, if the original drew something else there)
   const auto hide = [&](int x0, int y0, int w, int h) {
@@ -394,7 +395,19 @@ void IllusionsGame::drawHdSprites(const std::vector<unsigned char>& index, int t
         if (sx < 0 || sx >= width_ || y < 0 || y >= rows || sy < 0 || sy >= illusions::kStageHeight) continue;
         const std::size_t at = static_cast<std::size_t>(y) * static_cast<std::size_t>(width_) + static_cast<std::size_t>(sx);
         if (at >= index.size() || (hd.map[at].picture & 0xff) != 0) continue;
-        hd.map[at] = HdPixel{static_cast<u16>(sx * 8), static_cast<u16>(sy * 8), id, 0};
+        // What the flipper or the ball covers is the clean picture's dot there (the one the program puts back when it erases them): the stage's, or a lamp's
+        // dot when it is lit or not, and where it is neither (a lamp the table draws itself, like Babewatch's fish) the original's dot is left.
+        const u8 below = m.lb(clean + static_cast<u32>(sx & 3) * 0xc4e0u + static_cast<u32>(sy) * 0x54u + static_cast<u32>(sx >> 2));
+        if (index[at] == below) continue;  // (not theirs)
+        const std::size_t place = static_cast<std::size_t>(sy) * 336 + static_cast<std::size_t>(sx);
+        u16 lit = 0;
+        if (lamps_.valid() && lamps_.on[place] != lamps_.off[place]) {
+          if (below == lamps_.on[place]) lit = HdFrame::kLitMax;
+          else if (below != lamps_.off[place]) continue;
+        } else if (below != stageAt(sx, sy)) {
+          continue;
+        }
+        hd.map[at] = HdPixel{static_cast<u16>(sx * 8), static_cast<u16>(sy * 8), static_cast<u16>(id | (lit << HdFrame::kLitShift)), 0};
       }
   };
   constexpr float kTurn = 2.0f * 3.14159265f / 120.0f;
@@ -429,7 +442,10 @@ void IllusionsGame::drawHdSprites(const std::vector<unsigned char>& index, int t
   for (u32 i = 0; i < count && i < 8; i++) {
     const u32 o = m.d(world + 0x1046 + i * 4);
     if (!(hd.ownSprites & 0x80) || m.b(o) != 0 || m.b(o + 9) != 0 || (m.b(o + 1) & 0x80)) continue;
-    const int x = static_cast<i16>(m.w(o + 0x12)), y = static_cast<i16>(m.w(o + 0x14));
+    // (where the picture has it: the frame draws the ball before it moves it)
+    const auto drawn = m.ballDrawn.find(o);
+    const int x = drawn != m.ballDrawn.end() ? drawn->second.first : static_cast<i16>(m.w(o + 0x12)),
+              y = drawn != m.ballDrawn.end() ? drawn->second.second : static_cast<i16>(m.w(o + 0x14));
     hide(x - 2, y - 2, 20, 20);
     for (int sy = y; sy < y + 16; sy++)  // what covers it on the table (the cover picture: a ramp over it)
       for (int sx = x; sx < x + 16; sx++) {
@@ -500,7 +516,7 @@ std::vector<IllusionsGame::FlipperNow> IllusionsGame::flippersNow() const {
   u32 rec = m.d(m.d(0x14) + 0x28fe);
   for (int n = 0; n < 4; n++, rec += 0x1f7) {
     if (m.b(rec) == 3) continue;
-    const int picture = ((static_cast<i16>(m.w(rec + 6) + m.w(rec + 0x1a)) % 0x78) + 0x78) % 0x78;  // (1637b)
+    const int picture = ((static_cast<i16>(m.w(rec + 6) + m.w(rec + 0x1f4)) % 0x78) + 0x78) % 0x78;  // (1637b; the turn that is shown, the last one drawn)
     out.push_back({m.w(rec + 2), m.w(rec + 4), picture, m.w(rec + 6) > 30 ? 1 : 0});
   }
   return out;

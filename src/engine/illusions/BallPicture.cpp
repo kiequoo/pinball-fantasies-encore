@@ -26,6 +26,7 @@ void fillPattern(Space& m, PixelRegs& p) {
 // 2690e: the ball is drawn in the video memory at its place (+0x12, +0x14 of the object at [0x10]); the place the picture took is kept (+0x6e, +0x70).
 void ballDraw(Space& m, Regs& r) {
   const u32 obj = m.d(0x10);
+  m.ballDrawn[obj] = {static_cast<i16>(m.w(obj + 0x12)), static_cast<i16>(m.w(obj + 0x14))};
   PixelRegs p;
   p.r[0] = obj;
   p.r[2] = m.w(obj + 0x12);
