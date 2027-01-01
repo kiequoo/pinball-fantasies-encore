@@ -23,6 +23,7 @@ struct Regs {
   enum { EAX, ECX, EDX, EBX, ESP, EBP, ESI, EDI };
   u32 r[8]{};
   u32 flags = 2;
+  u32 esSel = 0;  ///< the selector in es, for the extender's services that read or give one (an interrupt handler's)
   u32 esBase = 0, dsBase = 0, fsBase = 0, gsBase = 0;  ///< the segments' linear bases, for a routine that reaches through them
   u32& eax() { return r[EAX]; }
   u32& ecx() { return r[ECX]; }
@@ -77,6 +78,8 @@ class Space {
   /// The DOS extender's services (int 92h, 93h and 94h: memory, selectors, files of the library), with the registers the program gives them (strings are
   /// offsets of the program's memory); what they leave comes back in `regs`, and the carry in its flags.
   std::function<void(u8, Regs&)> interrupt;
+  /// The selector a segment register holds now (0 es, 1 cs, 2 ss, 3 ds, 4 fs, 5 gs), for the words of the program's memory that keep them.
+  std::function<u32(int)> segmentSelector;
 
   /// Segments and the video card, for the routines that draw. A selector the program keeps (a word in its data) gives a linear base; a linear
   /// address is the image's (from kImageBase) or the video memory's, which the card sees through its registers (the map mask).

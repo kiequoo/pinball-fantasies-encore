@@ -377,6 +377,8 @@ class IllusionsMachine : public Bus {
         else if (op == 0xff && (cpu.read8(Cpu32::CS, eip + 1) & 0x38) == 0x10) { stack_.push_back(0xffffffff); }
         else if ((op == 0xc3 || op == 0xc2) && stack_.size() > 1) stack_.pop_back();
       }
+      if (wild_ && cpu.desc[Cpu32::CS].base == kImageBase && eip > 0xfff00000u) { std::fprintf(stderr, "wild eip %x\n%s", eip, cpu.history().c_str()); cpu.halted = true; return; }
+      if (dumpFrame_ && frames(now()) >= dumpFrame_) { saveSnapshot(dumpPath_.c_str()); std::fprintf(stderr, "dump written at frame %llu at %s\n%s", static_cast<unsigned long long>(frames(now())), cpu.where().c_str(), cpu.history().c_str()); dumpFrame_ = 0; cpu.halted = true; return; }
       if ((!hooks_.empty() || snapshotPath_ || snapshotEntry_) && cpu.desc[Cpu32::CS].base == kImageBase) hook(eip);
       if (forceTable_ && eip == 0xa32a) cpu.r[Cpu32::EAX] = (cpu.r[Cpu32::EAX] & ~0xffu) | forceTable_;  // ENCORE_TABLE: the table the game is told to open
       if (eip == 0xa0e && sel >= 0x6d0 && std::getenv("ENCORE_WHERE")) std::fprintf(stderr, "init stores fs=%x edi=%x ebx=%x eax=%x\n", cpu.sel[Cpu32::FS], cpu.r[Cpu32::EDI], cpu.r[Cpu32::EBX], cpu.r[Cpu32::EAX]);
@@ -386,6 +388,7 @@ class IllusionsMachine : public Bus {
         if (ring_.size() > lastN_) ring_.erase(ring_.begin());
       }
     };
+    if (const char* d = std::getenv("ENCORE_DUMP")) { dumpFrame_ = std::strtoull(d, nullptr, 10); const char* c = std::strchr(d, ':'); dumpPath_ = c ? c + 1 : "/tmp/illusions-dump.snap"; }
     if (const char* sp = std::getenv("ENCORE_SNAPSHOT")) { snapshotPath_ = sp; snapshotAt_ = std::getenv("ENCORE_SNAPSHOT_AT") ? std::strtoull(std::getenv("ENCORE_SNAPSHOT_AT"), nullptr, 10) : 0; }
     if (const char* c = std::getenv("ENCORE_CALLER")) callerWatch_ = static_cast<u32>(std::strtoul(c, nullptr, 16));
     if (const char* t = std::getenv("ENCORE_TOUR")) tour_ = static_cast<unsigned>(std::strtoul(t, nullptr, 10));
@@ -649,7 +652,11 @@ private:
       const u16 ds = cpu.sel[Cpu32::DS];
       std::memcpy(cpu.r, rg.r, sizeof saved);
       cpu.setSelector(Cpu32::DS, sels_[1]);
+      const u16 es = cpu.sel[Cpu32::ES];
+      if (rg.esSel) cpu.setSelector(Cpu32::ES, static_cast<u16>(rg.esSel));
       const bool done = service(n, static_cast<u8>(rg.r[0] >> 8));
+      rg.esSel = cpu.sel[Cpu32::ES];
+      cpu.setSelector(Cpu32::ES, es);
       std::memcpy(rg.r, cpu.r, sizeof saved);
       rg.flags = (rg.flags & ~1u) | (cpu.flag(Cpu32::CF) ? 1u : 0u);
       cpu.setSelector(Cpu32::DS, ds);
@@ -657,6 +664,7 @@ private:
       cpu.eflags = flags;
       if (!done) throw CpuError("an extender service ours asks for is not there");
     };
+    space.segmentSelector = [this](int seg) -> u32 { return cpu.sel[seg]; };
     space.videoWrite = [this](u32 off, u8 v) { vga.write(off, v); };
     space.videoRead = [this](u32 off) { return vga.read(off); };
     space.portOut = [this](u16 port, u32 v) { vga.portOut(port, static_cast<u8>(v)); };
@@ -703,6 +711,9 @@ public:
 public:
   u16 word(u32 off) const { return static_cast<u16>(mem_[kImageBase + off] | mem_[kImageBase + off + 1] << 8); }
  private:
+  bool wild_ = std::getenv("ENCORE_WILD") != nullptr;
+  u64 dumpFrame_ = 0;
+  std::string dumpPath_;
   const char* snapshotPath_ = nullptr;
   u64 snapshotAt_ = 0;
   VgaState vgaPre_;
@@ -724,7 +735,7 @@ public:
     const u32 wanted[4] = {regs.esBase, regs.dsBase, regs.fsBase, regs.gsBase};
     for (int i = 0; i < 4; i++) {  // (a segment ours has pointed elsewhere is so for the original's routine too)
       savedSeg[i] = cpu.desc[segs[i]];
-      if (wanted[i] != savedSeg[i].base) { cpu.desc[segs[i]].base = wanted[i]; cpu.desc[segs[i]].limit = 0xffffffff; cpu.desc[segs[i]].present = true; }
+      if (wanted[i] != 0 && wanted[i] != savedSeg[i].base) { cpu.desc[segs[i]].base = wanted[i]; cpu.desc[segs[i]].limit = 0xffffffff; cpu.desc[segs[i]].present = true; }
     }
     struct Put { Cpu32& c; const Descriptor* s; const int* g; ~Put() { for (int i = 0; i < 4; i++) c.desc[g[i]] = s[i]; } } put{cpu, savedSeg, segs};
     (void)put;

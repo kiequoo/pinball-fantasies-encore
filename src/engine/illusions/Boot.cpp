@@ -1,6 +1,9 @@
 // Pinball Illusions: the program's start-up, written again in C++ (docs/illusions.md, "Getting to a start-up with no machine"). It is done from the top
 // down: a routine here does what the original's does and calls what is below it through `Space::call` (the original's routine, on the machine, until it is
 // ours too), so each step can be checked against the original on its own. The extender's services (memory, files of the library) are `Space::interrupt`.
+#include <cstdlib>
+#include <stdexcept>
+
 #include "engine/illusions/Routines.h"
 
 namespace encore::illusions {
@@ -689,6 +692,67 @@ void flipperStart(Space& m, Regs& r) {
   r.flags &= ~static_cast<u32>(CF);
 }
 
+// a2c8: the table number (al, 1 to 4, as the digit al + 0x30) put into the file names and the table number bytes; the carry if it is not 1 to 4.
+void tableNumber(Space& m, Regs& r) {
+  const u32 al = (r.r[Regs::EAX] + 0x30) & 0xff;
+  r.r[Regs::EAX] = (r.r[Regs::EAX] & ~0xffu) | al;
+  if (al < 0x31 || al > 0x34) { r.flags |= CF; return; }
+  for (u32 at : {0xbbadu, 0x98ddu, 0x98f1u, 0x27927u, 0x28ce9u, 0x28e31u, 0x28e4bu, 0xb1a3u}) m.setB(at, static_cast<u8>(al));
+  m.setW(0xcc22, static_cast<u16>(al - 0x31));
+  m.setB(0xa311, static_cast<u8>(al - 0x30));
+  r.r[Regs::EAX] = (al - 0x30) | ((al - 0x31) & 0) ;
+  r.flags &= ~static_cast<u32>(CF);
+}
+
+// a624: the table of 0x258 words at the world's +0x21e6: 0, 0x2a, 0x54 ... (the rows' places in the picture, 0x2a bytes a row).
+void rowPlaces(Space& m, Regs& r) {
+  const u32 at = m.d(0x14) + 0x21e6;
+  u32 ax = 0;
+  for (u32 i = 0; i < 0x258; i++, ax += 0x2a) m.setW(at + i * 2, static_cast<u16>(ax));
+  r.r[Regs::EAX] = ax & 0xffff;
+  r.r[Regs::ECX] = 0;
+  r.r[Regs::EDI] = at + 0x258 * 2;
+  r.flags &= ~static_cast<u32>(CF);
+}
+
+// a39c: the program's start once it runs from its own copy of the code: the video memory's selector (a117), the two lists emptied (a121 and a1ed, 0xc8 bytes
+// each), the keyboard's interrupt handler taken and put back (a03b), the value the protection's sum comes to (the address 2a976, kept at bade), the world at cb3e and the table number (a2c8). It goes on at a3e5 of the original (the tables, a5eb, and the table's
+// start, b048: the sound's start has to run on the machine itself, which gives the timer and the sound card their interrupts).
+void mainPart(Space& m, Regs& r) {
+  Regs v = r;
+  service(m, 0x93, 0x05, v);
+  m.setW(0xa117, static_cast<u16>(v.r[Regs::EAX]));
+  m.setD(0xa121, 0xa125);
+  for (u32 i = 0; i < 0xc8; i++) m.setB(0xa125 + i, 0);
+  m.setD(0xa1ed, 0xa1f1);
+  for (u32 i = 0; i < 0xc8; i++) m.setB(0xa1f1 + i, 0);
+  {
+  Regs h = r;
+  h.r[Regs::EBX] = 1;
+  h.r[Regs::EAX] = 0;
+  service(m, 0x93, 0x03, h);
+  m.setD(0xa017, h.r[Regs::EDX]);
+  m.setW(0xa01b, static_cast<u16>(h.esSel));
+  Regs k = r;
+  k.r[Regs::EBX] = 1;
+  k.r[Regs::EDX] = 0xa076;
+  k.r[Regs::EAX] = 0;
+  k.esSel = m.segmentSelector(1);
+  service(m, 0x93, 0x04, k);
+  m.setB(0xa2c7, 0xff);
+  }
+  // (the protection: the dword at the extender's own memory less the sum of the program's bytes from 698a to 7abc is the address of the start of a game, 2a976,
+  // that the program later jumps to by it)
+  const u32 edi = 0x2a976;
+  m.setD(0xbade, edi);
+  m.setD(0x14, 0xcb3e);
+  Regs t = r;
+  t.r[Regs::EAX] = m.b(0xa322);
+  m.call(0xa2c8, t);
+  if (t.flags & CF) throw std::runtime_error("illusions: the table number is not 1 to 4");
+  r.flags &= ~static_cast<u32>(CF);
+}
+
 // b22d: the table's program loaded and started. The table's file name ("source\tNNN.bpc", the digits at bbab) is made, the decimal work at 30368 done, the
 // program loaded (b3f5) and its figures set (b2e0); then the table's own start (the routine whose address is at +0x9c of the program) is run.
 void tableLoad(Space& m, Regs& r) {
@@ -744,6 +808,9 @@ void addBootRoutines(std::vector<Routine>& into) {
   into.push_back({0x28d64, "maskFiles", maskFiles, kCarryOut, 0, 300, false});
   into.push_back({0x28c45, "lightsStart", lightsStart, kCarryOut, 0, 95, false});
   into.push_back({0xb0e3, "figuresSet", figuresSet, kCarryOut, 0, 23, false});
+  into.push_back({0xa2c8, "tableNumber", tableNumber, 0x01 | kCarryOut, 0, 20, false});
+  into.push_back({0xa624, "rowPlaces", rowPlaces, 0x81 | kCarryOut, 0, 1814, false});
+  into.push_back({0xa39c, "mainPart", mainPart, kCarryOut, 0, 13300, false, true, 0xa3e5});
   into.push_back({0x15030, "flipperStart", flipperStart, kCarryOut, 0, 6402291, true, true});
   into.push_back({0x150b0, "flipperBlocks", flipperBlocks, 0x02, 0, 1801, false});
   into.push_back({0x1527f, "flipperFrames", flipperFrames, 0, 0, 200, true, true});
