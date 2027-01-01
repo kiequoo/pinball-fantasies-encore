@@ -371,7 +371,7 @@ class IllusionsMachine : public Bus {
         for (u32 f : seen_) incl_[f]++;
         seen_.clear();
         const u8 op = cpu.read8(Cpu32::CS, eip);
-        if (op == 0xe8) { stack_.push_back(eip + 5 + cpu.read32(Cpu32::CS, eip + 1)); calls_[stack_.back()]++; }
+        if (op == 0xe8) { const u32 target = eip + 5 + cpu.read32(Cpu32::CS, eip + 1); edges_[{stack_.back(), target}]++; stack_.push_back(target); calls_[stack_.back()]++; }
         else if (op == 0xff && (cpu.read8(Cpu32::CS, eip + 1) & 0x38) == 0x10) { stack_.push_back(0xffffffff); }
         else if ((op == 0xc3 || op == 0xc2) && stack_.size() > 1) stack_.pop_back();
       }
@@ -578,6 +578,7 @@ class IllusionsMachine : public Bus {
   bool profile_ = std::getenv("ENCORE_FUNCPROFILE") != nullptr;
   std::vector<u32> stack_, seen_;
   std::map<u32, u64> self_, incl_, calls_;
+  std::map<std::pair<u32, u32>, u64> edges_;
 public:
   void profileReport() const {
     std::vector<std::pair<u64, u32>> v;
@@ -588,6 +589,7 @@ public:
       const u32 f = v[i].second;
       std::fprintf(stderr, "  %x: %llu / %llu, %llu\n", f, static_cast<unsigned long long>(v[i].first), static_cast<unsigned long long>(self_.count(f) ? self_.at(f) : 0), static_cast<unsigned long long>(calls_.count(f) ? calls_.at(f) : 0));
     }
+    if (const char* f = std::getenv("ENCORE_FUNCPROFILE_EDGES")) if (std::FILE* out = std::fopen(f, "w")) { for (const auto& e : edges_) std::fprintf(out, "%x %x %llu\n", e.first.first, e.first.second, static_cast<unsigned long long>(e.second)); std::fclose(out); }
   }
 private:
   bool checking_ = false;                      ///< (also set while ours runs in a check, so that what a routine of the original called from ours wrote can be put back)
