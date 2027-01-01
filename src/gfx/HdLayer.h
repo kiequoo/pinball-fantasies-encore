@@ -28,7 +28,10 @@ enum class HdPicture : u16 {
   LeftRepeat,                              // a strip of the side panel's plain part, repeated down the tall menu
   Dream1, Dream2, Dream3, Dream4,          // the menu's Pinball Dreams banners (Ignition, Steel Wheel, Beat Box, Nightmare)
   DreamsLeft,                              // the side panel while Pinball Dreams' page is shown: its title, not Fantasies'
-  Illusions1, Illusions2, Illusions3, Illusions4,  // Pinball Illusions' tables (City Jail, Babewatch, Extreme Sports, Vikings): the whole stage picture, 384 by 600
+  // Pinball Illusions' tables (City Jail, Babewatch, Extreme Sports, Vikings): the whole stage picture, 384 by 600, with every lamp lit and (after them,
+  // kLitApart on) with every lamp off, the one drawn
+  IllusionsOn1, IllusionsOn2, IllusionsOn3, IllusionsOn4,
+  Illusions1, Illusions2, Illusions3, Illusions4,
   Count,
 };
 
@@ -41,6 +44,7 @@ inline const char* hdPictureName(HdPicture p) {
                                            "dream_playfield1_on", "dream_playfield2_on", "dream_playfield3_on", "dream_playfield4_on",
                                            "dream_playfield1_off", "dream_playfield2_off", "dream_playfield3_off", "dream_playfield4_off",
                                            "plunger", "left_repeat", "dream1", "dream2", "dream3", "dream4", "dreams_left",
+                                           "illusions_stage1_on", "illusions_stage2_on", "illusions_stage3_on", "illusions_stage4_on",
                                            "illusions_stage1", "illusions_stage2", "illusions_stage3", "illusions_stage4"};
   return kNames[static_cast<std::size_t>(p)];
 }
@@ -49,11 +53,11 @@ inline const char* hdPictureName(HdPicture p) {
 /// lamp by lamp). A table's pair is `kLitApart` pictures from each other, for every table.
 constexpr bool isPlayfieldLit(HdPicture p) {
   return (p >= HdPicture::Playfield1On && p <= HdPicture::Playfield4On) ||
-         (p >= HdPicture::DreamPlayfield1On && p <= HdPicture::DreamPlayfield4On);
+         (p >= HdPicture::DreamPlayfield1On && p <= HdPicture::DreamPlayfield4On) || (p >= HdPicture::IllusionsOn1 && p <= HdPicture::IllusionsOn4);
 }
 constexpr bool isPlayfieldUnlit(HdPicture p) {
   return (p >= HdPicture::Playfield1Off && p <= HdPicture::Playfield4Off) ||
-         (p >= HdPicture::DreamPlayfield1Off && p <= HdPicture::DreamPlayfield4Off);
+         (p >= HdPicture::DreamPlayfield1Off && p <= HdPicture::DreamPlayfield4Off) || (p >= HdPicture::Illusions1 && p <= HdPicture::Illusions4);
 }
 constexpr std::size_t kLitApart = static_cast<std::size_t>(HdPicture::Playfield1Off) - static_cast<std::size_t>(HdPicture::Playfield1On);
 

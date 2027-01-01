@@ -6,6 +6,7 @@
 
 #include <SDL3/SDL.h>
 #include <algorithm>
+#include <bit>
 #include <array>
 #include <atomic>
 #include <cctype>
@@ -502,6 +503,23 @@ void App::loadHdPictures() {
 /// otherwise the flipper cut out of the original artwork.
 void App::loadFlipperPictures(int table, int dreams) {
   renderer_.clearSpritePictures();
+  if (onIllusions()) {  // Pinball Illusions' flippers: one picture for each side, turned about the hinge by the table (the same bat on every table)
+    ownFlipperPictures_ = 0;
+    sharedFlipper_ = false;
+    const auto sides = table_->flipperIsLeft();
+    std::string why;
+    for (std::size_t f = 0; f < sides.size() && f < 3; ++f)
+      if (const auto picture = readPicture(hdPicturePath(sides[f] ? "illusions_flipper_left.png" : "illusions_flipper_right.png"), why)) {
+        renderer_.setSpritePicture(f, picture->width, picture->height, picture->pixels.data());
+        ownFlipperPictures_ = static_cast<u8>(ownFlipperPictures_ | (1u << f));
+      }
+    if (const auto ball = readPicture(hdPicturePath("ball.png"), why)) {
+      renderer_.setSpritePicture(HdSprite::kBall, ball->width, ball->height, ball->pixels.data());
+      ownFlipperPictures_ = static_cast<u8>(ownFlipperPictures_ | 0x80);  // (bit 7: the ball has a picture too)
+    }
+    if (ownFlipperPictures_) log::info("flipper pictures of Illusions: " + std::to_string(std::popcount(static_cast<unsigned>(ownFlipperPictures_ & 0x7f))));
+    return;
+  }
   const auto cutOut = table_->flipperPictures();
   const auto sides = table_->flipperIsLeft();
   ownFlipperPictures_ = 0;
@@ -741,6 +759,7 @@ void App::openIllusions(int index, const encore::IllusionsRecording* again) {
   const auto snapshot = illusionsSnapshot(*where, index - kIllusionsFirst + 1, preferencesDir() / "cache", players);
   holdHd(!renderer_.hasHdPicture(static_cast<HdPicture>(static_cast<int>(HdPicture::Illusions1) + index - kIllusionsFirst)));  // (its redrawn stage, when it has one)
   table_ = std::make_unique<IllusionsGame>(snapshot, setup);
+  loadFlipperPictures(index - kIllusionsFirst);
   showLooks();
   recordingSaved_ = again != nullptr;
   replaying_ = fromReplay_ = again != nullptr;
@@ -748,7 +767,6 @@ void App::openIllusions(int index, const encore::IllusionsRecording* again) {
   replayFrame_ = 0;
   resizeTableFrame();
   audio_.setSource([t = table_.get()](float* out, int frames) { t->sound(out, frames); });
-  renderer_.clearSpritePictures();
   log::info("opened a Pinball Illusions table");
 }
 

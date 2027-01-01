@@ -403,16 +403,34 @@ Amiga's physics.
 the card's start address divided by 84 (a row of the unchained mode) less 64 is the stage row at the window's top, and a dot of the window that has the
 colour the stage has at that place is a dot of the stage, so the renderer draws the replacement (`illusions_stage1.png` to `illusions_stage4.png`, the
 whole 384 by 600 stage at any size) under it; the others (the flippers, the ball, the lamps and the parts that move, about 5 to 10 in a hundred) and the dot
-display stay the original's. With no replacement picture the table is drawn as before and the HD option is left off for it. The lit lamps, the flippers and
-the ball in high resolution are still to do (they would be cut from the game's own sprite libraries, as Dreams' are).
+display stay the original's. With no replacement picture the table is drawn as before and the HD option is left off for it.
+
+*The lamps.* `STAGE.M` shows the lamps lit; the game draws each unlit lamp as a sprite over it (two tables of sprites, 283be with its list at 28c19, swept
+by 29033, and 285bd with the list at 28c25, swept by 28f41). `illusions::lampPictures` (`LampPictures.cpp`) runs the table from its snapshot for 90 frames on
+a private engine, sets every lamp's byte off and then on, runs the sweeps, and reads the card's stage each time: the dots that differ are the lamps (about
+7,500 to 9,800 a table). A window dot that is the "on" dot is marked fully lit (the picture's top bits, `HdFrame::kLitShift`), one that is the "off" dot
+unlit, and the renderer blends the lit and unlit pictures by that, as for the other games' playfields (`IllusionsOn1..4` is the lit partner of `Illusions1..4`).
+The redrawn stage as it comes out of the art process is the lit picture (`illusions_stageN_on.png`); the unlit one (`illusions_stageN.png`, the one drawn)
+is made from it by `tools/lamps.py` of the art workspace, which tints each lamp dot by the ratio of its unlit to its lit colour over a soft mask. A lamp
+that the table's own code draws (Babewatch's fish "Surf's up" is one: dark, it is not in either sweep) is not in the mask: lit, its dots are the stage's
+and are redrawn; unlit they are the original's dots.
+
+*The flippers and the ball* (`IllusionsGame::drawHdSprites`). The flippers are the four records of the world (`W+0x28fe`, `0x1f7` bytes each, kind 3 unused;
++2 x and +4 y the hinge, +6 the base angle, +0x1a the turn); the picture of a flipper is (base + turn) modulo 120, three degrees to a picture, clockwise,
+and the rests are picture 9 for the left ones and 50 for the right (a base angle past 30 is a right one). The bat is the same on every table (`FLIPDAT1.M`),
+so two pictures do (`illusions_flipper_left.png`, `illusions_flipper_right.png`: the bat's 64 by 64 dot rectangle at 3x, the hinge at (8, 8) or (41, 8) of
+it), turned about the hinge by the renderer's flipper shader by the picture's distance from its rest. The ball is an object of the list at `W+0x1046`
+(count at `W+0xd32`, x at +0x12 and y at +0x14, about 16 dots across); `ball.png` is the one of the other games. What the original drew of either (the
+window's dots that are not the stage's in the flipper's 64 by 64 or the ball's 20 by 20) is mapped to the stage again, and the cover picture (what hides the
+ball: ramps, rails; selector `a11b`) is kept as a 336 by 600 mask, less the ball's own marks at the start, to hide the picture of the ball.
 
 The four pictures (`assets/hd/illusions_stage1.png` to `4`, 1152 by 1800: the stage three times over) were made as Dreams' were (`dreams.md`, "Making
 the HD pictures"): the stage in four overlapping tiles of 192 rows (32 shared), each shown at 3x and redrawn by the Gemini app in a new chat, each result
 checked against the original (colour error, edge fit and drift, `check.py`) and the tiles blended across the shared rows. Two things particular to these:
 the window shows only the stage's first 336 of its 384 columns (the rest is black, and a piece with black in it needs "areas that are plain black stay
 plain black, and nothing is added outside the table" added to the prompt, or the model draws into them), and the stage already has some lamps drawn lit
-in it, which come out as they are. The flippers, the ball, the lit lamps and the bumpers' and slings' animations are drawn by the game over the stage, and
-are still the original's dots over the redrawn picture.
+in it, which come out as they are (lit: the stage pictures are the lit ones, see below). The bumpers' and slings' animations are drawn by the game over the stage
+and are still the original's dots over the redrawn picture.
 
 **The music and the jingles** (`IllusionsEngine::music`, `IllusionsGame::musicRequest`). The table's code leaves its wish in three words and the routine
 at `9dc7` hands them to the driver: `f5c2` (negative: change the music; positive: play a jingle; cleared by the routine), `f5c6` (the place, a position

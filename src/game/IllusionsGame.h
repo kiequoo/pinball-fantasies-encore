@@ -12,6 +12,7 @@
 #include "engine/game/PlayableTable.h"
 #include "engine/illusions/IllusionsEngine.h"
 #include "engine/illusions/IllusionsRecording.h"
+#include "engine/illusions/LampPictures.h"
 #include "engine/illusions/SoundMixer.h"
 
 namespace encore {
@@ -66,7 +67,8 @@ class IllusionsGame final : public PlayableTable {
   int displayGap() const override { return kDisplayGap; }
   void draw(u8* frame, Rgb* colours, HdFrame* hd) const override;
   std::vector<Cutout> flipperPictures() const override;
-  std::vector<bool> flipperIsLeft() const override { return {true, false}; }
+  /// The flippers the table has (the records of its world that are not kind 3), left ones first as they come, by the side they are on.
+  std::vector<bool> flipperIsLeft() const override;
   Cutout ballPicture() const override;
   void say(std::string_view) override {}
   int lamps() const override { return 0; }
@@ -99,9 +101,16 @@ class IllusionsGame final : public PlayableTable {
   MusicDriver* driver(int set) { return set == 1 ? &jingles_ : &music_; }
   bool hasSet_[2] = {false, false};
   std::vector<u8> stage_;
+  illusions::LampPictures lamps_;  ///< the card's stage with every lamp off and on, and the dots that differ
+  std::vector<u8> cover_;  ///< a dot of the stage something on the table covers the ball at (336 by 600)
   int table_ = 0;
   /// The redrawn stage (HdPicture::Illusions1 + table) under every dot of the window that is a dot of the stage: the rest (the flippers, the ball, the lamps) is the original's.
   void drawHd(const std::vector<unsigned char>& index, int rows, HdFrame& hd) const;
+  /// The flippers and the ball in high resolution over it: the dots the original drew them in are the stage's, and sprites are put over.
+  void drawHdSprites(const std::vector<unsigned char>& index, int top, int rows, HdFrame& hd) const;
+  /// The world's flipper records: where they are, their side (the base angle past a quarter turn is a right one) and the picture of their turn.
+  struct FlipperNow { int x, y, picture, side; };  ///< side 0 left, 1 right
+  std::vector<FlipperNow> flippersNow() const;
   Feel feel_;
   // The best scores: the game's own list in its memory (four records of ten bytes at world +0xcfc: three letters, a zero, the score as a word and a dword),
   // kept in a file; a score that qualifies at the game's end asks for the name here (the original's name entry is not ported).
