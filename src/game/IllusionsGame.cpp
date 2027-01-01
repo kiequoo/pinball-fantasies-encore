@@ -73,6 +73,11 @@ IllusionsGame::IllusionsGame(const std::vector<u8>& snapshot, const Setup& setup
     played_.ntsc = options_.ntsc;
   }
   hz_ = played_.amiga ? (played_.ntsc ? 60.0 : 50.0) : 70.0;
+  // The PC program divides each step's movement (the ball's, the flippers' and the regions') by the frame rate it measured, as 50 over it (the word at cb8e, 61
+  // on the machines we play on: the cap). The Amiga's routines (b6e8, bc24 in main.bin) have no such division: a step moves by the velocity as it stands,
+  // which at four steps a frame is 200 a second at PAL's 50 frames, 240 at NTSC's 60. So with the Amiga's steps the scale is 50, as 50 over 50 is one;
+  // left at 61 the ball ran at 0.82 of the Amiga's pace.
+  if (played_.amiga) engine_.space().setW(0xcb8e, 50);
   engine_.onSound = [this](const illusions::SoundRequest& r) { mixer_.add(engine_.space(), r); };
   const auto pic = engine_.indexed();
   width_ = pic.width;
