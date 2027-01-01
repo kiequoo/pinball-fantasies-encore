@@ -143,10 +143,12 @@ The redrawn pictures aren't in the download. The first time you run the game it 
 fetch them (about 50 MB, from this project's own GitHub Pages site, and nothing else is contacted), and later it offers updates when there are new ones. Say no and you
 get the original pictures.
 
-**Balanced sound.** The same music and sound effects, halfway between the 1994 sound driver and a
+**Remastered sound.** The same music and sound effects, halfway between the 1994 sound driver and a
 smooth modern player: less metallic edge on the samples but still crisp, stereo that's a little
-easier on headphones, and no clicks. AUDIO in the options (or the 0 key) switches back to the
-original sound.
+easier on headphones, and no clicks. AUDIO MIX in the options (or the 0 key) switches to the
+DOS sound, or to **Amiga sound**: the same music played as an Amiga 500 plays it, with its
+sound chip's way of holding each sample, its left and right channels, and the filter that gives it
+its warm tone.
 
 **Amiga physics.** PHYSICS in the options (the seventh line of the first page) plays
 every table as the Amiga version does: the ball moves 200 times a second where here it moves
@@ -229,7 +231,7 @@ at once, see below). Choose with <kbd>↑</kbd> <kbd>↓</kbd>, change with <kbd
 | --- | --- |
 | <kbd>F9</kbd> | CRT look on or off |
 | <kbd>F10</kbd> | redrawn or original pictures (ARTWORK in the options) |
-| <kbd>0</kbd> | balanced or original sound (AUDIO in the options) |
+| <kbd>0</kbd> | remastered, DOS or Amiga sound (AUDIO MIX in the options) |
 | <kbd>F11</kbd> | full screen or window (on a Mac, <kbd>⌘</kbd> <kbd>F</kbd> too); DISPLAY and RESOLUTION in the options choose window, borderless or a screen mode |
 
 **With a controller**
@@ -258,6 +260,23 @@ Steam Input, choose a Gamepad layout.
 The controller rumbles for the bumpers and slingshots, the flippers, the plunger and a lost
 ball, and nudges and tilts. The rumble settings, under MORE OPTIONS then CONTROLS, set how hard (OFF, LIGHT or
 STRONG) and turn each of those on or off.
+
+**With a controller**
+
+Any controller SDL knows plays, plugged in at any time; a game pauses if it goes away. Buttons
+are named by where they are on an Xbox controller.
+
+| Where | Buttons |
+| --- | --- |
+| Menu | D-pad chooses a table, A plays it, B the high scores, Start the options, Back quits |
+| Options | D-pad up and down, A changes, B goes back |
+| At a table | LB / LT and RB / RT flippers, A or D-pad down plunger, B or a flick of the right stick nudges, Start starts a game and then pauses it, Y adds a player, Back gives up |
+| Paused | X angle, Y scrolling, A resolution, B music, D-pad scrolls, Start back to the game |
+| Questions | A yes, B no |
+| Initials | D-pad chooses a letter, A enters it |
+| Any time | left stick pressed: CRT look, right stick pressed: redrawn or original pictures |
+
+It rumbles for the bumpers and slingshots, the flippers, the launch, nudges and a tilt.
 
 ## First run on macOS and Windows
 
