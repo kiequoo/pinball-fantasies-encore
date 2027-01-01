@@ -183,7 +183,7 @@ class IllusionsMachine : public Bus {
       std::memcpy(&mem_[at], data->data(), data->size());
       r[Cpu32::EAX] = cpu.makeSelector(at, ((static_cast<u32>(data->size()) + 0xfff) & ~0xfffu) + 0xfff, true, false);
       r[Cpu32::EDX] = static_cast<u32>(data->size());  // (and the file's size in edx)
-      log(("  its selector " + hex(r[Cpu32::EAX])).c_str());
+      log(("  its selector " + hex(r[Cpu32::EAX]) + " at " + hex(at) + " size " + hex(static_cast<u32>(data->size()))).c_str());
       carry(false);
       return true;
     }

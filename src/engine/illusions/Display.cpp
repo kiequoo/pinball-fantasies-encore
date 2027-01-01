@@ -1048,6 +1048,59 @@ void patchPointers(Space& m, Regs& r) {
   }
 }
 
+// 15404: four planes of a block read back from the card (the segment a117, the read plane register 3ce:4 to each of 0 to 3, from esi + 0x1500 on, ecx rows of
+// edx bytes, 0x54 a row) to the memory picture (fs:edi), plane after plane.
+void planesFromCard(Space& m, Regs& r) {
+  const u32 card = m.base(static_cast<u16>(m.w(0xa117)));
+  const u32 fs = r.fsBase;
+  const u32 words = r.edx() >> 1, rows = r.ecx();
+  const u32 start = r.esi() + 0x1500;
+  u32 edi = r.edi();
+  for (u32 plane = 0; plane < 4; plane++) {
+    m.portOut(0x3ce, 4);
+    m.portOut(0x3cf, plane);
+    u32 at = start;
+    for (u32 row = 0; row < rows; row++) {
+      for (u32 k = 0; k < words * 2; k++) m.setLB(fs + edi++, m.lb(card + at + k));
+      at += 0x54;
+    }
+  }
+  r.esi() = start;
+  r.edi() = edi;
+  r.ebp() = rows;
+  r.ebx() = 0;
+  r.ecx() = rows;
+  r.edx() = words;
+}
+
+// 167e4: the same the other way: four planes of the block from the memory picture (the segment a119, the planes 0xc4e0 apart) to the card (the segment a117
+// from edi + 0x1500 on, the map mask 1, 2, 4 and 8).
+void planesToCard(Space& m, Regs& r) {
+  const u32 card = m.base(static_cast<u16>(m.w(0xa117)));
+  const u32 pic = m.base(static_cast<u16>(m.w(0xa119)));
+  const u32 words = r.edx() >> 1, rows = r.ecx();
+  u32 esi = r.esi();
+  const u32 start = r.edi() + 0x1500;
+  for (u32 plane = 0; plane < 4; plane++) {
+    m.portOut(0x3c4, 2);
+    m.portOut(0x3c5, 1u << plane);
+    u32 to = start, from = esi;
+    for (u32 row = 0; row < rows; row++) {
+      for (u32 k = 0; k < words * 2; k++) m.setLB(card + to + k, m.lb(pic + from + k));
+      to += 0x54;
+      from += 0x54;
+    }
+    esi += 0xc4e0;
+  }
+  r.esi() = esi;
+  r.edi() = start;
+  r.ebp() = rows;
+  r.ebx() = 0;
+  r.ecx() = rows;
+  r.edx() = words;
+  r.eax() = r.eax() & 0xffff0000u;
+}
+
 // 26fd: a picture of 32 rows of 184 bytes (0x2e0 apart, from 0x3a in the segment eax names) put on the four planes with each of four bit turns (the
 // pixels shifted by 0, 2, 4 and 6 bits across the bytes: the shifted copies a sprite is drawn from), from the video offset 0x72a4 on.
 void shiftedPlanesFor(Space& m, Regs& r, bool progress) {
@@ -1208,6 +1261,8 @@ void addDisplayRoutines(std::vector<Routine>& into) {
   into.push_back({0x9265, "measureFrameRate", measureFrameRate, 0x01, 0, 509136, true});
   into.push_back({0xb02b, "paletteOut", paletteOut, 0x4e, 0, 3081, true});
   into.push_back({0xb768, "patchPointers", patchPointers, 0, 0, 8544, false});
+  into.push_back({0x15404, "planesFromCard", planesFromCard, 0xef, 0, 1003, false});
+  into.push_back({0x167e4, "planesToCard", planesToCard, 0xef, 0, 1482, true});
   into.push_back({0x16399, "drawFrame64", drawFrame64, 0, 0, 95603, true});
   into.push_back({0x93fb, "pictureToMemory", pictureToMemory, 0, 0, 5000000, false, true});
   into.push_back({0x933f, "pictureToPlanes", pictureToPlanes, 0, 0, 10394546, true, true});
