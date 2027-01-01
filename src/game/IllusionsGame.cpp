@@ -429,7 +429,10 @@ void IllusionsGame::drawHdSprites(const std::vector<unsigned char>& index, int t
   for (u32 i = 0; i < count && i < 8; i++) {
     const u32 o = m.d(world + 0x1046 + i * 4);
     if (!(hd.ownSprites & 0x80) || m.b(o) != 0 || m.b(o + 9) != 0 || (m.b(o + 1) & 0x80)) continue;
-    const int x = static_cast<i16>(m.w(o + 0x12)), y = static_cast<i16>(m.w(o + 0x14));
+    // (where the picture has it: the frame draws the ball before it moves it)
+    const auto drawn = m.ballDrawn.find(o);
+    const int x = drawn != m.ballDrawn.end() ? drawn->second.first : static_cast<i16>(m.w(o + 0x12)),
+              y = drawn != m.ballDrawn.end() ? drawn->second.second : static_cast<i16>(m.w(o + 0x14));
     hide(x - 2, y - 2, 20, 20);
     for (int sy = y; sy < y + 16; sy++)  // what covers it on the table (the cover picture: a ramp over it)
       for (int sx = x; sx < x + 16; sx++) {
@@ -500,7 +503,7 @@ std::vector<IllusionsGame::FlipperNow> IllusionsGame::flippersNow() const {
   u32 rec = m.d(m.d(0x14) + 0x28fe);
   for (int n = 0; n < 4; n++, rec += 0x1f7) {
     if (m.b(rec) == 3) continue;
-    const int picture = ((static_cast<i16>(m.w(rec + 6) + m.w(rec + 0x1a)) % 0x78) + 0x78) % 0x78;  // (1637b)
+    const int picture = ((static_cast<i16>(m.w(rec + 6) + m.w(rec + 0x1f4)) % 0x78) + 0x78) % 0x78;  // (1637b; the turn that is shown, the last one drawn)
     out.push_back({m.w(rec + 2), m.w(rec + 4), picture, m.w(rec + 6) > 30 ? 1 : 0});
   }
   return out;
