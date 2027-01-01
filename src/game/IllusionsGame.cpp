@@ -446,14 +446,22 @@ void IllusionsGame::drawHdSprites(const std::vector<unsigned char>& index, int t
     const auto drawn = m.ballDrawn.find(o);
     const int x = drawn != m.ballDrawn.end() ? drawn->second.first : static_cast<i16>(m.w(o + 0x12)),
               y = drawn != m.ballDrawn.end() ? drawn->second.second : static_cast<i16>(m.w(o + 0x14));
-    hide(x - 2, y - 2, 20, 20);
-    for (int sy = y; sy < y + 16; sy++)  // what covers it on the table (the cover picture: a ramp over it)
+    // Where the original's picture shows the clean picture's dot instead of the ball's (inside the ball's round shape), something on the table hides the ball
+    // there: a ramp or rail the shape's code cuts it by. Those dots hide the ball's picture too.
+    std::vector<std::size_t> covered;
+    for (int sy = y; sy < y + 16; sy++)
       for (int sx = x; sx < x + 16; sx++) {
         const int wy = sy - top;
         if (sx < 0 || sx >= width_ || wy < 0 || wy >= rows || sy < 0 || sy >= illusions::kStageHeight) continue;
+        const float dx = static_cast<float>(sx - x) + 0.5f - 8.0f, dy = static_cast<float>(sy - y) + 0.5f - 8.0f;
+        if (dx * dx + dy * dy > 7.0f * 7.0f) continue;
         const std::size_t at = static_cast<std::size_t>(wy) * static_cast<std::size_t>(width_) + static_cast<std::size_t>(sx);
-        if (!cover_.empty() && cover_[static_cast<std::size_t>(sy) * 336 + static_cast<std::size_t>(sx)]) hd.map[at].flags = static_cast<u16>(hd.map[at].flags | HdPixel::kHidesBall | (255 << HdPixel::kCoverShift));
+        if (at >= index.size()) continue;
+        const u8 below = m.lb(clean + static_cast<u32>(sx & 3) * 0xc4e0u + static_cast<u32>(sy) * 0x54u + static_cast<u32>(sx >> 2));
+        if (index[at] == below) covered.push_back(at);
       }
+    hide(x - 2, y - 2, 20, 20);
+    for (const std::size_t at : covered) hd.map[at].flags = static_cast<u16>(hd.map[at].flags | HdPixel::kHidesBall | (255 << HdPixel::kCoverShift));
     HdSprite sp;
     sp.picture = HdSprite::kBall;
     sp.pivotFrameX = static_cast<float>(x) + 8.0f;

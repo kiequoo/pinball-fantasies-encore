@@ -2064,10 +2064,12 @@ encore::BoardGame App::boardGame() const {
 /// turned, and the game's own numbers.
 void App::setBoards(const std::array<Rgb, 256>& colours) {
   std::vector<Rgb> display;
-  display.reserve(encore::DotBoard::kDisplayWide * encore::DotBoard::kDisplayHigh);
+  // (a dot to every two of the frame's columns: 160 for the 320-wide tables, 168 for Illusions' 336)
+  const int wide = std::max(encore::DotBoard::kDisplayWide, frame_.width() / 2);
+  display.reserve(static_cast<std::size_t>(wide * encore::DotBoard::kDisplayHigh));
   const int first = frame_.height() - table_->displayRows() + table_->displayGap();
   for (int y = 0; y < encore::DotBoard::kDisplayHigh; ++y)
-    for (int x = 0; x < encore::DotBoard::kDisplayWide; ++x)
+    for (int x = 0; x < wide; ++x)
       display.push_back(first + y * 2 < frame_.height() && x * 2 < frame_.width() ? colours[frame_.row(first + y * 2)[x * 2]] : colours[table_->unlitDot()]);
   // (the dots not lit kept faint: they fill the sides of the screen, and must not draw the eye
   // from the table)
