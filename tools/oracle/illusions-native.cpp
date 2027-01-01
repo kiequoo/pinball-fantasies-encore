@@ -1,13 +1,16 @@
 // encore-illusions-native <snapshot> [--frames n] [--keys <frame>:<scancode>,...] [--png file]: Pinball Illusions run by the engine alone,
 // from a snapshot of the machine (ENCORE_SNAPSHOT), with no machine: what the original has that is not ours is listed as missing.
+#include <string>
 #include <vector>
 #include <cstdio>
 #include <cstdlib>
+#include <algorithm>
 #include <cstring>
 #include <map>
 
 #include "core/Png.h"
 #include "engine/illusions/IllusionsEngine.h"
+#include "engine/illusions/LampPictures.h"
 
 int main(int argc, char** argv) {
   if (argc < 2) {
@@ -15,6 +18,16 @@ int main(int argc, char** argv) {
     return 2;
   }
   try {
+    if (const char* lamps = std::getenv("ENCORE_LAMPS")) {  // ENCORE_LAMPS=<prefix>: the card's stage with every lamp off and on, written as <prefix>_off.bin and <prefix>_on.bin
+      std::vector<unsigned char> snap;
+      if (std::FILE* f = std::fopen(argv[1], "rb")) { unsigned char b[65536]; std::size_t n; while ((n = std::fread(b, 1, sizeof b, f)) > 0) snap.insert(snap.end(), b, b + n); std::fclose(f); }
+      const auto pictures = encore::illusions::lampPictures(snap);
+      std::size_t differ = 0;
+      for (std::size_t i = 0; i < pictures.off.size(); i++) differ += pictures.off[i] != pictures.on[i];
+      std::fprintf(stderr, "lamps: valid %d, %zu dots differ between off and on\n", pictures.valid() ? 1 : 0, differ);
+      for (const char* which : {"off", "on"})
+        if (std::FILE* o = std::fopen((std::string(lamps) + "_" + which + ".bin").c_str(), "wb")) { const auto& v = which[1] == 'f' ? pictures.off : pictures.on; std::fwrite(v.data(), 1, v.size(), o); std::fclose(o); }
+    }
     encore::illusions::IllusionsEngine engine(argv[1]);
     unsigned long frames = 1000;
     std::multimap<unsigned long, unsigned> keys;
@@ -47,6 +60,51 @@ int main(int argc, char** argv) {
       nowFrame = f;
       for (auto [it, end] = keys.equal_range(f); it != end; ++it) engine.key(static_cast<encore::u8>(it->second));
       engine.frame();
+      if (std::getenv("ENCORE_FLIPLOG") && f % 50 == 0) {  // the flippers' records (kind, place, angle, turn) and the ball's object, for the HD sprites
+        auto& m = engine.space();
+        unsigned rec = m.d(m.d(0x14) + 0x28fe);
+        for (int n = 0; n < 4; n++, rec += 0x1f7)
+          std::fprintf(stderr, "f%lu flip%d kind %u x %u y %u a6 %u turn %d shown %u w10 %u w12 %u\n", f, n, m.b(rec), m.w(rec + 2), m.w(rec + 4), m.w(rec + 6), static_cast<short>(m.w(rec + 0x1a)), m.w(rec + 0x1f4), m.w(rec + 0x10), m.w(rec + 0x12));
+        if (f == 0) for (unsigned i : {9u, 22u, 50u, 0u, 30u, 60u}) std::fprintf(stderr, "pic %u: %u %u %u %u\n", i, m.b(0x14e4e + i * 4), m.b(0x14e4f + i * 4), m.b(0x14e50 + i * 4), m.b(0x14e51 + i * 4));
+        const unsigned world = m.d(0x14), count = m.w(world + 0xd32);
+        for (unsigned i = 0; i < count && i < 8; i++) {
+          const unsigned o = m.d(world + 0x1046 + i * 4);
+          std::fprintf(stderr, "f%lu obj%u at %x: b0 %u b1 %u b9 %u x %d y %d (%d %d) shape %u\n", f, i, o, m.b(o), m.b(o + 1), m.b(o + 9), static_cast<short>(m.w(o + 0x12)), static_cast<short>(m.w(o + 0x14)), static_cast<short>(m.w(o + 0xe)), static_cast<short>(m.w(o + 0x10)), m.b(0xa311));
+        }
+      }
+      if (const char* sf = std::getenv("ENCORE_BALLCAL")) {  // ENCORE_BALLCAL=<stage.raw>: where the ball's pixels are against its object's place (the card's picture against the stage, in a window round it)
+        static std::vector<unsigned char> stageRaw;
+        if (stageRaw.empty()) if (std::FILE* o = std::fopen(sf, "rb")) { stageRaw.resize(336u * 600u); if (std::fread(stageRaw.data(), 1, stageRaw.size(), o) != stageRaw.size()) stageRaw.clear(); std::fclose(o); }
+        auto& m = engine.space();
+        const auto& vga = engine.vga();
+        const unsigned world = m.d(0x14);
+        if (!stageRaw.empty() && m.w(world + 0xd32) >= 1) {
+          const unsigned o = m.d(world + 0x1046);
+          const int ox = static_cast<short>(m.w(o + 0x12)), oy = static_cast<short>(m.w(o + 0x14));
+          int x0 = 999, x1 = -1, y0 = 999, y1 = -1, n = 0;
+          for (int y = oy - 6; y < oy + 26; y++)
+            for (int x = ox - 6; x < ox + 26; x++) {
+              if (x < 0 || x >= 336 || y < 0 || y >= 600) continue;
+              const unsigned char v = vga.planes[x & 3][((y + 64) * 84 + (x >> 2)) & 0xffff];
+              if (v != stageRaw[static_cast<std::size_t>(y) * 336 + static_cast<std::size_t>(x)]) { x0 = std::min(x0, x); x1 = std::max(x1, x); y0 = std::min(y0, y); y1 = std::max(y1, y); n++; }
+            }
+          if (n > 0) std::fprintf(stderr, "ball f%lu obj %d,%d bbox %d..%d x %d..%d (w %d h %d n %d) rel x %d..%d y %d..%d\n", f, ox, oy, x0, x1, y0, y1, x1 - x0 + 1, y1 - y0 + 1, n, x0 - ox, x1 - ox, y0 - oy, y1 - oy);
+        }
+      }
+      if (const char* dump = std::getenv("ENCORE_DUMPFRAMES")) {  // ENCORE_DUMPFRAMES=<prefix>:<every n frames>: the indexed picture (w, h as 32-bit, then the bytes) for the art's work
+        const unsigned long every = std::strtoul(std::strchr(dump, ':') ? std::strchr(dump, ':') + 1 : "100", nullptr, 10);
+        if (every && f % every == 0) {
+          const auto ix = engine.indexed();
+          std::fprintf(stderr, "frame %lu: start %zu pitch %u\n", f, engine.vga().startAddress(), static_cast<unsigned>(engine.vga().crtc[0x13]));
+          const std::string name = std::string(dump, std::strchr(dump, ':') ? static_cast<std::size_t>(std::strchr(dump, ':') - dump) : std::strlen(dump)) + std::to_string(f) + ".ix";
+          if (std::FILE* o = std::fopen(name.c_str(), "wb")) {
+            const int wh[2] = {ix.width, ix.height};
+            std::fwrite(wh, 4, 2, o);
+            std::fwrite(ix.index.data(), 1, ix.index.size(), o);
+            std::fclose(o);
+          }
+        }
+      }
       { static unsigned long lastKicks = 0, kickFrames = 0, kickTotal = 0; const auto k = engine.space().kicks; if (k != lastKicks) { kickFrames++; kickTotal += k - lastKicks; lastKicks = k; } if (f + 1 == frames || engine.over()) if (std::getenv("ENCORE_KICKLOG")) std::fprintf(stderr, "kicks %lu in %lu frames (%lu kick frames)\n", kickTotal, f + 1, kickFrames); }
       if (std::getenv("ENCORE_MUSICLOG")) {  // the words the game's sound routine (9dc7) reads to pick music: f5be (CD track), f5c2 (request), f5c6, f5c8 (tune, set)
         static unsigned short last[4] = {0xffff, 0xffff, 0xffff, 0xffff};
@@ -91,6 +149,19 @@ int main(int argc, char** argv) {
       }
       if (f) std::fclose(f);
       std::fprintf(stderr, "read before written: %zu bytes in %zu runs\n", total, runs);
+    }
+    if (const char* stageFile = std::getenv("ENCORE_DUMPSTAGE")) {  // the whole stage as the card holds it (336 by 600 indexes, after the 64 rows above it), after the last frame
+      const auto& vga = engine.vga();
+      std::vector<unsigned char> out(336u * 600u);
+      for (unsigned y = 0; y < 600; y++)
+        for (unsigned x = 0; x < 336; x++) out[y * 336 + x] = vga.planes[x & 3][((y + 64) * 84 + (x >> 2)) & 0xffff];
+      if (std::FILE* o = std::fopen(stageFile, "wb")) { std::fwrite(out.data(), 1, out.size(), o); std::fclose(o); }
+      if (std::FILE* o = std::fopen((std::string(stageFile) + ".pal").c_str(), "wb")) {  // the card's palette as 8-bit colours
+        std::vector<unsigned char> rgb(768);
+        for (std::size_t i = 0; i < 768; i++) rgb[i] = static_cast<unsigned char>(engine.palette()[i] * 255 / 63);
+        std::fwrite(rgb.data(), 1, rgb.size(), o);
+        std::fclose(o);
+      }
     }
     if (png) {
       const auto pic = engine.picture();

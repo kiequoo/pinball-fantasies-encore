@@ -46,6 +46,7 @@ class IllusionsEngine {
   void frame();
   VgaPicture picture() const { return vgaPicture(vga_); }
   VgaIndexed indexed() const { return vgaIndexed(vga_); }
+  const oracle::Vga& vga() const { return vga_; }
   /// The card's palette: six bits of red, green and blue for each of the 256 colours.
   const std::array<u8, 768>& palette() const { return vga_.dac; }
   u64 frames() const { return frames_; }

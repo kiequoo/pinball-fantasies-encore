@@ -117,6 +117,9 @@ the larger features, then the build and release work.
   - *Plan:* as for the others: the table's picture as layers for `HdLayer`/`Renderer` (the stage is 384 by 600 in eight bitplanes, see
     `tools/illusions/stage.py`), one HD set per table on the art repo, a download like the others, the HD option switching between them, and
     the dot matrix and sprites kept in step with the scrolling view.
+  - *Done so far:* the renderer path, the art for all four stages (Gemini, as for Dreams), the lamps lit and blended (from the game's own lamp sprites),
+    HD flippers (two pictures turned about the hinge) and the ball. *Left:* the art on the art site and a download like the others; Babewatch's
+    fish (drawn by the table's own code) and the bumpers' and slings' animations are still the original's dots.
   - *Done when:* each table opens with HD art when it is downloaded and falls back to the original's picture when not.
 
 - [ ] **The GOG games have more tables than are implemented**

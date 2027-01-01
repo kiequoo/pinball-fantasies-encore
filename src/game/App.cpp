@@ -1,10 +1,12 @@
 #include "game/App.h"
 #include "data/PmaxLibrary.h"
+#include "engine/illusions/StageFile.h"
 #include "game/IllusionsGame.h"
 #include "game/IllusionsPlayer.h"
 
 #include <SDL3/SDL.h>
 #include <algorithm>
+#include <bit>
 #include <array>
 #include <atomic>
 #include <cctype>
@@ -501,6 +503,23 @@ void App::loadHdPictures() {
 /// otherwise the flipper cut out of the original artwork.
 void App::loadFlipperPictures(int table, int dreams) {
   renderer_.clearSpritePictures();
+  if (onIllusions()) {  // Pinball Illusions' flippers: one picture for each side, turned about the hinge by the table (the same bat on every table)
+    ownFlipperPictures_ = 0;
+    sharedFlipper_ = false;
+    const auto sides = table_->flipperIsLeft();
+    std::string why;
+    for (std::size_t f = 0; f < sides.size() && f < 3; ++f)
+      if (const auto picture = readPicture(hdPicturePath(sides[f] ? "illusions_flipper_left.png" : "illusions_flipper_right.png"), why)) {
+        renderer_.setSpritePicture(f, picture->width, picture->height, picture->pixels.data());
+        ownFlipperPictures_ = static_cast<u8>(ownFlipperPictures_ | (1u << f));
+      }
+    if (const auto ball = readPicture(hdPicturePath("ball.png"), why)) {
+      renderer_.setSpritePicture(HdSprite::kBall, ball->width, ball->height, ball->pixels.data());
+      ownFlipperPictures_ = static_cast<u8>(ownFlipperPictures_ | 0x80);  // (bit 7: the ball has a picture too)
+    }
+    if (ownFlipperPictures_) log::info("flipper pictures of Illusions: " + std::to_string(std::popcount(static_cast<unsigned>(ownFlipperPictures_ & 0x7f))));
+    return;
+  }
   const auto cutOut = table_->flipperPictures();
   const auto sides = table_->flipperIsLeft();
   ownFlipperPictures_ = 0;
@@ -730,13 +749,17 @@ void App::openIllusions(int index, const encore::IllusionsRecording* again) {
   setup.again = again;
   if (again) { setup.options.players = again->players; setup.options.amiga = again->amiga; setup.options.ntsc = again->ntsc; }
   setup.scoresFile = saveDir_ / ("illusions" + std::to_string(index - kIllusionsFirst + 1) + (setup.options.amiga ? "a" : "") + ".hi");
-  if (const auto library = PmaxLibrary::open(*where))
+  if (const auto library = PmaxLibrary::open(*where)) {
+    const std::string dir = "DATA\\S00" + std::to_string(index - kIllusionsFirst + 1) + "\\";
+    if (const auto stage = library->read(dir + "STAGE.M")) setup.stage = encore::illusions::readStage(stage->data(), stage->size());
     for (const char* name : {"MUSIC.MOD", "MUSIC2.MOD"})
-      if (const auto mod = library->read("DATA\\S00" + std::to_string(index - kIllusionsFirst + 1) + "\\" + name)) (name[5] == '2' ? setup.jingles : setup.music).assign(mod->begin(), mod->end());
+      if (const auto mod = library->read(dir + name)) (name[5] == '2' ? setup.jingles : setup.music).assign(mod->begin(), mod->end());
+  }
   const int players = again ? again->players : setup.options.players;
   const auto snapshot = illusionsSnapshot(*where, index - kIllusionsFirst + 1, preferencesDir() / "cache", players);
-  holdHd(true);
+  holdHd(!renderer_.hasHdPicture(static_cast<HdPicture>(static_cast<int>(HdPicture::Illusions1) + index - kIllusionsFirst)));  // (its redrawn stage, when it has one)
   table_ = std::make_unique<IllusionsGame>(snapshot, setup);
+  loadFlipperPictures(index - kIllusionsFirst);
   showLooks();
   recordingSaved_ = again != nullptr;
   replaying_ = fromReplay_ = again != nullptr;
@@ -744,7 +767,6 @@ void App::openIllusions(int index, const encore::IllusionsRecording* again) {
   replayFrame_ = 0;
   resizeTableFrame();
   audio_.setSource([t = table_.get()](float* out, int frames) { t->sound(out, frames); });
-  renderer_.clearSpritePictures();
   log::info("opened a Pinball Illusions table");
 }
 
@@ -1210,7 +1232,7 @@ void App::applyPad(const PadMap::Outputs& outputs) {
 /// The table open has redrawn pictures to show: the four tables' own, and a Dreams table's when it has one.
 bool App::hdForTable() const {
   if (!renderer_.hasHdPictures()) return false;
-  if (onIllusions()) return false;  // (its picture is the card's, whole)
+  if (onIllusions()) return renderer_.hasHdPicture(static_cast<HdPicture>(static_cast<int>(HdPicture::Illusions1) + tableIndex_ - kIllusionsFirst));
   if (!onDreams()) return true;
   return renderer_.hasHdPicture(static_cast<HdPicture>(static_cast<int>(HdPicture::DreamPlayfield1Off) + tableIndex_ - kDreamsFirst));
 }

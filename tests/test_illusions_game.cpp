@@ -12,6 +12,8 @@
 #include "engine/illusions/IllusionsRecording.h"
 #include "engine/illusions/IllusionsEngine.h"
 #include "engine/audio/MusicDriver.h"
+#include "engine/illusions/LampPictures.h"
+#include "engine/illusions/StageFile.h"
 #include "data/PmaxLibrary.h"
 
 namespace encore {
@@ -235,6 +237,61 @@ TEST(illusions_game_plays_its_music_and_goes_back_to_it_after_a_jingle) {
   CHECK(early > 0);
   CHECK(jingle > 0);
   CHECK(after > 0);
+}
+
+// The redrawn stage goes under the dots of the window that are the stage's: nearly all of the table, none of the dot display.
+TEST(illusions_game_maps_the_window_onto_the_stage_for_the_redrawn_picture) {
+  if (!test::haveIllusions()) return;
+  const auto library = encore::PmaxLibrary::open(test::illusionsDir());
+  if (!library) return;
+  encore::IllusionsGame::Setup setup;
+  if (const auto stage = library->read("DATA\\S001\\STAGE.M")) setup.stage = encore::illusions::readStage(stage->data(), stage->size());
+  CHECK_EQ(setup.stage.size(), 384u * 600u);
+  const auto snapshot = encore::illusionsSnapshot(test::illusionsDir(), 1, {});
+  encore::IllusionsGame game(snapshot, setup);
+  for (int i = 0; i < 60; i++) game.frame();
+  std::vector<encore::u8> frame(static_cast<std::size_t>(game.screenWidth()) * 400);
+  std::vector<encore::Rgb> colours(256);
+  encore::HdFrame hd;
+  game.draw(frame.data(), colours.data(), &hd);
+  const int w = hd.width, rows = hd.height - 32;
+  int mapped = 0, inDisplay = 0;
+  for (int y = 0; y < hd.height; y++)
+    for (int x = 0; x < w; x++)
+      if ((hd.map[static_cast<std::size_t>(y) * w + x].picture & 0xff) == static_cast<encore::u16>(encore::HdPicture::Illusions1)) (y < rows ? mapped : inDisplay)++;
+  CHECK(mapped > rows * w * 85 / 100);
+  CHECK_EQ(inDisplay, 0);
+  CHECK((hd.used >> static_cast<int>(encore::HdPicture::Illusions1)) & 1);
+  CHECK((hd.used >> static_cast<int>(encore::HdPicture::IllusionsOn1)) & 1);  // (the lit picture goes with it)
+}
+
+TEST(illusions_game_has_lamp_pictures_and_puts_the_flippers_and_the_ball_over_the_stage) {
+  if (!test::haveIllusions()) return;
+  const auto library = encore::PmaxLibrary::open(test::illusionsDir());
+  if (!library) return;
+  encore::IllusionsGame::Setup setup;
+  if (const auto stage = library->read("DATA\\S001\\STAGE.M")) setup.stage = encore::illusions::readStage(stage->data(), stage->size());
+  const auto snapshot = encore::illusionsSnapshot(test::illusionsDir(), 1, {});
+  const auto lamps = encore::illusions::lampPictures(snapshot);
+  CHECK(lamps.valid());
+  int differ = 0;
+  for (std::size_t i = 0; i < lamps.off.size(); i++) differ += lamps.off[i] != lamps.on[i];
+  CHECK(differ > 5000 && differ < 20000);  // (City Jail: 9811 dots)
+  encore::IllusionsGame game(snapshot, setup);
+  for (int i = 0; i < 60; i++) game.frame();
+  std::vector<encore::u8> frame(static_cast<std::size_t>(game.screenWidth()) * 400);
+  std::vector<encore::Rgb> colours(256);
+  encore::HdFrame hd;
+  hd.ownSprites = 0x87;  // three flippers and the ball have pictures
+  game.draw(frame.data(), colours.data(), &hd);
+  int flippers = 0, balls = 0;
+  for (const auto& sprite : hd.sprites) (sprite.picture == encore::HdSprite::kBall ? balls : flippers)++;
+  CHECK_EQ(flippers, 3);
+  CHECK_EQ(balls, 1);
+  // none of the lamps is lit when the table starts: no dot is marked lit
+  int lit = 0;
+  for (const auto& pixel : hd.map) lit += (pixel.picture >> encore::HdFrame::kLitShift) != 0;
+  CHECK_EQ(lit, 0);
 }
 
 TEST(illusions_native_start_plays_like_the_originals_on_city_jail) { startsLikeTheOriginal(1); }
