@@ -276,6 +276,9 @@ add_executable(encore-illusions-native tools/oracle/illusions-native.cpp tools/o
 target_include_directories(encore-illusions-native PRIVATE tools/oracle src)
 target_link_libraries(encore-illusions-native PRIVATE encore_engine)
 
+add_executable(encore-illusions-machine tools/oracle/illusions-machine.cpp tools/oracle/IllusionsMachineStart.cpp tools/oracle/Cpu32.cpp tools/oracle/Cpu.cpp tools/oracle/Vga.cpp)
+target_include_directories(encore-illusions-machine PRIVATE tools/oracle src)
+target_link_libraries(encore-illusions-machine PRIVATE encore_engine)
 add_executable(encore-illusions-start tools/oracle/illusions-start.cpp tools/oracle/Vga.cpp)
 target_include_directories(encore-illusions-start PRIVATE tools/oracle src)
 target_link_libraries(encore-illusions-start PRIVATE encore_engine)

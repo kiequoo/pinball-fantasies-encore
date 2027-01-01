@@ -83,6 +83,13 @@ class MusicDriver : public SoundDriver {
   u8 start() override;
   u8 status() override { return kStatusQuiet; }
 
+  /// Illusions' driver (SB20.SDR): a speed of nought (F00) stops the music for good (cs:210b), and while a jingle plays a jump to the
+  /// place it is at (B with its own number, cs:1fb6) is its end. Either sets finished(); the game says what goes on then.
+  bool speedZeroStops = false;
+  bool endOnSelfJump = false;
+  /// The music stopped itself (see above) since this was last asked; asking clears it.
+  bool takeFinished() { return finished_.exchange(false, std::memory_order_acq_rel); }
+
   /// This version's pause: a stop keeps every note where it is, and the next start goes on
   /// from there. (The driver's own stop silences the channels for good.)
   bool holdOnStop = false;
@@ -100,6 +107,12 @@ class MusicDriver : public SoundDriver {
   void setVolumes(float music, float effects) {
     musicGain_.store(music, std::memory_order_relaxed);
     effectsGain_.store(effects, std::memory_order_relaxed);
+  }
+  /// The mixing and the volumes another driver has (for the second module of a table, heard beside the first).
+  void likeOther(const MusicDriver& o) {
+    balanced_.store(o.balanced_.load(std::memory_order_relaxed), std::memory_order_relaxed);
+    musicGain_.store(o.musicGain_.load(std::memory_order_relaxed), std::memory_order_relaxed);
+    effectsGain_.store(o.effectsGain_.load(std::memory_order_relaxed), std::memory_order_relaxed);
   }
   /// int66::position: where the music is: its place in the song and the row there.
   int position() const { return position_; }
@@ -154,6 +167,7 @@ class MusicDriver : public SoundDriver {
 
   void renderAt(float* out, int frames, double now);
   void startEffect(const Asked& a);
+  void endPlaying();
   void mixVoice(Channel& c, bool left, float* out, std::size_t frames, float master);
   void mixVoiceBalanced(Channel& c, bool left, float* out, std::size_t frames, float master);
   void tick();
@@ -177,6 +191,7 @@ class MusicDriver : public SoundDriver {
   u8 pendingRow_ = 0;                     ///< 0, or one more than the row a jump goes to
   u8 speed_ = 6, ticksLeft_ = 1, rowSample_ = 0;
   std::atomic<u32> ticks_{0};
+  std::atomic<bool> finished_{false};
   u16 master_ = 0xff;
   bool held_ = false;                     ///< stopped by this version's pause
   u32 clock_ = kAmigaClock;

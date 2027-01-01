@@ -731,7 +731,8 @@ void App::openIllusions(int index, const encore::IllusionsRecording* again) {
   if (again) { setup.options.players = again->players; setup.options.amiga = again->amiga; setup.options.ntsc = again->ntsc; }
   setup.scoresFile = saveDir_ / ("illusions" + std::to_string(index - kIllusionsFirst + 1) + (setup.options.amiga ? "a" : "") + ".hi");
   if (const auto library = PmaxLibrary::open(*where))
-    if (const auto mod = library->read("DATA\\S00" + std::to_string(index - kIllusionsFirst + 1) + "\\MUSIC.MOD")) setup.music.assign(mod->begin(), mod->end());
+    for (const char* name : {"MUSIC.MOD", "MUSIC2.MOD"})
+      if (const auto mod = library->read("DATA\\S00" + std::to_string(index - kIllusionsFirst + 1) + "\\" + name)) (name[5] == '2' ? setup.jingles : setup.music).assign(mod->begin(), mod->end());
   const int players = again ? again->players : setup.options.players;
   const auto snapshot = illusionsSnapshot(*where, index - kIllusionsFirst + 1, preferencesDir() / "cache", players);
   holdHd(true);

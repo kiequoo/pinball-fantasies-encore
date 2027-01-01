@@ -41,10 +41,19 @@ int main(int argc, char** argv) {
         std::fprintf(stderr, "\n");
       }
     };
+    unsigned long nowFrame = 0;
+    engine.onMusic = [&](const encore::illusions::MusicRequest& r) { if (std::getenv("ENCORE_MUSICLOG")) std::fprintf(stderr, "music request f%lu: tune %u set %u%s\n", nowFrame, r.tune, r.set, r.over ? " (a jingle over the music)" : ""); };
     for (unsigned long f = 0; f < frames; f++) {
+      nowFrame = f;
       for (auto [it, end] = keys.equal_range(f); it != end; ++it) engine.key(static_cast<encore::u8>(it->second));
       engine.frame();
       { static unsigned long lastKicks = 0, kickFrames = 0, kickTotal = 0; const auto k = engine.space().kicks; if (k != lastKicks) { kickFrames++; kickTotal += k - lastKicks; lastKicks = k; } if (f + 1 == frames || engine.over()) if (std::getenv("ENCORE_KICKLOG")) std::fprintf(stderr, "kicks %lu in %lu frames (%lu kick frames)\n", kickTotal, f + 1, kickFrames); }
+      if (std::getenv("ENCORE_MUSICLOG")) {  // the words the game's sound routine (9dc7) reads to pick music: f5be (CD track), f5c2 (request), f5c6, f5c8 (tune, set)
+        static unsigned short last[4] = {0xffff, 0xffff, 0xffff, 0xffff};
+        auto& m = engine.space();
+        const unsigned short now[4] = {m.w(0xf5be), m.w(0xf5c2), m.w(0xf5c6), m.w(0xf5c8)};
+        if (std::memcmp(now, last, sizeof now)) { std::fprintf(stderr, "music f%lu: f5be=%04x f5c2=%04x f5c6=%04x f5c8=%04x\n", f, now[0], now[1], now[2], now[3]); std::memcpy(last, now, sizeof now); }
+      }
       if (const char* wl = std::getenv("ENCORE_WLOG")) {  // the words of the world (+0xd00 to +0xf00) that changed since the last frame, from frame WLOG on
         static std::vector<unsigned short> prev; static bool first = true;
         const unsigned long from = std::strtoul(wl, nullptr, 10);

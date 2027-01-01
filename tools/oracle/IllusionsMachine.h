@@ -379,6 +379,11 @@ class IllusionsMachine : public Bus {
       }
       if (wild_ && cpu.desc[Cpu32::CS].base == kImageBase && eip > 0xfff00000u) { std::fprintf(stderr, "wild eip %x\n%s", eip, cpu.history().c_str()); cpu.halted = true; return; }
       if (dumpEip_ && eip == dumpEip_ && cpu.desc[Cpu32::CS].base == kImageBase && --dumpCount_ <= 0) { saveSnapshot(dumpEipPath_.c_str()); std::fprintf(stderr, "dump written at %x\n", eip); dumpEip_ = 0; cpu.halted = true; return; }
+      if (driverLog_ && cpu.desc[Cpu32::CS].base == kImageBase) {  // ENCORE_DRIVERLOG: what the game asks of the sound driver (the far calls through [98a0])
+        static const u32 sites[] = {0x9b24, 0x9b3b, 0x9b53, 0x9b6f, 0x9b83, 0x9ba3, 0x9bbe, 0x9c04, 0x9c12, 0x9c2c, 0x9c46, 0x9c54, 0x9c63, 0x9d71, 0x9ed2, 0x9f16, 0x9f53, 0x9f63, 0x9fa9, 0x9fc6, 0x9fd4, 0x9feb, 0x9ff7, 0xa6f6};
+        if (std::find(std::begin(sites), std::end(sites), eip) != std::end(sites))
+          std::fprintf(stderr, "driver f%llu at %x: eax=%x ebx=%x ecx=%x edx=%x esi=%x\n", static_cast<unsigned long long>(frames(now())), eip, cpu.r[Cpu32::EAX], cpu.r[Cpu32::EBX], cpu.r[Cpu32::ECX], cpu.r[Cpu32::EDX], cpu.r[Cpu32::ESI]);
+      }
       if (dumpFrame_ && frames(now()) >= dumpFrame_) { saveSnapshot(dumpPath_.c_str()); std::fprintf(stderr, "dump written at frame %llu at %s\n%s", static_cast<unsigned long long>(frames(now())), cpu.where().c_str(), cpu.history().c_str()); dumpFrame_ = 0; cpu.halted = true; return; }
       if ((!hooks_.empty() || snapshotPath_ || snapshotEntry_) && cpu.desc[Cpu32::CS].base == kImageBase) hook(eip);
       if (forceTable_ && eip == 0xa32a) cpu.r[Cpu32::EAX] = (cpu.r[Cpu32::EAX] & ~0xffu) | forceTable_;  // ENCORE_TABLE: the table the game is told to open
@@ -715,6 +720,7 @@ public:
  private:
   bool wild_ = std::getenv("ENCORE_WILD") != nullptr;
   u32 dumpEip_ = 0;
+  bool driverLog_ = std::getenv("ENCORE_DRIVERLOG") != nullptr;
   int dumpCount_ = std::getenv("ENCORE_DUMP_AT_N") ? std::atoi(std::getenv("ENCORE_DUMP_AT_N")) : 1;
   std::string dumpEipPath_;
   u64 dumpFrame_ = 0;

@@ -5,6 +5,7 @@
 #include <cstdlib>
 #include <filesystem>
 #include <stdexcept>
+#include <cstring>
 #include <vector>
 
 #include "IllusionsMachine.h"
@@ -63,6 +64,11 @@ std::vector<u8> illusionsSnapshotMachine(const std::filesystem::path& folder, in
         while (!machine.cpu.halted && machine.frame() < until) {
           machine.runToFrame(machine.frame() + 1);
           const u64 f = machine.frame() - 0;
+          if (std::getenv("ENCORE_MUSICLOG")) {  // the words the sound routine (9dc7) reads to pick the music, when they change
+            static unsigned short last[4] = {0xffff, 0xffff, 0xffff, 0xffff};
+            const unsigned short now[4] = {static_cast<unsigned short>(machine.word(0xf5be)), static_cast<unsigned short>(machine.word(0xf5c2)), static_cast<unsigned short>(machine.word(0xf5c6)), static_cast<unsigned short>(machine.word(0xf5c8))};
+            if (std::memcmp(now, last, sizeof now)) { std::fprintf(stderr, "music f%llu: f5be=%04x f5c2=%04x f5c6=%04x f5c8=%04x\n", static_cast<unsigned long long>(f), now[0], now[1], now[2], now[3]); std::memcpy(last, now, sizeof now); }
+          }
           if (f % 40 == 10) machine.key(f + 1, 0x2a);
           if (f % 40 == 22) machine.key(f + 1, 0xaa);
           if (f % 40 == 16) machine.key(f + 1, 0x36);

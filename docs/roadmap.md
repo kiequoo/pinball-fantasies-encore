@@ -94,7 +94,7 @@ the larger features, then the build and release work.
     (`NativeStart`, a twentieth of a second, no emulator, no cache); the hosted original player is retired. What runs in the tables is
     ported routine by routine and checked against the original in the referee (`tools/oracle`), and four mashed games end on the
     original's frames. See `docs/illusions.md`.
-  - *Left:* the jingles (`MUSIC2.MOD`) and the sound driver's second request (`9f88`); the pan; `objectsMeet` and
+  - *Done in the jingles PR:* the jingles (`MUSIC2.MOD`) and the music requests (`9dc7`). *Left:* the sound driver's second request (`9f88`, rare); the pan (the original is mono: none); `objectsMeet` and
     `shiftedPlanesCounted` are not yet referee-checked; HD art for the four tables (next item); Illusions in the CI test data (done for
     the games archive; check it is current); the common rules interface of `rules-interface.md` now that a third game exists.
   - *Risk:* the largest item here by far, and the first thing to check is whether the engine of
