@@ -453,7 +453,9 @@ void IllusionsGame::drawHdSprites(const std::vector<unsigned char>& index, int t
               y = drawn != m.ballDrawn.end() ? drawn->second.second : static_cast<i16>(m.w(o + 0x14));
     // Where the original's picture shows the clean picture's dot instead of the ball's (inside the ball's round shape), something on the table hides the ball
     // there: a ramp or rail the shape's code cuts it by. Those dots hide the ball's picture too.
-    std::vector<std::size_t> covered;
+    // (the round shape's inner dots first, then one dot more round them, so that the ball's rim goes under with the rest: the picture of the ball is
+    // bigger than what the original draws of it)
+    bool under[20][20] = {};
     for (int sy = y; sy < y + 16; sy++)
       for (int sx = x; sx < x + 16; sx++) {
         const int wy = sy - top;
@@ -463,7 +465,22 @@ void IllusionsGame::drawHdSprites(const std::vector<unsigned char>& index, int t
         const std::size_t at = static_cast<std::size_t>(wy) * static_cast<std::size_t>(width_) + static_cast<std::size_t>(sx);
         if (at >= index.size()) continue;
         const u8 below = m.lb(clean + static_cast<u32>(sx & 3) * 0xc4e0u + static_cast<u32>(sy) * 0x54u + static_cast<u32>(sx >> 2));
-        if (index[at] == below) covered.push_back(at);
+        if (index[at] == below) under[sy - y + 2][sx - x + 2] = true;
+      }
+    std::vector<std::size_t> covered;
+    for (int ty = 0; ty < 20; ty++)
+      for (int tx = 0; tx < 20; tx++) {
+        bool near = false;
+        for (int oy = -1; oy <= 1; oy++)
+          for (int ox = -1; ox <= 1; ox++) {
+            const int qy = ty + oy, qx = tx + ox;
+            if (qy >= 0 && qy < 20 && qx >= 0 && qx < 20 && under[qy][qx]) near = true;
+          }
+        const int sx = x - 2 + tx, sy = y - 2 + ty, wy = sy - top;
+        if (!near || sx < 0 || sx >= width_ || wy < 0 || wy >= rows || sy < 0 || sy >= illusions::kStageHeight) continue;
+        const float dx = static_cast<float>(sx - x) + 0.5f - 8.0f, dy = static_cast<float>(sy - y) + 0.5f - 8.0f;
+        if (dx * dx + dy * dy > 9.5f * 9.5f) continue;
+        covered.push_back(static_cast<std::size_t>(wy) * static_cast<std::size_t>(width_) + static_cast<std::size_t>(sx));
       }
     hide(x - 2, y - 2, 20, 20);
     for (const std::size_t at : covered) hd.map[at].flags = static_cast<u16>(hd.map[at].flags | HdPixel::kHidesBall | (255 << HdPixel::kCoverShift));
