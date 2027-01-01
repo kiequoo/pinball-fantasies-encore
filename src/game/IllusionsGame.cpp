@@ -109,7 +109,8 @@ void IllusionsGame::key(Key key, bool down) {
   }
   if (down && key == Key::P) { paused_ = !paused_; asking_ = false; if (hasMusic_) { if (paused_) music_.stop(); else music_.start(); } return; }
   if (paused_) {
-    if (asking_ && down && key == Key::Enter) left_ = true;
+    if (asking_ && down && (key == Key::Enter || key == Key::Y)) left_ = true;  // (Y is what the pause menu's LEAVE TABLE answers with)
+    else if (asking_ && down && key == Key::N) asking_ = false;
     else if (down && !asking_) { paused_ = false; if (hasMusic_) music_.start(); }
     return;
   }

@@ -103,6 +103,13 @@ the larger features, then the build and release work.
   - *Done when:* the tables play, with their rules and music, checked against the original, with a
     file check like `game-files.md`. Each table ticked in `illusions.md` (new, like `dreams.md`).
 
+- [ ] **Illusions: found on the Odin, still to do**
+  - *Dot matrix position:* the DOT MATRIX option (left, top, bottom) does nothing on Illusions: its display is the bottom rows of the original's picture, not
+    a grid of dots like Dreams' and Fantasies', so `placeDotMatrix` leaves it at the bottom. Needs the picture's display rows cut out and drawn as `DotBoard`.
+  - *Plunger:* no plunger (spring) is drawn in the launch lane, only the ball; the original's picture has one, to be found among the sprites.
+  - *Rumble:* reported stronger than on Dreams and Fantasies. Illusions feels only the flipper and nudge keys and bumper kicks (every bumper kick at the bumper
+    strength, no slings, no launch, no drain, no tilt), so the cause is not yet found; to be measured on the Odin.
+
 - [ ] **HD versions of the four Illusions tables**
   - *Why:* Dreams and Fantasies have HD pictures (art on the project's GitHub Pages, chosen by the HD option); Illusions plays only with the
     original's 336-wide pictures.

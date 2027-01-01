@@ -127,6 +127,23 @@ void playsAgain(int table, bool amiga = false, int players = 1) {
 }
 }  // namespace
 
+TEST(illusions_game_is_left_by_the_pause_menus_question_answered_with_y) {
+  if (!test::haveIllusions()) return;
+  const auto snapshot = encore::illusionsSnapshot(test::illusionsDir(), 1, {});
+  encore::IllusionsGame::Setup setup;
+  encore::IllusionsGame game(snapshot, setup);
+  for (int i = 0; i < 30; i++) game.frame();
+  game.key(encore::Key::Escape, true);  // the pause
+  CHECK(game.paused());
+  game.key(encore::Key::Escape, true);  // the question (what LEAVE TABLE sends)
+  CHECK(game.askingQuit());
+  game.key(encore::Key::N, true);
+  CHECK(!game.askingQuit());
+  game.key(encore::Key::Escape, true);
+  game.key(encore::Key::Y, true);
+  CHECK(game.left());
+}
+
 TEST(illusions_native_start_plays_like_the_originals_on_city_jail) { startsLikeTheOriginal(1); }
 TEST(illusions_native_start_plays_like_the_originals_on_vikings) { startsLikeTheOriginal(4); }
 
