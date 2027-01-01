@@ -201,6 +201,17 @@ u8 MusicDriver::start() {
   return 0;
 }
 
+/// The music comes to its end by itself (F00, or a jingle's last jump): every channel falls silent, and finished() says so.
+/// (Called with the mutex held, from a tick.)
+void MusicDriver::endPlaying() {
+  playing_ = false;
+  for (Channel& c : ch_) {
+    c.volume = 0;
+    c.end = c.loopStart = c.loops = c.position = 0;
+  }
+  finished_.store(true, std::memory_order_release);
+}
+
 /// int66::stop (cs:023c, cs:1417): the card is stopped and every channel falls silent.
 void MusicDriver::stop() {
   std::lock_guard lock(mutex_);
@@ -362,6 +373,10 @@ void MusicDriver::trigger(Channel& c, u8 sample, u8 note, u8 effect, u8 param) {
       break;
     case modEffect::positionJump:  // the music jumps: the table is asked where to (cs:12c0)
       if (pendingRow_ != 0) break;
+      if (endOnSelfJump && param == (position_ & 0xff)) {  // a jingle ends by jumping to itself
+        endPlaying();
+        break;
+      }
       position_ = static_cast<u16>((position_ & 0xff00) | (conductor ? conductor->jump(param) : param));
       --position_;
       pendingRow_ = 1;
@@ -379,6 +394,10 @@ void MusicDriver::trigger(Channel& c, u8 sample, u8 note, u8 effect, u8 param) {
       c.tick = Channel::Tick::Retrigger;
       break;
     case modEffect::setSpeed:  // so many ticks to a row, whatever the number
+      if (param == 0 && speedZeroStops) {
+        endPlaying();
+        break;
+      }
       speed_ = ticksLeft_ = param;
       break;
     default:

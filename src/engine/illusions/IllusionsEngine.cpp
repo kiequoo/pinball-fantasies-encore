@@ -79,9 +79,29 @@ void IllusionsEngine::host(u32 entry, Regs& regs) {
     if (onSound) onSound({rec, static_cast<u32>(space_.b(rec + 0x14) | space_.b(rec + 0x12) << 8), 0, space_.b(rec + 6), space_.b(rec + 4), 1});
     return;
   }
-  if (entry == 0x9dc7 || entry == 0x9c0c) return;  // the sound driver's work and tick: not here
+  if (entry == 0x9dc7) { music(); return; }
+  if (entry == 0x9c0c) return;  // the sound driver's tick: not here
   if (missing_[entry]++ == 0) std::fprintf(stderr, "illusions: the original's routine %x is called and is not ours yet\n", entry);
   (void)regs;
+}
+
+/// 9dc7, the part that is the music's: the table leaves what it wants in f5c2 (negative: the music is to change to the tune f5c6 of the set f5c8;
+/// positive: a jingle of that place is to be played over it), or a CD track in f5be with the same two numbers as the module's tune to play instead.
+/// The original's routine hands them to the driver (functions 8 and 10) and clears them, which the table's code waits for; with no CD here
+/// the module's is the music that is played. What a CD's track does (its length, the timer that asks for the next) is not done.
+void IllusionsEngine::music() {
+  Space& m = space_;
+  const u16 cd = m.w(0xf5be);
+  const i16 ask = static_cast<i16>(m.w(0xf5c2));
+  if (cd) {  // (a CD track asked for: its tune in the module is played instead)
+    m.setW(0xf5be, 0);
+    m.setW(0xf5c2, 0);
+    if (onMusic) onMusic({m.w(0xf5c6), m.w(0xf5c8), false});
+    return;
+  }
+  if (!ask) return;
+  m.setW(0xf5c2, 0);
+  if (onMusic) onMusic({m.w(0xf5c6), m.w(0xf5c8), ask > 0});
 }
 
 void IllusionsEngine::key(u8 code) {  // the keyboard's interrupt (a076)

@@ -22,7 +22,8 @@ class IllusionsGame final : public PlayableTable {
     Options options;
     int table = 0;  ///< 0 to 3
     HighScores highScores{};
-    std::vector<u8> music;  ///< the table's MUSIC.MOD (none: no music)
+    std::vector<u8> music;    ///< the table's MUSIC.MOD (none: no music)
+    std::vector<u8> jingles;  ///< its MUSIC2.MOD, the second set of tunes (none: those are not heard)
     std::filesystem::path scoresFile;  ///< where the table's best scores are kept (the game's own list, 40 bytes)
     const IllusionsRecording* again = nullptr;  ///< a game played again: its balls and best scores, none kept
   };
@@ -84,7 +85,18 @@ class IllusionsGame final : public PlayableTable {
   u64 kicks_ = 0;
   u32 frames_ = 0;             ///< the app's frames so far, a paused one too (the keys' time)
   bool again_ = false;
-  MusicDriver music_;
+  MusicDriver music_, jingles_;  ///< the two modules of a table: the game asks for a place in one of them (set 0: MUSIC.MOD, 1: MUSIC2.MOD)
+  // The game's sound driver has one player for both: a request to change the music (9dc7's function 8) goes to the place asked; a request for a jingle
+  // (function 10) puts the music by, plays the jingle, and takes the music up again where it was put by when the jingle ends.
+  struct Place { int set = -1, tune = 0; };
+  Place now_, under_;
+  bool jingle_ = false;
+  void musicRequest(const illusions::MusicRequest& r);
+  void playPlace(Place p);
+  void pauseMusic(bool paused);
+  void musicTick();
+  MusicDriver* driver(int set) { return set == 1 ? &jingles_ : &music_; }
+  bool hasSet_[2] = {false, false};
   Feel feel_;
   // The best scores: the game's own list in its memory (four records of ten bytes at world +0xcfc: three letters, a zero, the score as a word and a dword),
   // kept in a file; a score that qualifies at the game's end asks for the name here (the original's name entry is not ported).

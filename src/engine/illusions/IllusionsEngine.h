@@ -27,6 +27,14 @@ struct SoundRequest {
   u8 kind = 0;             ///< 0: a sample played (9f2c); 1: the other request (9f88), its two numbers in `data` (+0x14 low, +0x12 high)
 };
 
+/// A music the game asks for (what 9dc7 hands to the sound driver as its function 8 or 10): the tune is a place in the song's order, the set which
+/// module: 0 the table's MUSIC.MOD (the tunes), 1 its MUSIC2.MOD (the jingles). `over` asks for a jingle that the music goes on after (function 10),
+/// not a change of the music (function 8).
+struct MusicRequest {
+  u16 tune = 0, set = 0;
+  bool over = false;
+};
+
 class IllusionsEngine {
  public:
   explicit IllusionsEngine(const std::filesystem::path& snapshot);
@@ -48,10 +56,12 @@ class IllusionsEngine {
   /// The routines of the original that were asked for and are not ours (entry -> calls).
   const std::map<u32, u64>& missing() const { return missing_; }
   std::function<void(const SoundRequest&)> onSound;
+  std::function<void(const MusicRequest&)> onMusic;
 
  private:
   void connect();
   void host(u32 entry, Regs& regs);
+  void music();
   std::vector<u8> mem_;
   std::vector<u32> bases_;
   oracle::Vga vga_;

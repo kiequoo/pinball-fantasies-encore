@@ -394,10 +394,22 @@ In the app (`src/game/IllusionsGame`, a `PlayableTable`): the menu's Illusions r
 app's own window, with its pause (Esc, P), sound card and rumble hooks. The table's start-up snapshot is made by the machine once and kept in
 `<preferences>/cache/tableN.snap` (made from the player's own files, never shipped); while the menu is looked at the four are made in the background. The
 picture is the card's own, 336 across, the dot matrix included (so `displayRows()` is 0 and the original's HD pictures are not used). The effects come from
-`SoundMixer`, the music is the table's `MUSIC.MOD` looped by `MusicDriver`; the jingles (`MUSIC2.MOD`) are not done, and the pan (the sample record's byte +4, 10 to 64 in a game) is not used: the driver the start-up picks is the Sound Blaster 2.0's, which is mono, so the original's own output has no pan either. The second request kind (9f88, driver call 7, two numbers) came once or never to six times in a 30,000-frame mashed game (City Jail: cl 3, ch 1; Extreme Sports: 1, 1), so it is a rare music command whose meaning is not read yet. `--illusions` still plays the
+`SoundMixer`, the music is the table's `MUSIC.MOD` looped by `MusicDriver`; the jingles are done (next paragraph), and the pan (the sample record's byte +4, 10 to 64 in a game) is not used: the driver the start-up picks is the Sound Blaster 2.0's, which is mono, so the original's own output has no pan either. The second request kind (9f88, driver call 7, two numbers) came once or never to six times in a 30,000-frame mashed game (City Jail: cl 3, ch 1; Extreme Sports: 1, 1), so it is a rare music command whose meaning is not read yet. `--illusions` still plays the
 original program on the machine as the reference.
 Open: options of the app other than the pause (HD pictures, the dot matrix's place), best scores and recordings for these tables, gamepad checks, the
-Amiga's physics, and the jingles.
+Amiga's physics.
+
+**The music and the jingles** (`IllusionsEngine::music`, `IllusionsGame::musicRequest`). The table's code leaves its wish in three words and the routine
+at `9dc7` hands them to the driver: `f5c2` (negative: change the music; positive: play a jingle; cleared by the routine), `f5c6` (the place, a position
+in the module's order) and `f5c8` (which module: 0 `MUSIC.MOD`, 1 `MUSIC2.MOD`); `f5be` is a CD track (which this port plays as the module's tune, the
+CD not being there). The routine calls the driver's function 8 (change the music) or 10 (a jingle) with those two numbers. The driver (`SB20.SDR`) has
+one player for both modules, so a jingle replaces the music: function 10 puts the music's place by and function 8 made while a jingle plays changes the
+place put by; the jingle ends when its tune jumps (Bxx) to its own place (`1fb6`: only in jingle mode; in the music it is a loop) and the driver takes
+the put-by music up (`1691`), or when it meets F00 (speed nought, `210b`), which stops the player for good (and the game then asks for its next music
+itself: City Jail's lost ball asks tune 22 of the second module, which ends with F00, and a frame later tune 0 of the first). Here two `MusicDriver`s
+hold the two modules (`speedZeroStops`, `endOnSelfJump`, `takeFinished`), the one not asked for is silent, and the music comes back at the start of its
+place, not the row it was put by at. The driver's function 7 (the game's 9f88, two numbers) was not seen to be asked for in these logs after the
+jingle work and is not done. The pan is not done either: the SB2.0's output is mono, so the original has none.
 
 ## The Amiga AGA version: a first look
 

@@ -11,6 +11,8 @@
 #include "game/IllusionsPlayer.h"
 #include "engine/illusions/IllusionsRecording.h"
 #include "engine/illusions/IllusionsEngine.h"
+#include "engine/audio/MusicDriver.h"
+#include "data/PmaxLibrary.h"
 
 namespace encore {
 std::vector<unsigned char> illusionsSnapshotMachine(const std::filesystem::path& folder, int table, const std::filesystem::path& cacheDir, int players);
@@ -142,6 +144,97 @@ TEST(illusions_game_is_left_by_the_pause_menus_question_answered_with_y) {
   game.key(encore::Key::Escape, true);
   game.key(encore::Key::Y, true);
   CHECK(game.left());
+}
+
+// What the game asks of its sound driver: the music at the start and after its jingle, and a jingle of the second module (9dc7's functions 8 and 10).
+TEST(illusions_table_asks_for_its_music_and_its_jingles) {
+  if (!test::haveIllusions()) return;
+  const auto snapshot = encore::illusionsSnapshot(test::illusionsDir(), 1, {});
+  encore::illusions::IllusionsEngine engine(snapshot);
+  std::vector<encore::illusions::MusicRequest> asked;
+  engine.onMusic = [&](const encore::illusions::MusicRequest& r) { asked.push_back(r); };
+  for (int tick = 0; tick < 3600 && !engine.over(); tick++) {
+    if (tick % 40 == 10) engine.key(0x2a);
+    if (tick % 40 == 22) engine.key(0xaa);
+    if (tick % 40 == 16) engine.key(0x36);
+    if (tick % 40 == 28) engine.key(0xb6);
+    if (tick % 300 == 0) engine.key(0x1c);
+    if (tick % 300 == 12) engine.key(0x9c);
+    engine.frame();
+  }
+  CHECK(asked.size() >= 4);
+  if (asked.size() >= 4) {
+    CHECK_EQ(asked[0].tune, 0);
+    CHECK_EQ(asked[1].tune, 1);  // (the table's tune once the ball is in play)
+    CHECK_EQ(asked[2].set, 1);   // (the ball is lost: a tune of the second module)
+    CHECK_EQ(asked[2].tune, 22);
+    CHECK_EQ(asked[3].set, 0);   // (and then the music again)
+    CHECK_EQ(asked[3].tune, 0);
+  }
+}
+
+// The second module's tunes end as the game's driver ends them: F00 stops the music, and a jingle's jump to its own place ends it.
+TEST(illusions_jingles_end_where_the_drivers_rules_say) {
+  if (!test::haveIllusions()) return;
+  const auto library = encore::PmaxLibrary::open(test::illusionsDir());
+  CHECK(library.has_value());
+  if (!library) return;
+  const auto mod = library->read("DATA\\S001\\MUSIC2.MOD");
+  CHECK(mod.has_value());
+  if (!mod) return;
+  for (auto [tune, selfJump] : {std::pair{22, false}, std::pair{5, true}}) {
+    encore::MusicDriver d;
+    CHECK(d.load(encore::ByteView(mod->data(), mod->size())));
+    d.speedZeroStops = true;
+    d.endOnSelfJump = selfJump;
+    d.jump(static_cast<encore::u16>(tune));
+    d.start();
+    d.pass(0.5);
+    CHECK(!d.takeFinished());  // (a jingle takes its time)
+    d.pass(30);
+    CHECK(d.takeFinished());
+    CHECK(!d.takeFinished());
+  }
+  encore::MusicDriver loops;  // (a jump to itself in the music proper is a loop: nothing ends)
+  CHECK(loops.load(encore::ByteView(mod->data(), mod->size())));
+  loops.speedZeroStops = true;
+  loops.jump(5);
+  loops.start();
+  loops.pass(30);
+  CHECK(!loops.takeFinished());
+}
+
+// Heard: the music at the start, and the music again after the ball's lost jingle.
+TEST(illusions_game_plays_its_music_and_goes_back_to_it_after_a_jingle) {
+  if (!test::haveIllusions()) return;
+  const auto library = encore::PmaxLibrary::open(test::illusionsDir());
+  if (!library) return;
+  encore::IllusionsGame::Setup setup;
+  if (const auto mod = library->read("DATA\\S001\\MUSIC.MOD")) setup.music.assign(mod->begin(), mod->end());
+  if (const auto mod = library->read("DATA\\S001\\MUSIC2.MOD")) setup.jingles.assign(mod->begin(), mod->end());
+  CHECK(!setup.music.empty() && !setup.jingles.empty());
+  const auto snapshot = encore::illusionsSnapshot(test::illusionsDir(), 1, {});
+  encore::IllusionsGame game(snapshot, setup);
+  std::vector<float> out(1600);
+  double early = 0, jingle = 0, after = 0;
+  for (int tick = 0; tick < 2000; tick++) {
+    if (tick % 40 == 10) game.key(encore::Key::ShiftLeft, true);
+    if (tick % 40 == 22) game.key(encore::Key::ShiftLeft, false);
+    if (tick % 40 == 16) game.key(encore::Key::ShiftRight, true);
+    if (tick % 40 == 28) game.key(encore::Key::ShiftRight, false);
+    if (tick % 300 == 0) game.key(encore::Key::Enter, true);
+    if (tick % 300 == 12) game.key(encore::Key::Enter, false);
+    game.frame();
+    game.sound(out.data(), 800);
+    double e = 0;
+    for (float v : out) e += static_cast<double>(v) * v;
+    if (tick >= 200 && tick < 800) early += e;
+    if (tick >= 1200 && tick < 1290) jingle += e;  // (the lost ball's jingle: the table asks for it on frame 1200)
+    if (tick >= 1500 && tick < 1900) after += e;
+  }
+  CHECK(early > 0);
+  CHECK(jingle > 0);
+  CHECK(after > 0);
 }
 
 TEST(illusions_native_start_plays_like_the_originals_on_city_jail) { startsLikeTheOriginal(1); }

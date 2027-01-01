@@ -72,11 +72,14 @@ IllusionsGame::IllusionsGame(const std::vector<u8>& snapshot, const Setup& setup
     const u32 at = engine_.space().d(0x14) + 0xcfc;
     for (u32 i = 0; i < 40; i++) played_.scores[i] = engine_.space().b(at + i);
   }
-  if (!setup.music.empty() && music_.load(setup.music)) {
-    music_.holdOnStop = true;
-    music_.start();
-    hasMusic_ = true;
+  for (MusicDriver* d : {&music_, &jingles_}) {
+    d->holdOnStop = true;
+    d->speedZeroStops = true;  // (SB20.SDR: F00 stops the music)
   }
+  if (!setup.music.empty() && music_.load(setup.music)) hasSet_[0] = hasMusic_ = true;
+  if (!setup.jingles.empty() && jingles_.load(setup.jingles)) hasSet_[1] = true;
+  engine_.onMusic = [this](const illusions::MusicRequest& r) { musicRequest(r); };
+  if (hasSet_[0]) playPlace({0, 0});
 }
 
 void IllusionsGame::key(Key key, bool down) {
@@ -102,16 +105,16 @@ void IllusionsGame::key(Key key, bool down) {
     return;
   }
   if (down && key == Key::Escape) {  // the pause, and from it the question whether to leave
-    if (!paused_) { paused_ = true; asking_ = false; if (hasMusic_) music_.stop(); }
+    if (!paused_) { paused_ = true; asking_ = false; pauseMusic(true); }
     else if (!asking_) asking_ = true;
     else asking_ = false;
     return;
   }
-  if (down && key == Key::P) { paused_ = !paused_; asking_ = false; if (hasMusic_) { if (paused_) music_.stop(); else music_.start(); } return; }
+  if (down && key == Key::P) { paused_ = !paused_; asking_ = false; pauseMusic(paused_); return; }
   if (paused_) {
     if (asking_ && down && (key == Key::Enter || key == Key::Y)) left_ = true;  // (Y is what the pause menu's LEAVE TABLE answers with)
     else if (asking_ && down && key == Key::N) asking_ = false;
-    else if (down && !asking_) { paused_ = false; if (hasMusic_) music_.start(); }
+    else if (down && !asking_) { paused_ = false; pauseMusic(false); }
     return;
   }
   const unsigned code = pcCode(key);
@@ -124,7 +127,52 @@ void IllusionsGame::key(Key key, bool down) {
   engine_.key(static_cast<u8>((code & 0x7f) | (down ? 0 : 0x80)));
 }
 
+/// What the game asks of the sound driver (see IllusionsEngine::music). A module that is not there is silence, as with no music.
+void IllusionsGame::musicRequest(const illusions::MusicRequest& r) {
+  const Place asked{r.set == 1 ? 1 : 0, r.tune};
+  if (r.over) {  // a jingle: what plays is put by (once: a jingle over a jingle leaves the music's place as it was) and comes back after it
+    if (!jingle_) under_ = now_;
+    jingle_ = true;
+    playPlace(asked);
+  } else if (jingle_) {  // the music changed under a jingle: it is to come back to this
+    under_ = asked;
+  } else {
+    playPlace(asked);
+  }
+}
+
+/// The module asked for plays from the place, the other is silent. (Paused, it waits to be started again.)
+void IllusionsGame::playPlace(Place p) {
+  now_ = p;
+  for (int s = 0; s < 2; s++) {
+    MusicDriver& d = *driver(s);
+    d.endOnSelfJump = s == p.set && jingle_;
+    if (s != p.set || !hasSet_[s]) {
+      d.takeFinished();
+      if (hasSet_[s]) { d.holdOnStop = false; d.stop(); d.holdOnStop = true; }
+      continue;
+    }
+    d.takeFinished();
+    d.jump(static_cast<u16>(p.tune));
+    if (!paused_) d.start();
+  }
+}
+
+void IllusionsGame::pauseMusic(bool paused) {
+  if (now_.set < 0 || !hasSet_[now_.set]) return;
+  if (paused) driver(now_.set)->stop();
+  else driver(now_.set)->start();
+}
+
+/// A jingle that has played out: the music goes on. (A tune that stopped itself, F00, is silence until the game asks for the next.)
+void IllusionsGame::musicTick() {
+  if (now_.set < 0 || !hasSet_[now_.set] || !driver(now_.set)->takeFinished() || !jingle_) return;
+  jingle_ = false;
+  if (under_.set >= 0) playPlace(under_);
+}
+
 void IllusionsGame::frame() {
+  musicTick();
   if (!ended_) played_.frames = ++frames_;
   if (paused_ || left_ || naming_) return;
   // the original's frames are seventy a second (the Amiga's fifty, or sixty at NTSC: its four steps a frame make 200 or 240 a second against the
@@ -333,6 +381,12 @@ Cutout IllusionsGame::ballPicture() const {
 void IllusionsGame::sound(float* out, int frames) {
   if (hasMusic_) music_.render(out, frames);
   else std::fill_n(out, static_cast<std::size_t>(frames) * 2, 0.0f);
+  if (hasSet_[1]) {  // (the second module's own mix: what is asked of the first is asked of it)
+    jingles_.likeOther(music_);
+    std::vector<float> more(static_cast<std::size_t>(frames) * 2);
+    jingles_.render(more.data(), frames);
+    for (std::size_t i = 0; i < more.size(); i++) out[i] += more[i];
+  }
   // the card asks for 48000 a second, stereo; the mixer's 16129 a second mono are stepped through
   std::lock_guard<std::mutex> g(lock_);
   const double step = static_cast<double>(illusions::SoundMixer::kRate) / 48000.0;
