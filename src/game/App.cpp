@@ -2037,9 +2037,10 @@ encore::BoardGame App::boardGame() const {
 void App::setBoards(const std::array<Rgb, 256>& colours) {
   std::vector<Rgb> display;
   display.reserve(encore::DotBoard::kDisplayWide * encore::DotBoard::kDisplayHigh);
-  const int first = frame_.height() - encore::TableScreen::kDisplayRows + encore::TableScreen::kDisplayGap;
+  const int first = frame_.height() - table_->displayRows() + table_->displayGap();
   for (int y = 0; y < encore::DotBoard::kDisplayHigh; ++y)
-    for (int x = 0; x < encore::DotBoard::kDisplayWide; ++x) display.push_back(colours[frame_.row(first + y * 2)[x * 2]]);
+    for (int x = 0; x < encore::DotBoard::kDisplayWide; ++x)
+      display.push_back(first + y * 2 < frame_.height() && x * 2 < frame_.width() ? colours[frame_.row(first + y * 2)[x * 2]] : colours[table_->unlitDot()]);
   // (the dots not lit kept faint: they fill the sides of the screen, and must not draw the eye
   // from the table)
   const Rgb grid = colours[table_->unlitDot()];

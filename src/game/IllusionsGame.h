@@ -44,7 +44,7 @@ class IllusionsGame final : public PlayableTable {
 
   BoardGame boardGame() const override { return {}; }
   u8 litDot() const override { return 0; }
-  u8 unlitDot() const override { return 0; }
+  u8 unlitDot() const override { return 0; }  // (the dots of the strip are read as they are; the unlit ones are the palette's first colour)
 
   Options options() const override { return options_; }
   bool optionsChanged() override { return false; }
@@ -57,10 +57,11 @@ class IllusionsGame final : public PlayableTable {
   PadStyle buttons() const override { return chosenStyle(padText, options_.buttonNames); }
 
   int screenHeight() const override { return height_; }
-  int viewRows() const override { return height_; }
+  int viewRows() const override { return height_ - kDisplayRows; }  // (the table's rows alone: the display's strip is the frame's last rows)
   bool dotGridDisplay() const override { return false; }
   int screenWidth() const override { return width_; }
-  int displayRows() const override { return 0; }
+  int displayRows() const override { return kDisplayRows; }
+  int displayGap() const override { return kDisplayGap; }
   void draw(u8* frame, Rgb* colours, HdFrame* hd) const override;
   std::vector<Cutout> flipperPictures() const override;
   std::vector<bool> flipperIsLeft() const override { return {true, false}; }
@@ -100,6 +101,7 @@ class IllusionsGame final : public PlayableTable {
   bool hasMusic_ = false;
   bool paused_ = false, asking_ = false, left_ = false;
   int width_ = 336, height_ = 350;
+  static constexpr int kDisplayRows = 32, kDisplayGap = 4;  ///< the original's dot display: the picture's last 32 rows, its dots from the fifth, one in two
   double due_ = 0;
   double hz_ = 70.0;  ///< the table's frames a second
   // the mixed samples waiting for the sound card (16129 a second, mono), and where the next is read

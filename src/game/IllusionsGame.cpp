@@ -252,6 +252,8 @@ void IllusionsGame::draw(u8* frame, Rgb* colours, HdFrame*) const {
   const auto pic = engine_.indexed();
   const std::size_t n = std::min<std::size_t>(pic.index.size(), static_cast<std::size_t>(width_) * static_cast<std::size_t>(height_));
   std::copy_n(pic.index.begin(), n, frame);
+  if (dotMatrixTop && !displaySideways && height_ > kDisplayRows)  // the display above the table: its strip moved to the top
+    std::rotate(frame, frame + static_cast<std::size_t>(height_ - kDisplayRows) * static_cast<std::size_t>(width_), frame + static_cast<std::size_t>(height_) * static_cast<std::size_t>(width_));
   if (naming_ && !pending_names_.empty()) {  // the name entry over the table
     const int cx = width_ / 2 - 100, cy = height_ / 2 - 30;
     for (int y = cy - 8; y < cy + 60; y++)
