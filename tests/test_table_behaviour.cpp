@@ -101,6 +101,19 @@ TEST(every_game_opens_waiting_starts_on_the_start_key_asks_before_a_game_is_give
       return m;
     });
   }
+  if (test::haveDreams2()) {
+    static const char* const kNames[4] = {"Neptune", "Safari", "Revenge of the Robot Warriors", "Stall Turn"};
+    for (int table = 0; table < 4; ++table)
+      behaves(std::string("Pinball Dreams 2, ") + kNames[table], true, [table] {
+        auto data = std::make_shared<DreamsData>(DreamsData::load(test::dreams2Dir(), table));
+        DreamsGame::Setup setup;
+        setup.options.balls = 3;
+        Made m;
+        m.keep = data;
+        m.table = std::make_unique<DreamsGame>(*data, setup);
+        return m;
+      });
+  }
   if (test::haveIllusions()) {
     behaves("Pinball Illusions", true, [] {
       Made m;
