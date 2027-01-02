@@ -184,6 +184,7 @@ class DreamsGame final : public PlayableTable {
   void finish();
   void endGame();
   void leave();
+  void giveUp();
 
   // names
 

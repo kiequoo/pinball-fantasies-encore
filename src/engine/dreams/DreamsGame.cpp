@@ -196,7 +196,7 @@ void DreamsGame::key(Key key, bool down) {
   if (key == Key::Escape) return escape();
   if (paused_) {
     if (asking_) {
-      if (key == Key::Y || key == Key::Enter) leave();
+      if (key == Key::Y || key == Key::Enter) flow_.mode == Mode::Game ? giveUp() : leave();  // (a game in play is given up, and the table waits for another, as Pinball Fantasies'; the next question leaves)
       else if (key == Key::N || key == Key::P) pause(false);
     } else if (key == Key::P) {
       pause(false);
@@ -248,6 +248,13 @@ void DreamsGame::pause(bool on) {
   pauseFrames_ = 0;
   if (on) music_.stop();
   else music_.start();
+}
+
+/// The game on is given up: no scores, no names, and the table goes back to its attract mode, waiting for another game. (What the recording has of it is its
+/// keys: the recording is of the games one after another, so the given-up game is played again in it, ended by the same keys.)
+void DreamsGame::giveUp() {
+  pause(false);
+  endGame();
 }
 
 void DreamsGame::leave() {

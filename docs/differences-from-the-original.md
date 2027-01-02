@@ -184,6 +184,7 @@ These do not change a score or the ball's path:
 | Pause has its own screen: texts that cycle, the pad's names, `P` or `N` to go on and other keys that change the options. | "GAME  PAUSED"; any key goes on. |
 | The quit question reads "REALLY QUIT? Y OR N", or with a controller names its buttons ("A OR B"). | "REALLY QUIT <Y=N> ". |
 | Options the original does not have: physics (PC or Amiga), ball speed, and which release's rules (from the files, 1993 or Deluxe). | None. |
+| The question in a game (Escape) gives the game up and the table waits for another, as Pinball Fantasies' does; the next question leaves. | Leaves the table at once. |
 
 ## Pinball Illusions (the native engine)
 

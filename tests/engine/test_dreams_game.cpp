@@ -516,6 +516,29 @@ TEST(dreamsgame_asks_before_a_table_is_left) {
   }
 }
 
+// As Pinball Fantasies' does: the question in a game gives the game up and the table waits for another; the next question leaves.
+TEST(dreamsgame_gives_a_game_up_on_the_question_and_leaves_on_the_next) {
+  const char* dreams = std::getenv("ENCORE_DREAMS");
+  if (!dreams) return;
+  const DreamsData data = DreamsData::load(dreams, 0);
+  DreamsGame game(data, setup());
+  const auto tap = [&](Key k) { game.key(k, true), game.key(k, false), run(game, 2); };
+  run(game, 100);
+  tap(Key::Enter);
+  run(game, 400);
+  CHECK(!game.waiting());  // a game is on
+  tap(Key::Escape);
+  CHECK(game.askingQuit());
+  tap(Key::Y);
+  run(game, 200);
+  CHECK(game.waiting() && !game.left() && !game.paused() && game.dreamsRecording()->games.empty());
+  tap(Key::Escape);
+  CHECK(game.askingQuit());
+  tap(Key::Y);
+  run(game, 200);
+  CHECK(game.left());
+}
+
 TEST(dreamsgame_asks_before_a_table_is_left_over_the_final_scores) {
   const char* dreams = std::getenv("ENCORE_DREAMS");
   if (!dreams) return;
