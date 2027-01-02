@@ -46,10 +46,10 @@ struct Chase {
 };
 std::optional<Chase> chaseScore(const ScoreList& list, const Bcd& own, int depth = static_cast<int>(kScoreListSize));
 
-/// Every table's lists. Tables are numbered as `Config::highScores` is: Fantasies' four, then Dreams' four.
+/// Every table's lists. Tables are numbered as `Config::highScores` is: Fantasies' four, Dreams' four, then Dreams 2's four.
 class ScoreBook {
  public:
-  static constexpr std::size_t kTables = 8;
+  static constexpr std::size_t kTables = 12;
 
   ScoreList& list(int table, bool amiga) { return (amiga ? amiga_ : pc_)[static_cast<std::size_t>(table)]; }
   const ScoreList& list(int table, bool amiga) const { return (amiga ? amiga_ : pc_)[static_cast<std::size_t>(table)]; }

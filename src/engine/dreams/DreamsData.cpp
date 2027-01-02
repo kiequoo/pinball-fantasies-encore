@@ -36,6 +36,22 @@ constexpr int kTitleWidth = 320, kTitleRows = 200, kBannerRows = 44, kBannerStep
 constexpr std::size_t kBallShape = 0x12724, kPlungerShape = 0x12851;  ///< (ds:7d94 and ds:7ec1: the sprites at pd:7c4a and pd:7caa)
 constexpr int kBallSize = 15, kPlungerWidth = 9, kPlungerHeight = 22;
 
+/// How wide a sprite of four planes of `rows` rows is: to the furthest dot any of its rows has (a row is a skip, a count, the dots).
+int spriteWidth(ByteView exe, std::size_t at, int rows) {
+  int width = 0;
+  for (int plane = 0; plane < 4; ++plane) {
+    if (at >= exe.size() || exe[at] != rows) throw DataError("PD.EXE's sprite is not where it should be");
+    ++at;
+    for (int y = 0; y < rows; ++y) {
+      if (at + 2 > exe.size()) throw DataError("PD.EXE is too short");
+      const int skip = exe[at], count = exe[at + 1];
+      width = std::max(width, (skip + count) * 4);
+      at += 2 + static_cast<std::size_t>(count);
+    }
+  }
+  return width;
+}
+
 /// A sprite of the video card's four planes, as PD.EXE draws the ball (pd:4ec1) and the plunger: `width` by `height`
 /// dots, the dots it does not draw left clear.
 BallSprite readSprite(ByteView exe, std::size_t at, int width, int height) {
@@ -76,6 +92,16 @@ struct Layout {
   std::size_t flipperPlaces;  ///< in the file: the places of the flippers' pictures (the word at 7cca)
   bool ramps;                 ///< whether it has a second level
 };
+
+/// Pinball Dreams 2's: what its set-ups write (PD2.EXE, read by re/genpd2setup.py): the palette's place (91bf), the
+/// colours (8e96, and the 64 that Dreams adds) and the flippers' places (7cca, a place in the data segment; in the
+/// 1993 layout the image is built in, it is the file offset).
+Layout layoutOfPd2(int table) {
+  static const char* const kExt[4] = {"UND", "SFR", "MNG", "STT"};
+  if (table < 0 || table > 3) throw DataError("that Dreams 2 table is not ported");
+  constexpr std::size_t kData = 0x0a59 * 16 + kHeader;  // the data segment in the image legacyPdExe builds
+  return {kExt[table], dreams::pd2SetupWord(table, 0x91bf), 64 + dreams::pd2SetupWord(table, 0x8e96), kData + dreams::pd2SetupWord(table, 0x7cca), true};
+}
 
 const Layout& layoutOf(int table) {
   static const Layout layouts[4] = {
@@ -135,15 +161,19 @@ void set(Bytes& mask, int x, int y) { mask[static_cast<std::size_t>(y) * kPitch 
 }  // namespace
 
 DreamsData DreamsData::load(const std::filesystem::path& dir, int table) {
-  const Layout& layout = layoutOf(table);
+  // (a folder with PD2.EXE is Pinball Dreams 2's, which has four tables of its own, numbered 0 to 3 as PD2.EXE does)
+  const bool pd2 = file::findCaseInsensitive(dir, "PD2.EXE").has_value();
+  const std::string program = pd2 ? "PD2.EXE" : "PD.EXE";
+  const Layout layout = pd2 ? layoutOfPd2(table) : layoutOf(table);
   const std::string ext = layout.ext;
-  const Bytes exe = dreams::legacyPdExe(dir / "PD.EXE"), art = need(dir / ("TABLE2M." + ext));
+  const Bytes exe = dreams::legacyPdExe(dir / program), art = need(dir / ("TABLE2M." + ext));
   if (art.size() != static_cast<std::size_t>(kWidth) * kDreamsRows) throw DataError("TABLE2M." + ext + " is not a table's picture");
   if (exe.size() < kHeader + kPaletteSegment + layout.palette + static_cast<std::size_t>(layout.colours) * 3)
     throw DataError("PD.EXE is too short");
 
   DreamsData s;
   s.table_ = table;
+  s.pd2_ = pd2;
   s.picture_.assign(static_cast<std::size_t>(kWidth) * kRows, 0);
   std::copy(art.begin(), art.end(), s.picture_.begin() + static_cast<std::ptrdiff_t>(kTop) * kWidth);
   {
@@ -175,18 +205,26 @@ DreamsData DreamsData::load(const std::filesystem::path& dir, int table) {
   // As PD.EXE loads it (pd:CODE:2959): the table's colours, black up to 128, and the first 64
   // twice more.
   const u8* from = exe.data() + kHeader + kPaletteSegment + layout.palette;
-  std::copy_n(from, layout.colours * 3, s.palette_.begin());
-  std::copy_n(from, 64 * 3, s.palette_.begin() + 128 * 3);
-  std::copy_n(from, 64 * 3, s.palette_.begin() + 192 * 3);
+  if (pd2) {
+    // (Pinball Dreams 2's table has all 256 colours of its own, for the picture and for what stands over the ball)
+    std::copy_n(from, 256 * 3, s.palette_.begin());
+  } else {
+    std::copy_n(from, layout.colours * 3, s.palette_.begin());
+    std::copy_n(from, 64 * 3, s.palette_.begin() + 128 * 3);
+    std::copy_n(from, 64 * 3, s.palette_.begin() + 192 * 3);
+  }
 
   // The lamps: the colours from 40h, as many as the table has past the 64 of its artwork, in their
   // unlit values (which are in the palette) and then, in PD.EXE, their lit ones (pd:0e08: the word
   // at 8e98 and the one at 8e9a, which are that far apart for every table).
   const int lampCount = layout.colours - 64;
-  if (exe.size() < kHeader + kPaletteSegment + layout.palette + static_cast<std::size_t>(64 * 3 + lampCount * 6)) throw DataError("PD.EXE is too short");
+  // (Pinball Dreams 2 keeps a table's lit colours 0x240 bytes after the unlit ones: the words at 8e98 and 8e9a say where)
+  const std::size_t litAt = pd2 ? static_cast<std::size_t>(dreams::pd2SetupWord(table, 0x8e9a) - dreams::pd2SetupWord(table, 0x8e98)) : static_cast<std::size_t>(lampCount) * 3;
+  if (exe.size() < kHeader + kPaletteSegment + layout.palette + static_cast<std::size_t>(64 * 3) + litAt + static_cast<std::size_t>(lampCount) * 3)
+    throw DataError("PD.EXE is too short");
   s.lamps_.table = table;
   s.lamps_.unlit.assign(from + 64 * 3, from + 64 * 3 + lampCount * 3);
-  s.lamps_.lit.assign(from + 64 * 3 + lampCount * 3, from + 64 * 3 + lampCount * 6);
+  s.lamps_.lit.assign(from + 64 * 3 + litAt, from + 64 * 3 + litAt + lampCount * 3);
   // Which lamp each dot belongs to. Where the artwork dithers a lamp against what is behind it,
   // a gap with three or four neighbours of one lamp is taken into it (as TableScreen does for the
   // Fantasies tables), so that a redrawn picture does not show a chequerboard of lit and unlit.
@@ -226,9 +264,11 @@ DreamsData DreamsData::load(const std::filesystem::path& dir, int table) {
   if (dreams::PdPhysics::kLowerMap + s.lowerMap_.size() > dreams::PdPhysics::kUpperMap ||
       dreams::PdPhysics::kUpperMap + s.upperMap_.size() > kMapSegmentSize)
     throw DataError("the collision maps are too long");
-  s.memory_ = dreams::PdMemory::load(dir / "PD.EXE");
+  s.memory_ = dreams::PdMemory::load(dir / program);
   s.ball_ = readSprite(exe, kBallShape, kBallSize, kBallSize);
-  s.plunger_ = readSprite(exe, kPlungerShape, kPlungerWidth, kPlungerHeight);
+  // (Pinball Dreams 2's plunger is another picture, of 24 rows)
+  const int plungerRows = pd2 ? exe.at(kPlungerShape) : kPlungerHeight;
+  s.plunger_ = readSprite(exe, kPlungerShape, pd2 ? spriteWidth(exe, kPlungerShape, plungerRows) : kPlungerWidth, plungerRows);
   if (exe.size() < kHeader + kSoundSegment + kSoundSize) throw DataError("PD.EXE is too short");
   const u8* sound = exe.data() + kHeader + kSoundSegment;
   const auto list = [&](std::size_t pointer, auto& into) {
@@ -243,8 +283,11 @@ DreamsData DreamsData::load(const std::filesystem::path& dir, int table) {
   s.sounds_.mainTune = sound[kMainTune + n];
   s.sounds_.period = static_cast<u16>(sound[kEffectPeriod + 2 * n] | sound[kEffectPeriod + 2 * n + 1] << 8);
   s.music_ = need(dir / ("LEVEL" + std::to_string(table + 1) + ".MOD"));
-  // (Deluxe's has the banners as the first rows of its picture of them all, SELECT.VGA)
-  if (file::findCaseInsensitive(dir, "PDTIT.VGA")) {
+  // (Deluxe's has the banners as the first rows of its picture of them all, SELECT.VGA; Pinball Dreams 2 shows none: its tables
+  // are named by the menu)
+  if (pd2) {
+    s.title_.assign(static_cast<std::size_t>(kTitleWidth) * kTitleRows, 0);
+  } else if (file::findCaseInsensitive(dir, "PDTIT.VGA")) {
     s.title_ = need(dir / "PDTIT.VGA");
   } else {
     s.title_ = need(dir / "SELECT.VGA");

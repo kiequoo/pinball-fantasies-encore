@@ -34,6 +34,10 @@ profile) from the originals, and are published like the others (see "The art sit
   drew for three tables had coloured halos, so one ball (Nightmare's) serves all four.
 - **The parked ball.** In the original-picture view of a Dreams table in attract mode the ball sits
   in the 64-row strip above the table; `DreamsGame` keeps it hidden until the first ball is served.
+- **Pinball Dreams 2's tables** are numbered 5 to 8 (Neptune, Safari, Revenge of the Robot Warriors, Stall Turn) for their pictures:
+  `dream_playfield5_off/on` ..., `dream_flipper5_left/right` .... Their bat is 49 by 29 dots (`FLIPPERS.SPR` of `DREAMS2/`); the
+  flipper picture is still the 64 by 53 rectangle about the axis the engine draws (the bat at its place inside, the rest clear).
+  `DREAMS2_SPRITES=<folder>` with `encore-engine-tests` dumps the bats and prints their places.
 - The scripts are not in the repository: they live in the maker's own folder, and the artwork is
   the product.
 

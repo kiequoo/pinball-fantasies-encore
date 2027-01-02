@@ -16,11 +16,11 @@
 namespace encore {
 
 struct DreamsRecording {
-  static constexpr const char* kTableCodes[4] = {"IGNITION", "STEELWHL", "BEATBOX", "NIGHTMAR"};
+  static constexpr const char* kTableCodes[8] = {"IGNITION", "STEELWHL", "BEATBOX", "NIGHTMAR", "NEPTUNE", "SAFARI", "REVENGE", "STALLTRN"};
   /// Raised whenever a recording would no longer play back the same.
   static constexpr u16 kFormat = 1;
 
-  int table = 0;  ///< 0 to 3
+  int table = 0;  ///< 0 to 3, Pinball Dreams'; 4 to 7, Pinball Dreams 2's (Neptune, Safari, Revenge of the Robot Warriors, Stall Turn)
   /// What changes how it plays: the balls, the ball's speed, which release's rules (0: the files'
   /// own, 1: 1993's, 2: Deluxe's) and the physics.
   u8 balls = 5, ballSpeed = 1, rules = 0;

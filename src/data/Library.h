@@ -9,18 +9,24 @@
 
 namespace encore {
 
-enum class GameId : unsigned char { Fantasies, Dreams, Illusions };
+enum class GameId : unsigned char { Fantasies, Dreams, Dreams2, Illusions };
 
 struct Library {
   std::optional<GameFiles> fantasies;           ///< Pinball Fantasies' 1994 files (FANTASY)
   std::optional<std::filesystem::path> dreams;  ///< Pinball Dreams' folder (DREAMS)
+  /// Pinball Dreams 2's folder (DREAMS2): a release of its own, found only when it was imported (from GOG's Pinball Dreams
+  /// Deluxe), never made from Pinball Dreams' files.
+  std::optional<std::filesystem::path> dreams2;
   /// Pinball Illusions' folder (ILLUSIONS, with ILLUSION.EXE): played by our own engine (engine/illusions).
   std::optional<std::filesystem::path> illusions;
 
   bool has(GameId game) const {
-    return game == GameId::Fantasies ? fantasies.has_value() : game == GameId::Dreams ? dreams.has_value() : illusions.has_value();
+    return game == GameId::Fantasies ? fantasies.has_value()
+           : game == GameId::Dreams    ? dreams.has_value()
+           : game == GameId::Dreams2   ? dreams2.has_value()
+                                       : illusions.has_value();
   }
-  bool empty() const { return !fantasies && !dreams && !illusions; }
+  bool empty() const { return !fantasies && !dreams && !dreams2 && !illusions; }
 };
 
 /// Pinball Dreams' folder: `explicitDir` (--dreams) as given, else a DREAMS folder holding PD.EXE
@@ -28,6 +34,9 @@ struct Library {
 std::optional<std::filesystem::path> findDreams(const std::optional<std::filesystem::path>& explicitDir,
                                                 const std::filesystem::path& fantasiesDir,
                                                 const std::filesystem::path& preferences);
+
+/// Pinball Dreams 2's folder: a DREAMS2 folder holding PD2.EXE beside `fantasiesDir` (when there is one) or in `preferences`.
+std::optional<std::filesystem::path> findDreams2(const std::filesystem::path& fantasiesDir, const std::filesystem::path& preferences);
 
 /// Pinball Illusions' folder: an ILLUSIONS folder holding ILLUSION.EXE in `preferences`.
 std::optional<std::filesystem::path> findIllusions(const std::filesystem::path& preferences);

@@ -33,7 +33,49 @@ int gOvers = 0;  ///< game overs compared by the flow run
 int gShift = 0;  ///< (ORACLE_SHIFT) frames to move the keys PD.EXE is given in a serve, to find how they line up
 int gSpeed = 1;  ///< Deluxe's ball speed setting (ORACLE_SPEED)
 bool gDeluxe = false;  ///< the program is Pinball Dreams Deluxe's: its own addresses, translated from 1993's
-constexpr u16 kLoad = 0x0100, kMaps93 = 0x1450, kMapsDx = 0x12a6;
+bool gPd2 = false;     ///< or Pinball Dreams 2's (PD2.EXE, the same build as Deluxe's: gDeluxe is set too)
+constexpr u16 kLoad = 0x0100, kMaps93 = 0x1450, kMapsDx = 0x12a6, kMapsPd2 = 0x1279;
+
+/// Deluxe's PD.EXE against PD2.EXE (re/genpd2dx.py): the places the referee knows as Deluxe has them (found by hand).
+struct DxRun { u32 first, last; int shift; };
+struct DxCode { u16 first, last, to; };
+const std::vector<DxRun>& dxRuns() {
+  static const std::vector<DxRun> runs = [] {
+    std::vector<DxRun> r;
+#define PD2DX_RUN(f, l, s) r.push_back({f, l, s});
+#define PD2DX_CODE(f, l, t)
+#include "Pd2Dx.inc"
+#undef PD2DX_RUN
+#undef PD2DX_CODE
+    return r;
+  }();
+  return runs;
+}
+const std::vector<DxCode>& dxCodes() {
+  static const std::vector<DxCode> codes = [] {
+    std::vector<DxCode> r;
+#define PD2DX_RUN(f, l, s)
+#define PD2DX_CODE(f, l, t) r.push_back({f, l, t});
+#include "Pd2Dx.inc"
+#undef PD2DX_RUN
+#undef PD2DX_CODE
+    return r;
+  }();
+  return codes;
+}
+/// A place in Deluxe's data segment (or its code), in PD2.EXE; unchanged for Deluxe itself.
+u16 dxData(u16 a) {
+  if (!gPd2) return a;
+  for (const auto& r : dxRuns())
+    if (a >= r.first && a < r.last) return static_cast<u16>(a + r.shift);
+  throw std::runtime_error("no such place in PD2.EXE's data: " + std::to_string(a) + " (Deluxe)");
+}
+u16 dxCode(u16 a) {
+  if (!gPd2) return a;
+  for (const auto& c : dxCodes())
+    if (a >= c.first && a <= c.last) return static_cast<u16>(c.to + (a - c.first));
+  throw std::runtime_error("no such routine in PD2.EXE: " + std::to_string(a) + " (Deluxe)");
+}
 u16 kData = 0x0a59, kMaps = kMaps93;
 // The head of pd:0731, which the referee does not run whole (it calls the table's own part, below): the plunger's place.
 template <class P>
@@ -45,6 +87,7 @@ void startObjects(P& pd) {
 /// Where a 1993 address is in the program being run (-1 where Deluxe has nothing like it).
 int dataAt(u16 a) {
   if (!gDeluxe) return a;
+  if (gPd2) return deluxeDataAddress(a, true);
   if (a >= 0x80b7 && a < 0x80bf) return a + 367;  // the upper map's far pointer and the sine table's (no run of the line-up)
   if (a >= 0x9b91 && a < 0x9ba1) return a - 0x4d5;  // the keys: sixteen bytes, at 96bc in Deluxe
   return deluxeDataAddress(a);
@@ -55,6 +98,14 @@ u16 codeAt(u16 a) {
   static const std::map<u16, u16> kByHand = {{0x07a9, 0x0788}, {0x0901, 0x08ec}, {0x0a59, 0x0a50}, {0x0bb7, 0x0bba}, {0x1115, 0x1164},
                                               {0x11d3, 0x1233}, {0x131e, 0x1387}, {0x1476, 0x14f9}, {0x0fe0, 0x0ff2},
                                               {0x2276, 0x1f02}, {0x1b57, 0x2864}, {0x1dba, 0x1a45}, {0x1dda, 0x1a68}, {0x2a9e, 0x4aa0}, {0x2a2c, 0x4a55}, {0x2a14, 0x4a55}, {0x1926, 0x1883}, {0x03ce, 0x02d7}, {0x1c48, 0x294e}, {0x01d1, 0x00eb}};  // (Deluxe's waits are one routine, 4a55)
+  if (gPd2) {  // (PD2.EXE's four set-ups; the other routines the line-up cannot tell are Deluxe's by hand, and then PD2's by their own line-up)
+    static const std::map<u16, u16> kSetUps = {{0x07a9, 0x0780}, {0x0901, 0x08e4}, {0x0a59, 0x0a48}, {0x0bb7, 0x0bb2}};
+    if (const auto it = kSetUps.find(a); it != kSetUps.end()) return it->second;
+    if (const auto it = kByHand.find(a); it != kByHand.end()) return dxCode(it->second);
+    const int pd2 = deluxeCodeAddress(a, true);
+    if (pd2 < 0) throw std::runtime_error("no such routine in PD2.EXE: " + std::to_string(a));
+    return static_cast<u16>(pd2);
+  }
   if (const auto it = kByHand.find(a); it != kByHand.end()) return it->second;
   const int to = deluxeCodeAddress(a);
   if (to < 0) throw std::runtime_error("no such routine in Deluxe's PD.EXE: " + std::to_string(a));
@@ -62,7 +113,7 @@ u16 codeAt(u16 a) {
 }
 constexpr u16 kStack = 0x9000, kBack = 0xfff0;
 constexpr std::size_t kMapsSize = 0x6d90;  ///< the maps' segment, to the next one
-constexpr std::size_t kCompared = 0x9f6b;  ///< the data segment's end
+std::size_t kCompared = 0x9f6b;  ///< the data segment's end
 
 struct Flat : oracle::Bus {
   std::vector<u8> ram = std::vector<u8>(1u << 20);
@@ -71,14 +122,14 @@ struct Flat : oracle::Bus {
   u8 read(u32 a) override {
     if (logging && gDeluxe) {
       const u32 base = static_cast<u32>(kLoad + kData) << 4;
-      if (a >= base && a < base + 0xa000 && legacyDataAddress(static_cast<u16>(a - base)) < 0) unshared.insert(a - base);
+      if (a >= base && a < base + 0xa000 && legacyDataAddress(static_cast<u16>(a - base), gPd2) < 0) unshared.insert(a - base);
     }
     return ram[a & 0xfffff];
   }
   oracle::Cpu* who = nullptr;
   u32 watch = 0xfffff + 1;  ///< a place to say aloud when it is written
   void write(u32 a, u8 v) override {
-    if (a == watch) std::fprintf(stderr, "  write %02x -> %02x at %s\n", ram[a & 0xfffff], v, who ? who->where().c_str() : "?");
+    if (a == watch) std::fprintf(stderr, "  write %02x -> %02x at %s (di %04x dx %04x cx %04x si %04x bx %04x)\n", ram[a & 0xfffff], v, who ? who->where().c_str() : "?", who ? who->r[oracle::Cpu::DI] : 0, who ? who->r[oracle::Cpu::DX] : 0, who ? who->r[oracle::Cpu::CX] : 0, who ? who->r[oracle::Cpu::SI] : 0, who ? who->r[oracle::Cpu::BX] : 0);
     ram[a & 0xfffff] = v;
   }
   u8 portIn(u16 port) override { return port == 0x331 ? 0 : port == 0x330 ? 0xfe : oracle::kOpenBus; }  // (a MIDI port that is never busy and always acknowledges: 1993's pd:66a1 would wait for ever)
@@ -119,18 +170,18 @@ struct Original {
       bus.ram[where] = static_cast<u8>(v);
       bus.ram[where + 1] = static_cast<u8>(v >> 8);
     }
-    for (std::size_t i = 0x894b; i < kCompared; ++i) data(static_cast<u16>(i)) = 0;
+    for (std::size_t i = 0x894b; i < 0x9f6bu; ++i) data(static_cast<u16>(i)) = 0;
     cpu.coverageSegment = kLoad;
     bus.who = &cpu;
     // Deluxe adds its front end's ball speed to gravity (pd:1045: 9 + 2 * (speed - 1)); 1 is the normal
-    if (gDeluxe) bus.ram[(static_cast<u32>(kLoad + kData) << 4) + 0x9a99] = static_cast<u8>(gSpeed);
+    if (gDeluxe) bus.ram[(static_cast<u32>(kLoad + kData) << 4) + dxData(0x9a99)] = static_cast<u8>(gSpeed);
     // and the plunger's key is a word it reads, the key's place and its bit (1993 has it in the code: mov ax,10ah)
-    if (gDeluxe) bus.ram[(static_cast<u32>(kLoad + kData) << 4) + 0x9aa0] = 0x0a, bus.ram[(static_cast<u32>(kLoad + kData) << 4) + 0x9aa1] = 0x01;
+    if (gDeluxe) bus.ram[(static_cast<u32>(kLoad + kData) << 4) + dxData(0x9aa0)] = 0x0a, bus.ram[(static_cast<u32>(kLoad + kData) << 4) + dxData(0x9aa1)] = 0x01;
     // the flippers' keys are words like it: 1993's 9b96 bit 4 and 9b97 bit 40h
     if (gDeluxe) {
       const u32 base = static_cast<u32>(kLoad + kData) << 4;
-      bus.ram[base + 0x9a9a] = 0x05, bus.ram[base + 0x9a9b] = 0x04, bus.ram[base + 0x9a9c] = 0x06, bus.ram[base + 0x9a9d] = 0x40;
-      bus.ram[base + 0x9a9e] = 0x07, bus.ram[base + 0x9a9f] = 0x02;  // (and the nudge's: 9b98 bit 2, mov ax,207h)
+      bus.ram[base + dxData(0x9a9a)] = 0x05, bus.ram[base + dxData(0x9a9b)] = 0x04, bus.ram[base + dxData(0x9a9c)] = 0x06, bus.ram[base + dxData(0x9a9d)] = 0x40;
+      bus.ram[base + dxData(0x9a9e)] = 0x07, bus.ram[base + dxData(0x9a9f)] = 0x02;  // (and the nudge's: 9b98 bit 2, mov ax,207h)
     }
     // drawing only: a character's dots and two waits
     line.fill(' ');
@@ -152,7 +203,7 @@ struct Original {
   void copyWord(const PdMemory& mine, u16 at, bool address) {
     u16 v = mine.w(at);
     if (address && gDeluxe) {
-      const int d = deluxeDataAddress(v);
+      const int d = deluxeDataAddress(v, gPd2);
       v = d < 0 ? v : static_cast<u16>(d);
     }
     data(at) = static_cast<u8>(v);
@@ -164,18 +215,43 @@ struct Original {
     data(0x64e2) = mine.data[0x64e2];
   }
   u8 raw(int a) const { return bus.ram[(static_cast<u32>(kLoad + kData) << 4) + static_cast<u32>(a)]; }
+  /// (ORACLE_BASELINE: what already differs after the set-up is not told again: a line-up that puts a table's data where the
+  /// referee's places it elsewhere shows there for ever, and hides the play's own differences behind it)
+  mutable std::set<std::size_t> baseline_;
+  void takeBaseline(const PdMemory& mine) {
+    if (!std::getenv("ORACLE_BASELINE")) return;
+    baseline_.clear();
+    std::set<std::size_t> now;
+    for (std::size_t i = 0; i < kCompared; ++i)
+      if (differs(mine, i)) now.insert(i);
+    baseline_ = std::move(now);
+  }
   /// True where our byte at i is not what the program has. Where Deluxe has an address, it is its own.
   bool differs(const PdMemory& mine, std::size_t i) const {
+    if (!baseline_.empty() && baseline_.count(i)) return false;
     const int a = dataAt(static_cast<u16>(i));
     // (Deluxe: the maps' places, which are 160h on; the speed and key words set above; the step's leftover error)
-    if (gDeluxe && ((i >= 0x80b3 && i < 0x80bf) || (i >= 0x9f5e && i <= 0x9f66))) return false;
+    if (gDeluxe && ((i >= 0x80b3 && i < (gPd2 ? 0x80e0u : 0x80bfu)) || (i >= 0x9f5e && i <= 0x9f66))) return false;
+    if (gPd2 && (i == 0x8769 || i == 0x876a)) return false;  // (the sound queue: a sound's number, not the rules; PD2's bounce sounds are numbered by its own table)
+    if (gPd2 && i >= 0xc000 && (a == 0x8466 || a == 0x8465)) return false;  // (the sound queue's two bytes: 1993's 8769 and 876a, which Deluxe's listing has no place for either)
+    if (gPd2 && i >= 0xc000 && a >= 0 && legacyDataAddress(static_cast<u16>(a), true) != static_cast<int>(i)) return false;  // (a byte a home has over, which lies elsewhere too)
+    if (gPd2 && i >= 0xc000 && a >= 0 && mine.data[i] != raw(a)) {  // (an object copied whole to a home of its own: the copy is the one that is used)
+      for (std::size_t j = 0xc000; j < 0xd000; ++j)
+        if (j != i && dataAt(static_cast<u16>(j)) == a && mine.data[j] == raw(a)) return false;
+    }
+    if (gPd2 && i < 0xc000 && a >= 0 && mine.data[i] != raw(a)) {  // (an object copied whole to a home, which ours uses in its place)
+      for (std::size_t j = 0xc000; j < 0xd000; ++j)
+        if (dataAt(static_cast<u16>(j)) == a && mine.data[j] == raw(a)) return false;
+    }
+    if (gPd2 && !std::getenv("ORACLE_INDEX") && i >= 0x4c5f && i < 0x65e1) return false;  // (the maps' index: PD2.EXE builds it when a game starts, and ours is built by the ball's step)
     if (a < 0 || mine.data[i] == raw(a) || relocated.count(static_cast<std::size_t>(a))) return false;
     if (!gDeluxe) return true;
     for (int k = 0; k < 2; ++k) {
       const int s = static_cast<int>(i) - k, d = dataAt(static_cast<u16>(s));
       if (s < 0 || d < 0 || dataAt(static_cast<u16>(s + 1)) != d + 1) continue;
       const u16 ours = mine.w(static_cast<u16>(s)), theirs = static_cast<u16>(raw(d) | raw(d + 1) << 8);
-      if (deluxeDataAddress(ours) == theirs || deluxeCodeAddress(ours) == theirs) return false;
+      if (deluxeDataAddress(ours, gPd2) == theirs || deluxeCodeAddress(ours, gPd2) == theirs) return false;
+      if ((ours & 0xc000) != 0 && (ours & 0xc000) == (theirs & 0xc000) && deluxeDataAddress(ours & 0x3fff, gPd2) == (theirs & 0x3fff)) return false;  // (an address with a flag: 8000, 4000)
       // an address into the buffers past the shared data, which Deluxe lays out 62 bytes on from 1993
       if (ours >= 0x6000 && theirs == static_cast<u16>(ours + 62)) return false;
     }
@@ -196,7 +272,7 @@ struct Original {
         // (1993's pd:2a14 waits as many frames as AX says, pd:2a2c one; Deluxe's one routine, pd:4a55, one, and a count of them is its pd:4a47)
         if (!gDeluxe && cpu.ip == waitAt) waits += cpu.r[oracle::Cpu::AX], trace.push_back(cpu.r[oracle::Cpu::AX]), callers.push_back(retAddr());
         else if (!gDeluxe && cpu.ip == waitOne && (countPicture || retAddr() != 0x1570)) ++waits, trace.push_back(1), callers.push_back(retAddr());  // (1570: the picture's own, counted with the ball's frame)
-        else if (gDeluxe && cpu.ip == waitAt && (!countDraws || retAddr() == 0x4a4f)) { if (countDraws && leadLamps < 0) leadLamps = lampCalls; ++waits; if (countDraws) trace.push_back(1), callers.push_back(0x4a4f); }  // (in the serve, not the ball's own wait for the retrace)
+        else if (gDeluxe && cpu.ip == waitAt && (!countDraws || retAddr() == dxCode(0x4a4f))) { if (countDraws && leadLamps < 0) leadLamps = lampCalls; ++waits; if (countDraws) trace.push_back(1), callers.push_back(0x4a4f); }  // (in the serve, not the ball's own wait for the retrace)
         if (cpu.ip == lampsAt) ++lampCalls, lampFrom[retAddr()]++;
         if (countDraws && cpu.ip == lampsAt) ++waits, trace.push_back(1), callers.push_back(0x2c01);  // (the lamps move once a frame in the serve, pd:0588 and pd:05a4)
         if (!gDeluxe && countBalls && cpu.ip == ballAt) ++waits, trace.push_back(1), callers.push_back(0x1115);  // (a frame of the ball, which paces itself on the picture)
@@ -215,9 +291,15 @@ struct Original {
   }
 };
 
+/// The program in the folder: PD.EXE, or Pinball Dreams 2's PD2.EXE.
+std::string programName(const std::filesystem::path& dir) {
+  return file::findCaseInsensitive(dir, "PD2.EXE") ? "PD2.EXE" : "PD.EXE";
+}
+
 /// The files a table's maps are in.
 Bytes mapFile(const std::filesystem::path& dir, const char* name, int table) {
-  const auto bytes = file::readAll(dir / (std::string(name) + "." + (table == 0 ? "IGN" : table == 1 ? "STW" : table == 2 ? "BBX" : "NTM")));
+  const char* ext = gPd2 ? (table == 0 ? "UND" : table == 1 ? "SFR" : table == 2 ? "MNG" : "STT") : (table == 0 ? "IGN" : table == 1 ? "STW" : table == 2 ? "BBX" : "NTM");
+  const auto bytes = file::readAll(dir / (std::string(name) + "." + ext));
   return bytes ? *bytes : Bytes{};
 }
 
@@ -229,15 +311,16 @@ bool ballRun(const std::filesystem::path& dir, const Bytes& exe, int table, int 
   Original pd(exe);
   pd.cpu.coverage = &reached;
   pd.cpu.coverageSegment = kLoad;
-  PdMemory mine = PdMemory::load(dir / "PD.EXE");
+  PdMemory mine = PdMemory::load(dir / programName(dir));
   mine.ballSpeed = static_cast<u8>(gSpeed);
   PdRules rules(mine);
   PdPhysics ball(mine);
-  const Bytes lower = mapFile(dir, "TBLDETLO", table), upper = table ? mapFile(dir, "TBLDETHI", table) : Bytes{};
-  const Bytes legacy = legacyPdExe(dir / "PD.EXE");  // (1993's layout, whichever release it is)
+  const Bytes lower = mapFile(dir, "TBLDETLO", table), upper = (table || gPd2) ? mapFile(dir, "TBLDETHI", table) : Bytes{};
+  const Bytes legacy = legacyPdExe(dir / programName(dir));  // (1993's layout, whichever release it is)
   const std::size_t header = rd16le(legacy, 8) * 16u;
   ball.load(ByteView(legacy).subspan(header + kMaps93 * 16u, kMapsSize), lower, upper);
   for (std::size_t i = 0; i < kMapsSize; ++i) pd.maps(static_cast<u16>(i)) = ball.maps()[i];
+  if (const char* w = std::getenv("ORACLE_WATCH")) pd.bus.watch = (static_cast<u32>(kLoad + kData) << 4) + static_cast<u32>(dataAt(static_cast<u16>(std::strtol(w, nullptr, 16))));
   rules.setup(table);
   ball.setup(table);
   pd.data(pda::tableNumber) = static_cast<u8>(table);
@@ -270,8 +353,14 @@ bool ballRun(const std::filesystem::path& dir, const Bytes& exe, int table, int 
     for (std::size_t i = 0; i < kCompared; ++i)
       if (pd.differs(mine, i) && n++ < 80) std::printf("set-up [%04zx] ours %02x, PD.EXE %02x (words %04x, %04x)\n", i, mine.data[i], pd.data(static_cast<u16>(i)), mine.w(static_cast<u16>(i & ~1u)), pd.data(static_cast<u16>(i & ~1u)) | pd.data(static_cast<u16>((i & ~1u) + 1)) << 8);
     std::printf("set-up: %d bytes differ\n", n);
+    std::printf("lamp frames in the reset: ours %d, PD.EXE %d\n", rules.resetLamps, pd.lampCalls);
+    if (const char* w = std::getenv("ORACLE_WATCH")) {
+      const u16 at = static_cast<u16>(std::strtol(w, nullptr, 16));
+      std::printf("[%04x] ours %02x, PD.EXE %02x, differs %d\n", at, mine.data[at], pd.data(at), pd.differs(mine, at) ? 1 : 0);
+    }
   }
   bool step_found = false;
+  pd.takeBaseline(mine);
   for (int frame = 0; frame < frames && !step_found; ++frame) {
     if (frame % 700 == 0 || (mine.b(0x8f94) == 0xff)) {  // a ball let go somewhere
       setByte(0x8f94, 0);
@@ -1162,14 +1251,16 @@ int main(int argc, char** argv) {
     std::fprintf(stderr, "usage: encore-oracle-dreams <PinballDreams dir> [seeds] [frames]\n");
     return 2;
   }
-  const std::filesystem::path path = std::filesystem::path(argv[1]) / "PD.EXE";
+  const std::filesystem::path path = std::filesystem::path(argv[1]) / programName(argv[1]);
   const auto exe = file::readAll(path);
   if (!exe) {
     std::fprintf(stderr, "cannot read %s\n", path.string().c_str());
     return 2;
   }
   gDeluxe = exe->size() < 200000;  // (Pinball Dreams Deluxe's PD.EXE is 77 KB, 1993's 507 KB)
-  if (gDeluxe) kData = 0x08bd, kMaps = kMapsDx;
+  gPd2 = programName(argv[1]) == "PD2.EXE";
+  if (gDeluxe) kData = gPd2 ? 0x088f : 0x08bd, kMaps = gPd2 ? kMapsPd2 : kMapsDx;
+  if (gPd2) kCompared = 0xd000;  // (and the homes of PD2's own lists)
   if (argc >= 4 && std::string(argv[2]) == "--replay") {  // recorded games, one after another (--all after them: go on past a difference)
     bool all = false, bad = false;
     for (int i = 3; i < argc; ++i) {
@@ -1203,6 +1294,7 @@ int main(int argc, char** argv) {
     Original pd(*exe);
     pd.cpu.coverage = &reached;
     pd.cpu.coverageSegment = kLoad;
+    if (const char* w = std::getenv("ORACLE_WATCH")) pd.bus.watch = (static_cast<u32>(kLoad + kData) << 4) + static_cast<u32>(dataAt(static_cast<u16>(std::strtol(w, nullptr, 16))));
     PdMemory mine = PdMemory::load(path);
     mine.ballSpeed = static_cast<u8>(gSpeed);
     if (!gDeluxe) pd.bus.ram[(kLoad << 4) + 0x0cfd] = oracle::op::ret;  // the flippers' shapes are the ball's (Deluxe's are placed by its own set-up)
@@ -1305,6 +1397,7 @@ int main(int argc, char** argv) {
       std::printf("seed %d: %d attract frames, %d differ (tour places %zu)\n", seed, frames, bad, entries.size());
       continue;
     }
+    pd.takeBaseline(mine);
     bool failed = false;
     for (int frame = 0; frame < frames && !failed; ++frame) {
       if (below(900) == 0) {  // another player's turn
@@ -1380,6 +1473,18 @@ int main(int argc, char** argv) {
         for (u16 i = pda::eventStack; i < mine.w(pda::eventTop); i += 4)
           handlers.insert(mine.w(mine.w(i + 2) + 0x16));
         if (std::getenv("ORACLE_HTRACE") && mine.w(pda::eventTop) > pda::eventStack) for (u16 i = pda::eventStack; i < mine.w(pda::eventTop); i += 4) std::printf("frame %d: event kind %04x object %04x handler %04x\n", frame, mine.w(i), mine.w(i + 2), mine.w(mine.w(i + 2) + 0x16));
+        if (std::getenv("ORACLE_HTRACE")) {  // (and the program's own stack of events, as it holds it)
+          const auto pw = [&](u16 at) { return static_cast<u16>(pd.data(at) | pd.data(static_cast<u16>(at + 1)) << 8); };
+          const u16 top = pw(pda::eventTop);
+          const int theirsTop = deluxeDataAddress(top, gPd2);
+          std::printf("frame %d: PD event top %04x (ours %04x)\n", frame, top, mine.w(pda::eventTop));
+          (void)theirsTop;
+          for (u16 i = static_cast<u16>(pda::eventStack); i < mine.w(pda::eventTop); i = static_cast<u16>(i + 4)) {
+            const u16 object = static_cast<u16>(pd.data(i) | pd.data(static_cast<u16>(i + 2)) << 8);
+            std::printf("   PD entry %04x: %04x %04x\n", i, pw(i), pw(static_cast<u16>(i + 2)));
+            (void)object;
+          }
+        }
         // the sound requests are the driver's to take each frame: cleared, so that a frame which
         // asks again must ask in both
         for (u16 i : {0x8769, 0x876a}) pd.data(i) = 0xff, mine.data[i] = 0xff;
@@ -1392,7 +1497,11 @@ int main(int argc, char** argv) {
           pd.call(0x2c01);
           pd.call(0x38e5);
         } else {
+        const char* ow = std::getenv("ORACLE_OURWATCH2");
+        const u16 owAt = ow ? static_cast<u16>(std::strtol(ow, nullptr, 16)) : 0;
+        const u8 owBefore = ow ? mine.b(owAt) : 0;
         rules.frame();
+        if (ow && mine.b(owAt) != owBefore) std::printf("ours: [%04x] %02x -> %02x in frame %d\n", owAt, owBefore, mine.b(owAt), frame);
         for (int spin = 0; rules.busy(); ++spin) {
         if (spin > 100000) throw std::runtime_error("the rules were busy for ever");
         rules.frame();
@@ -1413,6 +1522,14 @@ int main(int argc, char** argv) {
       int differences = 0;
       for (std::size_t i = 0; i < pd.line.size(); ++i)
         if (rules.line()[i] != pd.line[i]) {
+          if (differences == 0 && std::getenv("ORACLE_MSG")) {
+            const u16 msg = mine.w(0x91c2);
+            std::printf("  message %04x: ours", msg);
+            for (int k = 0; k < 24; ++k) std::printf(" %02x", mine.b(static_cast<u16>(msg + k)));
+            std::printf("\n  PD      %04x:", pd.data(0x91c2) | pd.data(0x91c3) << 8);
+            for (int k = 0; k < 24; ++k) std::printf(" %02x", pd.data(static_cast<u16>(msg + k)));
+            std::printf("\n");
+          }
           if (differences++ < 8) std::printf("seed %d frame %d: column %zu shows ours '%c', PD.EXE '%c'\n", seed, frame, i, rules.line()[i], pd.line[i]);
           failed = true;
         }

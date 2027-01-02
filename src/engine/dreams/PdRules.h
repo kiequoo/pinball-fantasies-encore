@@ -8,6 +8,8 @@
 // dots, and which line of the map it crossed (docs/dreams.md).
 #include <array>
 #include <filesystem>
+#include <utility>
+#include <vector>
 
 #include "core/Types.h"
 
@@ -20,6 +22,7 @@ struct PdMemory {
   Bytes colours;  ///< segment 070c
   u8 ballSpeed = 1;     ///< Deluxe's setting: gravity is 9 + 2 * (speed - 1) at a game's start (pd:1038)
   bool deluxe = false;  ///< from Pinball Dreams Deluxe's PD.EXE: a few of its tables' words are not 1993's
+  bool pd2 = false;     ///< from Pinball Dreams 2's PD2.EXE (which is also `deluxe`: the same build): its own four tables
 
   static PdMemory load(const std::filesystem::path& exe);
 
@@ -36,13 +39,19 @@ struct PdMemory {
 /// (re/genpd.py), by the places in the file the engine looks at.
 Bytes legacyPdExe(const std::filesystem::path& exe);
 
+/// (`pd2`: in Pinball Dreams 2's PD2.EXE, by the line-up of re/genpd2.py.)
 /// Where 1993's data address, or code address, is in Pinball Dreams Deluxe's PD.EXE (the line-up the
 /// shim is made from); -1 where it has none. For the referee, which runs Deluxe's own program.
-int deluxeDataAddress(u16 at);
-int deluxeCodeAddress(u16 at);
+int deluxeDataAddress(u16 at, bool pd2 = false);
+int deluxeCodeAddress(u16 at, bool pd2 = false);
 /// The other way round, for a word of Deluxe's memory that is an address: 1993's, or -1.
-int legacyDataAddress(u16 at);
-int legacyCodeAddress(u16 at);
+int legacyDataAddress(u16 at, bool pd2 = false);
+int legacyCodeAddress(u16 at, bool pd2 = false);
+
+/// What Pinball Dreams 2's set-up of a table (0 to 3) writes, as words at 1993's places (re/genpd2setup.py), and the value
+/// it writes at one place.
+const std::vector<std::pair<u16, u16>>& pd2SetupWords(int table);
+u16 pd2SetupWord(int table, u16 at);
 
 /// The places in the data segment that are named outside the rules.
 namespace at {

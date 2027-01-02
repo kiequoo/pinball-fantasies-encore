@@ -590,7 +590,7 @@ checked and cut down by whoever takes it. Any of them that touches input, timing
     | Fantasies Deluxe, DOS 1996 | [x] supported (GOG copy; the intro's first slide is left out) |
     | Dreams Deluxe, DOS 1996 | [x] supported (GOG copy; the tunes and the effects' pitch are 1993's, see docs/dreams.md) |
     | GOG Pinball Gold Pack (installer or its installed folder) | [~] Linux installer and installed folder are read and told apart; Windows installer (`.exe`) not yet; Fantasies Deluxe and Dreams Deluxe play |
-| Dreams 2, GOG (in Dreams Deluxe) | [ ] recognised; see "Support for Pinball Dreams 2" |
+| Dreams 2, GOG (in Dreams Deluxe) | [x] supported from its own `DREAMS2/` folder only (see docs/dreams2.md) |
     | Illusions, DOS | [ ] |
     | Archives: zip | [x] |
 | Archives: 7z | [ ] |
@@ -639,10 +639,10 @@ checked and cut down by whoever takes it. Any of them that touches input, timing
     checksums in `game-files.md`. Rows, each ticked when done: Fantasies Amiga ECS/OCS;
     Fantasies Amiga AGA (Europe, USA); Fantasies CD32; Dreams Amiga; Illusions Amiga AGA.
 
-- [ ] **Support for Pinball Dreams 2**
+- [x] **Support for Pinball Dreams 2** (plays; the referee's last places and PD2's own sounds are in `docs/dreams2.md`)
   - *Why:* it comes with Pinball Dreams in GOG's Pinball Dreams Deluxe (`DREAMS2/` on the same
     disc image), so anyone with the GOG pack already owns it.
-  - *The tables:* Neptune, Safari, Revenge of the Robots and Stall Turn (their attract animations
+  - *The tables* (in the game's order): Neptune, Safari, Revenge of the Robot Warriors and Stall Turn (their attract animations
     are `DELUXE/NEPTUNE.FLI`, `SAFARI.FLI`, `REVENGE.FLI`, `STALLTRN.FLI`).
   - *What is there:* `PD2.EXE` (76 KB), four tables (`TABLE2M.MNG`, `.SFR`, `.STT`, `.UND`; which is
     which is to be checked), with `TBLDETHI/LO` details, `LEVEL1..4.MOD` and `FLIPPERS.SPR`. The
@@ -654,6 +654,22 @@ checked and cut down by whoever takes it. Any of them that touches input, timing
   - *Depends on:* Pinball Dreams Deluxe playing.
   - *Done when:* its four tables play with their rules and music, checked against the original with
     `tools/oracle`, each ticked in a new `dreams2.md`.
+
+- [x] **HD pictures for Pinball Dreams 2's tables** (and Pinball Mania's, later)
+  - *Why:* Dreams 2 plays with the original pictures only; Dreams' four tables have redrawn ones, so it
+    is the odd one out in the menu and with HD on.
+  - *Plan:* the same as for Dreams (`dreams.md`, "Making the HD pictures"): a picture per table (lit and unlit), the
+    flippers; put on the art's own Pages repo (one set for every player: the art site has no per-game sets, and the
+    pictures are not shown without `DREAMS2/`).
+  - *Done (engine):* the tables are Dreams' 5 to 8 to the art: `dream_playfield5..8_off/on`, `dream_flipper5..8_left/right`
+    (and `dream_hides_ball5..8_*` if a table needs one); the ball is the one shared `dream_ball`. `dreamPlayfieldOff/On` in
+    `HdLayer.h`; `--dreams-table 5` to `8` starts one. The bat of Dreams 2 is 49 by 29 dots, in the same 64 by 53 rectangle
+    about its axis as Dreams'. The tools (`extract.py`, `prepare.py`, `check.py`, `lamps.py`, `prepare_sprites.py`,
+    `finish_sprites.py`, `install_hd.py`, `make_hd2.sh`) take the four names, in the game's order: 5 `neptune`, 6 `safari`, 7 `revenge`, 8 `stallturn`.
+  - *Done (art):* all four, made through the Gemini app and checked by `check.py` (colours and edges against the original), with the
+    lamps' lit pictures made from the original lamp masks: `assets/hd/dream_playfield5..8_off/on.png`, `dream_flipper5..8_*.png`.
+    Published with the rest by `publish-art.yml`.
+  - *Done when:* each of the four tables has HD art and shows it with HD on.
 
 ### Build and release
 

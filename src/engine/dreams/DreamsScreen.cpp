@@ -204,9 +204,9 @@ void DreamsScreen::drawHd(const Scene& scene, const HdScene& extra, const dreams
   hd.reset(kWidth, v.height);
   if ((hd.ownSprites & 3) != 3) return;
   const int height = v.height, view = height - kDisplayRows, top = v.top;
-  const int table = std::clamp(data_.table(), 0, 3);
-  const auto off = static_cast<u16>(static_cast<int>(HdPicture::DreamPlayfield1Off) + table);
-  const auto on = static_cast<u16>(static_cast<int>(HdPicture::DreamPlayfield1On) + table);
+  const int table = std::clamp(data_.table(), 0, 3) + (data_.pd2() ? 4 : 0);
+  const auto off = static_cast<u16>(dreamPlayfieldOff(table));
+  const auto on = static_cast<u16>(dreamPlayfieldOn(table));
   hd.used |= (u64{1} << off) | (u64{1} << on);
   hd.size[off] = hd.size[on] = {static_cast<u16>(kWidth), static_cast<u16>(kHdRows)};
 

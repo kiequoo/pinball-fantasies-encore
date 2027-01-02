@@ -110,7 +110,9 @@ void PdPhysics::setup(int table, bool indexMaps) {
   static constexpr struct { u16 pictures, mirror, down, heights; } kTables[4] = {
       {0x7ccc, 0x121, 0x4c, 0x80bf}, {0x7d30, 0x129, 0x4f, 0x80e1}, {0x7d30, 0x127, 0x4e, 0x80e1},
       {0x7d30, 0x129, 0x4f, 0x80e1}};
-  const auto& t = kTables[table];
+  // (Pinball Dreams 2's four set-ups write the same pictures' places and list of heights, and the mirror and depth of their own)
+  struct Table { u16 pictures, mirror, down, heights; };
+  const Table t = m.pd2 ? Table{0x7ccc, pd2SetupWord(table, 0x9c22), pd2SetupWord(table, 0x9c24), 0x80bf} : Table{kTables[table].pictures, kTables[table].mirror, kTables[table].down, kTables[table].heights};
   // pd:0731: the plunger's place (x 304, y 489, as 32 bits eight times over)
   w(0x9237, 1);
   w(0x9239, 0);
@@ -119,7 +121,7 @@ void PdPhysics::setup(int table, bool indexMaps) {
   w(0x923f, 0x3d);
   w(0x7cca, t.pictures);
   // (Deluxe's Beat Box is a dot further across: found by the referee against its PD.EXE)
-  w(kMirror, static_cast<u16>(t.mirror + (m.deluxe && table == 2 ? 1 : 0)));
+  w(kMirror, static_cast<u16>(t.mirror + (m.deluxe && !m.pd2 && table == 2 ? 1 : 0)));
   w(0x9c24, t.down);
   // pd:0cfd: each shape's place, from the table's list of heights
   u16 heights = t.heights;

@@ -17,6 +17,14 @@ std::optional<std::filesystem::path> findDreams(const std::optional<std::filesys
   return std::nullopt;
 }
 
+std::optional<std::filesystem::path> findDreams2(const std::filesystem::path& fantasiesDir, const std::filesystem::path& preferences) {
+  std::optional<std::filesystem::path> dir;
+  if (!fantasiesDir.empty()) dir = file::findCaseInsensitive(fantasiesDir.parent_path(), "DREAMS2");
+  if (!dir || !file::findCaseInsensitive(*dir, "PD2.EXE")) dir = file::findCaseInsensitive(preferences, "DREAMS2");
+  if (dir && file::findCaseInsensitive(*dir, "PD2.EXE")) return dir;
+  return std::nullopt;
+}
+
 std::optional<std::filesystem::path> findIllusions(const std::filesystem::path& preferences) {
   const auto dir = file::findCaseInsensitive(preferences, "ILLUSIONS");
   if (dir && file::findCaseInsensitive(*dir, "ILLUSION.EXE")) return dir;
@@ -34,6 +42,7 @@ Library scanLibrary(const std::optional<std::filesystem::path>& fantasiesDir,
     }
   }
   library.dreams = findDreams(dreamsDir, library.fantasies ? library.fantasies->directory : std::filesystem::path(), preferences);
+  library.dreams2 = findDreams2(library.fantasies ? library.fantasies->directory : std::filesystem::path(), preferences);
   library.illusions = findIllusions(preferences);
   return library;
 }

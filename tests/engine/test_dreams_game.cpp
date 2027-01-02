@@ -633,3 +633,40 @@ TEST(dreamsgame_draws_the_ball_up_a_ramp_on_both_releases) {
   }
   CHECK(rampFrames > 0);  // (some kept game does go up a ramp)
 }
+
+// Pinball Dreams 2's kept games play again to the same end as well: two of the bot's on each table. (ENCORE_WRITE_DREAMS2=<folder>
+// makes new ones, to be kept.)
+TEST(kept_dreams_2_recordings_play_again_exactly) {
+  const char* dreams2 = std::getenv("ENCORE_DREAMS2");
+  if (!dreams2) return;
+  if (const char* out = std::getenv("ENCORE_WRITE_DREAMS2")) {
+    std::filesystem::create_directories(out);
+    for (int table = 0; table < 4; ++table) {
+      const DreamsData data = DreamsData::load(dreams2, table);
+      for (const unsigned which : {1u, 2u}) {
+        const DreamsRecording r = botGame(data, setup(3), 200 + static_cast<unsigned>(table) * 10 + which);
+        const std::string name = r.fileName("bot");
+        CHECK(file::writeAll(std::filesystem::path(out) / (name.substr(0, name.size() - 4) + "-PD2-" + std::to_string(which) + ".RPL"), r.save()));
+      }
+    }
+  }
+  const auto dir = std::filesystem::path(ENCORE_SOURCE_DIR) / "tests" / "recordings" / "dreams2";
+  if (!std::filesystem::exists(dir)) return;
+  int played = 0;
+  for (const auto& entry : std::filesystem::directory_iterator(dir)) {
+    if (entry.path().extension() != ".RPL") continue;
+    const auto bytes = file::readAll(entry.path());
+    const auto kept = bytes ? DreamsRecording::load(*bytes) : std::nullopt;
+    CHECK(kept.has_value());
+    if (!kept) continue;
+    CHECK(kept->table >= 4 && kept->table < 8);
+    const DreamsData data = DreamsData::load(dreams2, kept->table & 3);
+    const DreamsRecording again = replay(data, *kept);
+    std::printf("  %s\n", entry.path().filename().string().c_str());
+    CHECK(again.games == kept->games);
+    CHECK(again.events == kept->events);
+    CHECK(again.frames == kept->frames);
+    ++played;
+  }
+  CHECK(played == 8);
+}

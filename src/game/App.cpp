@@ -312,6 +312,7 @@ bool App::init() {
     log::info("Pinball Fantasies: " + files_.directory.string());
   }
   if (library_.dreams) log::info("Pinball Dreams: " + library_.dreams->string());
+  if (library_.dreams2) log::info("Pinball Dreams 2: " + library_.dreams2->string());
   // Options and high scores live in this version's own folder, never in the game folder.
   config_ = Config::load(saveDir_, library_.fantasies ? library_.fantasies->directory : std::filesystem::path());
   if (options_.resolution) config_.options.resolution = *options_.resolution;
@@ -372,8 +373,9 @@ bool App::init() {
   sound_ = audio_.open(48000);
 
   loadDreams();
-  if (options_.dreamsTable >= 0 && !dreams_.empty()) {
-    openTable(kDreamsFirst + std::min(options_.dreamsTable, 3));
+  // (--dreams-table 1 to 4: Pinball Dreams' tables; 5 to 8: Pinball Dreams 2's)
+  if (options_.dreamsTable >= 0 && (options_.dreamsTable < 4 ? !dreams_.empty() : !dreams2_.empty())) {
+    openTable(kDreamsFirst + std::min(options_.dreamsTable, 7));
   } else if (!options_.replays.empty() && openReplay(options_.replays[0])) {
     nextReplay_ = 1;
   } else if (options_.table >= kIllusionsFirst + 1 && options_.table <= kIllusionsFirst + 4 && library_.illusions) {
@@ -699,6 +701,19 @@ void App::loadDreams() {
       library_.dreams.reset();
     }
   }
+  // Pinball Dreams 2 is a release of its own: it is here when its folder was imported, and from that folder only
+  library_.dreams2 = findDreams2(library_.fantasies ? library_.fantasies->directory : std::filesystem::path(), preferencesDir());
+  dreams2_.clear();
+  if (library_.dreams2) {
+    try {
+      std::vector<encore::DreamsData> tables;
+      for (int table = 0; table < 4; ++table) tables.push_back(encore::DreamsData::load(*library_.dreams2, table));
+      dreams2_ = std::move(tables);
+    } catch (const std::exception& e) {
+      log::error(std::string("Pinball Dreams 2 is left out: ") + e.what());
+      library_.dreams2.reset();
+    }
+  }
 }
 
 void App::openMenu(int returningFrom) {
@@ -802,8 +817,10 @@ void App::openTable(int index, const encore::Recording* recording, const encore:
       setup.longFloor = dreams->longFloor;  // (as it was asked then)
     }
     // (Pinball Dreams' table has the redrawn pictures only when it has a picture of its own)
-    holdHd(!renderer_.hasHdPicture(static_cast<HdPicture>(static_cast<int>(HdPicture::DreamPlayfield1Off) + index - kDreamsFirst)));
-    table_ = std::make_unique<encore::DreamsGame>(dreams_.at(static_cast<std::size_t>(index - kDreamsFirst)), setup);
+    const bool second = index >= kDreams2First;
+    holdHd(!renderer_.hasHdPicture(dreamPlayfieldOff(index - kDreamsFirst)));
+    if (second) setup.options.amiga = false;  // (the Amiga's physics are Pinball Dreams')
+    table_ = std::make_unique<encore::DreamsGame>(second ? dreams2_.at(static_cast<std::size_t>(index - kDreams2First)) : dreams_.at(static_cast<std::size_t>(index - kDreamsFirst)), setup);
   } else {
     const auto prg = file::readAll(files_.tables[static_cast<std::size_t>(program)]);
     const auto mod = file::readAll(files_.tableMusic[static_cast<std::size_t>(program)]);
@@ -840,7 +857,7 @@ void App::openTable(int index, const encore::Recording* recording, const encore:
   resizeTableFrame();
   audio_.setSource([t = table_.get()](float* out, int frames) { t->sound(out, frames); });
   loadFlipperPictures(program, theirs ? index - kDreamsFirst : -1);
-  log::info(theirs ? std::string("opened a Pinball Dreams table") : "opened table " + std::to_string(index + 1));
+  log::info(theirs ? std::string(index >= kDreams2First ? "opened a Pinball Dreams 2 table" : "opened a Pinball Dreams table") : "opened table " + std::to_string(index + 1));
 }
 
 /// Plays a recording, dropped on the program or its window or named on its command line, on
@@ -876,8 +893,8 @@ bool App::openReplay(const std::filesystem::path& path) {
     log::error("not a recording this version can play: " + path.string());
     return false;
   }
-  if (dreams && (dreams_.size() <= static_cast<std::size_t>(dreams->table))) {
-    log::error("this recording is of a Pinball Dreams table that is not here: " + path.string());
+  if (dreams && (dreams->table < 4 ? dreams_.size() <= static_cast<std::size_t>(dreams->table) : dreams2_.size() <= static_cast<std::size_t>(dreams->table - 4))) {
+    log::error("this recording is of a Pinball Dreams or Pinball Dreams 2 table that is not here: " + path.string());
     return false;
   }
   audio_.setSource({});
@@ -1241,7 +1258,7 @@ bool App::hdForTable() const {
   if (!renderer_.hasHdPictures()) return false;
   if (onIllusions()) return renderer_.hasHdPicture(static_cast<HdPicture>(static_cast<int>(HdPicture::Illusions1) + tableIndex_ - kIllusionsFirst));
   if (!onDreams()) return true;
-  return renderer_.hasHdPicture(static_cast<HdPicture>(static_cast<int>(HdPicture::DreamPlayfield1Off) + tableIndex_ - kDreamsFirst));
+  return renderer_.hasHdPicture(dreamPlayfieldOff(tableIndex_ - kDreamsFirst));
 }
 
 void App::openPauseMenu() {
