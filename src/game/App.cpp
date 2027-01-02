@@ -822,6 +822,7 @@ void App::openTable(int index, const encore::Recording* recording, const encore:
       setup.highScores = config_.highScores[static_cast<std::size_t>(index)];
       setup.longFloor = scoreFloor(scores_.list(index, setup.options.amiga));
       setup.seed = static_cast<u64>(std::chrono::steady_clock::now().time_since_epoch().count());
+      setup.askFirst = true;
     }
     holdHd(false);
     table_ = std::make_unique<encore::TableGame>(tablePrg_, tableMod_, program, setup);

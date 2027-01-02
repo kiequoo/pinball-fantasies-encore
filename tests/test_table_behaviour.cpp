@@ -53,7 +53,7 @@ void behaves(const std::string& game, bool asksInGame, const std::function<Made(
   CHECK_MSG(until([&] { return !t.waiting(); }), game + ": the start key begins a game");
   run(300);
   CHECK_MSG(!t.askingQuit() && !t.left(), game + ": and plays on");
-  if (asksInGame) {  // (Pinball Fantasies' own Escape ends a game at once, and Y to the pause's question leaves the table: not the same yet)
+  if (asksInGame) {
     // Escape in a game asks, with the game waiting for the answer; N goes on with it; Y gives it up and the table waits for another (the same on all three:
     // Pinball Fantasies' own Escape ends a game at once, and this version asks first); the next question leaves.
     tap(Key::Escape);
@@ -81,9 +81,10 @@ void behaves(const std::string& game, bool asksInGame, const std::function<Made(
 
 TEST(every_game_opens_waiting_starts_on_the_start_key_asks_before_a_game_is_given_up_and_leaves_the_same_way) {
   if (test::haveTables()) {
-    behaves("Pinball Fantasies", false, [] {
+    behaves("Pinball Fantasies", true, [] {
       TableGame::Setup setup;
       setup.picture = false;
+      setup.askFirst = true;
       Made m;
       m.table = std::make_unique<TableGame>(readGame("TABLE1.PRG"), readGame("TABLE1.MOD"), 0, setup);
       return m;
