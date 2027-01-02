@@ -1,7 +1,7 @@
 #pragma once
 // The rules of the pause and the question that every game has the same, in one place: what Escape does, what an answer to the question means, and what the
 // display says while the game waits. Each game keeps its own state and does its own part (stopping the music, ending the game); it asks these what to do, so that
-// the three do not drift apart. (Pinball Fantasies' table program has the question itself: its TableGame gives it the keys that make it ask, and says the same.)
+// the three do not drift apart. (Pinball Fantasies' engine is a port checked byte for byte against the original's, and it has the question itself: its TableGame gives it the keys that make it ask, and says the same.)
 #include <string>
 #include <string_view>
 

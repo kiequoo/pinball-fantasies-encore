@@ -85,7 +85,7 @@ the larger features, then the build and release work.
   pause and resume, and whether a player may still join.
   - *First PR:* move Dreams and Illusions onto it. Their copies are nearly the same, so it is mostly mechanical. Do it after #67
     is merged, so it starts from a clean main, and keep the behaviour as it is.
-  - *Second PR:* Fantasies, which is the item above ("Pinball Fantasies: the shared pause and question"): its table program keeps its own pause and question, so the shell talks to it through the same hooks.
+  - *Second PR:* Fantasies, which is the item above ("Pinball Fantasies: the shared pause and question"): its engine keeps its own pause and question (it is checked byte for byte against the original's), so the shell talks to it through the same hooks.
   - *The rule after it:* no game has its own code for Escape, the question, the start keys, the pause words or the settings. A game that
     needs something of its own gets a hook, so the difference shows in review. `tests/test_table_behaviour.cpp` is the contract: every
     game runs the same checklist through `PlayableTable` in CI, and a new game does not merge until it passes.
@@ -94,13 +94,13 @@ the larger features, then the build and release work.
   - *Done when:* a change to how Escape, the question or the start keys behave is made once and reaches all three games, and `tests/test_table_behaviour.cpp` checks the shell rather than each game.
 
 - [ ] **Pinball Fantasies: the shared pause and question**: since PR #67 Escape in a game asks first on all three games, and
-  `engine/game/PauseFlow.h` holds the rules, but Fantasies still gets there by feeding the original's table program a P and an
-  Escape (`TableGame` `askFirst`, `inject`), because the question is in that program. Two differences remain:
+  `engine/game/PauseFlow.h` holds the rules, but Fantasies still gets there by feeding its engine a P and an
+  Escape (`TableGame` `askFirst`, `inject`), because its engine's Escape must stay the original's (it is compared with the referee byte for byte). Two differences remain:
   - the question is the original's scrolling "REALLY QUIT (Y OR N)", not the shared "REALLY QUIT? Y OR N" with the pad's button names;
   - Escape takes about 0.7 seconds to show it (the injected keys are 40 frames apart), where Dreams and Illusions show it at once.
   - *Do:* `TableGame` keeps the paused and asking state itself, draws the question with `pauseflow::line`, pauses the table
     directly, and tells the program only to end the game or leave.
-  - *Risk:* it takes over the original program's pause, so replays and the referee comparison must stay exact. Do it on its own branch, after #67.
+  - *Risk:* it takes over the engine's own pause, so replays and the referee comparison must stay exact. Do it on its own branch, after #67.
   - *Not part of it:* Fantasies builds a new table object for each game (`App::newGame`); Dreams and Illusions keep one. That is
     upstream's design and does not change how it feels.
   - *Done when:* all three show the same question at once, and the table-driven test (`tests/test_table_behaviour.cpp`) and the replays still pass.
