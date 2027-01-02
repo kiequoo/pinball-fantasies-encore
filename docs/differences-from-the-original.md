@@ -184,3 +184,12 @@ These do not change a score or the ball's path:
 | Pause has its own screen: texts that cycle, the pad's names, `P` or `N` to go on and other keys that change the options. | "GAME  PAUSED"; any key goes on. |
 | The quit question reads "REALLY QUIT? Y OR N", or with a controller names its buttons ("A OR B"). | "REALLY QUIT <Y=N> ". |
 | Options the original does not have: physics (PC or Amiga), ball speed, and which release's rules (from the files, 1993 or Deluxe). | None. |
+
+## Pinball Illusions (the native engine)
+
+| This version | The original |
+|---|---|
+| The ball is plunged with the Down arrow (the pad's A), as in Pinball Dreams and Fantasies. Enter (the pad's Y) begins a game of one player at the start screen and adds a player on the first ball. | Enter plunges; F1 to F8 are the players. (They still are here.) |
+| Full and Tall screens show the whole table at once; R and the pause menu change the size. | One window of the table, which scrolls. |
+| A game that is given up (Escape, then Y) returns to the start screen, as Pinball Fantasies' does. | The game ends only by the last ball. |
+

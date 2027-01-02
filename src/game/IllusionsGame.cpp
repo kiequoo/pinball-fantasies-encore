@@ -135,6 +135,10 @@ void IllusionsGame::giveUp() {
 }
 
 void IllusionsGame::key(Key key, bool down) {
+  if (key == Key::R) {  // the size of the screen (a replay keeps to the viewer's, as the other games' do): not a key of the game's
+    if (down && !again_) options_.resolution = nextResolution(options_.resolution);
+    return;
+  }
   if (!again_ && !ended_)  // (the recording is of the first game, from the start screen)
     played_.events.push_back({frames_, down ? Recording::Event::Kind::KeyDown : Recording::Event::Kind::KeyUp, static_cast<u32>(key)});
   if (naming_) {
@@ -395,16 +399,32 @@ void IllusionsGame::drawText(u8* frame, int x, int y, std::string_view text, u8 
           for (int dy = 0; dy < 2; dy++)
             for (int dx = 0; dx < 2; dx++) {
               const int px = x + col * 2 + dx, py = y + row * 2 + dy;
-              if (px >= 0 && px < width_ && py >= 0 && py < height_) frame[py * width_ + px] = colour;
+              if (px >= 0 && px < width_ && py >= 0 && py < screenHeight()) frame[py * width_ + px] = colour;
             }
     x += 14;
   }
 }
 
+int IllusionsGame::screenHeight() const { return wholeTable() ? illusions::kStageHeight + kDisplayRows : height_; }
+
+/// The whole table in one picture: the stage's rows as the card's memory holds them (the game draws what moves into all of it, not only the window, since
+/// scrolling shows the rest), and below them the display's strip, which is the last rows of the window's picture.
+std::vector<unsigned char> IllusionsGame::wholePicture(const std::vector<unsigned char>& window) const {
+  std::vector<unsigned char> out(static_cast<std::size_t>(width_) * static_cast<std::size_t>(screenHeight()), 0);
+  const auto& planes = engine_.vga().planes;
+  for (int y = 0; y < illusions::kStageHeight; y++)
+    for (int x = 0; x < width_; x++)
+      out[static_cast<std::size_t>(y) * static_cast<std::size_t>(width_) + static_cast<std::size_t>(x)] =
+          planes[static_cast<std::size_t>(x & 3)][(static_cast<std::size_t>(kStageBase + y) * 84 + static_cast<std::size_t>(x / 4)) & 0xffff];
+  const std::size_t strip = static_cast<std::size_t>(kDisplayRows) * static_cast<std::size_t>(width_);
+  if (window.size() >= strip) std::copy(window.end() - static_cast<std::ptrdiff_t>(strip), window.end(), out.end() - static_cast<std::ptrdiff_t>(strip));
+  return out;
+}
+
 void IllusionsGame::drawHd(const std::vector<unsigned char>& index, int rows, HdFrame& hd) const {
-  hd.reset(width_, height_);
+  hd.reset(width_, screenHeight());
   // the card's start address is the window's place in its memory: a row is 84 of its units, and the stage starts 64 rows in (read off the dumps of the four tables)
-  const int top = static_cast<int>(engine_.vga().startAddress() / 84) - kStageBase;
+  const int top = wholeTable() ? 0 : static_cast<int>(engine_.vga().startAddress() / 84) - kStageBase;
   if (stage_.empty() || top < 0 || top + rows > illusions::kStageHeight || width_ > illusions::kStageWidth) return;
   const auto id = static_cast<u16>(static_cast<int>(HdPicture::Illusions1) + table_);
   bool any = false;
@@ -544,23 +564,26 @@ void IllusionsGame::drawHdSprites(const std::vector<unsigned char>& index, int t
 }
 
 void IllusionsGame::draw(u8* frame, Rgb* colours, HdFrame* hd) const {
+  const int h = screenHeight();
   const auto pic = engine_.indexed();
-  const std::size_t n = std::min<std::size_t>(pic.index.size(), static_cast<std::size_t>(width_) * static_cast<std::size_t>(height_));
-  std::copy_n(pic.index.begin(), n, frame);
+  const std::vector<unsigned char> whole = wholeTable() ? wholePicture(pic.index) : std::vector<unsigned char>();
+  const std::vector<unsigned char>& index = wholeTable() ? whole : pic.index;
+  const std::size_t n = std::min<std::size_t>(index.size(), static_cast<std::size_t>(width_) * static_cast<std::size_t>(h));
+  std::copy_n(index.begin(), n, frame);
   if (hd) {
-    drawHd(pic.index, height_ - kDisplayRows, *hd);
-    if (dotMatrixTop && !displaySideways && height_ > kDisplayRows) {  // (the strip moved to the top: its rows of the map with it)
+    drawHd(index, h - kDisplayRows, *hd);
+    if (dotMatrixTop && !displaySideways && h > kDisplayRows) {  // (the strip moved to the top: its rows of the map with it)
       auto& map = hd->map;
-      std::rotate(map.begin(), map.begin() + static_cast<std::ptrdiff_t>(height_ - kDisplayRows) * width_, map.end());
+      std::rotate(map.begin(), map.begin() + static_cast<std::ptrdiff_t>(h - kDisplayRows) * width_, map.end());
     }
   }
-  if (dotMatrixTop && !displaySideways && height_ > kDisplayRows)  // the display above the table: its strip moved to the top
-    std::rotate(frame, frame + static_cast<std::size_t>(height_ - kDisplayRows) * static_cast<std::size_t>(width_), frame + static_cast<std::size_t>(height_) * static_cast<std::size_t>(width_));
+  if (dotMatrixTop && !displaySideways && h > kDisplayRows)  // the display above the table: its strip moved to the top
+    std::rotate(frame, frame + static_cast<std::size_t>(h - kDisplayRows) * static_cast<std::size_t>(width_), frame + static_cast<std::size_t>(h) * static_cast<std::size_t>(width_));
   if (naming_ && !pending_names_.empty()) {  // the name entry over the table
-    const int cx = width_ / 2 - 100, cy = height_ / 2 - 30;
+    const int cx = width_ / 2 - 100, cy = h / 2 - 30;
     for (int y = cy - 8; y < cy + 60; y++)
       for (int x = cx - 10; x < cx + 210; x++)
-        if (x >= 0 && x < width_ && y >= 0 && y < height_) frame[y * width_ + x] = 0;
+        if (x >= 0 && x < width_ && y >= 0 && y < h) frame[y * width_ + x] = 0;
     drawText(frame, cx, cy, "BEST SCORE", 15);
     drawText(frame, cx, cy + 20, "ENTER YOUR NAME", 15);
     std::string shown = typed_;
@@ -575,13 +598,13 @@ void IllusionsGame::draw(u8* frame, Rgb* colours, HdFrame* hd) const {
                      static_cast<u8>(dac[static_cast<std::size_t>(i) * 3 + 2] * 255 / 63)};
   {  // the strip's lit dots' colour: the brightest of those it shows
     int best = -1;
-    const int first = height_ - kDisplayRows + kDisplayGap;
-    for (int y = first; y < height_; y += 2)
+    const int first = h - kDisplayRows + kDisplayGap;
+    for (int y = first; y < h; y += 2)
       for (int x = 0; x < width_; x += 2) {
         const std::size_t at = static_cast<std::size_t>(y) * static_cast<std::size_t>(width_) + static_cast<std::size_t>(x);
-        if (at >= n || !pic.index[at]) continue;
-        const Rgb c = colours[pic.index[at]];
-        if (c.r + c.g + c.b > best) { best = c.r + c.g + c.b; lit_ = pic.index[at]; }
+        if (at >= n || !index[at]) continue;
+        const Rgb c = colours[index[at]];
+        if (c.r + c.g + c.b > best) { best = c.r + c.g + c.b; lit_ = index[at]; }
       }
   }
 }

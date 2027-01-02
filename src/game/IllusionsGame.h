@@ -9,7 +9,9 @@
 #include <string_view>
 #include <vector>
 
+#include "engine/game/PauseOptions.h"
 #include "engine/game/PlayableTable.h"
+#include "engine/game/ViewCamera.h"
 #include "engine/illusions/IllusionsEngine.h"
 #include "engine/illusions/IllusionsRecording.h"
 #include "engine/illusions/LampPictures.h"
@@ -60,8 +62,8 @@ class IllusionsGame final : public PlayableTable {
   Feel takeFeel() override { return std::exchange(feel_, {}); }
   PadStyle buttons() const override { return chosenStyle(padText, options_.buttonNames); }
 
-  int screenHeight() const override { return height_; }
-  int viewRows() const override { return height_ - kDisplayRows; }  // (the table's rows alone: the display's strip is the frame's last rows)
+  int screenHeight() const override;  // (the original's window, or with the whole table on the screen (Full, Tall) the stage's rows and the display's)
+  int viewRows() const override { return screenHeight() - kDisplayRows; }  // (the table's rows alone: the display's strip is the frame's last rows)
   bool dotGridDisplay() const override { return true; }  // (the strip is a grid of dots on every second pixel, as Pinball Fantasies' is: drawn round like theirs)
   int screenWidth() const override { return width_; }
   int displayRows() const override { return kDisplayRows; }
@@ -132,6 +134,8 @@ class IllusionsGame final : public PlayableTable {
   bool paused_ = false, asking_ = false, left_ = false;
   mutable u8 lit_ = 0;
   int width_ = 336, height_ = 350;
+  bool wholeTable() const { return ViewCamera::wholeTable(options_); }
+  std::vector<unsigned char> wholePicture(const std::vector<unsigned char>& window) const;
   static constexpr int kStageBase = 64;  ///< the rows of the card's memory above the stage's first
   static constexpr int kDisplayRows = 32, kDisplayGap = 4;  ///< the original's dot display: the picture's last 32 rows, its dots from the fifth, one in two
   double due_ = 0;

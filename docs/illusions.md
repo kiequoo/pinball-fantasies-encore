@@ -394,9 +394,12 @@ once, presses its start key and takes a snapshot in memory at the first call of 
 **The start screen and the game's end (2027-01-01).** A table opens on the original's start screen, as Pinball Dreams' and Fantasies' do, and waits for a game
 (`IllusionsGame::waiting()`): `illusionsSnapshot(..., players = 0)` takes the snapshot there, and state 1 (`2a4f8`, `stateStartScreen`: the players' scores in
 turn, then the four best scores, the table's own message once a round; a key at +0xe81.. sets the players and state 2) and state 8 (`2bb3e`, `stateAgain`: a ball
-the player was awarded, played again on the same ball number, which the engine used to take for the game's end) are ours. A key of the players' number (F1 to F4,
-1 to 4, Enter for the option's) makes `App::openIllusions(table, nullptr, players)` make a new table for that game, whose snapshot is the faked-key one as before
-so that a recording is still one game from a known start. At the game's end (state 3) the shell settles the best scores and asks for the names as before (the
+the player was awarded, played again on the same ball number, which the engine used to take for the game's end) are ours. A start key goes to the same table: F1 to F8 and 1 to 8 (the original's key table at +0xe81.. takes F1 to F8) begin a game of that many players, and Enter,
+sent as the keypad's Enter (+0xee2, "one more player"), begins one of one; the original's own states 2 to 6 then run, so the view scrolls down to the ball and
+the music goes on as it does in the original. While the first ball is waiting the same keys add players (`keyLevels`, 2b3be, up to eight). The plunger is
+the Down arrow only (the original's Enter plunges): Enter is how Pinball Dreams and Fantasies add a player, and the pad's Y and A are the same on all three.
+The game's keys are read once a frame from a table, so a release is held back until one frame has read its press (`IllusionsGame::send`), or a tap of a pad's
+button would be lost. A recording is the first game from the start screen (`IllusionsRecording` format 4, `players` the players at the game's end). At the game's end (state 3) the shell settles the best scores and asks for the names as before (the
 original's own entry, 2aff5 and below, is not ported: none of the recorded runs reached it), then `IllusionsEngine::backToStart()` does what `2af79` does after
 them (the scores' round set going, the players cleared, state 1): the table stays on its start screen, and the menu is only reached by Escape, its question, and Y
 (or the pause menu's LEAVE TABLE). `stateStartScreen` is checked against the original (`ENCORE_CHECK=stateStartScreen,scoreBest`, 943 calls, 0 differ but for
@@ -520,3 +523,9 @@ The extender is a small model (`Start::service`): a block is the next free place
 
 How it was checked: the snapshot of the original, made in the machine of the referee, is compared with ours at the entries of the stages (`ENCORE_NATIVE_STOP=<entry>`, `ENCORE_NATIVE_STOP_N=<n>`, against the machine's `ENCORE_DUMP_AT=<entry>:<file>`, `ENCORE_DUMP_AT_N`): up to `b928` they are equal byte for byte, apart from the sound driver's own memory. From there the snapshots differ in what depends on how many frames the start screen ran (the timer's count, the view's position, which lamps were last drawn), which is timing in the original, and the engine plays the same from both: the four tables with the flippers mashed end on the same frames (3533, 4498, 3130, 3677) and `illusions_native_start_plays_like_the_originals_on_*` in the tests does the same comparison on two tables. `tools/oracle/IllusionsMachineStart.cpp` keeps the machine's way (`illusionsSnapshotMachine`) as that reference; `encore-illusions-start <folder> <table> <file>` writes a native snapshot.
 
+**The screen's size (2027-01-02).** R (the pause menu's SCREEN) goes Normal, High, Full, Tall as in the other games. Normal and High are the same: the original's
+one window (318 rows of the 600-row table, and the display's strip), which scrolls. Full and Tall show the whole table at once with the display beside it or
+above it as the options say (`IllusionsGame::wholePicture`): the card's memory holds the whole stage (rows 64 to 663 of it, at 84 units a row), and the game draws the
+ball, the flippers and the lamps into all of it, not only the window, so the picture is read from there with no second render; the strip is the window's last 32
+rows. Illusions' pixels are square in every mode (`tablePixelAspect`), so Full and Tall look alike. The high-resolution layer takes the same picture with its
+window at row 0. A replay keeps to the viewer's size, as the other games' do.

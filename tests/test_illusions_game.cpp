@@ -404,3 +404,49 @@ TEST(illusions_game_played_again_from_its_keys_ends_the_same_on_city_jail) { pla
 TEST(illusions_game_played_again_from_its_keys_ends_the_same_on_vikings) { playsAgain(4); }
 TEST(illusions_game_at_the_amigas_rate_plays_again_the_same_on_babewatch) { playsAgain(2, true); }
 TEST(illusions_game_of_three_players_plays_to_its_end_and_again_on_extreme_sports) { playsAgain(3, false, 3); }
+
+// The screen's size, as the other games have it: R goes Normal, High, Full, Tall; the first two are the original's window (the table is bigger than it,
+// and scrolls), the last two show the whole table, with the display's strip under it. What is drawn of the table is the card's memory, so what the window
+// shows is the same dots as the whole table has at the window's place.
+TEST(illusions_game_shows_the_whole_table_on_the_full_and_tall_screens) {
+  if (!test::haveIllusions()) return;
+  const auto snapshot = encore::illusionsSnapshot(test::illusionsDir(), 1, {}, 0);
+  encore::IllusionsGame game(snapshot, {});
+  const int window = game.screenHeight();
+  CHECK_EQ(game.viewRows(), window - game.displayRows());
+  CHECK(window < 600 + game.displayRows());
+  for (int i = 0; i < 100; i++) game.frame();
+  game.key(encore::Key::F1, true);
+  game.key(encore::Key::F1, false);
+  for (int i = 0; i < 400; i++) game.frame();
+  const int tableRows = encore::illusions::kStageHeight;
+  std::vector<unsigned char> small(static_cast<std::size_t>(game.screenWidth()) * static_cast<std::size_t>(window));
+  std::vector<encore::Rgb> colours(256);
+  game.draw(small.data(), colours.data(), nullptr);
+  int sizes[4];
+  for (int mode = 0; mode < 4; mode++) {
+    sizes[mode] = game.screenHeight();
+    game.key(encore::Key::R, true);
+    game.key(encore::Key::R, false);
+  }
+  CHECK_EQ(sizes[0], window);  // Normal
+  CHECK_EQ(sizes[1], window);  // High (the original has the one window)
+  CHECK_EQ(sizes[2], tableRows + game.displayRows());  // Full
+  CHECK_EQ(sizes[3], tableRows + game.displayRows());  // Tall
+  CHECK_EQ(game.screenHeight(), window);  // and round to Normal
+  game.key(encore::Key::R, true);
+  game.key(encore::Key::R, false);
+  game.key(encore::Key::R, true);
+  game.key(encore::Key::R, false);  // Full
+  CHECK_EQ(game.viewRows(), tableRows);
+  std::vector<unsigned char> whole(static_cast<std::size_t>(game.screenWidth()) * static_cast<std::size_t>(game.screenHeight()));
+  game.draw(whole.data(), colours.data(), nullptr);
+  // the window's table rows are somewhere in the whole table, whole rows at a time; and the display's strip is the same under both
+  const std::size_t w = static_cast<std::size_t>(game.screenWidth());
+  const int windowRows = game.viewRows() == tableRows ? window - game.displayRows() : 0;
+  bool found = false;
+  for (int top = 0; top + windowRows <= tableRows && !found; top++)
+    found = std::equal(small.begin(), small.begin() + static_cast<std::ptrdiff_t>(static_cast<std::size_t>(windowRows) * w), whole.begin() + static_cast<std::ptrdiff_t>(static_cast<std::size_t>(top) * w));
+  CHECK(found);
+  CHECK(std::equal(small.end() - static_cast<std::ptrdiff_t>(static_cast<std::size_t>(game.displayRows()) * w), small.end(), whole.end() - static_cast<std::ptrdiff_t>(static_cast<std::size_t>(game.displayRows()) * w)));
+}
