@@ -91,7 +91,7 @@ DreamsGame::DreamsGame(const DreamsData& data, const Setup& setup)
       longFloor_(setup.options.ballSpeed != 1 ? std::nullopt : setup.longFloor),
       amiga_(setup.options.amiga),
       ntsc_(setup.options.ntsc) {
-  played_.table = table_;
+  played_.table = table_ + (data.pd2() ? 4 : 0);
   played_.balls = options_.balls;
   played_.ballSpeed = options_.ballSpeed;
   played_.rules = options_.dreamsRules;

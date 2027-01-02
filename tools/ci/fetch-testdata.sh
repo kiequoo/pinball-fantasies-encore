@@ -40,6 +40,9 @@ ENCORE_DATA_1994=$dest/fantasy-1994
 ENCORE_DATA_DELUXE=$dest/fantasy-deluxe
 ENCORE_DREAMS=$dest/dreams-deluxe
 ENCORE_DREAMS_1993=$dest/dreams-1993"
+# (an archive made before Dreams 2 has no folder of it: the tests of it skip)
+[ ! -d "$dest/dreams-2" ] || vars="$vars
+ENCORE_DREAMS2=$dest/dreams-2"
 [ ! -d "$dest/illusions" ] || vars="$vars
 ENCORE_ILLUSIONS=$dest/illusions"
 for d in fantasy-1994 fantasy-deluxe dreams-deluxe dreams-1993; do

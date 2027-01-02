@@ -235,6 +235,7 @@ class App {
   bool leaveAsked_ = false;     ///< the question has been put to the player
   bool leaveConfirmed_ = false; ///< and answered yes: the rest is done for them
   std::vector<encore::DreamsData> dreams_;  ///< Pinball Dreams' tables, where its files are
+  std::vector<encore::DreamsData> dreams2_;  ///< Pinball Dreams 2's, from its own folder
   /// The games that ended on the open table go into its long list (not a played-back one, nor one played with a cheat).
   void keepScores();
   encore::BoardGame boardGame() const;

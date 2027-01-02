@@ -5,7 +5,7 @@
 // (gfx/Letters.h), as the import screen is, and holds no file of any game.
 //
 // A table is named by its number as the app has it: 0 to 3 Pinball Fantasies', 4 to 7 Pinball Dreams'
-// (kDreamsFirst), which is what App::openTable, the high scores and the recordings use.
+// (kDreamsFirst), 8 to 11 Pinball Dreams 2' (kDreams2First), which is what App::openTable, the high scores and the recordings use.
 #include <algorithm>
 #include <array>
 #include <string>
@@ -23,7 +23,8 @@
 namespace encore {
 
 constexpr int kDreamsFirst = 4;
-constexpr int kIllusionsFirst = 8;  ///< Pinball Illusions' four, played by our own engine (IllusionsGame)
+constexpr int kDreams2First = 8;  ///< Pinball Dreams 2's four (Neptune, Safari, Revenge of the Robot Warriors, Stall Turn)
+constexpr int kIllusionsFirst = 12;  ///< Pinball Illusions' four, played by our own engine (IllusionsGame)
 
 /// An installed game as the menu lists it.
 struct MenuGame {

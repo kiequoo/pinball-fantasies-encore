@@ -24,6 +24,9 @@ enum class HdPicture : u16 {
   // beside the other playfields: the shaders take the pictures in between to be playfields.
   DreamPlayfield1On, DreamPlayfield2On, DreamPlayfield3On, DreamPlayfield4On,
   DreamPlayfield1Off, DreamPlayfield2Off, DreamPlayfield3Off, DreamPlayfield4Off,
+  // Pinball Dreams 2's (Neptune, Safari, Revenge of the Robot Warriors, Stall Turn), named 5 to 8 as its tables come after Dreams' four.
+  DreamPlayfield5On, DreamPlayfield6On, DreamPlayfield7On, DreamPlayfield8On,
+  DreamPlayfield5Off, DreamPlayfield6Off, DreamPlayfield7Off, DreamPlayfield8Off,
   Plunger,                                 // the plunger, the same on every table
   LeftRepeat,                              // a strip of the side panel's plain part, repeated down the tall menu
   Dream1, Dream2, Dream3, Dream4,          // the menu's Pinball Dreams banners (Ignition, Steel Wheel, Beat Box, Nightmare)
@@ -43,6 +46,8 @@ inline const char* hdPictureName(HdPicture p) {
                                            "playfield1_off", "playfield2_off", "playfield3_off", "playfield4_off",
                                            "dream_playfield1_on", "dream_playfield2_on", "dream_playfield3_on", "dream_playfield4_on",
                                            "dream_playfield1_off", "dream_playfield2_off", "dream_playfield3_off", "dream_playfield4_off",
+                                           "dream_playfield5_on", "dream_playfield6_on", "dream_playfield7_on", "dream_playfield8_on",
+                                           "dream_playfield5_off", "dream_playfield6_off", "dream_playfield7_off", "dream_playfield8_off",
                                            "plunger", "left_repeat", "dream1", "dream2", "dream3", "dream4", "dreams_left",
                                            "illusions_stage1_on", "illusions_stage2_on", "illusions_stage3_on", "illusions_stage4_on",
                                            "illusions_stage1", "illusions_stage2", "illusions_stage3", "illusions_stage4"};
@@ -53,11 +58,20 @@ inline const char* hdPictureName(HdPicture p) {
 /// lamp by lamp). A table's pair is `kLitApart` pictures from each other, for every table.
 constexpr bool isPlayfieldLit(HdPicture p) {
   return (p >= HdPicture::Playfield1On && p <= HdPicture::Playfield4On) ||
-         (p >= HdPicture::DreamPlayfield1On && p <= HdPicture::DreamPlayfield4On) || (p >= HdPicture::IllusionsOn1 && p <= HdPicture::IllusionsOn4);
+         (p >= HdPicture::DreamPlayfield1On && p <= HdPicture::DreamPlayfield4On) ||
+         (p >= HdPicture::DreamPlayfield5On && p <= HdPicture::DreamPlayfield8On) || (p >= HdPicture::IllusionsOn1 && p <= HdPicture::IllusionsOn4);
 }
 constexpr bool isPlayfieldUnlit(HdPicture p) {
   return (p >= HdPicture::Playfield1Off && p <= HdPicture::Playfield4Off) ||
-         (p >= HdPicture::DreamPlayfield1Off && p <= HdPicture::DreamPlayfield4Off) || (p >= HdPicture::Illusions1 && p <= HdPicture::Illusions4);
+         (p >= HdPicture::DreamPlayfield1Off && p <= HdPicture::DreamPlayfield4Off) ||
+         (p >= HdPicture::DreamPlayfield5Off && p <= HdPicture::DreamPlayfield8Off) || (p >= HdPicture::Illusions1 && p <= HdPicture::Illusions4);
+}
+/// Pinball Dreams' table `t` (0 to 3; Pinball Dreams 2's are 4 to 7)'s unlit playfield, and its lit one.
+constexpr HdPicture dreamPlayfieldOff(int t) {
+  return static_cast<HdPicture>(static_cast<int>(t < 4 ? HdPicture::DreamPlayfield1Off : HdPicture::DreamPlayfield5Off) + t % 4);
+}
+constexpr HdPicture dreamPlayfieldOn(int t) {
+  return static_cast<HdPicture>(static_cast<int>(t < 4 ? HdPicture::DreamPlayfield1On : HdPicture::DreamPlayfield5On) + t % 4);
 }
 constexpr std::size_t kLitApart = static_cast<std::size_t>(HdPicture::Playfield1Off) - static_cast<std::size_t>(HdPicture::Playfield1On);
 

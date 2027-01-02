@@ -51,7 +51,7 @@ reads the folder it installed too.
 | Pinball Dreams, DOS 1993 | yes |
 | Pinball Fantasies Deluxe (GOG, `PFD/FANTASY`) | yes: the same tables, rebuilt (see below). The first slide of the intro, the publisher's, is another picture there and is left out |
 | Pinball Dreams Deluxe (GOG, `DREAMS1/` and `DELUXE/SELECT.VGA`) | yes: `PD.EXE` is a rebuild (77 KB, against 519 KB) with another layout of its data, put back in the 1993 one when it is loaded (see below). The tables' files are the 1993 ones |
-| Pinball Dreams 2 (GOG, `DREAMS2/`) | recognised only: a game with tables this one has none of |
+| Pinball Dreams 2 (GOG, `DREAMS2/`) | yes, as a release of its own: import its `DREAMS2/` folder (`PD2.EXE` with its four tables, put in the 1993 layout by `Pd2.inc` when loaded); it is not made from 1993 or Deluxe files, and shows only when that folder is there |
 | Pinball Illusions (GOG) | recognised only: a single `ILLUSION.EXE`, which this game does not play |
 
 **How Dreams Deluxe plays.** The Dreams engine reads `PD.EXE`'s data segment at the 1993 addresses.

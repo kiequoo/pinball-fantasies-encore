@@ -20,7 +20,11 @@ namespace {
 constexpr u16 kDataSegment = 0x0a59, kDataLength = 40816, kColourSegment = 0x070c, kColourLength = 13520;
 
 constexpr u16 kEnd = 0xffff;  ///< a list's end
-bool negative(u16 v) { return (v & 0x8000) != 0; }
+// A top bit ends a list (and is a sign); the homes of Pinball Dreams 2's own lists, a000 to afff, are addresses all the same
+/// A place in Pinball Dreams 2's homes (re/genpd.py HOME): an address, whatever its top bits say (1993's flags are 4000 and 8000)
+bool inHomes(u16 v) { return v >= 0xc000 && v < 0xd000; }
+
+bool negative(u16 v) { return (v & 0x8000) != 0 && !(v >= 0xc000 && v < 0xd000); }
 
 /// The processor's arithmetic on two decimal digits (add and daa, subtract and das).
 u8 bcdAdd(unsigned a, unsigned b, unsigned& carry) {
@@ -55,6 +59,8 @@ namespace {
 /// Pinball Dreams Deluxe's PD.EXE, as far as its data goes: where 1993's data segment is in its own
 /// (re/genpd.py's line-up), and the words of it that hold other addresses than 1993's.
 constexpr u16 kDeluxeDataSegment = 0x08bd, kDeluxeColourSegment = 0x0570;
+/// and Pinball Dreams 2's PD2.EXE, the same build with other tables (re/genpd2.py's line-up of it)
+constexpr u16 kPd2DataSegment = 0x088f, kPd2ColourSegment = 0x054b, kPd2SoundSegment = 0x123b;
 struct PdDx {
   struct Run { u32 first, last; int shift; };
   struct Sound { u16 jingles, effects; u8 tune0, tune1, mainTune; u16 period; };
@@ -65,7 +71,7 @@ struct PdDx {
   Sound sounds[4]{};
   std::size_t ball = 0;
 };
-const PdDx& pdDx() {
+const PdDx& pdDeluxe() {
   static const PdDx dx = [] {
     PdDx m;
 #define PD_DX_RUN(f, l, s) m.runs.push_back({f, l, s});
@@ -87,21 +93,48 @@ const PdDx& pdDx() {
   }();
   return dx;
 }
+const PdDx& pdPd2() {
+  static const PdDx dx = [] {
+    PdDx m;
+#define PD2_RUN(f, l, s) m.runs.push_back({f, l, s});
+#define PD2_FIX(a, v) m.fixes.push_back({a, v});
+#define PD2_JINGLES(t, p) m.sounds[t].jingles = p;
+#define PD2_EFFECTS(t, p) m.sounds[t].effects = p;
+#define PD2_KEPT(t, a, b, per, main) m.sounds[t].tune0 = a, m.sounds[t].tune1 = b, m.sounds[t].period = per, m.sounds[t].mainTune = main;
+#define PD2_BALL(p) m.ball = p;
+#define PD2_CODE(f, l, t) m.code.push_back({f, l, t});
+#include "engine/dreams/Pd2.inc"
+#undef PD2_RUN
+#undef PD2_FIX
+#undef PD2_JINGLES
+#undef PD2_EFFECTS
+#undef PD2_KEPT
+#undef PD2_BALL
+#undef PD2_CODE
+    return m;
+  }();
+  return dx;
+}
+
+const PdDx& pdDx() { return pdDeluxe(); }  // the referee's (Deluxe's) map
 
 }  // namespace
 
 namespace {
 
-bool isDeluxe(const MzImage& mz) {
-  return std::any_of(mz.segments().begin(), mz.segments().end(), [](const auto& g) { return g.value == kDeluxeDataSegment; });
+bool hasSegment(const MzImage& mz, u16 value) {
+  return std::any_of(mz.segments().begin(), mz.segments().end(), [&](const auto& g) { return g.value == value; });
 }
+bool isDeluxe(const MzImage& mz) { return hasSegment(mz, kDeluxeDataSegment); }
+bool isPd2(const MzImage& mz) { return hasSegment(mz, kPd2DataSegment); }
 
 /// Deluxe's data segment as 1993 laid it out (what the rules were written from).
 void legacyData(const MzImage& mz, u8* out /* kDataLength bytes */) {
-  const ByteView data = mz.segment(kDeluxeDataSegment);
-  const PdDx& dx = pdDx();
+  const bool pd2 = isPd2(mz);
+  const ByteView data = mz.segment(pd2 ? kPd2DataSegment : kDeluxeDataSegment);
+  const PdDx& dx = pd2 ? pdPd2() : pdDeluxe();
   auto from = [&](const PdDx::Run& r) {
-    for (u32 a = r.first; a < r.last && a < kDataLength; ++a) {
+    for (u32 a = r.first; a < r.last && a < PdMemory::kSize; ++a) {
       const long j = static_cast<long>(a) + r.shift;
       if (j >= 0 && static_cast<std::size_t>(j) < data.size()) out[a] = data[static_cast<std::size_t>(j)];
     }
@@ -118,16 +151,18 @@ void legacyData(const MzImage& mz, u8* out /* kDataLength bytes */) {
 PdMemory PdMemory::load(const std::filesystem::path& exe) {
   const MzImage mz = MzImage::load(exe);
   PdMemory m;
-  if (!isDeluxe(mz)) {
+  if (!isDeluxe(mz) && !isPd2(mz)) {
     const ByteView data = mz.farBytes(kDataSegment, 0), colours = mz.farBytes(kColourSegment, 0);
     if (data.size() < kDataLength || colours.size() < kColourLength) throw DataError("PD.EXE is too short");
     std::copy_n(data.begin(), kDataLength, m.data.begin());
     m.colours.assign(colours.begin(), colours.begin() + kColourLength);
   } else {
-    const ByteView colours = mz.farBytes(kDeluxeColourSegment, 0);
+    const bool pd2 = isPd2(mz);
+    const ByteView colours = mz.farBytes(pd2 ? kPd2ColourSegment : kDeluxeColourSegment, 0);
     if (colours.size() < kColourLength) throw DataError("PD.EXE is too short");
     legacyData(mz, m.data.data());
     m.deluxe = true;
+    m.pd2 = pd2;
     m.colours.assign(colours.begin(), colours.begin() + kColourLength);
   }
   // the program clears what it has not loaded before it starts (pd:000c)
@@ -135,25 +170,25 @@ PdMemory PdMemory::load(const std::filesystem::path& exe) {
   return m;
 }
 
-int deluxeDataAddress(u16 at) {
-  for (const auto& r : pdDx().runs)
+int deluxeDataAddress(u16 at, bool pd2) {
+  for (const auto& r : (pd2 ? pdPd2() : pdDeluxe()).runs)
     if (at >= r.first && at < r.last) return at + r.shift;
   return -1;
 }
-int deluxeCodeAddress(u16 at) {
-  for (const auto& c : pdDx().code)
+int deluxeCodeAddress(u16 at, bool pd2) {
+  for (const auto& c : (pd2 ? pdPd2() : pdDeluxe()).code)
     if (at >= c.first && at <= c.last) return c.to + (at - c.first);
   return -1;
 }
-int legacyDataAddress(u16 at) {
-  for (const auto& r : pdDx().runs) {
+int legacyDataAddress(u16 at, bool pd2) {
+  for (const auto& r : (pd2 ? pdPd2() : pdDeluxe()).runs) {
     const int from = static_cast<int>(at) - r.shift;
     if (from >= 0 && from >= static_cast<int>(r.first) && from < static_cast<int>(r.last)) return from;
   }
   return -1;
 }
-int legacyCodeAddress(u16 at) {
-  for (const auto& c : pdDx().code)
+int legacyCodeAddress(u16 at, bool pd2) {
+  for (const auto& c : (pd2 ? pdPd2() : pdDeluxe()).code)
     if (at >= c.to && at - c.to <= c.last - c.first) return c.first + (at - c.to);
   return -1;
 }
@@ -162,20 +197,23 @@ Bytes legacyPdExe(const std::filesystem::path& path) {
   auto file = file::readAll(path);
   if (!file) throw DataError("PD.EXE is missing");
   const MzImage mz = MzImage::parse(*file, path.string());
-  if (!isDeluxe(mz)) return *std::move(file);
+  if (!isDeluxe(mz) && !isPd2(mz)) return *std::move(file);
+  const bool pd2 = isPd2(mz);
   // Deluxe's, with what the engine reads from it where 1993's has it: the colours, the rules' data,
   // the ball's picture and the lists of the sounds
   constexpr std::size_t kHeader = 1024, kColours = 0x70c, kData = 0x0a59, kBall = 0x12724, kSound = 0x1c0d, kSoundLength = 0x4c10;
   Bytes out(kHeader + std::size_t{0x7e55} * 16 + 724, 0);
-  const ByteView colours = mz.farBytes(kDeluxeColourSegment, 0);
+  const ByteView colours = mz.farBytes(pd2 ? kPd2ColourSegment : kDeluxeColourSegment, 0);
   if (colours.size() < kColourLength) throw DataError("PD.EXE is too short");
   std::copy_n(colours.begin(), kColourLength, out.begin() + kHeader + kColours * 16);
   legacyData(mz, &out[kHeader + kData * 16]);
-  const PdDx& dx = pdDx();
-  if (dx.ball + 512 > mz.image().size()) throw DataError("PD.EXE is too short");
-  std::copy_n(mz.image().begin() + static_cast<std::ptrdiff_t>(dx.ball), 512, out.begin() + kBall);
+  const PdDx& dx = pd2 ? pdPd2() : pdDeluxe();
+  // (Pinball Dreams 2's plunger is a longer picture: 622 bytes hold its ball and plunger)
+  const std::size_t ballLength = pd2 ? 622 : 512;
+  if (dx.ball + ballLength > mz.image().size()) throw DataError("PD.EXE is too short");
+  std::copy_n(mz.image().begin() + static_cast<std::ptrdiff_t>(dx.ball), ballLength, out.begin() + kBall);
   // the lists: a word for each table pointing at its list, as 1993 keeps them (DreamsData.cpp)
-  const ByteView lists = mz.segment(0x1268);
+  const ByteView lists = mz.segment(pd2 ? kPd2SoundSegment : 0x1268);
   u8* sound = &out[kHeader + kSound * 16];
   const auto put16 = [&](std::size_t at, u16 v) { sound[at] = static_cast<u8>(v); sound[at + 1] = static_cast<u8>(v >> 8); };
   constexpr std::size_t kJingleList = 0x3ae, kEffectList = 0x4ba7, kTuneList = 0x3a2 + 4, kMainTune = 0x3ba, kEffectPeriod = 0x4baf,
@@ -195,6 +233,27 @@ Bytes legacyPdExe(const std::filesystem::path& path) {
     put16(kEffectPeriod + 2 * t, d.period);
   }
   return out;
+}
+
+const std::vector<std::pair<u16, u16>>& pd2SetupWords(int table) {
+  // Pinball Dreams 2's, read from its PD2.EXE by re/genpd2setup.py (already at 1993's places)
+  static const std::array<std::vector<std::pair<u16, u16>>, 4> lists = [] {
+    std::array<std::vector<std::pair<u16, u16>>, 4> lists;
+#define PD2_SETUP(t, at, v) lists[t].push_back({at, v});
+#define PD2_OWN(t, at, v)
+#include "engine/dreams/Pd2Setup.inc"
+#undef PD2_SETUP
+#undef PD2_OWN
+    return lists;
+  }();
+  if (table < 0 || table > 3) throw DataError("that Dreams 2 table is not ported");
+  return lists[static_cast<std::size_t>(table)];
+}
+
+u16 pd2SetupWord(int table, u16 at) {
+  for (const auto& [to, value] : pd2SetupWords(table))
+    if (to == at) return value;
+  throw DataError("a Dreams 2 set-up does not write that place");
 }
 
 void PdRules::setup(int table) {
@@ -252,11 +311,16 @@ void PdRules::setup(int table) {
   const auto put = [&](const auto& words) {
     for (const auto& [to, value] : words) m.w(to, value);
   };
-  if (table == 0) put(kIgnition);
+  if (m.pd2) put(pd2SetupWords(table));
+  else if (table == 0) put(kIgnition);
   else if (table == 1) put(kSteelWheel);
   else if (table == 2) put(kBeatBox);
   else put(kNightmare);
-  if (m.deluxe) {  // what Deluxe's own set-ups have otherwise (found by the referee against its PD.EXE)
+  if (m.pd2) {  // (pd2:4b54, at the end of each set-up: the lamps' unlit colours are the lit ones at half, 64 lamps' worth)
+    const std::size_t to = m.w(0x8e98), from = m.w(0x8e9a);
+    for (std::size_t i = 0; i < 0xc0; ++i) m.colours.at(to + i) = static_cast<u8>(m.colours.at(from + i) >> 1);
+  }
+  if (m.deluxe && !m.pd2) {  // what Deluxe's own set-ups have otherwise (found by the referee against its PD.EXE)
     if (table == 0) m.w(0x8e8a, 0x000b);
     if (table == 2) m.w(0x9c22, 0x0128);
   }
@@ -873,8 +937,14 @@ bool PdRules::message(u16 msg, bool starting) {
     m.b(0x91c1, 0);
     m.b(0x8f9e, 1);
     m.b(0x8fa1, 0xff);
-    m.b(0x8f9d, m.b(static_cast<u16>(msg + 3)));
-    m.b(0x8fa0, m.b(static_cast<u16>(msg + 2)));
+    // (a kick-out object has its lamp's address where a message has its numbers, and a lamp has PD2.EXE's address there, 63 on)
+    u16 numbers = m.w(static_cast<u16>(msg + 2));
+    if (m.pd2 && numbers >= 0x700 && numbers < 0x900) {
+      const int there = deluxeDataAddress(numbers, true);
+      if (there >= 0) numbers = static_cast<u16>(there);
+    }
+    m.b(0x8f9d, static_cast<u8>(numbers >> 8));
+    m.b(0x8fa0, static_cast<u8>(numbers));
     m.w(0x8fa4, m.w(static_cast<u16>(msg + 6)));
     m.w(0x8fa2, 0);
     m.b(static_cast<u16>(msg + 1), 0xff);
@@ -1272,9 +1342,9 @@ u16 PdRules::pushEvent(u16 di) {
       u16 what = m.w(di);
       di = static_cast<u16>(di + 2);
       if (what == kEnd) return di;
-      if (what & 0x4000) {
+      if (!inHomes(what) && (what & 0x4000)) {
         pushEvent(what & 0xbfff);
-      } else if (what & 0x8000) {
+      } else if (!inHomes(what) && (what & 0x8000)) {
         what &= 0x7fff;
         arm(what);
         if (what == m.w(0x89a0))
@@ -1311,9 +1381,9 @@ u16 PdRules::pushEvent(u16 di) {
     }
     m.w(0x91a3, 0);
     if (m.b(di) != 0x29) m.b(stepAt, static_cast<u8>(m.b(stepAt) + 1));
-    if (what & 0x4000) {
+    if (!inHomes(what) && (what & 0x4000)) {
       pushEvent(what & 0xbfff);
-    } else if (what & 0x8000) {
+    } else if (!inHomes(what) && (what & 0x8000)) {
       what &= 0x7fff;
       m.w(0x91a3, 0xffff);
       arm(what);
@@ -1364,10 +1434,14 @@ bool PdRules::handle(u16 handler, u16 di) {
       m.b(static_cast<u16>(m.w(0x8986) + 1), 0xff);
       m.b(0x8f6e, static_cast<u8>(m.b(0x8f6e) + 1));
       return false;
-    case 0x3c76: case 0x3c77: case 0x3c78: case 0x3c79: case 0x3c7a: case 0x3da1: case 0x3da2: case 0x3da3:
+    case 0x3c3b: case 0x3c3c: case 0x3c3d: case 0x3c3e: case 0x3c76: case 0x3c77: case 0x3c78: case 0x3c79: case 0x3c7a: case 0x3da1: case 0x3da2: case 0x3da3:
       return false;
     case 0x3d02: case 0x3d08: case 0x3d0e: case 0x3d14: case 0x3d1a: case 0x3d20: case 0x3d26: case 0x3d2c: case 0x3d32:
       m.b(0x8f71, static_cast<u8>(2 + (handler - 0x3d02) / 6));  // the bonus multiplier
+      return false;
+    case 0x3cf8:  // pd2:3cbb: two flags cleared
+      m.b(0x8a9f, 0);
+      m.b(0x8a9e, 0);
       return false;
     case 0x3d38:
       addBcd(player, 0x652f);
@@ -1454,6 +1528,16 @@ bool PdRules::handle(u16 handler, u16 di) {
         m.w(0x8f5f, 4);
         m.b(at::ballHeld, 0xff);
         m.b(0x8f61, 0xff);
+      }
+      return idle;
+    case 0xe150: case 0xe179:  // pd2:4150, pd2:4179: Stall Turn's ball locked, a lock each (the 4167 of the other tables, and which lock it is)
+      if (m.b(0x8f63) != 0) {
+        m.b(0x876a, 0xe);
+        m.b(0x8f62, 0xff);
+        m.w(0x8f5f, 4);
+        m.b(0x8f6d, 0xff);
+        m.b(0x8f61, 0xff);
+        m.w(handler == 0xe150 ? 0x9c4e : 0x9c50, 1);
       }
       return idle;
     default: {

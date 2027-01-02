@@ -98,7 +98,7 @@ std::optional<DreamsRecording> DreamsRecording::load(ByteView data) {
   const u8 physics = u8_();
   r.amiga = physics != 0;
   r.ntsc = physics == 2;
-  if (r.table > 3 || r.rules > 2 || physics > 2) return std::nullopt;
+  if (r.table > 7 || r.rules > 2 || physics > 2) return std::nullopt;
   for (HighScore& h : r.highScores) {
     h.score = bcd();
     for (u8& c : h.name) c = u8_();
@@ -153,7 +153,7 @@ std::string DreamsRecording::fileName(const std::string& when) const {
     }
   }
   if (initials.empty()) initials = "---";
-  return std::string("DREAMS-") + kTableCodes[table & 3] + "-" + initials + "-" + score + "-" + when + ".RPL";
+  return std::string("DREAMS-") + kTableCodes[table & 7] + "-" + initials + "-" + score + "-" + when + ".RPL";
 }
 
 }  // namespace encore

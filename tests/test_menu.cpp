@@ -189,3 +189,21 @@ TEST(menu_scores_page_without_the_long_lists_shows_the_four_of_the_config) {
   AskFont font;
   m.draw(fb, font);
 }
+
+// Pinball Dreams 2 has a page of its own, only where its folder was imported.
+TEST(menu_has_a_page_for_dreams_2_only_when_it_is_there) {
+  Config config;
+  Library library = libraryOf(false, true);
+  CHECK(tablesListed(Menu(library, config, -1)) == 4);
+  library.dreams2 = std::filesystem::path("DREAMS2");
+  CHECK(tablesListed(Menu(library, config, -1)) == 8);
+  bool second = false;
+  const Menu both(library, config, -1);  // (kept: rows() refers into it)
+  for (const auto& r : both.rows())
+    if (r.id == kDreams2First) second = true;
+  CHECK(second);
+  Library alone;
+  alone.dreams2 = std::filesystem::path("DREAMS2");
+  Menu m(alone, config, -1);
+  CHECK(m.rows()[static_cast<std::size_t>(m.cursor())].id == kDreams2First);
+}

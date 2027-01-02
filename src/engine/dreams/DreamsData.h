@@ -21,6 +21,7 @@ class DreamsData {
   /// number for it: 0 Ignition, 1 Steel Wheel. Throws DataError.
   static DreamsData load(const std::filesystem::path& dir, int table = 0);
   int table() const { return table_; }
+  bool pd2() const { return pd2_; }  ///< from Pinball Dreams 2's folder: the table is one of its four
 
   /// The table's music (LEVELn.MOD), and what PD.EXE plays of it for each thing it asks for.
   struct Sounds {
@@ -76,6 +77,7 @@ class DreamsData {
 
  private:
   int table_ = 0;
+  bool pd2_ = false;
   Bytes picture_;
   Lamps lamps_;
   std::array<u8, 768> palette_{};  ///< 6 bits a part, as the video card takes them

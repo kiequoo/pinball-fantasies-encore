@@ -391,3 +391,49 @@ TEST(library_finds_dreams_by_its_files) {
   CHECK(none.empty() && !none.has(GameId::Fantasies) && !none.has(GameId::Dreams));
   std::filesystem::remove_all(root);
 }
+
+// Pinball Dreams 2 is a release of its own: it is found only where its own folder holds PD2.EXE, never made out of Pinball
+// Dreams' files, and Pinball Dreams stays as it is beside it.
+TEST(library_finds_dreams_2_only_by_its_own_folder) {
+  const auto root = scratch("library2");
+  const auto prefs = root / "PREFS";
+  std::filesystem::create_directories(prefs / "DREAMS");
+  // 1993's Pinball Dreams alone
+  std::ofstream(prefs / "DREAMS" / "PD.EXE", std::ios::binary).put('x');
+  CHECK(findDreams(std::nullopt, {}, prefs).has_value());
+  CHECK(!findDreams2({}, prefs).has_value());
+  // Deluxe's Pinball Dreams (DREAMS1 imported as DREAMS) without DREAMS2: the same
+  std::filesystem::create_directories(prefs / "DREAMS");
+  std::ofstream(prefs / "DREAMS" / "SELECT.VGA", std::ios::binary).put('x');
+  CHECK(!findDreams2({}, prefs).has_value());
+  // a DREAMS2 without its program is not one
+  std::filesystem::create_directories(prefs / "DREAMS2");
+  CHECK(!findDreams2({}, prefs).has_value());
+  // with it, whether Pinball Dreams is there or not
+  std::ofstream(prefs / "DREAMS2" / "PD2.EXE", std::ios::binary).put('x');
+  CHECK(findDreams2({}, prefs) == std::optional<std::filesystem::path>(prefs / "DREAMS2"));
+  CHECK(findDreams(std::nullopt, {}, prefs).has_value());
+  std::filesystem::remove(prefs / "DREAMS" / "PD.EXE");
+  CHECK(!findDreams(std::nullopt, {}, prefs).has_value());
+  CHECK(findDreams2({}, prefs).has_value());
+  Library only2;
+  only2.dreams2 = prefs / "DREAMS2";
+  CHECK(!only2.empty() && only2.has(GameId::Dreams2) && !only2.has(GameId::Dreams));
+  std::filesystem::remove_all(root);
+}
+
+// (with ENCORE_DREAMS2, GOG's DREAMS2 folder) it is imported as Pinball Dreams 2, read back, and played from.
+TEST(dreams_2_folder_is_imported_and_found) {
+  const char* from = std::getenv("ENCORE_DREAMS2");
+  if (!from) return;
+  const auto root = scratch("import2");
+  const ImportResult r = importGame(from, root / "PREFS");
+  CHECK(r.imported && r.changed);
+  CHECK(std::filesystem::exists(root / "PREFS" / "DREAMS2" / "PD2.EXE"));
+  CHECK(std::filesystem::exists(root / "PREFS" / "DREAMS2" / "TBLDETHI.UND"));
+  const auto found = findDreams2({}, root / "PREFS");
+  CHECK(found.has_value());
+  const ImportResult again = importGame(from, root / "PREFS");
+  CHECK(again.imported && !again.changed);
+  std::filesystem::remove_all(root);
+}

@@ -51,6 +51,8 @@ std::vector<MenuGame> gameList(const Library& library) {
     games.push_back({GameId::Fantasies, "PINBALL FANTASIES", 0, {"PARTY LAND", "SPEED DEVILS", "BILLION DOLLAR GAMESHOW", "STONES N BONES"}});
   if (library.dreams)
     games.push_back({GameId::Dreams, "PINBALL DREAMS", kDreamsFirst, {"IGNITION", "STEEL WHEEL", "BEAT BOX", "NIGHTMARE"}});
+  if (library.dreams2)
+    games.push_back({GameId::Dreams2, "PINBALL DREAMS 2", kDreams2First, {"NEPTUNE", "SAFARI", "REVENGE OF THE ROBOT WARRIORS", "STALL TURN"}});
   if (library.illusions)
     games.push_back({GameId::Illusions, "PINBALL ILLUSIONS", kIllusionsFirst, {"CITY JAIL", "BABEWATCH", "EXTREME SPORTS", "VIKINGS"}});
   return games;

@@ -107,7 +107,7 @@ has one set, which older games would then be given.
 
 The tests that play whole games and the Dreams referee need the original games' files, which are not in this
 repository. They are kept as **one encrypted archive** (`testdata.tar.enc`, about 5 MB: Fantasies 1994 and Deluxe,
-Dreams Deluxe and 1993) in a private repository, `<this repository>-testdata`. The Linux x86_64 job fetches it
+Dreams Deluxe and 1993, and Dreams 2's `DREAMS2`) in a private repository, `<this repository>-testdata`. The Linux x86_64 job fetches it
 (`tools/ci/fetch-testdata.sh`), runs `tools/ci/run-data-tests.sh` (the tests on both releases of Fantasies with the files'
 absence a failure, then the referee over every kept Dreams game) and deletes it again. The package step copies only named
 files from `build/`, so nothing of it reaches a release. Without the secrets (a fork, a pull request from outside) the
@@ -122,7 +122,7 @@ To make or change the archive, with the games imported into scratch folders (`XD
 --import <a game>` writes `FANTASY` and `DREAMS`, one release at a time):
 
 ```bash
-TESTDATA_KEY=... tools/ci/pack-testdata.sh <Fantasies 1994> <Fantasies Deluxe> <Dreams Deluxe> <Dreams 1993> testdata.tar.enc
+TESTDATA_KEY=... tools/ci/pack-testdata.sh <Fantasies 1994> <Fantasies Deluxe> <Dreams Deluxe> <Dreams 1993> <Dreams 2> testdata.tar.enc
 # commit it in the test-data repository; to change the key, update the secret too
 ```
 

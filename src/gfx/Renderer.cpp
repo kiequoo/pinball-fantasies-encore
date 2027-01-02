@@ -139,7 +139,7 @@ void Renderer::drawSprites(const HdFrame& hd) {
     glUniform1i(spritePass_.uniform("uCover"), 4);
     glUniform2f(spritePass_.uniform("uCoverSource"), static_cast<float>(coverSource_[layer][0]), static_cast<float>(coverSource_[layer][1]));
     glUniform1ui(spritePass_.uniform("uFirstPlayfield"), static_cast<unsigned>(HdPicture::Playfield1On));
-    glUniform1ui(spritePass_.uniform("uLastPlayfield"), static_cast<unsigned>(HdPicture::DreamPlayfield4Off));
+    glUniform1ui(spritePass_.uniform("uLastPlayfield"), static_cast<unsigned>(HdPicture::DreamPlayfield8Off));
   }
   glEnable(GL_BLEND);
   glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
