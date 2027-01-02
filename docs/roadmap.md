@@ -112,6 +112,7 @@ the larger features, then the build and release work.
     High becomes the 350-row screen with the 350-row pixel shape; the 428-row size goes. Full and Tall stay.
   - *Done when:* screenshots of all three games at Normal, High, Full and Tall on one settings page look alike in proportion, the ball stays in view near the flippers on all four Illusions tables,
     and the Illusions tests pass. Not part of it: the original's two SVGA choices (not looked at), and the speeds of each mode (every table runs at 60 frames a second, as the differences page says).
+  - *Also:* the original's other options (`docs/illusions.md`, "The original's options"): table angle (normal, high, low, very low), scrolling (medium, smooth, fast), multiball maximum (3 to 6) and tilt sensitivity (normal, earthquake). First find what the program reads each byte for (the listing, and a run of the referee with each value), then offer each in the pause menu as the other games offer theirs, or say why not.
   - *When:* after #67.
 
 ### Bigger features

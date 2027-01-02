@@ -536,6 +536,19 @@ window at row 0. A replay keeps to the viewer's size, as the other games' do.
 
 So **Illusions has the same two screens as Fantasies and Dreams**: the 350-row one (its default, 336 wide where theirs is 320, with the same stretched pixels) and a 240-row one (320x240, square). Our Normal and High are those two. What our Illusions does not do yet: (1) Normal, High and Tall are drawn with square dots and Full stretched, where the original's 350-row screen is stretched and its 240-row one is square, so High (and the window that is now shown as Normal) should have the 350-row shape; (2) Normal shows the 350-row window's 318 rows, where the original's 240-row screen shows about 208 rows and a camera of its own (the ball is followed over a shorter window); (3) High is 110 rows more than the 350-row window (428), a size neither mode has. The earlier statement here that the original has one window, and that its dots are square, was wrong: the options program was not looked at.
 
+**The original's options (2027-01-02, measured in DOSBox).** `illusion.bat /o` runs the options program, which writes `ILLUSION.CFG` (544 bytes). It has six settings, cycled with Enter (values seen; the screen of the options program lags the keys, so a list may be missing a value):
+
+| Setting | Values seen (the first is the default) | Byte in the file (offset: default, after one step) | In this port |
+|---|---|---|---|
+| Balls per game | THREE, FIVE | 32: 0x53, 0x52 | yes (the Balls option, 3 or 5) |
+| Table angle | NORMAL, HIGH, LOW, VERY LOW | 33: 0x4e, 0x4f (HIGH) | no |
+| Scrolling | MEDIUM, SMOOTH, FAST | 34: 0x39, 0x38 (SMOOTH) | no |
+| Multiball maximum | SIX, THREE, FOUR, FIVE | 35: 0x35, 0x34 (THREE) | no |
+| Tilt sensitivity | NORMAL, EARTHQUAKE | 36: 0x53, 0x52 (EARTHQUAKE) | no (ours is the listing's one) |
+| Resolution | VGA 360x350, SVGA 640x480, SVGA 800x600, VGA 320x240 | 37: 0x4e, 0x4f (SVGA 640x480) | Normal, High, Full, Tall (see the screens above) |
+
+The file is a 32-byte header (`SB16.SDR`, and the sound card's numbers) and then the six bytes, followed by the same four letters (`SN95`) repeated to the end of the file, each repeat with the six bytes' later changes carried on (the program copies the block over itself). Not known yet: what the program does with each byte (the values above are the file's, not read in the program), so the effect of an angle, of the scrolling speeds, of the multiball maximum and of the tilt sensitivity is not ported. Not run: the two SVGA resolutions.
+
 **The nudges and the tilt (2027-01-02).** The original nudges with Space (up: +0xe7f, which `ballCamera` reads), Left Alt (+0xe7e) and Right Alt (+0xefe), and reads no
 arrow (measured: each of the three moves the table's offsets, the arrows' scancodes change nothing). The arrows, which nudge in the other two games, are those
 keys here (`pcCode`), and the pad's B and stick (Space) were the up nudge all along. Nudged too hard (+0x2a78 reaching 200 sets +0x2a75) the table tilts: `tableFrame`
@@ -548,6 +561,5 @@ not compared with the referee (its runs never tilted).
 (REALLY QUIT? Y OR N, or the pad's buttons), GAME PAUSED, P TO UNPAUSE and ASMRD FOR OPTIONS in turn, and a line for what was just changed (MUSIC OFF, RESOLUTION
 CHANGED). The display's dots are drawn by `IllusionsGame::drawLine` (the five by seven font of the name entry, a dot of the strip's grid each) over the original's
 strip, since the original has no such words. The options that work are kept as the other games keep them (`optionsChanged`): the size of the screen (R) and the
-music (M, off silences both modules). The scrolling and the lamps are the original's own and the tables have no angle, so the pause menu does not offer those
-rows (`PauseMenu`'s `gameSettings`), and leaves out its GAME page with them.
+music (M, off silences both modules). The pause menu offers no scrolling, angle or lamps rows and leaves out its GAME page (`PauseMenu`'s `gameSettings`); the reason given here once, that the tables have no angle, was wrong: the original's options program has a TABLE ANGLE and a SCROLLING setting (next section), which this port does not read yet.
 
