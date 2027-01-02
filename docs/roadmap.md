@@ -78,6 +78,18 @@ the larger features, then the build and release work.
   - *Done when:* shaking a DualSense nudges the table and shaking hard tilts it, a replay of that
     game shows the same, and a controller without sensors is unaffected.
 
+- [ ] **Pinball Fantasies: the shared pause and question**: since PR #67 Escape in a game asks first on all three games, and
+  `engine/game/PauseFlow.h` holds the rules, but Fantasies still gets there by feeding the original's table program a P and an
+  Escape (`TableGame` `askFirst`, `inject`), because the question is in that program. Two differences remain:
+  - the question is the original's scrolling "REALLY QUIT (Y OR N)", not the shared "REALLY QUIT? Y OR N" with the pad's button names;
+  - Escape takes about 0.7 seconds to show it (the injected keys are 40 frames apart), where Dreams and Illusions show it at once.
+  - *Do:* `TableGame` keeps the paused and asking state itself, draws the question with `pauseflow::line`, pauses the table
+    directly, and tells the program only to end the game or leave.
+  - *Risk:* it takes over the original program's pause, so replays and the referee comparison must stay exact. Do it on its own branch, after #67.
+  - *Not part of it:* Fantasies builds a new table object for each game (`App::newGame`); Dreams and Illusions keep one. That is
+    upstream's design and does not change how it feels.
+  - *Done when:* all three show the same question at once, and the table-driven test (`tests/test_table_behaviour.cpp`) and the replays still pass.
+
 ### Bigger features
 
 - [~] **Support for Pinball Illusions** (plays; polish left)
