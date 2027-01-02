@@ -527,7 +527,7 @@ How it was checked: the snapshot of the original, made in the machine of the ref
 one window (318 rows of the 600-row table, and the display's strip), which scrolls. High is the same window 110 rows taller (428 rows about the ball's place, as High in the other games is 350 lines against 240; the rows are the card's own, drawn as the rest of the stage is). Full and Tall show the whole table at once with the display beside it or
 above it as the options say (`IllusionsGame::wholePicture`): the card's memory holds the whole stage (rows 64 to 663 of it, at 84 units a row), and the game draws the
 ball, the flippers and the lamps into all of it, not only the window, so the picture is read from there with no second render; the strip is the window's last 32
-rows. Illusions' pixels are square in every mode (`tablePixelAspect`), so Full and Tall look alike. The high-resolution layer takes the same picture with its
+rows. Illusions' pixels are square in Normal, High and Tall; Full stretches the picture to 4:3 as the other games' Full does (`tablePixelAspect`), so its round things come out a little squashed and Tall is the size for square dots. The high-resolution layer takes the same picture with its
 window at row 0. A replay keeps to the viewer's size, as the other games' do.
 
 **The nudges and the tilt (2027-01-02).** The original nudges with Space (up: +0xe7f, which `ballCamera` reads), Left Alt (+0xe7e) and Right Alt (+0xefe), and reads no
