@@ -113,6 +113,10 @@ the larger features, then the build and release work.
   - *Done when:* screenshots of all three games at Normal, High, Full and Tall on one settings page look alike in proportion, the ball stays in view near the flippers on all four Illusions tables,
     and the Illusions tests pass. Not part of it: the original's two SVGA choices (not looked at), and the speeds of each mode (every table runs at 60 frames a second, as the differences page says).
   - *Also:* the original's other options (`docs/illusions.md`, "The original's options"): table angle (normal, high, low, very low), scrolling (medium, smooth, fast), multiball maximum (3 to 6) and tilt sensitivity (normal, earthquake). First find what the program reads each byte for (the listing, and a run of the referee with each value), then offer each in the pause menu as the other games offer theirs, or say why not.
+  - *Loader search (stopped, not finished):* what is known is in `docs/illusions.md`, "The original's options". The option words are `+0xe38` (balls), `+0xe3c` (scrolling's divisor, 3 = medium),
+    `+0xe3e` (tilt's nudge, 100 = normal); angle and multiball maximum are not placed. The program's code never writes them by any displacement, and they are not in the library's files,
+    so something fills them in another way. Next: the stub's handlers of `int 94h` ah=3, 4 and 6 (unpacked with `tools/illusions/unpack-stub.cpp`, the memory image at offset 0x10100) show what the config
+    read returns and where; or run the original with each setting and read the words (the referee's start takes no config yet).
   - *When:* after #67.
 
 ### Bigger features
