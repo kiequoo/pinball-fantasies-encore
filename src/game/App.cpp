@@ -1242,7 +1242,7 @@ bool App::hdForTable() const {
 
 void App::openPauseMenu() {
   displayEdit_.reset();
-  pauseMenu_.emplace(hdForTable(), !onDreams() && !onIllusions());
+  pauseMenu_.emplace(hdForTable(), !onDreams() && !onIllusions(), !onIllusions());
   if (table_) table_->menuShown = true;
 }
 

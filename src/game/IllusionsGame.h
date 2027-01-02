@@ -9,6 +9,7 @@
 #include <string_view>
 #include <vector>
 
+#include "engine/game/ChangeWatch.h"
 #include "engine/game/PauseOptions.h"
 #include "engine/game/PlayableTable.h"
 #include "engine/game/ViewCamera.h"
@@ -53,7 +54,7 @@ class IllusionsGame final : public PlayableTable {
   u8 unlitDot() const override { return 0; }  // (the dots of the strip are read as they are; the unlit ones are the palette's first colour)
 
   Options options() const override { return options_; }
-  bool optionsChanged() override { return false; }
+  bool optionsChanged() override { return watch_.optionsChanged(); }
   HighScores highScores() const override { return best_; }
   bool highScoresChanged() override { return false; }
   Recording::Carry carryOver() const override { return {}; }
@@ -62,6 +63,8 @@ class IllusionsGame final : public PlayableTable {
   Feel takeFeel() override { return std::exchange(feel_, {}); }
   PadStyle buttons() const override { return chosenStyle(padText, options_.buttonNames); }
 
+  /// What the display says instead of the table's own (the question, the pause's words, a setting just changed), or nothing.
+  std::string line() const;
   const illusions::IllusionsEngine& engine() const { return engine_; }  // (for the tests to look at)
   int screenHeight() const override;  // (the original's window, or with the whole table on the screen (Full, Tall) the stage's rows and the display's)
   int viewRows() const override { return screenHeight() - kDisplayRows; }  // (the table's rows alone: the display's strip is the frame's last rows)
@@ -74,7 +77,7 @@ class IllusionsGame final : public PlayableTable {
   /// The flippers the table has (the records of its world that are not kind 3), left ones first as they come, by the side they are on.
   std::vector<bool> flipperIsLeft() const override;
   Cutout ballPicture() const override;
-  void say(std::string_view) override {}
+  void say(std::string_view text) override { said_ = std::string(text); saidFrames_ = 120; pauseFrames_ = 0; }
   int lamps() const override { return 0; }
 
   void sound(float* out, int frames) override;
@@ -87,6 +90,9 @@ class IllusionsGame final : public PlayableTable {
   illusions::SoundMixer mixer_;
   Options options_;
   HighScores best_{};
+  ChangeWatch watch_;  ///< the options and best scores, as last told to whoever keeps them
+  std::string said_;   ///< what the display says over the table's own: a setting just changed, the pause's words, the question
+  int saidFrames_ = 0, pauseFrames_ = 0;
   Recording recording_;
   IllusionsRecording played_;  ///< what is played, for a recording
   u64 kicks_ = 0;
@@ -101,6 +107,8 @@ class IllusionsGame final : public PlayableTable {
   void musicRequest(const illusions::MusicRequest& r);
   void playPlace(Place p);
   void pauseMusic(bool paused);
+  void pausedKey(Key key);
+  void drawLine(u8* frame, std::string_view text) const;
   void musicTick();
   MusicDriver* driver(int set) { return set == 1 ? &jingles_ : &music_; }
   bool hasSet_[2] = {false, false};

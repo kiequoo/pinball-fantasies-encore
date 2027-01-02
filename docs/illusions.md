@@ -538,3 +538,10 @@ balls' loss, TILT on the matrix (the record at 2b761) each pass, and at the last
 state 5). Until then these stopped the table ("2b8ff never seen", leaving it for the menu). Written from the listing, played in `illusions_game_tilts_when_nudged_too_hard...`,
 not compared with the referee (its runs never tilted).
 
+**The pause (2027-01-02).** As in the other games: P goes on (no longer any key), Escape asks whether to leave, and the display says what is going on: the question
+(REALLY QUIT? Y OR N, or the pad's buttons), GAME PAUSED, P TO UNPAUSE and ASMRD FOR OPTIONS in turn, and a line for what was just changed (MUSIC OFF, RESOLUTION
+CHANGED). The display's dots are drawn by `IllusionsGame::drawLine` (the five by seven font of the name entry, a dot of the strip's grid each) over the original's
+strip, since the original has no such words. The options that work are kept as the other games keep them (`optionsChanged`): the size of the screen (R) and the
+music (M, off silences both modules). The scrolling and the lamps are the original's own and the tables have no angle, so the pause menu does not offer those
+rows (`PauseMenu`'s `gameSettings`), and leaves out its GAME page with them.
+

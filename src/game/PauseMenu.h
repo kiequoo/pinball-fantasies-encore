@@ -48,7 +48,8 @@ class PauseMenu {
  public:
   /// `artwork`: there are redrawn pictures to switch to (not for Pinball Dreams, nor without them).
   /// `angle`: the table has one to change (Pinball Dreams' tables have not).
-  explicit PauseMenu(bool artwork, bool angle = true);
+  /// `gameSettings`: the scrolling and the lamps can be changed (Pinball Illusions' are the original's own).
+  explicit PauseMenu(bool artwork, bool angle = true, bool gameSettings = true);
 
   /// The rows of the page shown: the list of sub-pages with resume, give up and leave, or one sub-page's settings.
   const std::vector<PauseItem>& items() const { return *page_; }

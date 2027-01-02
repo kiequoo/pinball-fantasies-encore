@@ -514,3 +514,36 @@ TEST(illusions_game_tilts_when_nudged_too_hard_and_goes_on_with_the_next_ball) {
   CHECK(!game.left());
   CHECK(ballTwo);  // the tilted ball is lost, and the next is waiting in the lane
 }
+
+// The pause, as the other games' are: its words on the display in turn, P goes on and the other keys are the options' (not "any key goes on"), Escape asks, and
+// what was changed is said.
+TEST(illusions_game_pause_says_its_words_and_takes_the_options_keys) {
+  if (!test::haveIllusions()) return;
+  const auto snapshot = encore::illusionsSnapshot(test::illusionsDir(), 1, {}, 0);
+  encore::IllusionsGame game(snapshot, {});
+  const auto tap = [&](encore::Key k) { game.key(k, true), game.key(k, false), game.frame(); };
+  for (int i = 0; i < 100; i++) game.frame();
+  tap(encore::Key::F1);
+  for (int i = 0; i < 400; i++) game.frame();
+  CHECK(game.line().empty());
+  tap(encore::Key::P);
+  CHECK(game.paused() && game.line() == "GAME PAUSED");
+  for (int i = 0; i < 130; i++) game.frame();
+  CHECK_EQ(game.line(), "P TO UNPAUSE");
+  for (int i = 0; i < 120; i++) game.frame();
+  CHECK_EQ(game.line(), "ASMRD FOR OPTIONS");
+  tap(encore::Key::M);
+  CHECK(game.paused() && game.line() == "MUSIC OFF" && game.options().noMusic && game.optionsChanged());
+  tap(encore::Key::M);
+  CHECK(game.line() == "MUSIC ON" && !game.options().noMusic);
+  tap(encore::Key::S);  // (a key with no job is not "any key goes on")
+  CHECK(game.paused());
+  tap(encore::Key::Escape);
+  CHECK(game.askingQuit() && game.line() == "REALLY QUIT? Y OR N");
+  tap(encore::Key::N);
+  CHECK(!game.askingQuit() && game.paused());
+  tap(encore::Key::P);
+  CHECK(!game.paused());
+  for (int i = 0; i < 130; i++) game.frame();
+  CHECK(game.line().empty());  // (what was said has been said)
+}

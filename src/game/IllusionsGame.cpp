@@ -51,6 +51,35 @@ unsigned pcCode(Key k) {
   }
 }
 
+
+// A small font for the display's lines and the name entry: five columns of seven dots (the lowest bit the top row).
+const u8* glyph(char c) {
+  static const u8 letters[26][5] = {{0x7e, 0x11, 0x11, 0x11, 0x7e}, {0x7f, 0x49, 0x49, 0x49, 0x36}, {0x3e, 0x41, 0x41, 0x41, 0x22}, {0x7f, 0x41, 0x41, 0x41, 0x3e},
+                                    {0x7f, 0x49, 0x49, 0x49, 0x41}, {0x7f, 0x09, 0x09, 0x09, 0x01}, {0x3e, 0x41, 0x49, 0x49, 0x7a}, {0x7f, 0x08, 0x08, 0x08, 0x7f},
+                                    {0x00, 0x41, 0x7f, 0x41, 0x00}, {0x20, 0x40, 0x41, 0x3f, 0x01}, {0x7f, 0x08, 0x14, 0x22, 0x41}, {0x7f, 0x40, 0x40, 0x40, 0x40},
+                                    {0x7f, 0x02, 0x0c, 0x02, 0x7f}, {0x7f, 0x04, 0x08, 0x10, 0x7f}, {0x3e, 0x41, 0x41, 0x41, 0x3e}, {0x7f, 0x09, 0x09, 0x09, 0x06},
+                                    {0x3e, 0x41, 0x51, 0x21, 0x5e}, {0x7f, 0x09, 0x19, 0x29, 0x46}, {0x46, 0x49, 0x49, 0x49, 0x31}, {0x01, 0x01, 0x7f, 0x01, 0x01},
+                                    {0x3f, 0x40, 0x40, 0x40, 0x3f}, {0x1f, 0x20, 0x40, 0x20, 0x1f}, {0x3f, 0x40, 0x38, 0x40, 0x3f}, {0x63, 0x14, 0x08, 0x14, 0x63},
+                                    {0x07, 0x08, 0x70, 0x08, 0x07}, {0x61, 0x51, 0x49, 0x45, 0x43}};
+  static const u8 digits[10][5] = {{0x3e, 0x51, 0x49, 0x45, 0x3e}, {0x00, 0x42, 0x7f, 0x40, 0x00}, {0x42, 0x61, 0x51, 0x49, 0x46}, {0x21, 0x41, 0x45, 0x4b, 0x31},
+                                   {0x18, 0x14, 0x12, 0x7f, 0x10}, {0x27, 0x45, 0x45, 0x45, 0x39}, {0x3c, 0x4a, 0x49, 0x49, 0x30}, {0x01, 0x71, 0x09, 0x05, 0x03},
+                                   {0x36, 0x49, 0x49, 0x49, 0x36}, {0x06, 0x49, 0x49, 0x29, 0x1e}};
+  static const u8 score[5] = {0x40, 0x40, 0x40, 0x40, 0x40};
+  static const u8 question[5] = {0x02, 0x01, 0x51, 0x09, 0x06}, stop[5] = {0x00, 0x60, 0x60, 0x00, 0x00}, bang[5] = {0x00, 0x00, 0x5f, 0x00, 0x00},
+                  dash[5] = {0x08, 0x08, 0x08, 0x08, 0x08}, colon[5] = {0x00, 0x36, 0x36, 0x00, 0x00};
+  static const u8 blank[5] = {0, 0, 0, 0, 0};
+  if (c >= 'A' && c <= 'Z') return letters[c - 'A'];
+  if (c >= '0' && c <= '9') return digits[c - '0'];
+  switch (c) {
+    case '_': return score;
+    case '?': return question;
+    case '.': return stop;
+    case '!': return bang;
+    case '-': return dash;
+    case ':': return colon;
+    default: return blank;
+  }
+}
 }  // namespace
 
 IllusionsGame::IllusionsGame(const std::vector<u8>& snapshot, const Setup& setup)
@@ -115,6 +144,7 @@ IllusionsGame::IllusionsGame(const std::vector<u8>& snapshot, const Setup& setup
   if (!setup.jingles.empty() && jingles_.load(setup.jingles)) hasSet_[1] = true;
   engine_.onMusic = [this](const illusions::MusicRequest& r) { musicRequest(r); };
   if (hasSet_[0]) playPlace({0, 0});
+  watch_.begin(options_, best_);
 }
 
 /// A key to the game. The game reads a table of the keys held, once a frame, so a key let go before a frame of its has seen it (a tap of a pad's button, a key
@@ -179,7 +209,7 @@ void IllusionsGame::key(Key key, bool down) {
       else giveUp();                // (a game: it is given up, and the table waits for another, as Pinball Fantasies' does)
     }
     else if (asking_ && down && key == Key::N) { asking_ = false; if (waiting()) paused_ = false; }  // (at the start screen the question is all there is to leave)
-    else if (down && !asking_) { paused_ = false; pauseMusic(false); }
+    else if (down && !asking_) pausedKey(key);  // (P goes on, as in the other games; the other keys are the options')
     return;
   }
   if (key == Key::Enter) {  // the keypad's Enter of the original: the start screen begins a game of one with it, and while the first ball is on it adds a player
@@ -222,14 +252,65 @@ void IllusionsGame::playPlace(Place p) {
     }
     d.takeFinished();
     d.jump(static_cast<u16>(p.tune));
-    if (!paused_) d.start();
+    if (!paused_ && !options_.noMusic) d.start();
   }
 }
 
 void IllusionsGame::pauseMusic(bool paused) {
   if (now_.set < 0 || !hasSet_[now_.set]) return;
-  if (paused) driver(now_.set)->stop();
+  if (paused || options_.noMusic) driver(now_.set)->stop();
   else driver(now_.set)->start();
+}
+
+/// The pause's keys that change an option (P, which goes on, is the game's own): the music, which the game's own M toggles in the original too but whose
+/// setting is kept here as in the other games'; the size of the screen is R, at the top of `key`. There is no angle on these tables, and the scrolling and
+/// the lamps are the original's own, so those rows are not offered (PauseMenu).
+void IllusionsGame::pausedKey(Key key) {
+  switch (key) {
+    case Key::P: paused_ = false; pauseMusic(false); return;
+    case Key::A: say("NO ANGLE ON ILLUSIONS"); return;
+    case Key::M:
+      options_.noMusic = !options_.noMusic;
+      if (options_.noMusic) { for (int s = 0; s < 2; s++) if (hasSet_[s]) driver(s)->stop(); }
+      say(options_.noMusic ? "MUSIC OFF" : "MUSIC ON");
+      return;
+    default: return;
+  }
+}
+
+/// What the display says instead of the table's own, or nothing: the question, the pause's words in turn, or what was last changed.
+std::string IllusionsGame::line() const {
+  if (paused_) {
+    if (asking_) {
+      const PadNames& n = padNames(buttons());
+      return buttons() == PadStyle::Keys ? std::string("REALLY QUIT? Y OR N") : "REALLY QUIT? " + std::string(n.south) + " OR " + std::string(n.east);
+    }
+    if (saidFrames_ > 0) return said_;
+    if (menuShown) return "GAME PAUSED";
+    const int phase = pauseFrames_ % 360;
+    return phase < 120 ? "GAME PAUSED" : phase < 240 ? unpauseText(buttons()) : padOptionsText(buttons());
+  }
+  return saidFrames_ > 0 ? said_ : std::string();
+}
+
+/// A line of the display's dots: the strip's rows are cleared, and each dot of the letters (five by seven) is one of its grid, as the original's own are.
+void IllusionsGame::drawLine(u8* frame, std::string_view text) const {
+  const int h = screenHeight();
+  const bool top = dotMatrixTop && !displaySideways;
+  const int first = top ? 0 : h - kDisplayRows;
+  std::fill(frame + static_cast<std::ptrdiff_t>(first) * width_, frame + static_cast<std::ptrdiff_t>(first + kDisplayRows) * width_, u8{0});
+  const int columns = width_ / 2;  // (a dot every second pixel)
+  int x = std::max(0, (columns - static_cast<int>(text.size()) * 6) / 2);
+  for (const char ch : text) {
+    const u8* g = glyph(ch);
+    for (int col = 0; col < 5; col++)
+      for (int row = 0; row < 7; row++)
+        if (g[col] >> row & 1) {
+          const int px = (x + col) * 2, py = first + kDisplayGap + row * 2;
+          if (px < width_ && py < h) frame[py * width_ + px] = lit_ ? lit_ : u8{15};
+        }
+    x += 6;
+  }
 }
 
 /// A jingle that has played out: the music goes on. (A tune that stopped itself, F00, is silence until the game asks for the next.)
@@ -242,6 +323,9 @@ void IllusionsGame::musicTick() {
 void IllusionsGame::frame() {
   musicTick();
   if (!ended_) played_.frames = ++frames_;
+  if (saidFrames_ > 0) --saidFrames_;
+  if (paused_) ++pauseFrames_;
+  watch_.look(options_, best_);
   if (paused_ || left_ || naming_) return;
   // the original's frames are seventy a second (the Amiga's fifty, or sixty at NTSC: its four steps a frame make 200 or 240 a second against the
   // PC's 280), ours sixty
@@ -375,22 +459,6 @@ void IllusionsGame::nextName() {
   naming_ = true;
 }
 
-namespace {
-// A small font for the name entry: five columns of seven dots (the lowest bit the top row).
-const u8* glyph(char c) {
-  static const u8 letters[26][5] = {{0x7e, 0x11, 0x11, 0x11, 0x7e}, {0x7f, 0x49, 0x49, 0x49, 0x36}, {0x3e, 0x41, 0x41, 0x41, 0x22}, {0x7f, 0x41, 0x41, 0x41, 0x3e},
-                                    {0x7f, 0x49, 0x49, 0x49, 0x41}, {0x7f, 0x09, 0x09, 0x09, 0x01}, {0x3e, 0x41, 0x49, 0x49, 0x7a}, {0x7f, 0x08, 0x08, 0x08, 0x7f},
-                                    {0x00, 0x41, 0x7f, 0x41, 0x00}, {0x20, 0x40, 0x41, 0x3f, 0x01}, {0x7f, 0x08, 0x14, 0x22, 0x41}, {0x7f, 0x40, 0x40, 0x40, 0x40},
-                                    {0x7f, 0x02, 0x0c, 0x02, 0x7f}, {0x7f, 0x04, 0x08, 0x10, 0x7f}, {0x3e, 0x41, 0x41, 0x41, 0x3e}, {0x7f, 0x09, 0x09, 0x09, 0x06},
-                                    {0x3e, 0x41, 0x51, 0x21, 0x5e}, {0x7f, 0x09, 0x19, 0x29, 0x46}, {0x46, 0x49, 0x49, 0x49, 0x31}, {0x01, 0x01, 0x7f, 0x01, 0x01},
-                                    {0x3f, 0x40, 0x40, 0x40, 0x3f}, {0x1f, 0x20, 0x40, 0x20, 0x1f}, {0x3f, 0x40, 0x38, 0x40, 0x3f}, {0x63, 0x14, 0x08, 0x14, 0x63},
-                                    {0x07, 0x08, 0x70, 0x08, 0x07}, {0x61, 0x51, 0x49, 0x45, 0x43}};
-  static const u8 score[5] = {0x40, 0x40, 0x40, 0x40, 0x40};
-  static const u8 blank[5] = {0, 0, 0, 0, 0};
-  if (c >= 'A' && c <= 'Z') return letters[c - 'A'];
-  return c == '_' ? score : blank;
-}
-}  // namespace
 
 void IllusionsGame::drawText(u8* frame, int x, int y, std::string_view text, u8 colour) const {
   for (char c : text) {
@@ -609,6 +677,7 @@ void IllusionsGame::draw(u8* frame, Rgb* colours, HdFrame* hd) const {
         if (c.r + c.g + c.b > best) { best = c.r + c.g + c.b; lit_ = index[at]; }
       }
   }
+  if (const std::string said = line(); !said.empty()) drawLine(frame, said);
 }
 
 std::vector<IllusionsGame::FlipperNow> IllusionsGame::flippersNow() const {
