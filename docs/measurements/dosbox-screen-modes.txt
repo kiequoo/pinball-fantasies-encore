@@ -33,3 +33,9 @@
 2027-01-02 11:24:43.652 | DISPLAY: VGA 256x240 16-colour graphics mode at 59.713 Hz, scaled to 514x960 pixels with 1:1.99241 (527:1050) pixel aspect ratio
 2027-01-02 11:24:44.238 | DISPLAY: VGA 640x240 16-colour graphics mode at 59.713 Hz, scaled to 1008x753 pixels with 1:1.99241 (527:1050) pixel aspect ratio
 2027-01-02 11:25:01.309 | DISPLAY: VGA 320x350 256-colour graphics mode at 70.399 Hz, scaled to 833x700 pixels with 1:0.768 (125:96) pixel aspect ratio
+
+--- Pinball Illusions with its Resolution option set to VGA 320x240 (options: VGA 360x350 (default), SVGA 640x480, SVGA 800x600, VGA 320x240) ---
+2027-01-02 11:28:09.683 | DISPLAY: EGA 304x224 16-colour graphics mode at 59.6 Hz, scaled to 917x672 pixels with 1:0.994318 (176:175) pixel aspect ratio
+2027-01-02 11:28:09.991 | DISPLAY: EGA 304x224 16-colour graphics mode at 59.6 Hz, scaled to 1008x739 pixels with 1:0.994318 (176:175) pixel aspect ratio
+2027-01-02 11:28:24.330 | DISPLAY: VGA 320x400 256-colour graphics mode at 70.086 Hz, scaled to 1008x756 pixels with 1:0.6 (5:3) pixel aspect ratio
+2027-01-02 11:28:25.093 | DISPLAY: VGA 320x240 256-colour graphics mode at 59.713 Hz, scaled to 1008x756 pixels with 1:1 (1:1) pixel aspect ratio
