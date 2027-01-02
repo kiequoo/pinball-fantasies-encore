@@ -529,3 +529,12 @@ above it as the options say (`IllusionsGame::wholePicture`): the card's memory h
 ball, the flippers and the lamps into all of it, not only the window, so the picture is read from there with no second render; the strip is the window's last 32
 rows. Illusions' pixels are square in every mode (`tablePixelAspect`), so Full and Tall look alike. The high-resolution layer takes the same picture with its
 window at row 0. A replay keeps to the viewer's size, as the other games' do.
+
+**The nudges and the tilt (2027-01-02).** The original nudges with Space (up: +0xe7f, which `ballCamera` reads), Left Alt (+0xe7e) and Right Alt (+0xefe), and reads no
+arrow (measured: each of the three moves the table's offsets, the arrows' scancodes change nothing). The arrows, which nudge in the other two games, are those
+keys here (`pcCode`), and the pad's B and stick (Space) were the up nudge all along. Nudged too hard (+0x2a78 reaching 200 sets +0x2a75) the table tilts: `tableFrame`
+ends with 2b8ff, which puts the tilt message (+0x293e) on the matrix and makes the state 9 (`stateTilt`, 2b716): the flippers off (+0x2a7f), the frame's work with the
+balls' loss, TILT on the matrix (the record at 2b761) each pass, and at the last ball's loss the end of a ball without a message (2b9f6, `ballEndsNoMessage`: the
+state 5). Until then these stopped the table ("2b8ff never seen", leaving it for the menu). Written from the listing, played in `illusions_game_tilts_when_nudged_too_hard...`,
+not compared with the referee (its runs never tilted).
+

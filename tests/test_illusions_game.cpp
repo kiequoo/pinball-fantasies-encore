@@ -450,3 +450,67 @@ TEST(illusions_game_shows_the_whole_table_on_the_full_and_tall_screens) {
   CHECK(found);
   CHECK(std::equal(small.end() - static_cast<std::ptrdiff_t>(static_cast<std::size_t>(game.displayRows()) * w), small.end(), whole.end() - static_cast<std::ptrdiff_t>(static_cast<std::size_t>(game.displayRows()) * w)));
 }
+
+// The original nudges with Space (up), Left Alt (left) and Right Alt (right), and reads no arrow: the arrows, which nudge in the other two games, are those
+// keys here, and so is the pad's nudge (Space).
+TEST(illusions_game_nudges_with_the_arrows_and_the_pads_space) {
+  if (!test::haveIllusions()) return;
+  const auto snapshot = encore::illusionsSnapshot(test::illusionsDir(), 1, {}, 0);
+  const auto nudge = [&](encore::Key key, int& vertical, int& sideways) {
+    encore::IllusionsGame game(snapshot, {});
+    for (int i = 0; i < 100; i++) game.frame();
+    game.key(encore::Key::F1, true);
+    game.key(encore::Key::F1, false);
+    for (int i = 0; i < 600; i++) game.frame();
+    (void)game.takeFeel();
+    game.key(key, true);
+    vertical = sideways = 0;
+    for (int i = 0; i < 12; i++) {
+      game.frame();
+      const auto& m = game.engine().space();
+      const encore::u32 W = m.d(0x14);
+      vertical = std::max<int>(vertical, static_cast<short>(m.w(W + 0xd48)));
+      if (std::abs(static_cast<short>(m.w(W + 0xd46))) > std::abs(sideways)) sideways = static_cast<short>(m.w(W + 0xd46));
+    }
+    game.key(key, false);
+    return game.takeFeel().nudge;
+  };
+  int up = 0, side = 0, left = 0, right = 0, v = 0;
+  CHECK(nudge(encore::Key::ArrowUp, up, side) && up > 0 && side == 0);
+  CHECK(nudge(encore::Key::Space, v, side) && v == up && side == 0);  // (the pad's B and stick)
+  CHECK(nudge(encore::Key::ArrowLeft, v, left) && v == 0 && left != 0);
+  CHECK(nudge(encore::Key::ArrowRight, v, right) && v == 0 && right != 0);
+  CHECK((left < 0) != (right < 0));
+}
+
+// Nudged too hard (the counter at +0x2a78 reaching 200) a table tilts: its message, state 9 with the flippers off until the last ball is lost, then the next ball
+// or the game's end as for any other, the table never leaving the game on the way.
+TEST(illusions_game_tilts_when_nudged_too_hard_and_goes_on_with_the_next_ball) {
+  if (!test::haveIllusions()) return;
+  const auto snapshot = encore::illusionsSnapshot(test::illusionsDir(), 1, {}, 0);
+  encore::IllusionsGame game(snapshot, {});
+  for (int i = 0; i < 100; i++) game.frame();
+  game.key(encore::Key::F1, true);
+  game.key(encore::Key::F1, false);
+  for (int i = 0; i < 400; i++) game.frame();
+  game.key(encore::Key::ArrowDown, true);  // the plunger
+  for (int i = 0; i < 60; i++) game.frame();
+  game.key(encore::Key::ArrowDown, false);
+  for (int i = 0; i < 200; i++) game.frame();
+  bool tilted = false, ballTwo = false;
+  for (int tick = 0; tick < 20000 && !game.left() && !ballTwo; tick++) {
+    if (tick % 6 == 0) {
+      game.key(encore::Key::ArrowLeft, true);
+      game.key(encore::Key::ArrowUp, true);
+    } else if (tick % 6 == 3) {
+      game.key(encore::Key::ArrowLeft, false);
+      game.key(encore::Key::ArrowUp, false);
+    }
+    game.frame();
+    tilted = tilted || game.engine().state() == 9;
+    ballTwo = tilted && game.engine().state() == 6;
+  }
+  CHECK(tilted);
+  CHECK(!game.left());
+  CHECK(ballTwo);  // the tilted ball is lost, and the next is waiting in the lane
+}

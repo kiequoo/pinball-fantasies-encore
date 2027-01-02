@@ -22,9 +22,11 @@ unsigned pcCode(Key k) {
     case Key::AltRight: return 0x138;
     case Key::Space: return 0x39;
     case Key::ArrowDown: return 0x1c;  // (the plunger, as in Pinball Fantasies: the pad's A; Enter is the original's own)
-    case Key::ArrowUp: return 0x148;
-    case Key::ArrowLeft: return 0x14b;
-    case Key::ArrowRight: return 0x14d;
+    // The original nudges with Space (up), Left Alt (left) and Right Alt (right) and reads no arrow; the arrows are the nudges of the other two games, so they are
+    // those keys here (the keys themselves are as the original's).
+    case Key::ArrowUp: return 0x39;
+    case Key::ArrowLeft: return 0x38;
+    case Key::ArrowRight: return 0x138;
     case Key::F1: return 0x3b;
     case Key::F2: return 0x3c;
     case Key::F3: return 0x3d;
@@ -188,7 +190,7 @@ void IllusionsGame::key(Key key, bool down) {
   if (!code) return;
   if (down) {  // (what the player feels: the flippers' and the nudges' own, with no knowledge of the table's bumpers)
     if (key == Key::ShiftLeft || key == Key::ShiftRight) feel_.flipper = true;
-    else if (key == Key::ArrowLeft || key == Key::ArrowRight || key == Key::ArrowUp) feel_.nudge = true;
+    else if (key == Key::ArrowLeft || key == Key::ArrowRight || key == Key::ArrowUp || key == Key::Space || key == Key::AltLeft || key == Key::AltRight) feel_.nudge = true;
   }
   send(code, down);
 }

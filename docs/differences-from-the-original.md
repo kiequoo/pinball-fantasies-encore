@@ -193,4 +193,5 @@ These do not change a score or the ball's path:
 | The ball is plunged with the Down arrow (the pad's A), as in Pinball Dreams and Fantasies. Enter (the pad's Y) begins a game of one player at the start screen and adds a player on the first ball. | Enter plunges; F1 to F8 are the players. (They still are here.) |
 | Full and Tall screens show the whole table at once; R and the pause menu change the size. | One window of the table, which scrolls. |
 | A game that is given up (Escape, then Y) returns to the start screen, as Pinball Fantasies' does. | The game ends only by the last ball. |
+| The arrow keys nudge (left, right, up), as in the other two games: they are sent as Left Alt, Right Alt and Space. | The nudges are Left Alt, Right Alt and Space; the arrows do nothing. |
 

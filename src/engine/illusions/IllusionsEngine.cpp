@@ -136,7 +136,7 @@ void IllusionsEngine::frame() {
   vga_.crtc[oracle::crtcReg::startLow] = static_cast<u8>(start);
   const u32 state = m.w(kState);
   if (state >= 10) throw std::runtime_error("illusions: the game is over");
-  if (state == 0 || state == 3 || state == 9) { over_ = true; return; }  // the name entry (3) and the rest are the shell's, not the table's; the start screen (1) and a ball again (8) are ours
+  if (state == 0 || state == 3) { over_ = true; return; }  // the intro (0) and the name entry (3) are the shell's, not the table's; the start screen (1), a ball again (8) and the tilt (9) are ours
   Regs regs;
   m.call(m.d(kStates + state * 4), regs);
   frames_++;

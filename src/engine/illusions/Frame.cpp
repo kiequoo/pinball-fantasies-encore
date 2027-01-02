@@ -369,51 +369,59 @@ void frameDrawImpl(Space& m, Regs& r) {
   callPlain(m, r, 0x156c4);
 }
 
+// The frame of the end of a ball: the same work as a table's frame, without the balls' loss and the keys.
+void endOfBallFrame(Space& m, Regs& r) {
+  frameDraw(m, r);
+  callPlain(m, r, 0x2b49a);
+  callPlain(m, r, 0x1023e);
+  callPlain(m, r, 0x2b4b9);
+  callPlain(m, r, 0x2b4ec);
+  callPlain(m, r, 0x2f35c);
+  callPlain(m, r, 0x27a0e);
+}
+
+/// Whether the queue at `list` (its counter at `counter`) still has something in it at the place the counter says.
+bool endOfBallQueueBusy(Space& m, u32 counter, u32 list) {
+  const auto sx = [](u32 x) { return static_cast<u32>(static_cast<i32>(static_cast<i16>(x & 0xffff))); };
+  const u32 w = m.d(0x14);
+  m.setD(0x24, lo16(m.d(0x24), m.w(w + counter)));
+  const u32 first = m.d(m.d(w + list) + sx(m.w(w + counter)) * 4);
+  m.setD(0x20, first);
+  return first != 0;
+}
+
+// 2b9f6: the end of a ball with no message running (or, from state 9, the tilted ball's): +0xd51 and 2bad3 are set while the frames run until the scripts' queues
+// and the lamps' are empty; the result code (+0x8e) is then 5.
+void ballEndsNoMessage(Space& m, Regs& r) {
+  u32 W = m.d(0x14);
+  m.setB(W + 0xd51, 0xff);
+  m.setB(0x2bad3, 0xff);
+  do {
+    endOfBallFrame(m, r);
+    W = m.d(0x14);
+  } while (endOfBallQueueBusy(m, 0x2a28, 0x2a2a) || m.d(W + 0x2a2e) != 0 || endOfBallQueueBusy(m, 0x2a1c, 0x2a1e) || m.d(W + 0xd5e) != 0);
+  W = m.d(0x14);
+  m.setB(W + 0xd51, 0);
+  m.setB(0x2bad3, 0);
+  m.setW(W + 0x8e, 5);
+}
+
 // 2b922: the last ball is gone. Its flag byte (+4 of the record the pointer at +0x290a gives) is cleared. If the message timer (+0xd3e) runs, the
 // frame's work goes on (without the balls' loss and the keys) until the scripts' queues are empty, and the ball counter (+0xd3a) goes up, the
 // result code (+0x8e) is 7; with none (2b9f6) the same loop runs with +0xd51 and 2bad3 set, ends with them clear and the result 5.
 void ballEnds(Space& m, Regs& r) {
   auto V = [&](u32 o) { return m.d(o); };
   auto S = [&](u32 o, u32 v) { m.setD(o, v); };
-  auto sx = [](u32 x) { return static_cast<u32>(static_cast<i32>(static_cast<i16>(x & 0xffff))); };
   u32 W = V(0x14);
   const u32 record = m.d(m.d(W + 0x290a) + 4);
   S(0x20, record);
   if (record != 0) { S(4, record); m.setB(record, 0); }
   W = V(0x14);
-  auto oneFrame = [&]() {
-    frameDraw(m, r);
-    callPlain(m, r, 0x2b49a);
-    callPlain(m, r, 0x1023e);
-    callPlain(m, r, 0x2b4b9);
-    callPlain(m, r, 0x2b4ec);
-    callPlain(m, r, 0x2f35c);
-    callPlain(m, r, 0x27a0e);
-  };
-  auto queueBusy = [&](u32 counter, u32 list) {
-    const u32 w = V(0x14);
-    S(0x24, lo16(V(0x24), m.w(w + counter)));
-    const u32 first = m.d(m.d(w + list) + sx(m.w(w + counter)) * 4);
-    S(0x20, first);
-    return first != 0;
-  };
-  if (m.w(W + 0xd3e) == 0) {  // 2b9f6
-    m.setB(W + 0xd51, 0xff);
-    m.setB(0x2bad3, 0xff);
-    do {
-      oneFrame();
-      W = V(0x14);
-    } while (queueBusy(0x2a28, 0x2a2a) || m.d(W + 0x2a2e) != 0 || queueBusy(0x2a1c, 0x2a1e) || m.d(W + 0xd5e) != 0);
-    W = V(0x14);
-    m.setB(W + 0xd51, 0);
-    m.setB(0x2bad3, 0);
-    m.setW(W + 0x8e, 5);
-    return;
-  }
+  if (m.w(W + 0xd3e) == 0) return ballEndsNoMessage(m, r);
   do {
-    oneFrame();
+    endOfBallFrame(m, r);
     W = V(0x14);
-  } while (queueBusy(0x2a28, 0x2a2a) || m.d(W + 0x2a2e) != 0);
+  } while (endOfBallQueueBusy(m, 0x2a28, 0x2a2a) || m.d(W + 0x2a2e) != 0);
   W = V(0x14);
   const u32 edi = m.d(W + 0x2a5c);
   S(0x24, edi);
@@ -1049,7 +1057,29 @@ void tableFrame(Space& m, Regs& r) {
 message:
   callPlain(m, r, 0x2b3be);
   W = V(0x14);
-  if (m.b(W + 0x2a75) != 0) throw std::runtime_error("illusions: 2b8ff never seen");
+  if (m.b(W + 0x2a75) != 0) {  // 2b8ff: the table is tilted (+0x2a75, set when the nudges add up): the tilt message (+0x293e) is put on the matrix, and the state is 9
+    S(0, m.d(W + 0x293e));
+    callPlain(m, r, 0x2f85c);
+    W = V(0x14);
+    m.setW(W + 0x8e, 9);
+  }
+}
+
+// 2b716: state 9, the tilted table, a frame at a time: the flippers are off (+0x2a7f) and the ball counter (+0xd3a) is cleared, the frame's work goes on with the
+// balls' loss, and the matrix says TILT (the record at 2b761) each pass, until the last ball is lost, which is the end of a ball (2b9f6).
+void stateTilt(Space& m, Regs& r) {
+  u32 W = m.d(0x14);
+  m.setB(W + 0x2a7f, 0);
+  m.setW(W + 0xd3a, 0);
+  frameDraw(m, r);
+  callPlain(m, r, 0x2b49a);
+  callPlain(m, r, 0x1023e);
+  const Regs lost = callPlain(m, r, 0x2c0c7);
+  if (lost.flags & SF) { ballEndsNoMessage(m, r); return; }
+  callPlain(m, r, 0x2b4b9);
+  callPlain(m, r, 0x2fba8);
+  m.setD(0, 0x2b761);
+  callPlain(m, r, 0x27783);
 }
 
 
@@ -1381,6 +1411,7 @@ void addFrameRoutines(std::vector<Routine>& into) {
   into.push_back({0x2b49a, "frameStart", frameStart, 0, 0, 300, false});
   into.push_back({0x2b4b9, "frameRules", frameRules, 0, 0, 3000, false});
   into.push_back({0x2b76e, "tableFrame", tableFrame, 0, 0, 800000, false});
+  into.push_back({0x2b716, "stateTilt", stateTilt, 0, 0, 800000, false});
   into.push_back({0x14c46, "viewTarget", viewTarget, 0, 0, 80, false});
 }
 

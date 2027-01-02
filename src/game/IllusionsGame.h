@@ -62,6 +62,7 @@ class IllusionsGame final : public PlayableTable {
   Feel takeFeel() override { return std::exchange(feel_, {}); }
   PadStyle buttons() const override { return chosenStyle(padText, options_.buttonNames); }
 
+  const illusions::IllusionsEngine& engine() const { return engine_; }  // (for the tests to look at)
   int screenHeight() const override;  // (the original's window, or with the whole table on the screen (Full, Tall) the stage's rows and the display's)
   int viewRows() const override { return screenHeight() - kDisplayRows; }  // (the table's rows alone: the display's strip is the frame's last rows)
   bool dotGridDisplay() const override { return true; }  // (the strip is a grid of dots on every second pixel, as Pinball Fantasies' is: drawn round like theirs)
