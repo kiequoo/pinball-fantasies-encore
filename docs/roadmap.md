@@ -105,6 +105,15 @@ the larger features, then the build and release work.
     upstream's design and does not change how it feels.
   - *Done when:* all three show the same question at once, and the table-driven test (`tests/test_table_behaviour.cpp`) and the replays still pass.
 
+- [ ] **Pinball Illusions: the screen sizes as the original's two screens** (measured in DOSBox, see `docs/illusions.md` and `docs/measurements/`).
+  - *Now:* Normal shows the 350-row screen's 318 rows with square dots; High shows 110 rows more (428, a size neither original mode has).
+  - *Original:* a 350-row screen (336x350, stretched pixels) and, with its RESOLUTION option at VGA 320x240, a 240-row screen (square pixels, about 208 rows of table, its own camera).
+  - *Do:* Normal becomes the 240-row screen (320 wide, about 208 rows of table, a camera that follows the ball over the shorter window, as Fantasies' `ViewCamera` does);
+    High becomes the 350-row screen with the 350-row pixel shape; the 428-row size goes. Full and Tall stay.
+  - *Done when:* screenshots of all three games at Normal, High, Full and Tall on one settings page look alike in proportion, the ball stays in view near the flippers on all four Illusions tables,
+    and the Illusions tests pass. Not part of it: the original's two SVGA choices (not looked at), and the speeds of each mode (every table runs at 60 frames a second, as the differences page says).
+  - *When:* after #67.
+
 ### Bigger features
 
 - [~] **Support for Pinball Illusions** (plays; polish left)
