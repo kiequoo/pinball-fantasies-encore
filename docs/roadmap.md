@@ -90,6 +90,17 @@ the larger features, then the build and release work.
     upstream's design and does not change how it feels.
   - *Done when:* all three show the same question at once, and the table-driven test (`tests/test_table_behaviour.cpp`) and the replays still pass.
 
+- [ ] **One shell for the three games' pause, question and start**: the three games each keep their own copy of what happens
+  around the table (pause state, the question, give up, leave, the start keys, the display line, the music and screen settings),
+  and that is where they drifted apart. `engine/game/PauseFlow.h` (PR #67) holds the decisions; this moves the state too, into
+  a `TableShell` in `engine/game` that each game plugs into through a few hooks: start a game with n players, give up, leave,
+  pause and resume, and whether a player may still join.
+  - *First PR:* move Dreams and Illusions onto it. Their copies are nearly the same, so it is mostly mechanical. Do it after #67
+    is merged, so it starts from a clean main, and keep the behaviour as it is.
+  - *Second PR:* Fantasies, which is the item above ("Pinball Fantasies: the shared pause and question"): its table program keeps its own pause and question, so the shell talks to it through the same hooks.
+  - *Not part of it:* the physics and rules of any game. Dreams and Illusions are ported routine by routine and checked against the referee, and stay as they are.
+  - *Done when:* a change to how Escape, the question or the start keys behave is made once and reaches all three games, and `tests/test_table_behaviour.cpp` checks the shell rather than each game.
+
 ### Bigger features
 
 - [~] **Support for Pinball Illusions** (plays; polish left)
