@@ -1,4 +1,5 @@
 #include "engine/dreams/DreamsGame.h"
+#include "engine/game/PauseFlow.h"
 
 #include <algorithm>
 #include <atomic>
@@ -196,8 +197,11 @@ void DreamsGame::key(Key key, bool down) {
   if (key == Key::Escape) return escape();
   if (paused_) {
     if (asking_) {
-      if (key == Key::Y || key == Key::Enter) flow_.mode == Mode::Game ? giveUp() : leave();  // (a game in play is given up, and the table waits for another; the next question leaves)
-      else if (key == Key::N || key == Key::P) pause(false);
+      switch (pauseflow::answer(key)) {
+        case pauseflow::Answer::Yes: flow_.mode == Mode::Game ? giveUp() : leave(); break;  // (a game in play is given up, and the table waits for another; the next question leaves)
+        case pauseflow::Answer::No: pause(false); break;
+        case pauseflow::Answer::None: break;
+      }
     } else if (key == Key::P) {
       pause(false);
     } else {
@@ -206,10 +210,8 @@ void DreamsGame::key(Key key, bool down) {
     return;
   }
   if (key == Key::P && flow_.mode == Mode::Game) return pause(true);
-  const bool starts = key == Key::Enter || (key >= Key::F1 && key <= Key::F8) || (key >= Key::Digit1 && key <= Key::Digit8);
-  if (starts) {
-    const int asked = key == Key::Enter ? 1 : key >= Key::Digit1 && key <= Key::Digit8 ? static_cast<int>(key) - static_cast<int>(Key::Digit1) + 1
-                                                                                         : static_cast<int>(key) - static_cast<int>(Key::F1) + 1;
+  const int asked = pauseflow::playersAsked(key);
+  if (asked > 0) {
     if (flow_.mode == Mode::Attract && choosing_) return;  // (a game is chosen already)
     if (flow_.mode == Mode::Attract) return chooseGame(asked);
     if (flow_.mode == Mode::Over) {  // (also while the scores are shown after a game: pd:0313)
@@ -231,13 +233,10 @@ void DreamsGame::key(Key key, bool down) {
 }
 
 void DreamsGame::escape() {
-  if (!paused_) {
-    pause(true);
-    asking_ = true;
-  } else if (asking_) {
-    pause(false);
-  } else {
-    asking_ = true;
+  switch (pauseflow::escape(paused_, asking_)) {
+    case pauseflow::Escape::PauseAndAsk: pause(true); asking_ = true; break;
+    case pauseflow::Escape::Ask: asking_ = true; break;
+    case pauseflow::Escape::No: pause(false); break;
   }
 }
 
@@ -796,20 +795,8 @@ void DreamsGame::follow(int ballY) {
 /// the tilt, or what the rules have on it.
 void DreamsGame::composeLine() {
   std::string text;
-  if (paused_) {
-    if (asking_) {
-      const PadNames& n = padNames(buttons());
-      text = buttons() == PadStyle::Keys ? std::string("REALLY QUIT? Y OR N") : "REALLY QUIT? " + std::string(n.south) + " OR " + std::string(n.east);
-    } else if (saidFrames_ > 0) {
-      text = said_;
-    } else if (menuShown) {  // (the menu says what the buttons do: the display only the state)
-      text = "GAME PAUSED";
-    } else {
-      const int phase = pauseFrames_ % 360;
-      text = phase < 120 ? "GAME PAUSED" : phase < 240 ? unpauseText(buttons()) : padOptionsText(buttons());
-    }
-  } else if (saidFrames_ > 0) {
-    text = said_;
+  if (paused_ || saidFrames_ > 0) {
+    text = pauseflow::line(paused_, asking_, said_, saidFrames_, menuShown, pauseFrames_, buttons());
   } else if (flow_.mode == Mode::Name) {
     text = entry_.line(frames_, offeredLetter);
   } else if (flow_.mode == Mode::Game && flow_.tilted && flow_.phase != Phase::Intro && !flow_.lost) {

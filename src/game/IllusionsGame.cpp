@@ -4,6 +4,7 @@
 #include <cstdio>
 #include <cstdlib>
 
+#include "engine/game/PauseFlow.h"
 #include "engine/illusions/LampPictures.h"
 #include "engine/illusions/StageFile.h"
 
@@ -196,20 +197,28 @@ void IllusionsGame::key(Key key, bool down) {
     paused_ = asking_ = !paused_;
     return;
   }
-  if (down && key == Key::Escape) {  // the question whether to leave, with the game waiting for the answer (a second Escape is no, as in the other games)
-    if (!paused_) { paused_ = true; asking_ = true; pauseMusic(true); }
-    else if (asking_) { paused_ = false; asking_ = false; pauseMusic(false); }
-    else asking_ = true;
+  if (down && key == Key::Escape) {  // the question whether to leave, with the game waiting for the answer (pauseflow: the same in every game)
+    switch (pauseflow::escape(paused_, asking_)) {
+      case pauseflow::Escape::PauseAndAsk: paused_ = asking_ = true; pauseMusic(true); break;
+      case pauseflow::Escape::Ask: asking_ = true; break;
+      case pauseflow::Escape::No: paused_ = asking_ = false; pauseMusic(false); break;
+    }
     return;
   }
   if (down && key == Key::P && !waiting()) { paused_ = !paused_; asking_ = false; pauseMusic(paused_); return; }
   if (paused_) {
-    if (asking_ && down && (key == Key::Enter || key == Key::Y)) {  // (Y is what the pause menu's LEAVE TABLE answers with)
-      if (waiting()) left_ = true;  // (no game: the table is left)
-      else giveUp();                // (a game: it is given up, and the table waits for another)
+    if (asking_ && down) {
+      switch (pauseflow::answer(key)) {
+        case pauseflow::Answer::Yes:
+          if (waiting()) left_ = true;  // (no game: the table is left)
+          else giveUp();                // (a game: it is given up, and the table waits for another)
+          break;
+        case pauseflow::Answer::No: asking_ = paused_ = false; pauseMusic(false); break;  // (the game goes on)
+        case pauseflow::Answer::None: break;
+      }
+    } else if (down && !asking_) {
+      pausedKey(key);  // (P goes on, as in the other games; the other keys are the options')
     }
-    else if (asking_ && down && (key == Key::N || key == Key::P)) { asking_ = false; paused_ = false; pauseMusic(false); }  // (no: the game goes on)
-    else if (down && !asking_) pausedKey(key);  // (P goes on, as in the other games; the other keys are the options')
     return;
   }
   if (key == Key::Enter) {  // the keypad's Enter of the original: the start screen begins a game of one with it, and while the first ball is on it adds a player
@@ -280,17 +289,7 @@ void IllusionsGame::pausedKey(Key key) {
 
 /// What the display says instead of the table's own, or nothing: the question, the pause's words in turn, or what was last changed.
 std::string IllusionsGame::line() const {
-  if (paused_) {
-    if (asking_) {
-      const PadNames& n = padNames(buttons());
-      return buttons() == PadStyle::Keys ? std::string("REALLY QUIT? Y OR N") : "REALLY QUIT? " + std::string(n.south) + " OR " + std::string(n.east);
-    }
-    if (saidFrames_ > 0) return said_;
-    if (menuShown) return "GAME PAUSED";
-    const int phase = pauseFrames_ % 360;
-    return phase < 120 ? "GAME PAUSED" : phase < 240 ? unpauseText(buttons()) : padOptionsText(buttons());
-  }
-  return saidFrames_ > 0 ? said_ : std::string();
+  return pauseflow::line(paused_, asking_, said_, saidFrames_, menuShown, pauseFrames_, buttons());
 }
 
 /// A line of the display's dots: the strip's rows are cleared, and each dot of the letters (five by seven) is one of its grid, as the original's own are.

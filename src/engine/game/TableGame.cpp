@@ -1,4 +1,5 @@
 #include "engine/game/TableGame.h"
+#include "engine/game/PauseFlow.h"
 #include "engine/game/PauseOptions.h"
 
 #include <algorithm>
@@ -235,7 +236,7 @@ Recording::Carry TableGame::carryOver() const {
 
 bool TableGame::startsGame(Key key) const {
   if (!waiting() || left()) return false;
-  if (key != Key::Enter && !(key >= Key::F1 && key <= Key::F8) && !(key >= Key::Digit1 && key <= Key::Digit8)) return false;
+  if (pauseflow::playersAsked(key) == 0) return false;
   // the table takes keys, more players may join, and it is not asking whether to be left
   return engine_->CB(at::keysOn) != 0 && engine_->B(at::playersMayJoin) != 0 && engine_->CB(at::quitAsked) != kSet;
 }

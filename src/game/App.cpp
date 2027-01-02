@@ -972,6 +972,7 @@ void App::newGame() {
   }
   setup.longFloor = scoreFloor(scores_.list(index, setup.options.amiga));
   setup.seed = static_cast<u64>(std::chrono::steady_clock::now().time_since_epoch().count());
+  setup.askFirst = true;  // (a game of one's own: Escape asks before a game is given up, as in the other games)
   audio_.setSource({});
   table_ = std::make_unique<encore::TableGame>(tablePrg_, tableMod_, index, setup);
   showLooks();
