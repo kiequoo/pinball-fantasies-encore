@@ -9,7 +9,10 @@
 #include <string_view>
 #include <vector>
 
+#include "engine/game/ChangeWatch.h"
+#include "engine/game/PauseOptions.h"
 #include "engine/game/PlayableTable.h"
+#include "engine/game/ViewCamera.h"
 #include "engine/illusions/IllusionsEngine.h"
 #include "engine/illusions/IllusionsRecording.h"
 #include "engine/illusions/LampPictures.h"
@@ -38,8 +41,9 @@ class IllusionsGame final : public PlayableTable {
   void frame() override;
   void playBack(const Recording*) override {}
 
-  bool waiting() const override { return false; }
-  bool startsGame(Key) const override { return false; }
+  /// At the start screen: the table waits for a game to be asked for (a key of the players' number), as the other games' tables do.
+  bool waiting() const override { return engine_.waiting() && !naming_; }
+  bool startsGame(Key) const override { return false; }  // (a game is begun inside the table, by the original's own start screen: the app need not make a new one)
   bool paused() const override { return paused_; }
   bool left() const override { return left_; }
   bool askingQuit() const override { return paused_ && asking_; }
@@ -50,17 +54,20 @@ class IllusionsGame final : public PlayableTable {
   u8 unlitDot() const override { return 0; }  // (the dots of the strip are read as they are; the unlit ones are the palette's first colour)
 
   Options options() const override { return options_; }
-  bool optionsChanged() override { return false; }
+  bool optionsChanged() override { return watch_.optionsChanged(); }
   HighScores highScores() const override { return best_; }
   bool highScoresChanged() override { return false; }
   Recording::Carry carryOver() const override { return {}; }
   const Recording& recording() const override { return recording_; }
-  const IllusionsRecording* illusionsRecording() const override { return ended_ && !again_ ? &played_ : nullptr; }
+  const IllusionsRecording* illusionsRecording() const override { return ended_ && !again_ && !gaveUp_ ? &played_ : nullptr; }
   Feel takeFeel() override { return std::exchange(feel_, {}); }
   PadStyle buttons() const override { return chosenStyle(padText, options_.buttonNames); }
 
-  int screenHeight() const override { return height_; }
-  int viewRows() const override { return height_ - kDisplayRows; }  // (the table's rows alone: the display's strip is the frame's last rows)
+  /// What the display says instead of the table's own (the question, the pause's words, a setting just changed), or nothing.
+  std::string line() const;
+  const illusions::IllusionsEngine& engine() const { return engine_; }  // (for the tests to look at)
+  int screenHeight() const override;  // (the original's window, or with the whole table on the screen (Full, Tall) the stage's rows and the display's)
+  int viewRows() const override { return screenHeight() - kDisplayRows; }  // (the table's rows alone: the display's strip is the frame's last rows)
   bool dotGridDisplay() const override { return true; }  // (the strip is a grid of dots on every second pixel, as Pinball Fantasies' is: drawn round like theirs)
   int screenWidth() const override { return width_; }
   int displayRows() const override { return kDisplayRows; }
@@ -70,7 +77,7 @@ class IllusionsGame final : public PlayableTable {
   /// The flippers the table has (the records of its world that are not kind 3), left ones first as they come, by the side they are on.
   std::vector<bool> flipperIsLeft() const override;
   Cutout ballPicture() const override;
-  void say(std::string_view) override {}
+  void say(std::string_view text) override { said_ = std::string(text); saidFrames_ = 120; pauseFrames_ = 0; }
   int lamps() const override { return 0; }
 
   void sound(float* out, int frames) override;
@@ -83,6 +90,9 @@ class IllusionsGame final : public PlayableTable {
   illusions::SoundMixer mixer_;
   Options options_;
   HighScores best_{};
+  ChangeWatch watch_;  ///< the options and best scores, as last told to whoever keeps them
+  std::string said_;   ///< what the display says over the table's own: a setting just changed, the pause's words, the question
+  int saidFrames_ = 0, pauseFrames_ = 0;
   Recording recording_;
   IllusionsRecording played_;  ///< what is played, for a recording
   u64 kicks_ = 0;
@@ -97,6 +107,8 @@ class IllusionsGame final : public PlayableTable {
   void musicRequest(const illusions::MusicRequest& r);
   void playPlace(Place p);
   void pauseMusic(bool paused);
+  void pausedKey(Key key);
+  void drawLine(u8* frame, std::string_view text) const;
   void musicTick();
   MusicDriver* driver(int set) { return set == 1 ? &jingles_ : &music_; }
   bool hasSet_[2] = {false, false};
@@ -123,11 +135,18 @@ class IllusionsGame final : public PlayableTable {
   std::vector<Pending> pending_names_;
   std::filesystem::path scoresFile_;
   std::string typed_;
-  bool naming_ = false, ended_ = false;
+  bool naming_ = false, ended_ = false, gaveUp_ = false;
+  void giveUp();
+  void send(unsigned code, bool down);
+  std::vector<unsigned> seen_, late_;  ///< the keys pressed since the game's last frame, and the releases waiting for one
   bool hasMusic_ = false;
   bool paused_ = false, asking_ = false, left_ = false;
   mutable u8 lit_ = 0;
   int width_ = 336, height_ = 350;
+  bool wholeTable() const { return ViewCamera::wholeTable(options_); }
+  int viewTop() const;
+  std::vector<unsigned char> wholePicture(const std::vector<unsigned char>& window) const;
+  static constexpr int kHighExtraRows = 110;  ///< High shows this many rows more than the original's window, as the other games' High does (350 lines against 240)
   static constexpr int kStageBase = 64;  ///< the rows of the card's memory above the stage's first
   static constexpr int kDisplayRows = 32, kDisplayGap = 4;  ///< the original's dot display: the picture's last 32 rows, its dots from the fifth, one in two
   double due_ = 0;

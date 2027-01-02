@@ -52,6 +52,14 @@ class IllusionsEngine {
   u64 frames() const { return frames_; }
   /// The game has ended (the table's state machine left play): the shell takes over.
   bool over() const { return over_; }
+  /// The state the game is in (the original's ten: 1 the start screen, 2 a game begins, 4 the table, 3 the game's end).
+  u16 state() const;
+  /// The game is waiting for one to be asked for (the start screen).
+  bool waiting() const { return state() == 1; }
+  /// The game's end, the best scores settled by the shell: back to the start screen.
+  void backToStart();
+  /// A game given up: the table's objects put out as at the game's end (29af9), and the start screen again, no scores kept.
+  void giveUp();
   Space& space() { return space_; }
   const Space& space() const { return space_; }
   /// The routines of the original that were asked for and are not ours (entry -> calls).

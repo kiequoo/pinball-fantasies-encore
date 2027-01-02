@@ -78,6 +78,47 @@ the larger features, then the build and release work.
   - *Done when:* shaking a DualSense nudges the table and shaking hard tilts it, a replay of that
     game shows the same, and a controller without sensors is unaffected.
 
+- [ ] **One shell for the three games' pause, question and start**: the three games each keep their own copy of what happens
+  around the table (pause state, the question, give up, leave, the start keys, the display line, the music and screen settings),
+  and that is where they drifted apart. `engine/game/PauseFlow.h` (PR #67) holds the decisions; this moves the state too, into
+  a `TableShell` in `engine/game` that each game plugs into through a few hooks: start a game with n players, give up, leave,
+  pause and resume, and whether a player may still join.
+  - *First PR:* move Dreams and Illusions onto it. Their copies are nearly the same, so it is mostly mechanical. Do it after #67
+    is merged, so it starts from a clean main, and keep the behaviour as it is.
+  - *Second PR:* Fantasies, which is the item above ("Pinball Fantasies: the shared pause and question"): its engine keeps its own pause and question (it is checked byte for byte against the original's), so the shell talks to it through the same hooks.
+  - *The rule after it:* no game has its own code for Escape, the question, the start keys, the pause words or the settings. A game that
+    needs something of its own gets a hook, so the difference shows in review. `tests/test_table_behaviour.cpp` is the contract: every
+    game runs the same checklist through `PlayableTable` in CI, and a new game does not merge until it passes.
+  - *Next after PR #67:* these two items come before other work, because the drift between the games is what the users met.
+  - *Not part of it:* the physics and rules of any game. Dreams and Illusions are ported routine by routine and checked against the referee, and stay as they are (the tables are meant to play a little differently; everything around the play is meant to be the same).
+  - *Done when:* a change to how Escape, the question or the start keys behave is made once and reaches all three games, and `tests/test_table_behaviour.cpp` checks the shell rather than each game.
+
+- [ ] **Pinball Fantasies: the shared pause and question**: since PR #67 Escape in a game asks first on all three games, and
+  `engine/game/PauseFlow.h` holds the rules, but Fantasies still gets there by feeding its engine a P and an
+  Escape (`TableGame` `askFirst`, `inject`), because its engine's Escape must stay the original's (it is compared with the referee byte for byte). Two differences remain:
+  - the question is the original's scrolling "REALLY QUIT (Y OR N)", not the shared "REALLY QUIT? Y OR N" with the pad's button names;
+  - Escape takes about 0.7 seconds to show it (the injected keys are 40 frames apart), where Dreams and Illusions show it at once.
+  - *Do:* `TableGame` keeps the paused and asking state itself, draws the question with `pauseflow::line`, pauses the table
+    directly, and tells the program only to end the game or leave.
+  - *Risk:* it takes over the engine's own pause, so replays and the referee comparison must stay exact. Do it on its own branch, after #67.
+  - *Not part of it:* Fantasies builds a new table object for each game (`App::newGame`); Dreams and Illusions keep one. That is
+    upstream's design and does not change how it feels.
+  - *Done when:* all three show the same question at once, and the table-driven test (`tests/test_table_behaviour.cpp`) and the replays still pass.
+
+- [ ] **Pinball Illusions: the screen sizes as the original's two screens** (measured in DOSBox, see `docs/illusions.md` and `docs/measurements/`).
+  - *Now:* Normal shows the 350-row screen's 318 rows with square dots; High shows 110 rows more (428, a size neither original mode has).
+  - *Original:* a 350-row screen (336x350, stretched pixels) and, with its RESOLUTION option at VGA 320x240, a 240-row screen (square pixels, about 208 rows of table, its own camera).
+  - *Do:* Normal becomes the 240-row screen (320 wide, about 208 rows of table, a camera that follows the ball over the shorter window, as Fantasies' `ViewCamera` does);
+    High becomes the 350-row screen with the 350-row pixel shape; the 428-row size goes. Full and Tall stay.
+  - *Done when:* screenshots of all three games at Normal, High, Full and Tall on one settings page look alike in proportion, the ball stays in view near the flippers on all four Illusions tables,
+    and the Illusions tests pass. Not part of it: the original's two SVGA choices (not looked at), and the speeds of each mode (every table runs at 60 frames a second, as the differences page says).
+  - *Also:* the original's other options (`docs/illusions.md`, "The original's options"): table angle (normal, high, low, very low), scrolling (medium, smooth, fast), multiball maximum (3 to 6) and tilt sensitivity (normal, earthquake). First find what the program reads each byte for (the listing, and a run of the referee with each value), then offer each in the pause menu as the other games offer theirs, or say why not.
+  - *Loader search (stopped, not finished):* what is known is in `docs/illusions.md`, "The original's options". The option words are `+0xe38` (balls), `+0xe3c` (scrolling's divisor, 3 = medium),
+    `+0xe3e` (tilt's nudge, 100 = normal); angle and multiball maximum are not placed. The program's code never writes them by any displacement, and they are not in the library's files,
+    so something fills them in another way. Next: the stub's handlers of `int 94h` ah=3, 4 and 6 (unpacked with `tools/illusions/unpack-stub.cpp`, the memory image at offset 0x10100) show what the config
+    read returns and where; or run the original with each setting and read the words (the referee's start takes no config yet).
+  - *When:* after #67.
+
 ### Bigger features
 
 - [~] **Support for Pinball Illusions** (plays; polish left)

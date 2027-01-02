@@ -389,7 +389,22 @@ Long routines (`longRun`) keep no undo log, because the log of a loop that runs 
 The sound requests go to `onSound`, and `SoundMixer` mixes the effects (signed bytes, mono, 16129 a second, the rate the original's driver set the card to;
 pan and the second request kind of 9f88 are not used yet). The start-up is still the machine's: `--illusions-native <table>` boots the original's program
 once, presses its start key and takes a snapshot in memory at the first call of state 6, and from there `IllusionsEngine` plays the table in the window at
-70 frames a second. The attract, name-entry and other states (0, 1, 3, 8, 9) are the app shell's, so the engine reports `over()` when it reaches them.
+70 frames a second. The game's end (state 3) and the others the shell owns (0, 9) make the engine report `over()` when it reaches them.
+
+**The start screen and the game's end (2027-01-01).** A table opens on the original's start screen, as Pinball Dreams' and Fantasies' do, and waits for a game
+(`IllusionsGame::waiting()`): `illusionsSnapshot(..., players = 0)` takes the snapshot there, and state 1 (`2a4f8`, `stateStartScreen`: the players' scores in
+turn, then the four best scores, the table's own message once a round; a key at +0xe81.. sets the players and state 2) and state 8 (`2bb3e`, `stateAgain`: a ball
+the player was awarded, played again on the same ball number, which the engine used to take for the game's end) are ours. A start key goes to the same table: F1 to F8 and 1 to 8 (the original's key table at +0xe81.. takes F1 to F8) begin a game of that many players, and Enter,
+sent as the keypad's Enter (+0xee2, "one more player"), begins one of one; the original's own states 2 to 6 then run, so the view scrolls down to the ball and
+the music goes on as it does in the original. While the first ball is waiting the same keys add players (`keyLevels`, 2b3be, up to eight). The plunger is
+the Down arrow only (the original's Enter plunges): Enter is how Pinball Dreams and Fantasies add a player, and the pad's Y and A are the same on all three.
+The game's keys are read once a frame from a table, so a release is held back until one frame has read its press (`IllusionsGame::send`), or a tap of a pad's
+button would be lost. A recording is the first game from the start screen (`IllusionsRecording` format 4, `players` the players at the game's end). At the game's end (state 3) the shell settles the best scores and asks for the names as before (the
+original's own entry, 2aff5 and below, is not ported: none of the recorded runs reached it), then `IllusionsEngine::backToStart()` does what `2af79` does after
+them (the scores' round set going, the players cleared, state 1): the table stays on its start screen, and the menu is only reached by Escape, its question, and Y
+(or the pause menu's LEAVE TABLE). `stateStartScreen` is checked against the original (`ENCORE_CHECK=stateStartScreen,scoreBest`, 943 calls, 0 differ but for
+the keyboard's and the timer's own bytes, now left out of the comparison). The quit key (+0xe47) and the other key (+0xec5) of the start screen are the shell's
+(it takes Escape first) and have never been seen in the original's run.
 In the app (`src/game/IllusionsGame`, a `PlayableTable`): the menu's Illusions rows open the native table (`--table 9` to `12` from the command line), in the
 app's own window, with its pause (Esc, P), sound card and rumble hooks. The table's start-up snapshot is made by the machine once and kept in
 `<preferences>/cache/tableN.snap` (made from the player's own files, never shipped); while the menu is looked at the four are made in the background. The
@@ -507,4 +522,46 @@ A table's start-up is made by our own code alone, in about a twentieth of a seco
 The extender is a small model (`Start::service`): a block is the next free place of a heap, page-rounded, its size and a page more; a load puts a library file at such a place; each gets the next selector (8 on); a selector's base is looked up; an alias copies a segment; the keyboard's handler is kept. The sound driver and its sample blocks, and the first run's intro and chooser files, are not made (the engine's sound is its own mixer, and none of their bytes is read by the engine), but the places they take are kept (the heap starts again at 0x6ab000 and the selectors at 0x690, and the table's blocks start at 0x80d000 and 0x888) so that every address and selector in the memory is the original's, and the table's program lies above the engine's `kTableCodeBase`.
 
 How it was checked: the snapshot of the original, made in the machine of the referee, is compared with ours at the entries of the stages (`ENCORE_NATIVE_STOP=<entry>`, `ENCORE_NATIVE_STOP_N=<n>`, against the machine's `ENCORE_DUMP_AT=<entry>:<file>`, `ENCORE_DUMP_AT_N`): up to `b928` they are equal byte for byte, apart from the sound driver's own memory. From there the snapshots differ in what depends on how many frames the start screen ran (the timer's count, the view's position, which lamps were last drawn), which is timing in the original, and the engine plays the same from both: the four tables with the flippers mashed end on the same frames (3533, 4498, 3130, 3677) and `illusions_native_start_plays_like_the_originals_on_*` in the tests does the same comparison on two tables. `tools/oracle/IllusionsMachineStart.cpp` keeps the machine's way (`illusionsSnapshotMachine`) as that reference; `encore-illusions-start <folder> <table> <file>` writes a native snapshot.
+
+**The screen's size (2027-01-02).** R (the pause menu's SCREEN) goes Normal, High, Full, Tall as in the other games. Normal is the original's
+one window (318 rows of the 600-row table, and the display's strip), which scrolls. High is the same window 110 rows taller (428 rows about the ball's place, as High in the other games is 350 lines against 240; the rows are the card's own, drawn as the rest of the stage is). Full and Tall show the whole table at once with the display beside it or
+above it as the options say (`IllusionsGame::wholePicture`): the card's memory holds the whole stage (rows 64 to 663 of it, at 84 units a row), and the game draws the
+ball, the flippers and the lamps into all of it, not only the window, so the picture is read from there with no second render; the strip is the window's last 32
+rows. Illusions' pixels are square in Normal, High and Tall; Full stretches the picture to 4:3 as the other games' Full does (`tablePixelAspect`), so its round things come out a little squashed and Tall is the size for square dots. The high-resolution layer takes the same picture with its
+window at row 0. A replay keeps to the viewer's size, as the other games' do.
+
+**The original's screens, measured in DOSBox (2027-01-02).** Both originals were run in DOSBox Staging (a scratch copy of each GOG install, windowed, sound off) and the mode each sets for a table was read from its log (`docs/measurements/dosbox-screen-modes.txt`).
+- Pinball Illusions has a **RESOLUTION** option (its options program, `illusion.bat /o`), which cycles **VGA 360x350** (the default), **SVGA 640x480**, **SVGA 800x600** and **VGA 320x240**. Run on a table: the default sets **VGA 336x350, 70.4 Hz**, DOSBox's pixel aspect 1:0.768 (the picture stretched wider than tall to fill a 4:3 monitor), the table's rows and the dot display below them; **VGA 320x240** sets **320x240, 59.7 Hz, square pixels (1:1)**, with the dot display's 32 rows in its 240 (about 208 rows of table, and the left and right edges of the 336-wide stage cut off). Not run: the two SVGA choices.
+- Pinball Fantasies' table, run the same way, is **VGA 320x350, 70.4 Hz, at the same 1:0.768**, with the same layout (its 240-row mode, 320x240 at 1:1, is the one its Normal is, per the earlier work).
+
+So **Illusions has the same two screens as Fantasies and Dreams**: the 350-row one (its default, 336 wide where theirs is 320, with the same stretched pixels) and a 240-row one (320x240, square). Our Normal and High are those two. What our Illusions does not do yet: (1) Normal, High and Tall are drawn with square dots and Full stretched, where the original's 350-row screen is stretched and its 240-row one is square, so High (and the window that is now shown as Normal) should have the 350-row shape; (2) Normal shows the 350-row window's 318 rows, where the original's 240-row screen shows about 208 rows and a camera of its own (the ball is followed over a shorter window); (3) High is 110 rows more than the 350-row window (428), a size neither mode has. The earlier statement here that the original has one window, and that its dots are square, was wrong: the options program was not looked at.
+
+**The original's options (2027-01-02, measured in DOSBox).** `illusion.bat /o` runs the options program, which writes `ILLUSION.CFG` (544 bytes). It has six settings, cycled with Enter (values seen; the screen of the options program lags the keys, so a list may be missing a value):
+
+| Setting | Values seen (the first is the default) | Byte in the file (offset: default, after one step) | In this port |
+|---|---|---|---|
+| Balls per game | THREE, FIVE | 32: 0x53, 0x52 | yes (the Balls option, 3 or 5) |
+| Table angle | NORMAL, HIGH, LOW, VERY LOW | 33: 0x4e, 0x4f (HIGH) | no |
+| Scrolling | MEDIUM, SMOOTH, FAST | 34: 0x39, 0x38 (SMOOTH) | no |
+| Multiball maximum | SIX, THREE, FOUR, FIVE | 35: 0x35, 0x34 (THREE) | no |
+| Tilt sensitivity | NORMAL, EARTHQUAKE | 36: 0x53, 0x52 (EARTHQUAKE) | no (ours is the listing's one) |
+| Resolution | VGA 360x350, SVGA 640x480, SVGA 800x600, VGA 320x240 | 37: 0x4e, 0x4f (SVGA 640x480) | Normal, High, Full, Tall (see the screens above) |
+
+The file is a 32-byte header (`SB16.SDR`, and the sound card's numbers) and then the six bytes, followed by the same four letters (`SN95`) repeated to the end of the file, each repeat with the six bytes' later changes carried on (the program copies the block over itself). Not known yet: what the program does with each byte (the values above are the file's, not read in the program), so the effect of an angle, of the scrolling speeds, of the multiball maximum and of the tilt sensitivity is not ported. Not run: the two SVGA resolutions.
+
+Where the options land (read off the listing of `ILLUSION.386`, not yet checked against a run): the program never writes the words of the world's option area; the loader that reads `ILLUSION.CFG`, which the referee machine and our start do not run, fills them. `+0xe38` is the balls of a game (read by 2a976, as above). `+0xe3c` is the divisor of the view's follow rate (`viewEase`'s `idiv` at 30227), so **scrolling** is most likely that word, a larger divisor for the smoother setting. `+0xe3e` is added to the shake count `+0x2a78` at each nudge, the tilt being at 200 (14c3e), so **tilt sensitivity** is most likely that word. `+0xe3a` and `+0xe40` are the offsets added to the thirteen objects' places (b7e5, 13516). `+0xe44` is compared with 5 (`Reset.cpp`, b927), a candidate for the **multiball maximum**; which word the **table angle** sets is not found. In the referee machine's start and in ours (both with the default settings: three balls, normal angle, medium scrolling, six multiballs, normal tilt) the words are `+0xe38` 3, `+0xe3a` 3, `+0xe3c` 3, `+0xe3e` 0x64, `+0xe40` 0, `+0xe42` 0xa, `+0xe44` 1, the same on all four tables, so the default of scrolling "medium" would be a divisor of 3 and the normal tilt a nudge of 100 (two nudges tilt). How the settings get there was looked for and not found: the program reads the config through pMAX (`int 94h`, ah=6 writes the config block that lies at `ds:0x9d` of the program, ah=3, 4 and 5 are the sound driver's), the block's option bytes are not read by any instruction that names their address, so they are read with an index, and the words above are filled from them by code that was not found yet. What is missing for all but the balls is the number each setting gives its word: it is read off the loader, or by running the original with each setting and reading the words.
+
+**The nudges and the tilt (2027-01-02).** The original nudges with Space (up: +0xe7f, which `ballCamera` reads), Left Alt (+0xe7e) and Right Alt (+0xefe), and reads no
+arrow (measured: each of the three moves the table's offsets, the arrows' scancodes change nothing). The arrows, which nudge in the other two games, are those
+keys here (`pcCode`), and the pad's B and stick (Space) were the up nudge all along. Nudged too hard (+0x2a78 reaching 200 sets +0x2a75) the table tilts: `tableFrame`
+ends with 2b8ff, which puts the tilt message (+0x293e) on the matrix and makes the state 9 (`stateTilt`, 2b716): the flippers off (+0x2a7f), the frame's work with the
+balls' loss, TILT on the matrix (the record at 2b761) each pass, and at the last ball's loss the end of a ball without a message (2b9f6, `ballEndsNoMessage`: the
+state 5). Until then these stopped the table ("2b8ff never seen", leaving it for the menu). Written from the listing, played in `illusions_game_tilts_when_nudged_too_hard...`,
+not compared with the referee (its runs never tilted).
+
+**The pause (2027-01-02).** As in the other games: P goes on (no longer any key), Escape asks whether to leave, and the display says what is going on: the question
+(REALLY QUIT? Y OR N, or the pad's buttons), GAME PAUSED, P TO UNPAUSE and ASMRD FOR OPTIONS in turn, and a line for what was just changed (MUSIC OFF, RESOLUTION
+CHANGED). The display's dots are drawn by `IllusionsGame::drawLine` (the five by seven font of the name entry, a dot of the strip's grid each) over the original's
+strip, since the original has no such words. The options that work are kept as the other games keep them (`optionsChanged`): the size of the screen (R) and the
+music (M, off silences both modules). The pause menu offers no scrolling, angle or lamps rows and leaves out its GAME page (`PauseMenu`'s `gameSettings`); the reason given here once, that the tables have no angle, was wrong: the original's options program has a TABLE ANGLE and a SCROLLING setting (next section), which this port does not read yet.
 

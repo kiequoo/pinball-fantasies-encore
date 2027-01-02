@@ -184,3 +184,14 @@ These do not change a score or the ball's path:
 | Pause has its own screen: texts that cycle, the pad's names, `P` or `N` to go on and other keys that change the options. | "GAME  PAUSED"; any key goes on. |
 | The quit question reads "REALLY QUIT? Y OR N", or with a controller names its buttons ("A OR B"). | "REALLY QUIT <Y=N> ". |
 | Options the original does not have: physics (PC or Amiga), ball speed, and which release's rules (from the files, 1993 or Deluxe). | None. |
+| The question in a game (Escape, then Y) gives the game up and the table waits for another; the next question leaves. | Not compared with PD.EXE: this version left the table at once before. (Pinball Fantasies' own Escape in a game ends it with no question: the three are not the same yet.) |
+
+## Pinball Illusions (the native engine)
+
+| This version | The original |
+|---|---|
+| The ball is plunged with the Down arrow (the pad's A), as in Pinball Dreams and Fantasies. Enter (the pad's Y) begins a game of one player at the start screen and adds a player on the first ball. | Enter plunges; F1 to F8 are the players. (They still are here.) |
+| Full and Tall screens show the whole table at once; R and the pause menu change the size. | One window of the table, which scrolls. |
+| A game that is given up (Escape, then Y) returns to the start screen. Escape asks at once, N goes on with the game, a second Escape is no. | The game ends only by the last ball. |
+| The arrow keys nudge (left, right, up), as in the other two games: they are sent as Left Alt, Right Alt and Space. | The nudges are Left Alt, Right Alt and Space; the arrows do nothing. |
+

@@ -47,8 +47,10 @@ constexpr double kFrame = 1.0 / 60.0;  ///< the menu and the tables both run 60 
 /// square. The full-height mode keeps the 350-line pixel shape and shows the whole table; the
 /// tall one shows it with square pixels, as the 240-line screen has them.
 double tablePixelAspect(const encore::PlayableTable& table) {
-  if (table.screenWidth() != 320) return 1.0;  // (Pinball Illusions' 336-wide picture is drawn for square dots: its bumpers are round in it, and stretched to 4:3 they came out squashed)
   if (table.options().resolution == Resolution::Tall) return 1.0;
+  // (Pinball Illusions' 336-wide picture is drawn for square dots: its bumpers are round in it, and stretched to 4:3 they come out squashed. Its Normal and
+  // High keep the square dots; Full is stretched as the other games' Full is, so that the three sizes mean the same on every table)
+  if (table.screenWidth() != 320) return table.options().resolution == Resolution::Full ? (4.0 / 3.0) / (table.screenWidth() / 350.0) : 1.0;
   // (by the screen's own height: with the display beside it, a scrolling screen's frame is
   // taller than the screen whose pixels it keeps)
   const int shaped = table.options().resolution == Resolution::Normal ? 240 : 350;
@@ -751,7 +753,7 @@ void App::openIllusions(int index, const encore::IllusionsRecording* again) {
   setup.options = config_.options;
   setup.table = index - kIllusionsFirst;
   setup.again = again;
-  if (again) { setup.options.players = again->players; setup.options.amiga = again->amiga; setup.options.ntsc = again->ntsc; }
+  if (again) { setup.options.amiga = again->amiga; setup.options.ntsc = again->ntsc; }
   setup.scoresFile = saveDir_ / ("illusions" + std::to_string(index - kIllusionsFirst + 1) + (setup.options.amiga ? "a" : "") + ".hi");
   if (const auto library = PmaxLibrary::open(*where)) {
     const std::string dir = "DATA\\S00" + std::to_string(index - kIllusionsFirst + 1) + "\\";
@@ -759,8 +761,7 @@ void App::openIllusions(int index, const encore::IllusionsRecording* again) {
     for (const char* name : {"MUSIC.MOD", "MUSIC2.MOD"})
       if (const auto mod = library->read(dir + name)) (name[5] == '2' ? setup.jingles : setup.music).assign(mod->begin(), mod->end());
   }
-  const int players = again ? again->players : setup.options.players;
-  const auto snapshot = illusionsSnapshot(*where, index - kIllusionsFirst + 1, preferencesDir() / "cache", players);
+  const auto snapshot = illusionsSnapshot(*where, index - kIllusionsFirst + 1, preferencesDir() / "cache", 0);  // (the table's start screen: a game is begun there)
   holdHd(!renderer_.hasHdPicture(static_cast<HdPicture>(static_cast<int>(HdPicture::Illusions1) + index - kIllusionsFirst)));  // (its redrawn stage, when it has one)
   table_ = std::make_unique<IllusionsGame>(snapshot, setup);
   loadFlipperPictures(index - kIllusionsFirst);
@@ -823,6 +824,7 @@ void App::openTable(int index, const encore::Recording* recording, const encore:
       setup.highScores = config_.highScores[static_cast<std::size_t>(index)];
       setup.longFloor = scoreFloor(scores_.list(index, setup.options.amiga));
       setup.seed = static_cast<u64>(std::chrono::steady_clock::now().time_since_epoch().count());
+      setup.askFirst = true;
     }
     holdHd(false);
     table_ = std::make_unique<encore::TableGame>(tablePrg_, tableMod_, program, setup);
@@ -972,6 +974,7 @@ void App::newGame() {
   }
   setup.longFloor = scoreFloor(scores_.list(index, setup.options.amiga));
   setup.seed = static_cast<u64>(std::chrono::steady_clock::now().time_since_epoch().count());
+  setup.askFirst = true;  // (a game of one's own: Escape asks before a game is given up, as in the other games)
   audio_.setSource({});
   table_ = std::make_unique<encore::TableGame>(tablePrg_, tableMod_, index, setup);
   showLooks();
@@ -1243,7 +1246,7 @@ bool App::hdForTable() const {
 
 void App::openPauseMenu() {
   displayEdit_.reset();
-  pauseMenu_.emplace(hdForTable(), !onDreams() && !onIllusions());
+  pauseMenu_.emplace(hdForTable(), !onDreams() && !onIllusions(), !onIllusions());
   if (table_) table_->menuShown = true;
 }
 
@@ -1318,6 +1321,7 @@ void App::pauseMenuChange(int by, bool select) {
       if (select) {
         leavePending_ = true;
         leaveWait_ = leaveFrames_ = 0;
+        leaveAsked_ = leaveConfirmed_ = false;
         pressKey(Key::Escape);
       }
       return;
@@ -1380,7 +1384,25 @@ void App::pauseMenuChange(int by, bool select) {
 }
 
 void App::stepLeave() {
-  if (!table_ || ++leaveFrames_ > 900) {  // (a quarter of a minute: something did not ask)
+  if (!table_) {
+    leavePending_ = false;
+    return;
+  }
+  if (!leaveConfirmed_) {
+    // The player answers the question themselves: yes confirms (the table is given up, or gone), anything else cancels.
+    if (table_->askingQuit()) {
+      leaveAsked_ = true;
+    } else if (leaveAsked_) {
+      if (table_->waiting() && !table_->paused()) leaveConfirmed_ = true;
+      else leavePending_ = false;
+      leaveFrames_ = 0;
+      leaveWait_ = 20;
+    } else if (++leaveFrames_ > 900) {  // (the question never came)
+      leavePending_ = false;
+    }
+    return;
+  }
+  if (++leaveFrames_ > 900) {  // (a quarter of a minute: something did not ask)
     leavePending_ = false;
     return;
   }
@@ -1389,7 +1411,7 @@ void App::stepLeave() {
     return;
   }
   if (table_->askingQuit()) {
-    pressKey(Key::Y);
+    pressKey(Key::Y);  // (already agreed to: the second question, for the table itself)
     leaveWait_ = 20;
   } else if (table_->waiting() && !table_->paused()) {
     pressKey(Key::Escape);  // the game given up: now the table

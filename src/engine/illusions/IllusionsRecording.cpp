@@ -64,7 +64,7 @@ std::optional<IllusionsRecording> IllusionsRecording::load(ByteView data) {
   const u8 physics = u8_();
   r.amiga = physics != 0;
   r.ntsc = physics == 2;
-  if (r.table > 3 || r.players < 1 || r.players > 4 || physics > 2) return std::nullopt;
+  if (r.table > 3 || r.players > 8 || physics > 2) return std::nullopt;
   for (u8& b : r.scores) b = u8_();
   r.frames = static_cast<u32>(le(4));
   r.score = le(8);

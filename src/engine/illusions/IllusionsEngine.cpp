@@ -136,10 +136,37 @@ void IllusionsEngine::frame() {
   vga_.crtc[oracle::crtcReg::startLow] = static_cast<u8>(start);
   const u32 state = m.w(kState);
   if (state >= 10) throw std::runtime_error("illusions: the game is over");
-  if (state == 0 || state == 1 || state == 3 || state == 8 || state == 9) { over_ = true; return; }  // the start screen, the name entry and the rest are the shell's, not the table's
+  if (state == 0 || state == 3) { over_ = true; return; }  // the intro (0) and the name entry (3) are the shell's, not the table's; the start screen (1), a ball again (8) and the tilt (9) are ours
   Regs regs;
   m.call(m.d(kStates + state * 4), regs);
   frames_++;
+}
+
+u16 IllusionsEngine::state() const { return space_.w(kState); }
+
+/// What state 3 (2aa90, the game's end) does after the best scores are settled and the names are in (2af79): the players' count is kept for the start screen to
+/// cycle the scores (+0xe2a, +0x2a928 and +0x2a92a count the round), the game is ended (+0xd70, +0xd72 cleared) and the state is 1.
+void IllusionsEngine::backToStart() {
+  Space& m = space_;
+  const u32 W = m.d(0x14);
+  m.setW(W + 0xe2a, m.w(W + 0xd70));
+  m.setW(0x2a928, m.w(W + 0xd70));
+  m.setW(0x2a92a, 2);
+  m.setW(W + 0xd70, 0);
+  m.setW(W + 0xd72, 0);
+  m.setB(W + 0xe34, 0xff);
+  m.setW(W + 0xe36, 0x64);
+  m.setB(W + 0xe35, 1);
+  m.setW(W + 0x8e, 1);
+  m.setB(W + 0x92, 0);
+  over_ = false;
+}
+
+void IllusionsEngine::giveUp() {
+  Regs regs;
+  space_.call(0x29af9, regs);  // (what state 5 does for the game's end: the objects put out)
+  space_.setB(space_.d(0x14) + 0x2a7f, 0);
+  backToStart();
 }
 
 }  // namespace encore::illusions

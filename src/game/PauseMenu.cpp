@@ -14,13 +14,13 @@ constexpr Rgb kFoot{160, 102, 0};
 constexpr int kPad = 6, kPitch = 10, kGap = 4, kChars = 30;
 }  // namespace
 
-PauseMenu::PauseMenu(bool artwork, bool angle) {
+PauseMenu::PauseMenu(bool artwork, bool angle, bool gameSettings) {
   using I = PauseItem;
   top_ = {I::Resume, I::GroupGame, I::GroupVideo, I::GroupSound, I::GroupController, I::GiveUp, I::Leave};
   const auto keep = [&](std::vector<I> rows) {
     std::vector<I> out;
     for (const I i : rows)
-      if ((i != I::Artwork || artwork) && (i != I::Angle || angle)) out.push_back(i);
+      if ((i != I::Artwork || artwork) && (i != I::Angle || angle) && ((i != I::Scrolling && i != I::Lamps) || gameSettings)) out.push_back(i);
     out.push_back(I::Back);
     return out;
   };
@@ -28,6 +28,7 @@ PauseMenu::PauseMenu(bool artwork, bool angle) {
   pages_[1] = keep({I::Resolution, I::Display, I::WindowSize, I::Shape, I::Smooth, I::DotMatrix, I::Trail, I::Crt, I::Artwork});
   pages_[2] = keep({I::Music, I::MusicVolume, I::EffectsVolume, I::Sound});
   pages_[3] = keep({I::PadLayout, I::ButtonNames, I::Rumble, I::RumbleBumpers, I::RumbleFlippers, I::RumbleLaunch, I::RumbleNudge});
+  if (pages_[0].size() == 1) top_.erase(std::find(top_.begin(), top_.end(), I::GroupGame));  // (nothing on the page but the way back: no page)
 }
 
 bool PauseMenu::has(PauseItem item) const {

@@ -1,4 +1,5 @@
 #include "engine/game/TableGame.h"
+#include "engine/game/PauseFlow.h"
 #include "engine/game/PauseOptions.h"
 
 #include <algorithm>
@@ -97,7 +98,7 @@ constexpr int low = 0, high = 1, higher = 2;
 }  // namespace
 
 TableGame::TableGame(ByteView prg, ByteView module, int table, const Setup& setup)
-    : options_(setup.options), music_(48000) {
+    : options_(setup.options), music_(48000), askFirst_(setup.askFirst) {
   engine_ = make(prg, table);
   if (setup.picture) {
     screen_ = std::make_unique<TableScreen>(Bytes(prg.begin(), prg.end()), table);
@@ -235,7 +236,7 @@ Recording::Carry TableGame::carryOver() const {
 
 bool TableGame::startsGame(Key key) const {
   if (!waiting() || left()) return false;
-  if (key != Key::Enter && !(key >= Key::F1 && key <= Key::F8) && !(key >= Key::Digit1 && key <= Key::Digit8)) return false;
+  if (pauseflow::playersAsked(key) == 0) return false;
   // the table takes keys, more players may join, and it is not asking whether to be left
   return engine_->CB(at::keysOn) != 0 && engine_->B(at::playersMayJoin) != 0 && engine_->CB(at::quitAsked) != kSet;
 }
@@ -256,11 +257,31 @@ void TableGame::key(Key key, bool down) {
   // The original's pause ends with any key but escape. Here it ends with P; escape asks
   // whether to leave, as there; and other keys change the options, or do nothing.
   if (down && engine_->isPaused() && !engine_->asksToQuit() && key != Key::P && key != Key::Escape) return pausedKey(key);
+  // Asked first: Escape in a game is the pause and its question (which the table has for a game), and Y to it gives the game up: No, which goes on with it, and
+  // the Escape that ends it. What the other keys do, and what the keys of the question do on a waiting table, is the table's.
+  if (askFirst_ && !playback_ && !waiting() && !left()) {
+    if (down && key == Key::Escape && !engine_->isPaused() && !askingQuit()) return inject({Key::P, Key::Escape});
+    if (down && askingQuit() && (key == Key::Y || key == Key::Enter)) return inject({Key::N, Key::Escape});
+  }
+  pass(key, down);
+}
+
+void TableGame::pass(Key key, bool down) {
   const Scancode s = scancode(key);
   if (s.code == 0) return;
   if (s.extended) engine_->key(scan::extended);
   engine_->key(static_cast<u8>(s.code | (down ? 0 : scan::released)));
   link_->give();
+}
+
+void TableGame::inject(std::initializer_list<Key> keys) {
+  u32 at = frames_ + 1;
+  if (!injected_.empty()) at = std::max(at, injected_.back().frame + 1);  // (after what is still to be given)
+  for (const Key k : keys) {
+    injected_.push_back({at, k, true});
+    injected_.push_back({at + 6, k, false});
+    at += 40;
+  }
 }
 
 /// The music as the table sees it this frame: the sound card's, or a recording's when one is
@@ -387,6 +408,14 @@ void TableGame::frame() {
     // cs:3a11: the table is left: its picture and its music fade away, in 128 frames
     leaving_.step(music_);
     return;
+  }
+  for (auto it = injected_.begin(); it != injected_.end();) {
+    if (it->frame <= frames_) {
+      pass(it->key, it->down);
+      it = injected_.erase(it);
+    } else {
+      ++it;
+    }
   }
   // where the screen looks is worked out from the table as the frame begins (the ball where
   // it was), once the frame's keys have been taken: a pause pressed now holds it already

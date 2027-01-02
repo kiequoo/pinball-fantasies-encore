@@ -11,7 +11,7 @@
 namespace encore {
 
 std::vector<unsigned char> illusionsSnapshot(const std::filesystem::path& folder, int table, const std::filesystem::path&, int players) {
-  if (players < 1 || players > 4) players = 1;
+  if (players < 0 || players > 4) players = 1;  // (0: the start screen, where a game is asked for)
   if (table < 1 || table > 4) table = 1;
   auto library = PmaxLibrary::open(folder);
   if (!library) throw std::runtime_error("illusions: the game's library cannot be opened");

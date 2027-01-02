@@ -4,6 +4,7 @@
 #include <cstdio>
 #include <cstdlib>
 
+#include "engine/game/PauseFlow.h"
 #include "engine/illusions/LampPictures.h"
 #include "engine/illusions/StageFile.h"
 
@@ -21,11 +22,12 @@ unsigned pcCode(Key k) {
     case Key::AltLeft: return 0x38;
     case Key::AltRight: return 0x138;
     case Key::Space: return 0x39;
-    case Key::ArrowDown: return 0x150;
-    case Key::ArrowUp: return 0x148;
-    case Key::ArrowLeft: return 0x14b;
-    case Key::ArrowRight: return 0x14d;
-    case Key::Enter: return 0x1c;
+    case Key::ArrowDown: return 0x1c;  // (the plunger, as in Pinball Fantasies: the pad's A; Enter is the original's own)
+    // The original nudges with Space (up), Left Alt (left) and Right Alt (right) and reads no arrow; the arrows are the nudges of the other two games, so they are
+    // those keys here (the keys themselves are as the original's).
+    case Key::ArrowUp: return 0x39;
+    case Key::ArrowLeft: return 0x38;
+    case Key::ArrowRight: return 0x138;
     case Key::F1: return 0x3b;
     case Key::F2: return 0x3c;
     case Key::F3: return 0x3d;
@@ -34,6 +36,14 @@ unsigned pcCode(Key k) {
     case Key::F6: return 0x40;
     case Key::F7: return 0x41;
     case Key::F8: return 0x42;
+    case Key::Digit1: return 0x3b;  // (1 to 8: the players' number, as the function keys: the game's own)
+    case Key::Digit2: return 0x3c;
+    case Key::Digit3: return 0x3d;
+    case Key::Digit4: return 0x3e;
+    case Key::Digit5: return 0x3f;
+    case Key::Digit6: return 0x40;
+    case Key::Digit7: return 0x41;
+    case Key::Digit8: return 0x42;
     case Key::Z: return 0x2c;
     case Key::X: return 0x2d;
     case Key::C: return 0x2e;
@@ -42,6 +52,35 @@ unsigned pcCode(Key k) {
   }
 }
 
+
+// A small font for the display's lines and the name entry: five columns of seven dots (the lowest bit the top row).
+const u8* glyph(char c) {
+  static const u8 letters[26][5] = {{0x7e, 0x11, 0x11, 0x11, 0x7e}, {0x7f, 0x49, 0x49, 0x49, 0x36}, {0x3e, 0x41, 0x41, 0x41, 0x22}, {0x7f, 0x41, 0x41, 0x41, 0x3e},
+                                    {0x7f, 0x49, 0x49, 0x49, 0x41}, {0x7f, 0x09, 0x09, 0x09, 0x01}, {0x3e, 0x41, 0x49, 0x49, 0x7a}, {0x7f, 0x08, 0x08, 0x08, 0x7f},
+                                    {0x00, 0x41, 0x7f, 0x41, 0x00}, {0x20, 0x40, 0x41, 0x3f, 0x01}, {0x7f, 0x08, 0x14, 0x22, 0x41}, {0x7f, 0x40, 0x40, 0x40, 0x40},
+                                    {0x7f, 0x02, 0x0c, 0x02, 0x7f}, {0x7f, 0x04, 0x08, 0x10, 0x7f}, {0x3e, 0x41, 0x41, 0x41, 0x3e}, {0x7f, 0x09, 0x09, 0x09, 0x06},
+                                    {0x3e, 0x41, 0x51, 0x21, 0x5e}, {0x7f, 0x09, 0x19, 0x29, 0x46}, {0x46, 0x49, 0x49, 0x49, 0x31}, {0x01, 0x01, 0x7f, 0x01, 0x01},
+                                    {0x3f, 0x40, 0x40, 0x40, 0x3f}, {0x1f, 0x20, 0x40, 0x20, 0x1f}, {0x3f, 0x40, 0x38, 0x40, 0x3f}, {0x63, 0x14, 0x08, 0x14, 0x63},
+                                    {0x07, 0x08, 0x70, 0x08, 0x07}, {0x61, 0x51, 0x49, 0x45, 0x43}};
+  static const u8 digits[10][5] = {{0x3e, 0x51, 0x49, 0x45, 0x3e}, {0x00, 0x42, 0x7f, 0x40, 0x00}, {0x42, 0x61, 0x51, 0x49, 0x46}, {0x21, 0x41, 0x45, 0x4b, 0x31},
+                                   {0x18, 0x14, 0x12, 0x7f, 0x10}, {0x27, 0x45, 0x45, 0x45, 0x39}, {0x3c, 0x4a, 0x49, 0x49, 0x30}, {0x01, 0x71, 0x09, 0x05, 0x03},
+                                   {0x36, 0x49, 0x49, 0x49, 0x36}, {0x06, 0x49, 0x49, 0x29, 0x1e}};
+  static const u8 score[5] = {0x40, 0x40, 0x40, 0x40, 0x40};
+  static const u8 question[5] = {0x02, 0x01, 0x51, 0x09, 0x06}, stop[5] = {0x00, 0x60, 0x60, 0x00, 0x00}, bang[5] = {0x00, 0x00, 0x5f, 0x00, 0x00},
+                  dash[5] = {0x08, 0x08, 0x08, 0x08, 0x08}, colon[5] = {0x00, 0x36, 0x36, 0x00, 0x00};
+  static const u8 blank[5] = {0, 0, 0, 0, 0};
+  if (c >= 'A' && c <= 'Z') return letters[c - 'A'];
+  if (c >= '0' && c <= '9') return digits[c - '0'];
+  switch (c) {
+    case '_': return score;
+    case '?': return question;
+    case '.': return stop;
+    case '!': return bang;
+    case '-': return dash;
+    case ':': return colon;
+    default: return blank;
+  }
+}
 }  // namespace
 
 IllusionsGame::IllusionsGame(const std::vector<u8>& snapshot, const Setup& setup)
@@ -68,7 +107,6 @@ IllusionsGame::IllusionsGame(const std::vector<u8>& snapshot, const Setup& setup
   if (again_) played_ = *setup.again;
   else {
     played_.table = setup.table;
-    played_.players = options_.players;
     played_.amiga = options_.amiga;
     played_.ntsc = options_.ntsc;
   }
@@ -107,10 +145,34 @@ IllusionsGame::IllusionsGame(const std::vector<u8>& snapshot, const Setup& setup
   if (!setup.jingles.empty() && jingles_.load(setup.jingles)) hasSet_[1] = true;
   engine_.onMusic = [this](const illusions::MusicRequest& r) { musicRequest(r); };
   if (hasSet_[0]) playPlace({0, 0});
+  watch_.begin(options_, best_);
+}
+
+/// A key to the game. The game reads a table of the keys held, once a frame, so a key let go before a frame of its has seen it (a tap of a pad's button, a key
+/// pressed and let go in one of ours) would be lost: the release waits for one.
+void IllusionsGame::send(unsigned code, bool down) {
+  if (!down && std::find(seen_.begin(), seen_.end(), code) != seen_.end()) {
+    late_.push_back(code);
+    return;
+  }
+  if (down) seen_.push_back(code);
+  if (code & 0x100) engine_.key(0xe0);
+  engine_.key(static_cast<u8>((code & 0x7f) | (down ? 0 : 0x80)));
+}
+
+void IllusionsGame::giveUp() {
+  engine_.giveUp();
+  if (!ended_) ended_ = gaveUp_ = true;  // (a recording is of the first game: one given up is not kept)
+  paused_ = asking_ = false;
+  pauseMusic(false);
 }
 
 void IllusionsGame::key(Key key, bool down) {
-  if (!again_ && !ended_)
+  if (key == Key::R) {  // the size of the screen (a replay keeps to the viewer's, as the other games' do): not a key of the game's
+    if (down && !again_) options_.resolution = nextResolution(options_.resolution);
+    return;
+  }
+  if (!again_ && !ended_)  // (the recording is of the first game, from the start screen)
     played_.events.push_back({frames_, down ? Recording::Event::Kind::KeyDown : Recording::Event::Kind::KeyUp, static_cast<u32>(key)});
   if (naming_) {
     if (!down) return;
@@ -131,27 +193,45 @@ void IllusionsGame::key(Key key, bool down) {
     }
     return;
   }
-  if (down && key == Key::Escape) {  // the pause, and from it the question whether to leave
-    if (!paused_) { paused_ = true; asking_ = false; pauseMusic(true); }
-    else if (!asking_) asking_ = true;
-    else asking_ = false;
+  if (down && key == Key::Escape && waiting()) {  // at the start screen there is no game to pause: the question whether to leave
+    paused_ = asking_ = !paused_;
     return;
   }
-  if (down && key == Key::P) { paused_ = !paused_; asking_ = false; pauseMusic(paused_); return; }
+  if (down && key == Key::Escape) {  // the question whether to leave, with the game waiting for the answer (pauseflow: the same in every game)
+    switch (pauseflow::escape(paused_, asking_)) {
+      case pauseflow::Escape::PauseAndAsk: paused_ = asking_ = true; pauseMusic(true); break;
+      case pauseflow::Escape::Ask: asking_ = true; break;
+      case pauseflow::Escape::No: paused_ = asking_ = false; pauseMusic(false); break;
+    }
+    return;
+  }
+  if (down && key == Key::P && !waiting()) { paused_ = !paused_; asking_ = false; pauseMusic(paused_); return; }
   if (paused_) {
-    if (asking_ && down && (key == Key::Enter || key == Key::Y)) left_ = true;  // (Y is what the pause menu's LEAVE TABLE answers with)
-    else if (asking_ && down && key == Key::N) asking_ = false;
-    else if (down && !asking_) { paused_ = false; pauseMusic(false); }
+    if (asking_ && down) {
+      switch (pauseflow::answer(key)) {
+        case pauseflow::Answer::Yes:
+          if (waiting()) left_ = true;  // (no game: the table is left)
+          else giveUp();                // (a game: it is given up, and the table waits for another)
+          break;
+        case pauseflow::Answer::No: asking_ = paused_ = false; pauseMusic(false); break;  // (the game goes on)
+        case pauseflow::Answer::None: break;
+      }
+    } else if (down && !asking_) {
+      pausedKey(key);  // (P goes on, as in the other games; the other keys are the options')
+    }
+    return;
+  }
+  if (key == Key::Enter) {  // the keypad's Enter of the original: the start screen begins a game of one with it, and while the first ball is on it adds a player
+    send(0x11c, down);
     return;
   }
   const unsigned code = pcCode(key);
   if (!code) return;
   if (down) {  // (what the player feels: the flippers' and the nudges' own, with no knowledge of the table's bumpers)
     if (key == Key::ShiftLeft || key == Key::ShiftRight) feel_.flipper = true;
-    else if (key == Key::ArrowLeft || key == Key::ArrowRight || key == Key::ArrowUp) feel_.nudge = true;
+    else if (key == Key::ArrowLeft || key == Key::ArrowRight || key == Key::ArrowUp || key == Key::Space || key == Key::AltLeft || key == Key::AltRight) feel_.nudge = true;
   }
-  if (code & 0x100) engine_.key(0xe0);
-  engine_.key(static_cast<u8>((code & 0x7f) | (down ? 0 : 0x80)));
+  send(code, down);
 }
 
 /// What the game asks of the sound driver (see IllusionsEngine::music). A module that is not there is silence, as with no music.
@@ -181,14 +261,55 @@ void IllusionsGame::playPlace(Place p) {
     }
     d.takeFinished();
     d.jump(static_cast<u16>(p.tune));
-    if (!paused_) d.start();
+    if (!paused_ && !options_.noMusic) d.start();
   }
 }
 
 void IllusionsGame::pauseMusic(bool paused) {
   if (now_.set < 0 || !hasSet_[now_.set]) return;
-  if (paused) driver(now_.set)->stop();
+  if (paused || options_.noMusic) driver(now_.set)->stop();
   else driver(now_.set)->start();
+}
+
+/// The pause's keys that change an option (P, which goes on, is the game's own): the music, which the game's own M toggles in the original too but whose
+/// setting is kept here as in the other games'; the size of the screen is R, at the top of `key`. There is no angle on these tables, and the scrolling and
+/// the lamps are the original's own, so those rows are not offered (PauseMenu).
+void IllusionsGame::pausedKey(Key key) {
+  switch (key) {
+    case Key::P: paused_ = false; pauseMusic(false); return;
+    case Key::A: say("NO ANGLE ON ILLUSIONS"); return;
+    case Key::M:
+      options_.noMusic = !options_.noMusic;
+      if (options_.noMusic) { for (int s = 0; s < 2; s++) if (hasSet_[s]) driver(s)->stop(); }
+      say(options_.noMusic ? "MUSIC OFF" : "MUSIC ON");
+      return;
+    default: return;
+  }
+}
+
+/// What the display says instead of the table's own, or nothing: the question, the pause's words in turn, or what was last changed.
+std::string IllusionsGame::line() const {
+  return pauseflow::line(paused_, asking_, said_, saidFrames_, menuShown, pauseFrames_, buttons());
+}
+
+/// A line of the display's dots: the strip's rows are cleared, and each dot of the letters (five by seven) is one of its grid, as the original's own are.
+void IllusionsGame::drawLine(u8* frame, std::string_view text) const {
+  const int h = screenHeight();
+  const bool top = dotMatrixTop && !displaySideways;
+  const int first = top ? 0 : h - kDisplayRows;
+  std::fill(frame + static_cast<std::ptrdiff_t>(first) * width_, frame + static_cast<std::ptrdiff_t>(first + kDisplayRows) * width_, u8{0});
+  const int columns = width_ / 2;  // (a dot every second pixel)
+  int x = std::max(0, (columns - static_cast<int>(text.size()) * 6) / 2);
+  for (const char ch : text) {
+    const u8* g = glyph(ch);
+    for (int col = 0; col < 5; col++)
+      for (int row = 0; row < 7; row++)
+        if (g[col] >> row & 1) {
+          const int px = (x + col) * 2, py = first + kDisplayGap + row * 2;
+          if (px < width_ && py < h) frame[py * width_ + px] = lit_ ? lit_ : u8{15};
+        }
+    x += 6;
+  }
 }
 
 /// A jingle that has played out: the music goes on. (A tune that stopped itself, F00, is silence until the game asks for the next.)
@@ -201,6 +322,9 @@ void IllusionsGame::musicTick() {
 void IllusionsGame::frame() {
   musicTick();
   if (!ended_) played_.frames = ++frames_;
+  if (saidFrames_ > 0) --saidFrames_;
+  if (paused_) ++pauseFrames_;
+  watch_.look(options_, best_);
   if (paused_ || left_ || naming_) return;
   // the original's frames are seventy a second (the Amiga's fifty, or sixty at NTSC: its four steps a frame make 200 or 240 a second against the
   // PC's 280), ours sixty
@@ -209,17 +333,21 @@ void IllusionsGame::frame() {
     due_ -= 1;
     try {
       engine_.frame();
+      seen_.clear();
+      for (const unsigned code : std::exchange(late_, {})) send(code, false);
     } catch (const std::exception& e) {
       std::fprintf(stderr, "illusions: the table stopped: %s\n", e.what());
       left_ = true;
       return;
     }
     if (const u64 k = engine_.space().kicks; k != kicks_) { kicks_ = k; feel_.bumper = true; }
-    if (ended_) return;
     const auto samples = mixer_.frame(hz_);
     std::lock_guard<std::mutex> g(lock_);
     if (pending_.size() - read_ < 48000) for (u8 s : samples) pending_.push_back((static_cast<int>(s) - 128) / 128.0f);
-    if (engine_.over()) { endOfGame(); return; }
+    if (engine_.over()) {
+      if (engine_.state() == 3) endOfGame(); else left_ = true;  // (the game's end; the rest of what the shell owns is the table's chooser)
+      return;
+    }
   }
 }
 
@@ -233,7 +361,7 @@ BoardGame IllusionsGame::boardGame() const {
   const u32 W = m.d(0x14);
   if (!W) return g;
   const int balls = std::max<int>(m.w(W + 0xe38), 1);
-  g.players = std::clamp<int>(m.w(W + 0xd70), 0, 4);
+  g.players = std::clamp<int>(m.w(W + 0xd70), 0, BoardGame::kMaxPlayers);
   g.player = std::clamp<int>(m.w(W + 0xd72) + 1, 1, std::max(g.players, 1));
   g.balls = balls;
   g.ball = std::clamp<int>(m.w(W + 0xd38) + 1, 1, balls);
@@ -285,11 +413,11 @@ void IllusionsGame::saveScores() const {
 // The game is over: each player's score (world +0xd7a, 0x16 apart: a word and, four bytes on, a dword) is put in the list if it is as much as one of the four
 // (the first it equals or beats), the others moving down; the names are then asked for.
 void IllusionsGame::endOfGame() {
-  if (ended_) return;
+  const bool first = !ended_;  // (the recording is of the first game)
   ended_ = true;
   illusions::Space& m = engine_.space();
   const u32 W = m.d(0x14);
-  const int players = std::min<int>(m.w(W + 0xd70), 4);
+  const int players = std::min<int>(m.w(W + 0xd70), BoardGame::kMaxPlayers);
   for (int p = 0; p < players; p++) {
     const u32 sc = W + 0xd7a + static_cast<u32>(p) * 0x16;
     const u32 hi = m.w(sc), lo = m.d(sc + 4);
@@ -312,33 +440,24 @@ void IllusionsGame::endOfGame() {
     for (auto& q : pending_names_) if (q.place >= place) q.place++;
     pending_names_.push_back({p, place});
   }
-  if (players > 0) played_.score = (u64{m.w(W + 0xd7a)} << 32) | m.d(W + 0xd7a + 4);
+  if (first && players > 0) {
+    played_.score = (u64{m.w(W + 0xd7a)} << 32) | m.d(W + 0xd7a + 4);
+    played_.players = static_cast<u8>(players);
+  }
   saveScores();
   nextName();
 }
 
 void IllusionsGame::nextName() {
   typed_.clear();
-  if (pending_names_.empty()) { naming_ = false; left_ = true; return; }
+  if (pending_names_.empty()) {  // the best scores are settled: the table goes back to its start screen, as the original's does
+    naming_ = false;
+    engine_.backToStart();
+    return;
+  }
   naming_ = true;
 }
 
-namespace {
-// A small font for the name entry: five columns of seven dots (the lowest bit the top row).
-const u8* glyph(char c) {
-  static const u8 letters[26][5] = {{0x7e, 0x11, 0x11, 0x11, 0x7e}, {0x7f, 0x49, 0x49, 0x49, 0x36}, {0x3e, 0x41, 0x41, 0x41, 0x22}, {0x7f, 0x41, 0x41, 0x41, 0x3e},
-                                    {0x7f, 0x49, 0x49, 0x49, 0x41}, {0x7f, 0x09, 0x09, 0x09, 0x01}, {0x3e, 0x41, 0x49, 0x49, 0x7a}, {0x7f, 0x08, 0x08, 0x08, 0x7f},
-                                    {0x00, 0x41, 0x7f, 0x41, 0x00}, {0x20, 0x40, 0x41, 0x3f, 0x01}, {0x7f, 0x08, 0x14, 0x22, 0x41}, {0x7f, 0x40, 0x40, 0x40, 0x40},
-                                    {0x7f, 0x02, 0x0c, 0x02, 0x7f}, {0x7f, 0x04, 0x08, 0x10, 0x7f}, {0x3e, 0x41, 0x41, 0x41, 0x3e}, {0x7f, 0x09, 0x09, 0x09, 0x06},
-                                    {0x3e, 0x41, 0x51, 0x21, 0x5e}, {0x7f, 0x09, 0x19, 0x29, 0x46}, {0x46, 0x49, 0x49, 0x49, 0x31}, {0x01, 0x01, 0x7f, 0x01, 0x01},
-                                    {0x3f, 0x40, 0x40, 0x40, 0x3f}, {0x1f, 0x20, 0x40, 0x20, 0x1f}, {0x3f, 0x40, 0x38, 0x40, 0x3f}, {0x63, 0x14, 0x08, 0x14, 0x63},
-                                    {0x07, 0x08, 0x70, 0x08, 0x07}, {0x61, 0x51, 0x49, 0x45, 0x43}};
-  static const u8 score[5] = {0x40, 0x40, 0x40, 0x40, 0x40};
-  static const u8 blank[5] = {0, 0, 0, 0, 0};
-  if (c >= 'A' && c <= 'Z') return letters[c - 'A'];
-  return c == '_' ? score : blank;
-}
-}  // namespace
 
 void IllusionsGame::drawText(u8* frame, int x, int y, std::string_view text, u8 colour) const {
   for (char c : text) {
@@ -349,16 +468,44 @@ void IllusionsGame::drawText(u8* frame, int x, int y, std::string_view text, u8 
           for (int dy = 0; dy < 2; dy++)
             for (int dx = 0; dx < 2; dx++) {
               const int px = x + col * 2 + dx, py = y + row * 2 + dy;
-              if (px >= 0 && px < width_ && py >= 0 && py < height_) frame[py * width_ + px] = colour;
+              if (px >= 0 && px < width_ && py >= 0 && py < screenHeight()) frame[py * width_ + px] = colour;
             }
     x += 14;
   }
 }
 
+int IllusionsGame::screenHeight() const {
+  if (wholeTable()) return illusions::kStageHeight + kDisplayRows;
+  return height_ + (options_.resolution == Resolution::High ? kHighExtraRows : 0);
+}
+
+/// The first stage row shown: none when the whole table is, else the original's window, which High makes taller by showing more rows about it.
+int IllusionsGame::viewTop() const {
+  if (wholeTable()) return 0;
+  const int rows = screenHeight() - kDisplayRows;
+  const int top = static_cast<int>(engine_.vga().startAddress() / 84) - kStageBase - (rows - (height_ - kDisplayRows)) / 2;
+  return std::clamp(top, 0, std::max(0, illusions::kStageHeight - rows));
+}
+
+/// The whole table in one picture: the stage's rows as the card's memory holds them (the game draws what moves into all of it, not only the window, since
+/// scrolling shows the rest), and below them the display's strip, which is the last rows of the window's picture.
+std::vector<unsigned char> IllusionsGame::wholePicture(const std::vector<unsigned char>& window) const {
+  std::vector<unsigned char> out(static_cast<std::size_t>(width_) * static_cast<std::size_t>(screenHeight()), 0);
+  const auto& planes = engine_.vga().planes;
+  const int first = viewTop(), rows = screenHeight() - kDisplayRows;
+  for (int y = 0; y < rows; y++)
+    for (int x = 0; x < width_; x++)
+      out[static_cast<std::size_t>(y) * static_cast<std::size_t>(width_) + static_cast<std::size_t>(x)] =
+          planes[static_cast<std::size_t>(x & 3)][(static_cast<std::size_t>(kStageBase + first + y) * 84 + static_cast<std::size_t>(x / 4)) & 0xffff];
+  const std::size_t strip = static_cast<std::size_t>(kDisplayRows) * static_cast<std::size_t>(width_);
+  if (window.size() >= strip) std::copy(window.end() - static_cast<std::ptrdiff_t>(strip), window.end(), out.end() - static_cast<std::ptrdiff_t>(strip));
+  return out;
+}
+
 void IllusionsGame::drawHd(const std::vector<unsigned char>& index, int rows, HdFrame& hd) const {
-  hd.reset(width_, height_);
+  hd.reset(width_, screenHeight());
   // the card's start address is the window's place in its memory: a row is 84 of its units, and the stage starts 64 rows in (read off the dumps of the four tables)
-  const int top = static_cast<int>(engine_.vga().startAddress() / 84) - kStageBase;
+  const int top = viewTop();
   if (stage_.empty() || top < 0 || top + rows > illusions::kStageHeight || width_ > illusions::kStageWidth) return;
   const auto id = static_cast<u16>(static_cast<int>(HdPicture::Illusions1) + table_);
   bool any = false;
@@ -498,23 +645,27 @@ void IllusionsGame::drawHdSprites(const std::vector<unsigned char>& index, int t
 }
 
 void IllusionsGame::draw(u8* frame, Rgb* colours, HdFrame* hd) const {
+  const int h = screenHeight();
   const auto pic = engine_.indexed();
-  const std::size_t n = std::min<std::size_t>(pic.index.size(), static_cast<std::size_t>(width_) * static_cast<std::size_t>(height_));
-  std::copy_n(pic.index.begin(), n, frame);
+  const bool taller = wholeTable() || options_.resolution == Resolution::High;
+  const std::vector<unsigned char> whole = taller ? wholePicture(pic.index) : std::vector<unsigned char>();
+  const std::vector<unsigned char>& index = taller ? whole : pic.index;
+  const std::size_t n = std::min<std::size_t>(index.size(), static_cast<std::size_t>(width_) * static_cast<std::size_t>(h));
+  std::copy_n(index.begin(), n, frame);
   if (hd) {
-    drawHd(pic.index, height_ - kDisplayRows, *hd);
-    if (dotMatrixTop && !displaySideways && height_ > kDisplayRows) {  // (the strip moved to the top: its rows of the map with it)
+    drawHd(index, h - kDisplayRows, *hd);
+    if (dotMatrixTop && !displaySideways && h > kDisplayRows) {  // (the strip moved to the top: its rows of the map with it)
       auto& map = hd->map;
-      std::rotate(map.begin(), map.begin() + static_cast<std::ptrdiff_t>(height_ - kDisplayRows) * width_, map.end());
+      std::rotate(map.begin(), map.begin() + static_cast<std::ptrdiff_t>(h - kDisplayRows) * width_, map.end());
     }
   }
-  if (dotMatrixTop && !displaySideways && height_ > kDisplayRows)  // the display above the table: its strip moved to the top
-    std::rotate(frame, frame + static_cast<std::size_t>(height_ - kDisplayRows) * static_cast<std::size_t>(width_), frame + static_cast<std::size_t>(height_) * static_cast<std::size_t>(width_));
+  if (dotMatrixTop && !displaySideways && h > kDisplayRows)  // the display above the table: its strip moved to the top
+    std::rotate(frame, frame + static_cast<std::size_t>(h - kDisplayRows) * static_cast<std::size_t>(width_), frame + static_cast<std::size_t>(h) * static_cast<std::size_t>(width_));
   if (naming_ && !pending_names_.empty()) {  // the name entry over the table
-    const int cx = width_ / 2 - 100, cy = height_ / 2 - 30;
+    const int cx = width_ / 2 - 100, cy = h / 2 - 30;
     for (int y = cy - 8; y < cy + 60; y++)
       for (int x = cx - 10; x < cx + 210; x++)
-        if (x >= 0 && x < width_ && y >= 0 && y < height_) frame[y * width_ + x] = 0;
+        if (x >= 0 && x < width_ && y >= 0 && y < h) frame[y * width_ + x] = 0;
     drawText(frame, cx, cy, "BEST SCORE", 15);
     drawText(frame, cx, cy + 20, "ENTER YOUR NAME", 15);
     std::string shown = typed_;
@@ -529,15 +680,16 @@ void IllusionsGame::draw(u8* frame, Rgb* colours, HdFrame* hd) const {
                      static_cast<u8>(dac[static_cast<std::size_t>(i) * 3 + 2] * 255 / 63)};
   {  // the strip's lit dots' colour: the brightest of those it shows
     int best = -1;
-    const int first = height_ - kDisplayRows + kDisplayGap;
-    for (int y = first; y < height_; y += 2)
+    const int first = h - kDisplayRows + kDisplayGap;
+    for (int y = first; y < h; y += 2)
       for (int x = 0; x < width_; x += 2) {
         const std::size_t at = static_cast<std::size_t>(y) * static_cast<std::size_t>(width_) + static_cast<std::size_t>(x);
-        if (at >= n || !pic.index[at]) continue;
-        const Rgb c = colours[pic.index[at]];
-        if (c.r + c.g + c.b > best) { best = c.r + c.g + c.b; lit_ = pic.index[at]; }
+        if (at >= n || !index[at]) continue;
+        const Rgb c = colours[index[at]];
+        if (c.r + c.g + c.b > best) { best = c.r + c.g + c.b; lit_ = index[at]; }
       }
   }
+  if (const std::string said = line(); !said.empty()) drawLine(frame, said);
 }
 
 std::vector<IllusionsGame::FlipperNow> IllusionsGame::flippersNow() const {

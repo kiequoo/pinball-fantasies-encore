@@ -1,0 +1,41 @@
+# DOSBox Staging 0.83.1 (windowed, sound off, a scratch copy of each GOG install): the "DISPLAY:" lines of its log, in the order the game set them.
+# Illusions: intro, chooser, then the table: 336x350. Fantasies: the chooser, then Partyland: 320x350.
+
+2027-01-02 11:21:11.184 | DISPLAY: Using 800x600 window size in windowed mode on display-0
+2027-01-02 11:21:11.474 | DISPLAY: VGA 720x400 16-colour text mode 03h at 70.087 Hz, scaled to 800x600 pixels with 1:1.35 (20:27) pixel aspect ratio
+2027-01-02 11:21:11.474 | DISPLAY: Presenting at DOS rate without vsync
+2027-01-02 11:21:11.603 | DISPLAY: VGA 720x400 16-colour text mode 03h at 70.087 Hz, scaled to 1008x756 pixels with 1:1.35 (20:27) pixel aspect ratio
+2027-01-02 11:21:12.320 | DISPLAY: VGA 320x400 256-colour graphics mode at 70.086 Hz, scaled to 1008x756 pixels with 1:0.6 (5:3) pixel aspect ratio
+2027-01-02 11:21:13.100 | DISPLAY: VGA 320x145 256-colour graphics mode at 59.6 Hz, scaled to 1008x454 pixels with 1:0.994318 (176:175) pixel aspect ratio
+2027-01-02 11:21:39.784 | DISPLAY: VGA 320x290 256-colour graphics mode at 59.6 Hz, scaled to 1008x454 pixels with 1:0.497159 (352:175) pixel aspect ratio
+2027-01-02 11:21:43.743 | DISPLAY: VGA 320x145 256-colour graphics mode at 59.6 Hz, scaled to 1008x454 pixels with 1:0.994318 (176:175) pixel aspect ratio
+2027-01-02 11:21:50.018 | DISPLAY: VGA 320x290 256-colour graphics mode at 59.6 Hz, scaled to 1008x454 pixels with 1:0.497159 (352:175) pixel aspect ratio
+2027-01-02 11:21:51.981 | DISPLAY: VGA 320x145 256-colour graphics mode at 59.6 Hz, scaled to 1008x454 pixels with 1:0.994318 (176:175) pixel aspect ratio
+2027-01-02 11:21:57.585 | DISPLAY: VGA 320x400 256-colour graphics mode at 59.6 Hz, scaled to 1008x626 pixels with 1:0.497159 (352:175) pixel aspect ratio
+2027-01-02 11:21:58.744 | DISPLAY: VGA 320x145 256-colour graphics mode at 59.6 Hz, scaled to 1008x454 pixels with 1:0.994318 (176:175) pixel aspect ratio
+2027-01-02 11:22:00.170 | DISPLAY: VGA 320x400 256-colour graphics mode at 59.6 Hz, scaled to 1008x626 pixels with 1:0.497159 (352:175) pixel aspect ratio
+2027-01-02 11:22:02.921 | DISPLAY: VGA 320x145 256-colour graphics mode at 59.6 Hz, scaled to 1008x454 pixels with 1:0.994318 (176:175) pixel aspect ratio
+2027-01-02 11:22:03.627 | DISPLAY: VGA 320x290 256-colour graphics mode at 59.6 Hz, scaled to 1008x454 pixels with 1:0.497159 (352:175) pixel aspect ratio
+2027-01-02 11:22:07.101 | DISPLAY: EGA 304x224 16-colour graphics mode at 59.6 Hz, scaled to 917x672 pixels with 1:0.994318 (176:175) pixel aspect ratio
+2027-01-02 11:22:07.410 | DISPLAY: EGA 304x224 16-colour graphics mode at 59.6 Hz, scaled to 1008x739 pixels with 1:0.994318 (176:175) pixel aspect ratio
+2027-01-02 11:22:37.184 | DISPLAY: VGA 320x400 256-colour graphics mode at 70.086 Hz, scaled to 1008x756 pixels with 1:0.6 (5:3) pixel aspect ratio
+2027-01-02 11:22:37.971 | DISPLAY: VGA 336x350 256-colour graphics mode at 70.399 Hz, scaled to 875x700 pixels with 1:0.768 (125:96) pixel aspect ratio
+
+--- Pinball Fantasies Deluxe ---
+2027-01-02 11:23:35.450 | DISPLAY: Using 800x600 window size in windowed mode on display-0
+2027-01-02 11:23:35.718 | DISPLAY: VGA 720x400 16-colour text mode 03h at 70.087 Hz, scaled to 800x600 pixels with 1:1.35 (20:27) pixel aspect ratio
+2027-01-02 11:23:35.718 | DISPLAY: Presenting at DOS rate without vsync
+2027-01-02 11:23:35.733 | DISPLAY: VGA 320x200 256-colour graphics mode 13h at 70.086 Hz, scaled to 800x600 pixels with 1:1.2 (5:6) pixel aspect ratio
+2027-01-02 11:23:35.737 | DISPLAY: VGA 320x200 256-colour graphics mode 13h at 70.086 Hz, scaled to 1008x756 pixels with 1:1.2 (5:6) pixel aspect ratio
+2027-01-02 11:24:15.254 | DISPLAY: VGA 320x240 256-colour graphics mode at 59.713 Hz, scaled to 1008x756 pixels with 1:1 (1:1) pixel aspect ratio
+2027-01-02 11:24:36.815 | DISPLAY: VGA 640x480 16-colour graphics mode 12h at 59.94 Hz, scaled to 1008x756 pixels with 1:1 (1:1) pixel aspect ratio
+2027-01-02 11:24:43.528 | DISPLAY: VGA 640x240 16-colour graphics mode at 59.713 Hz, scaled to 1008x753 pixels with 1:1.99241 (527:1050) pixel aspect ratio
+2027-01-02 11:24:43.652 | DISPLAY: VGA 256x240 16-colour graphics mode at 59.713 Hz, scaled to 514x960 pixels with 1:1.99241 (527:1050) pixel aspect ratio
+2027-01-02 11:24:44.238 | DISPLAY: VGA 640x240 16-colour graphics mode at 59.713 Hz, scaled to 1008x753 pixels with 1:1.99241 (527:1050) pixel aspect ratio
+2027-01-02 11:25:01.309 | DISPLAY: VGA 320x350 256-colour graphics mode at 70.399 Hz, scaled to 833x700 pixels with 1:0.768 (125:96) pixel aspect ratio
+
+--- Pinball Illusions with its Resolution option set to VGA 320x240 (options: VGA 360x350 (default), SVGA 640x480, SVGA 800x600, VGA 320x240) ---
+2027-01-02 11:28:09.683 | DISPLAY: EGA 304x224 16-colour graphics mode at 59.6 Hz, scaled to 917x672 pixels with 1:0.994318 (176:175) pixel aspect ratio
+2027-01-02 11:28:09.991 | DISPLAY: EGA 304x224 16-colour graphics mode at 59.6 Hz, scaled to 1008x739 pixels with 1:0.994318 (176:175) pixel aspect ratio
+2027-01-02 11:28:24.330 | DISPLAY: VGA 320x400 256-colour graphics mode at 70.086 Hz, scaled to 1008x756 pixels with 1:0.6 (5:3) pixel aspect ratio
+2027-01-02 11:28:25.093 | DISPLAY: VGA 320x240 256-colour graphics mode at 59.713 Hz, scaled to 1008x756 pixels with 1:1 (1:1) pixel aspect ratio

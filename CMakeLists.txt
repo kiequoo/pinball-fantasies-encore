@@ -222,6 +222,7 @@ add_executable(encore-tests
   tests/test_cpu32.cpp
   tests/test_illusions_machine.cpp
   tests/test_illusions_game.cpp
+  tests/test_table_behaviour.cpp
   src/game/IllusionsGame.cpp
   src/game/IllusionsStart.cpp
   tools/oracle/IllusionsMachineStart.cpp

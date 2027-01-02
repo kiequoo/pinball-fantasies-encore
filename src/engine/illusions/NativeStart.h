@@ -9,7 +9,7 @@
 
 namespace encore::illusions {
 
-/// The snapshot of the table (1 to 4) for `players` players, as the engine reads it. Throws if the library lacks a file or the start-up needs a routine that is not ours.
+/// The snapshot of the table (1 to 4) for `players` players (0: at the start screen, before a game is asked for), as the engine reads it. Throws if the library lacks a file or the start-up needs a routine that is not ours.
 std::vector<std::uint8_t> nativeSnapshot(const PmaxLibrary& library, int table, int players);
 
 }  // namespace encore::illusions

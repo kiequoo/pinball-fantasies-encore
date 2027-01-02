@@ -369,51 +369,59 @@ void frameDrawImpl(Space& m, Regs& r) {
   callPlain(m, r, 0x156c4);
 }
 
+// The frame of the end of a ball: the same work as a table's frame, without the balls' loss and the keys.
+void endOfBallFrame(Space& m, Regs& r) {
+  frameDraw(m, r);
+  callPlain(m, r, 0x2b49a);
+  callPlain(m, r, 0x1023e);
+  callPlain(m, r, 0x2b4b9);
+  callPlain(m, r, 0x2b4ec);
+  callPlain(m, r, 0x2f35c);
+  callPlain(m, r, 0x27a0e);
+}
+
+/// Whether the queue at `list` (its counter at `counter`) still has something in it at the place the counter says.
+bool endOfBallQueueBusy(Space& m, u32 counter, u32 list) {
+  const auto sx = [](u32 x) { return static_cast<u32>(static_cast<i32>(static_cast<i16>(x & 0xffff))); };
+  const u32 w = m.d(0x14);
+  m.setD(0x24, lo16(m.d(0x24), m.w(w + counter)));
+  const u32 first = m.d(m.d(w + list) + sx(m.w(w + counter)) * 4);
+  m.setD(0x20, first);
+  return first != 0;
+}
+
+// 2b9f6: the end of a ball with no message running (or, from state 9, the tilted ball's): +0xd51 and 2bad3 are set while the frames run until the scripts' queues
+// and the lamps' are empty; the result code (+0x8e) is then 5.
+void ballEndsNoMessage(Space& m, Regs& r) {
+  u32 W = m.d(0x14);
+  m.setB(W + 0xd51, 0xff);
+  m.setB(0x2bad3, 0xff);
+  do {
+    endOfBallFrame(m, r);
+    W = m.d(0x14);
+  } while (endOfBallQueueBusy(m, 0x2a28, 0x2a2a) || m.d(W + 0x2a2e) != 0 || endOfBallQueueBusy(m, 0x2a1c, 0x2a1e) || m.d(W + 0xd5e) != 0);
+  W = m.d(0x14);
+  m.setB(W + 0xd51, 0);
+  m.setB(0x2bad3, 0);
+  m.setW(W + 0x8e, 5);
+}
+
 // 2b922: the last ball is gone. Its flag byte (+4 of the record the pointer at +0x290a gives) is cleared. If the message timer (+0xd3e) runs, the
 // frame's work goes on (without the balls' loss and the keys) until the scripts' queues are empty, and the ball counter (+0xd3a) goes up, the
 // result code (+0x8e) is 7; with none (2b9f6) the same loop runs with +0xd51 and 2bad3 set, ends with them clear and the result 5.
 void ballEnds(Space& m, Regs& r) {
   auto V = [&](u32 o) { return m.d(o); };
   auto S = [&](u32 o, u32 v) { m.setD(o, v); };
-  auto sx = [](u32 x) { return static_cast<u32>(static_cast<i32>(static_cast<i16>(x & 0xffff))); };
   u32 W = V(0x14);
   const u32 record = m.d(m.d(W + 0x290a) + 4);
   S(0x20, record);
   if (record != 0) { S(4, record); m.setB(record, 0); }
   W = V(0x14);
-  auto oneFrame = [&]() {
-    frameDraw(m, r);
-    callPlain(m, r, 0x2b49a);
-    callPlain(m, r, 0x1023e);
-    callPlain(m, r, 0x2b4b9);
-    callPlain(m, r, 0x2b4ec);
-    callPlain(m, r, 0x2f35c);
-    callPlain(m, r, 0x27a0e);
-  };
-  auto queueBusy = [&](u32 counter, u32 list) {
-    const u32 w = V(0x14);
-    S(0x24, lo16(V(0x24), m.w(w + counter)));
-    const u32 first = m.d(m.d(w + list) + sx(m.w(w + counter)) * 4);
-    S(0x20, first);
-    return first != 0;
-  };
-  if (m.w(W + 0xd3e) == 0) {  // 2b9f6
-    m.setB(W + 0xd51, 0xff);
-    m.setB(0x2bad3, 0xff);
-    do {
-      oneFrame();
-      W = V(0x14);
-    } while (queueBusy(0x2a28, 0x2a2a) || m.d(W + 0x2a2e) != 0 || queueBusy(0x2a1c, 0x2a1e) || m.d(W + 0xd5e) != 0);
-    W = V(0x14);
-    m.setB(W + 0xd51, 0);
-    m.setB(0x2bad3, 0);
-    m.setW(W + 0x8e, 5);
-    return;
-  }
+  if (m.w(W + 0xd3e) == 0) return ballEndsNoMessage(m, r);
   do {
-    oneFrame();
+    endOfBallFrame(m, r);
     W = V(0x14);
-  } while (queueBusy(0x2a28, 0x2a2a) || m.d(W + 0x2a2e) != 0);
+  } while (endOfBallQueueBusy(m, 0x2a28, 0x2a2a) || m.d(W + 0x2a2e) != 0);
   W = V(0x14);
   const u32 edi = m.d(W + 0x2a5c);
   S(0x24, edi);
@@ -492,12 +500,13 @@ void objectSeventy(Space& m, Regs&) { m.setW(m.d(0x10) + 0x70, 0xdbd8); }
 // digits (the nibbles, leading zeros left out) with a comma at every third, into the string that ends at 27711, and drawn by 27783 with the header
 // (place [0x2c], [0x30], and the two [0x34], [0x38]) in front of it. Carry is set (and nothing drawn) for a nibble above 9.
 // ---------------------------------------------------------------------------------------------------------------------------------
-void scoreText(Space& m, Regs& r) {  // 275e4
+// `top`: where the score's digit bytes are counted from, as 2750d (275e4: 7) and 2754c (275d7: 5, for a best score's record, which has a name before it) have it.
+void scoreTextFrom(Space& m, Regs& r, u32 top) {
   const u32 edi0 = m.d(0);
-  m.setB(0x26ecb, 0);  // 2750d: the digits in the order they are shown
+  m.setB(0x26ecb, 0);  // 2750d / 2754c: the digits in the order they are shown
   m.setB(0x26ecc, 0);
-  m.setB(0x26ecd, m.b(edi0 - 7));
-  m.setB(0x26ece, m.b(edi0 - 8));
+  m.setB(0x26ecd, m.b(edi0 - top));
+  m.setB(0x26ece, m.b(edi0 - top - 1));
   m.setB(0x26ecf, m.b(edi0 - 1));
   m.setB(0x26ed0, m.b(edi0 - 2));
   m.setB(0x26ed1, m.b(edi0 - 3));
@@ -551,6 +560,9 @@ void scoreText(Space& m, Regs& r) {  // 275e4
   callPlain(m, r, 0x27783);
   r.flags &= ~CF;
 }
+
+void scoreText(Space& m, Regs& r) { scoreTextFrom(m, r, 7); }  // 275e4
+void scoreBest(Space& m, Regs& r) { scoreTextFrom(m, r, 5); }  // 275d7
 
 void scoreShown(Space& m, Regs& r) {  // 2758b
   m.setD(0x2c, 0x140);
@@ -841,6 +853,170 @@ void stateStartGame(Space& m, Regs& r) {
   m.setW(W + 0x8e, 6);
 }
 
+// 2a4f8: state 1, the start screen, one pass (a frame) a call. The players' count is cleared; the display, the view, the lists and the lamps run; then the matrix
+// shows, in turn, the player's own score (+0xe34 set: the players' scores one after another, each for 0x64 passes, the byte's sign saying which half) or, with it clear,
+// the best scores, one a time of the four (+0x2a6e4, each for three times the speed's passes), a message (+0x292a) once in a cycle. A key of the eight at +0xe81 (the
+// last found, from the top) sets the count of players to its index plus one and the state (+0x8e) to 2. The quit key (+0xe47: the question at 2a8ab) and the
+// keyboard's other key (+0xec5) are for the shell here, which sees the Escape key first; they were never seen in the game's code.
+void stateStartScreen(Space& m, Regs& r) {
+  auto V = [&](u32 o) { return m.d(o); };
+  auto S = [&](u32 o, u32 v) { m.setD(o, v); };
+  u32 W = V(0x14);
+  m.setB(W + 0x2a7f, 0);
+  m.setW(W + 0xd70, 0);
+  W = V(0x14);
+  if (m.b(W + 0xec5) != 0) throw std::runtime_error("illusions: the key at 2a51d, never seen");
+  frameDraw(m, r);
+  for (u32 entry : {0x30114u, 0x156c3u, 0x1048bu}) callPlain(m, r, entry);
+  W = V(0x14);
+  const u8 mode = m.b(W + 0xe34);
+  if (mode != 0) {
+    callPlain(m, r, 0x2fba8);
+    if (mode & 0x80) {  // 2a559
+      S(0, 0x2a92c);
+      callPlain(m, r, 0x27783);
+    } else {  // 2a573: "PLAYER n" and the score
+      W = V(0x14);
+      u32 edi = (V(0x20) & 0xffff0000u) | m.w(W + 0xd72);
+      const u32 ebx = (edi & 0xffffff00u) | ((edi + 0x31) & 0xff);
+      S(0x20, ebx);
+      m.setB(0x2a965, static_cast<u8>(ebx));
+      S(0, 0x2a95a);
+      callPlain(m, r, 0x27783);
+      W = V(0x14);
+      u32 ebp = (V(0x20) & 0xffff0000u) | m.w(W + 0xd72);
+      ebp = (ebp & 0xffff) * 0x16;
+      S(0x20, ebp);
+      S(0, W + 0xd7a + static_cast<u32>(static_cast<i16>(ebp & 0xffff)) + 8);
+      m.setW(0x2c, 0x140);
+      m.setW(0x30, 2);
+      m.setW(0x34, 1);
+      m.setW(0x38, 1);
+      callPlain(m, r, 0x275e4);
+    }
+    // 2a607: the time of this half
+    W = V(0x14);
+    m.setW(W + 0xe36, static_cast<u16>(m.w(W + 0xe36) - 1));
+    if (m.w(W + 0xe36) != 0) goto keys;
+    {
+      const u8 negated = static_cast<u8>(-mode);
+      m.setB(W + 0xe34, negated);
+      if (negated & 0x80) {
+        m.setW(W + 0xd72, static_cast<u16>(m.w(W + 0xd72) + 1));
+        m.setW(W + 0xe2a, static_cast<u16>(m.w(W + 0xe2a) - 1));
+        if (m.w(W + 0xe2a) == 0) {  // 2a649
+          m.setW(0x2a92a, static_cast<u16>(m.w(0x2a92a) - 1));
+          if (m.w(0x2a92a) == 0) {
+            m.setB(W + 0xe34, 0);  // 2a67e
+          } else {
+            m.setW(W + 0xe36, 0x64);
+            m.setW(W + 0xe2a, m.w(0x2a928));
+            m.setW(W + 0xd72, 0);
+          }
+          goto keys;
+        }
+      }
+      m.setW(W + 0xe36, 0x64);  // 2a635
+    }
+    goto keys;
+  }
+  // 2a690: the best scores
+  callPlain(m, r, 0x2f35c);
+  callPlain(m, r, 0x27a0e);
+  W = V(0x14);
+  {
+    const u8 phase = m.b(W + 0xe35);
+    if (phase & 0x80) {
+      // (2a6fa: the next best score)
+    } else if (phase != 0) {  // 2a6c1: the message of the table, once
+      m.setB(W + 0xe35, 0);
+      S(0, m.d(W + 0x292a));
+      callPlain(m, r, 0x2fedb);
+      goto keys;
+    } else {
+      if (m.d(W + 0x2a2e) != 0) goto keys;
+      m.setB(W + 0xe35, 0xff);
+      m.setW(0x2a6e4, 0);  // 2a6e8
+      m.setW(0x2a6e6, 0);
+    }
+    if (m.w(0x2a6e6) == 0) {  // 2a708: the next best score, its rank, its name and its score
+      callPlain(m, r, 0x2fba8);
+      const u32 si = m.w(0x2a6e4);
+      u32 ebx = (V(0x24) & 0xffff0000u) | si;
+      ebx = (ebx & 0xffffff00u) | ((ebx + 0x31) & 0xff);
+      S(0x24, ebx);
+      m.setB(0x2a970, static_cast<u8>(ebx));
+      S(0x20, si * 10);
+      const u32 rec = V(0x14) + 0xcfc + static_cast<u32>(static_cast<i16>((si * 10) & 0xffff));
+      m.setB(0x2a972, m.b(rec));
+      m.setB(0x2a973, m.b(rec + 1));
+      m.setB(0x2a974, m.b(rec + 2));
+      S(0, rec + 10);
+      m.setW(0x2c, 0x140);
+      S(0x30, 2);
+      S(0x34, 1);
+      S(0x38, 1);
+      callPlain(m, r, 0x275d7);
+      S(0, 0x2a968);
+      callPlain(m, r, 0x27783);
+      const u32 wait = 3 * m.w(V(0x14) + 0x50);
+      S(0x20, wait);
+      m.setW(0x2a6e6, static_cast<u16>(wait));
+    } else {  // 2a7d4
+      m.setW(0x2a6e6, static_cast<u16>(m.w(0x2a6e6) - 1));
+      if (m.w(0x2a6e6) == 0) {
+        m.setW(0x2a6e4, static_cast<u16>(m.w(0x2a6e4) + 1));
+        if (m.w(0x2a6e4) >= 5) m.setB(V(0x14) + 0xe35, 1);
+      }
+    }
+  }
+keys:
+  W = V(0x14);
+  if (m.b(W + 0xe47) != 0) throw std::runtime_error("illusions: the quit key at 2a8ab, never seen");
+  S(0x20, 7);
+  S(0, W + 0xe81);
+  for (;;) {  // 2a826: from the eighth down to the first
+    const u32 si = V(0x20) & 0xffff;
+    const u32 at = V(0) + static_cast<u32>(static_cast<i16>(si));
+    if (m.b(at) != 0) {
+      m.setB(at, 0);
+      break;
+    }
+    S(0x20, (V(0x20) & 0xffff0000u) | ((si - 1) & 0xffff));
+    if (si == 0) {  // (the borrow: none was found)
+      S(0x20, 0);
+      W = V(0x14);
+      if (m.b(W + 0xee2) == 0) return;
+      m.setB(W + 0xee2, 0);
+      goto found;
+    }
+  }
+found:
+  W = V(0x14);
+  m.setW(W + 0x8e, 2);
+  m.setW(0x20, static_cast<u16>(m.w(0x20) + 1));
+  m.setW(W + 0xd70, static_cast<u16>(m.w(W + 0xd70) + (V(0x20) & 0xffff)));
+  (void)r;
+}
+
+// 2bb3e: state 8, a ball again (the player had a ball to spare: stateNextBall's +0x10): the table's start message (+0x292e) is put on the matrix once (+0xd2f set, as
+// the launch clears it), then each pass is a frame of the table, with the lamps' timers and the message, until the message timer (+0xd3c) ends; the state is then 4.
+void stateAgain(Space& m, Regs& r) {
+  auto S = [&](u32 o, u32 v) { m.setD(o, v); };
+  u32 W = m.d(0x14);
+  if (m.b(W + 0xd2f) == 0) {
+    m.setB(W + 0xd2f, 0xff);
+    S(0, m.d(W + 0x292e));
+    callPlain(m, r, 0x2f85c);
+  }
+  frameDraw(m, r);
+  for (u32 entry : {0x2b49au, 0x1023eu, 0x2c1dau, 0x2f2afu, 0x2ed15u, 0x2e8cdu, 0x2b3beu, 0x2fba8u}) callPlain(m, r, entry);
+  S(0, 0x2bbb2);
+  callPlain(m, r, 0x27783);
+  W = m.d(0x14);
+  if (m.b(W + 0xd3c) == 0) m.setW(W + 0x8e, 4);
+}
+
 // 2b76e: one frame of the table. The display's sweep and the wait for the frame's time (29889) come first, then the frame's work (2b49a); with
 // the game on (+0xfc5 clear) the balls are stepped (1023e) and the lost ones taken off (2c0c7; the sign set when none is left, which goes to the
 // end of the ball, 2b922: not here); then the rules (2b4b9), the pause keys (2b4ec), the scripts (2f35c) and the dot matrix (27a0e); the message
@@ -881,7 +1057,29 @@ void tableFrame(Space& m, Regs& r) {
 message:
   callPlain(m, r, 0x2b3be);
   W = V(0x14);
-  if (m.b(W + 0x2a75) != 0) throw std::runtime_error("illusions: 2b8ff never seen");
+  if (m.b(W + 0x2a75) != 0) {  // 2b8ff: the table is tilted (+0x2a75, set when the nudges add up): the tilt message (+0x293e) is put on the matrix, and the state is 9
+    S(0, m.d(W + 0x293e));
+    callPlain(m, r, 0x2f85c);
+    W = V(0x14);
+    m.setW(W + 0x8e, 9);
+  }
+}
+
+// 2b716: state 9, the tilted table, a frame at a time: the flippers are off (+0x2a7f) and the ball counter (+0xd3a) is cleared, the frame's work goes on with the
+// balls' loss, and the matrix says TILT (the record at 2b761) each pass, until the last ball is lost, which is the end of a ball (2b9f6).
+void stateTilt(Space& m, Regs& r) {
+  u32 W = m.d(0x14);
+  m.setB(W + 0x2a7f, 0);
+  m.setW(W + 0xd3a, 0);
+  frameDraw(m, r);
+  callPlain(m, r, 0x2b49a);
+  callPlain(m, r, 0x1023e);
+  const Regs lost = callPlain(m, r, 0x2c0c7);
+  if (lost.flags & SF) { ballEndsNoMessage(m, r); return; }
+  callPlain(m, r, 0x2b4b9);
+  callPlain(m, r, 0x2fba8);
+  m.setD(0, 0x2b761);
+  callPlain(m, r, 0x27783);
 }
 
 
@@ -1195,6 +1393,9 @@ void addFrameRoutines(std::vector<Routine>& into) {
   into.push_back({0x2c037, "delayFrames", delayFrames, 0, 0, 50000, false, true});
   into.push_back({0x2bd95, "bonusTotal", bonusTotal, 0, 0, 3000, false, true});
   into.push_back({0x2bbc6, "stateNextBall", stateNextBall, 0, 0, 3000, false, true});
+  into.push_back({0x2bb3e, "stateAgain", stateAgain, 0, 0, 3000, false});
+  into.push_back({0x2a4f8, "stateStartScreen", stateStartScreen, 0, 0, 1500, false});
+  into.push_back({0x275d7, "scoreBest", scoreBest, kFlagsOut, 0, 280, true});
   into.push_back({0x2a976, "stateStartGame", stateStartGame, 0, 0, 12000, false, true});
   into.push_back({0x2b1dc, "stateReady", stateReady, 0, 0, 170000, false});
   into.push_back({0x2bad5, "stateWait", stateWait, 0, 0, 200, false});
@@ -1210,6 +1411,7 @@ void addFrameRoutines(std::vector<Routine>& into) {
   into.push_back({0x2b49a, "frameStart", frameStart, 0, 0, 300, false});
   into.push_back({0x2b4b9, "frameRules", frameRules, 0, 0, 3000, false});
   into.push_back({0x2b76e, "tableFrame", tableFrame, 0, 0, 800000, false});
+  into.push_back({0x2b716, "stateTilt", stateTilt, 0, 0, 800000, false});
   into.push_back({0x14c46, "viewTarget", viewTarget, 0, 0, 80, false});
 }
 

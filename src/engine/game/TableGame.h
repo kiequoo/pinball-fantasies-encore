@@ -41,6 +41,9 @@ class TableGame : public PlayableTable {
     u64 seed = 0;
     Recording::Carry carry;
     bool picture = true;  ///< false for a table nobody will look at
+    /// A game is not ended by one Escape, as the original's is: Escape asks first, as in the other games (N goes on, Y gives the game up). For play: a recording
+    /// played back has the keys it was made with.
+    bool askFirst = false;
   };
 
   /// `prg` and `module` are the bytes of TABLEn.PRG and TABLEn.MOD; `table` 0 to 3.
@@ -184,6 +187,13 @@ class TableGame : public PlayableTable {
   int pauseFrames_ = 0;       ///< how long the pause's display has shown what it shows
   bool wasPaused_ = false;
   bool up_ = false, down_ = false;
+  bool askFirst_ = false;
+  /// Keys this version gives the table for the player's own (the question before a game is given up), each pressed and let go a few frames on from the last:
+  /// the table reads the keys once a frame.
+  struct Injected { u32 frame; Key key; bool down; };
+  std::vector<Injected> injected_;
+  void inject(std::initializer_list<Key> keys);
+  void pass(Key key, bool down);
   std::array<std::array<u8, TableScreen::kDisplayRows * 0x54>, 4> display_{};  ///< the display as the frame began
   u16 saidBefore_ = kNone;   ///< where the table said to look a frame ago, if it did
 };
