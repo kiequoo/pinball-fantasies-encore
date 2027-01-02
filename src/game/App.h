@@ -232,6 +232,8 @@ class App {
   int menuPending_ = 0;       ///< frames left for the pause a controller's Start asked for to take hold
   bool leavePending_ = false; ///< LEAVE TABLE chosen, and not yet done
   int leaveWait_ = 0, leaveFrames_ = 0;
+  bool leaveAsked_ = false;     ///< the question has been put to the player
+  bool leaveConfirmed_ = false; ///< and answered yes: the rest is done for them
   std::vector<encore::DreamsData> dreams_;  ///< Pinball Dreams' tables, where its files are
   /// The games that ended on the open table go into its long list (not a played-back one, nor one played with a cheat).
   void keepScores();

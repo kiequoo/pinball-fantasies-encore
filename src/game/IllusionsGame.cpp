@@ -474,17 +474,29 @@ void IllusionsGame::drawText(u8* frame, int x, int y, std::string_view text, u8 
   }
 }
 
-int IllusionsGame::screenHeight() const { return wholeTable() ? illusions::kStageHeight + kDisplayRows : height_; }
+int IllusionsGame::screenHeight() const {
+  if (wholeTable()) return illusions::kStageHeight + kDisplayRows;
+  return height_ + (options_.resolution == Resolution::High ? kHighExtraRows : 0);
+}
+
+/// The first stage row shown: none when the whole table is, else the original's window, which High makes taller by showing more rows about it.
+int IllusionsGame::viewTop() const {
+  if (wholeTable()) return 0;
+  const int rows = screenHeight() - kDisplayRows;
+  const int top = static_cast<int>(engine_.vga().startAddress() / 84) - kStageBase - (rows - (height_ - kDisplayRows)) / 2;
+  return std::clamp(top, 0, std::max(0, illusions::kStageHeight - rows));
+}
 
 /// The whole table in one picture: the stage's rows as the card's memory holds them (the game draws what moves into all of it, not only the window, since
 /// scrolling shows the rest), and below them the display's strip, which is the last rows of the window's picture.
 std::vector<unsigned char> IllusionsGame::wholePicture(const std::vector<unsigned char>& window) const {
   std::vector<unsigned char> out(static_cast<std::size_t>(width_) * static_cast<std::size_t>(screenHeight()), 0);
   const auto& planes = engine_.vga().planes;
-  for (int y = 0; y < illusions::kStageHeight; y++)
+  const int first = viewTop(), rows = screenHeight() - kDisplayRows;
+  for (int y = 0; y < rows; y++)
     for (int x = 0; x < width_; x++)
       out[static_cast<std::size_t>(y) * static_cast<std::size_t>(width_) + static_cast<std::size_t>(x)] =
-          planes[static_cast<std::size_t>(x & 3)][(static_cast<std::size_t>(kStageBase + y) * 84 + static_cast<std::size_t>(x / 4)) & 0xffff];
+          planes[static_cast<std::size_t>(x & 3)][(static_cast<std::size_t>(kStageBase + first + y) * 84 + static_cast<std::size_t>(x / 4)) & 0xffff];
   const std::size_t strip = static_cast<std::size_t>(kDisplayRows) * static_cast<std::size_t>(width_);
   if (window.size() >= strip) std::copy(window.end() - static_cast<std::ptrdiff_t>(strip), window.end(), out.end() - static_cast<std::ptrdiff_t>(strip));
   return out;
@@ -493,7 +505,7 @@ std::vector<unsigned char> IllusionsGame::wholePicture(const std::vector<unsigne
 void IllusionsGame::drawHd(const std::vector<unsigned char>& index, int rows, HdFrame& hd) const {
   hd.reset(width_, screenHeight());
   // the card's start address is the window's place in its memory: a row is 84 of its units, and the stage starts 64 rows in (read off the dumps of the four tables)
-  const int top = wholeTable() ? 0 : static_cast<int>(engine_.vga().startAddress() / 84) - kStageBase;
+  const int top = viewTop();
   if (stage_.empty() || top < 0 || top + rows > illusions::kStageHeight || width_ > illusions::kStageWidth) return;
   const auto id = static_cast<u16>(static_cast<int>(HdPicture::Illusions1) + table_);
   bool any = false;
@@ -635,8 +647,9 @@ void IllusionsGame::drawHdSprites(const std::vector<unsigned char>& index, int t
 void IllusionsGame::draw(u8* frame, Rgb* colours, HdFrame* hd) const {
   const int h = screenHeight();
   const auto pic = engine_.indexed();
-  const std::vector<unsigned char> whole = wholeTable() ? wholePicture(pic.index) : std::vector<unsigned char>();
-  const std::vector<unsigned char>& index = wholeTable() ? whole : pic.index;
+  const bool taller = wholeTable() || options_.resolution == Resolution::High;
+  const std::vector<unsigned char> whole = taller ? wholePicture(pic.index) : std::vector<unsigned char>();
+  const std::vector<unsigned char>& index = taller ? whole : pic.index;
   const std::size_t n = std::min<std::size_t>(index.size(), static_cast<std::size_t>(width_) * static_cast<std::size_t>(h));
   std::copy_n(index.begin(), n, frame);
   if (hd) {

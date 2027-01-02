@@ -367,6 +367,28 @@ TEST(illusions_game_maps_the_window_onto_the_stage_for_the_redrawn_picture) {
   CHECK((hd.used >> static_cast<int>(encore::HdPicture::IllusionsOn1)) & 1);  // (the lit picture goes with it)
 }
 
+// High shows more of the table than Normal, as in the other games: the same dots of the stage, 110 rows more of them, the display's strip still last.
+TEST(illusions_high_screen_shows_a_taller_window_than_normal) {
+  if (!test::haveIllusions()) return;
+  const auto snapshot = encore::illusionsSnapshot(test::illusionsDir(), 1, {});
+  int heights[2] = {};
+  for (int k = 0; k < 2; k++) {
+    encore::IllusionsGame::Setup setup;
+    setup.options.resolution = k == 0 ? encore::Resolution::Normal : encore::Resolution::High;
+    encore::IllusionsGame game(snapshot, setup);
+    for (int i = 0; i < 60; i++) game.frame();
+    heights[k] = game.screenHeight();
+    CHECK_EQ(game.viewRows(), heights[k] - 32);
+    std::vector<encore::u8> frame(static_cast<std::size_t>(game.screenWidth()) * static_cast<std::size_t>(heights[k]));
+    std::vector<encore::Rgb> colours(256);
+    game.draw(frame.data(), colours.data(), nullptr);
+    int lit = 0;
+    for (std::size_t i = 0; i < frame.size(); i++) lit += frame[i] != 0;
+    CHECK(lit > 0);
+  }
+  CHECK_EQ(heights[1] - heights[0], 110);
+}
+
 TEST(illusions_game_has_lamp_pictures_and_puts_the_flippers_and_the_ball_over_the_stage) {
   if (!test::haveIllusions()) return;
   const auto library = encore::PmaxLibrary::open(test::illusionsDir());
@@ -434,7 +456,7 @@ TEST(illusions_game_shows_the_whole_table_on_the_full_and_tall_screens) {
     game.key(encore::Key::R, false);
   }
   CHECK_EQ(sizes[0], window);  // Normal
-  CHECK_EQ(sizes[1], window);  // High (the original has the one window)
+  CHECK_EQ(sizes[1], window + 110);  // High (110 rows more, as in the other games)
   CHECK_EQ(sizes[2], tableRows + game.displayRows());  // Full
   CHECK_EQ(sizes[3], tableRows + game.displayRows());  // Tall
   CHECK_EQ(game.screenHeight(), window);  // and round to Normal

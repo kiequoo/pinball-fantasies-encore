@@ -144,7 +144,9 @@ class IllusionsGame final : public PlayableTable {
   mutable u8 lit_ = 0;
   int width_ = 336, height_ = 350;
   bool wholeTable() const { return ViewCamera::wholeTable(options_); }
+  int viewTop() const;
   std::vector<unsigned char> wholePicture(const std::vector<unsigned char>& window) const;
+  static constexpr int kHighExtraRows = 110;  ///< High shows this many rows more than the original's window, as the other games' High does (350 lines against 240)
   static constexpr int kStageBase = 64;  ///< the rows of the card's memory above the stage's first
   static constexpr int kDisplayRows = 32, kDisplayGap = 4;  ///< the original's dot display: the picture's last 32 rows, its dots from the fifth, one in two
   double due_ = 0;

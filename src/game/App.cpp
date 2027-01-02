@@ -1319,6 +1319,7 @@ void App::pauseMenuChange(int by, bool select) {
       if (select) {
         leavePending_ = true;
         leaveWait_ = leaveFrames_ = 0;
+        leaveAsked_ = leaveConfirmed_ = false;
         pressKey(Key::Escape);
       }
       return;
@@ -1381,7 +1382,25 @@ void App::pauseMenuChange(int by, bool select) {
 }
 
 void App::stepLeave() {
-  if (!table_ || ++leaveFrames_ > 900) {  // (a quarter of a minute: something did not ask)
+  if (!table_) {
+    leavePending_ = false;
+    return;
+  }
+  if (!leaveConfirmed_) {
+    // The player answers the question themselves: yes confirms (the table is given up, or gone), anything else cancels.
+    if (table_->askingQuit()) {
+      leaveAsked_ = true;
+    } else if (leaveAsked_) {
+      if (table_->waiting() && !table_->paused()) leaveConfirmed_ = true;
+      else leavePending_ = false;
+      leaveFrames_ = 0;
+      leaveWait_ = 20;
+    } else if (++leaveFrames_ > 900) {  // (the question never came)
+      leavePending_ = false;
+    }
+    return;
+  }
+  if (++leaveFrames_ > 900) {  // (a quarter of a minute: something did not ask)
     leavePending_ = false;
     return;
   }
@@ -1390,7 +1409,7 @@ void App::stepLeave() {
     return;
   }
   if (table_->askingQuit()) {
-    pressKey(Key::Y);
+    pressKey(Key::Y);  // (already agreed to: the second question, for the table itself)
     leaveWait_ = 20;
   } else if (table_->waiting() && !table_->paused()) {
     pressKey(Key::Escape);  // the game given up: now the table
