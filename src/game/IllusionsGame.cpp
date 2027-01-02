@@ -206,7 +206,7 @@ void IllusionsGame::key(Key key, bool down) {
   if (paused_) {
     if (asking_ && down && (key == Key::Enter || key == Key::Y)) {  // (Y is what the pause menu's LEAVE TABLE answers with)
       if (waiting()) left_ = true;  // (no game: the table is left)
-      else giveUp();                // (a game: it is given up, and the table waits for another, as Pinball Fantasies' does)
+      else giveUp();                // (a game: it is given up, and the table waits for another)
     }
     else if (asking_ && down && key == Key::N) { asking_ = false; if (waiting()) paused_ = false; }  // (at the start screen the question is all there is to leave)
     else if (down && !asking_) pausedKey(key);  // (P goes on, as in the other games; the other keys are the options')

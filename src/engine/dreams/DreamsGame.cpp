@@ -196,7 +196,7 @@ void DreamsGame::key(Key key, bool down) {
   if (key == Key::Escape) return escape();
   if (paused_) {
     if (asking_) {
-      if (key == Key::Y || key == Key::Enter) flow_.mode == Mode::Game ? giveUp() : leave();  // (a game in play is given up, and the table waits for another, as Pinball Fantasies'; the next question leaves)
+      if (key == Key::Y || key == Key::Enter) flow_.mode == Mode::Game ? giveUp() : leave();  // (a game in play is given up, and the table waits for another; the next question leaves)
       else if (key == Key::N || key == Key::P) pause(false);
     } else if (key == Key::P) {
       pause(false);
