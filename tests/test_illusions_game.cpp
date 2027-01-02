@@ -226,13 +226,17 @@ TEST(illusions_game_is_given_up_by_the_pause_menus_question_and_then_left_by_the
   encore::IllusionsGame::Setup setup;
   encore::IllusionsGame game(snapshot, setup);
   for (int i = 0; i < 30; i++) game.frame();
-  game.key(encore::Key::Escape, true);  // the pause
-  CHECK(game.paused());
-  game.key(encore::Key::Escape, true);  // the question (what LEAVE TABLE sends)
-  CHECK(game.askingQuit());
-  game.key(encore::Key::N, true);
-  CHECK(!game.askingQuit());
+  game.key(encore::Key::Escape, true);  // the question, with the game waiting for the answer
+  CHECK(game.paused() && game.askingQuit());
+  game.key(encore::Key::N, true);  // no: the game goes on
+  CHECK(!game.askingQuit() && !game.paused());
   game.key(encore::Key::Escape, true);
+  game.key(encore::Key::Escape, true);  // (a second Escape is no, as in the other games)
+  CHECK(!game.askingQuit() && !game.paused());
+  game.key(encore::Key::P, true);  // the pause (what the pause menu's GIVE UP GAME sends Escape into)
+  CHECK(game.paused() && !game.askingQuit());
+  game.key(encore::Key::Escape, true);
+  CHECK(game.askingQuit());
   game.key(encore::Key::Y, true);
   CHECK(!game.left());
   CHECK(game.waiting());
@@ -540,10 +544,8 @@ TEST(illusions_game_pause_says_its_words_and_takes_the_options_keys) {
   CHECK(game.paused());
   tap(encore::Key::Escape);
   CHECK(game.askingQuit() && game.line() == "REALLY QUIT? Y OR N");
-  tap(encore::Key::N);
-  CHECK(!game.askingQuit() && game.paused());
-  tap(encore::Key::P);
-  CHECK(!game.paused());
+  tap(encore::Key::N);  // (no: the game goes on)
+  CHECK(!game.askingQuit() && !game.paused());
   for (int i = 0; i < 130; i++) game.frame();
   CHECK(game.line().empty());  // (what was said has been said)
 }

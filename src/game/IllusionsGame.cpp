@@ -196,10 +196,10 @@ void IllusionsGame::key(Key key, bool down) {
     paused_ = asking_ = !paused_;
     return;
   }
-  if (down && key == Key::Escape) {  // the pause, and from it the question whether to leave
-    if (!paused_) { paused_ = true; asking_ = false; pauseMusic(true); }
-    else if (!asking_) asking_ = true;
-    else asking_ = false;
+  if (down && key == Key::Escape) {  // the question whether to leave, with the game waiting for the answer (a second Escape is no, as in the other games)
+    if (!paused_) { paused_ = true; asking_ = true; pauseMusic(true); }
+    else if (asking_) { paused_ = false; asking_ = false; pauseMusic(false); }
+    else asking_ = true;
     return;
   }
   if (down && key == Key::P && !waiting()) { paused_ = !paused_; asking_ = false; pauseMusic(paused_); return; }
@@ -208,7 +208,7 @@ void IllusionsGame::key(Key key, bool down) {
       if (waiting()) left_ = true;  // (no game: the table is left)
       else giveUp();                // (a game: it is given up, and the table waits for another)
     }
-    else if (asking_ && down && key == Key::N) { asking_ = false; if (waiting()) paused_ = false; }  // (at the start screen the question is all there is to leave)
+    else if (asking_ && down && (key == Key::N || key == Key::P)) { asking_ = false; paused_ = false; pauseMusic(false); }  // (no: the game goes on)
     else if (down && !asking_) pausedKey(key);  // (P goes on, as in the other games; the other keys are the options')
     return;
   }
